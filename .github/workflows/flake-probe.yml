@@ -1,8 +1,4 @@
-name: Flake probe
-# Probe: runs one flaky WebKit test (4477: the Menu story's opener; 4641: the site's demo-ready flag) repeatedly, once on a
-# quiet runner and once under controlled CPU load (scripts/load.mjs, at most the runner's cores minus two, killed on every
-# exit path), printing each run's result and, on a failure, its last lines. Dispatch by hand only; never a push or a pull
-# request. Remove it once the causes are fixed.
+name: EmojiPicker clearance probe
 on:
   workflow_dispatch:
     inputs:
@@ -11,28 +7,35 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477"]
+        options: ["4641", "4477", "visual"]
       repeats:
         description: Repeats in each mode
         required: false
-        default: "20"
+        default: "1"
         type: string
 permissions:
   contents: read
 jobs:
-  measure:
+  picker:
+    if: inputs.target != 'visual'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 15
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
     strategy:
-      max-parallel: 2
       fail-fast: false
       matrix:
-        mode: [unloaded, loaded]
+        include:
+          - name: browsers
+            file: registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx
+            projects: --project ouro-chromium --project ouro-webkit
+          - name: touch
+            file: registry/ouro/components/ouro/emoji-picker/emoji-picker.touch.test.tsx
+            projects: --project ouro-touch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,22 +43,77 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.1
         with:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - name: Measure
+      - name: Run the changed test file
+        id: test
+        run: pnpm exec vitest run ${{ matrix.file }} ${{ matrix.projects }}
+      - name: Record the verdict
+        if: always()
         env:
-          TARGET: ${{ inputs.target }}
-          MODE: ${{ matrix.mode }}
-          REPEATS: ${{ inputs.repeats }}
-        run: node scripts/probe-flake.mjs "$TARGET" "$MODE" "$REPEATS" 900
-      - name: Traces of a failure
-        if: failure()
+          PROBE_NAME: ${{ matrix.name }}
+          PROBE_OUTCOME: ${{ steps.test.outcome }}
+        run: |
+          printf '%s: %s\n' "$PROBE_NAME" "${PROBE_OUTCOME:-setup failed}" | tee verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the verdict
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: traces-${{ inputs.target }}-${{ matrix.mode }}
-          path: test-results/
-          if-no-files-found: ignore
+          name: clearance-${{ matrix.name }}
+          path: verdict.txt
+          if-no-files-found: error
+          retention-days: 7
+  visual:
+    if: inputs.target == 'visual'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: picker
+            captures: picker picker-tones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.1
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Check synthetic component states
+        id: check
+        run: node .tmp/component-check-proof.mjs "${{ matrix.name }}"
+      - name: Capture the synthetic renderer
+        id: capture
+        run: node .tmp/component-beauty-proof.mjs ${{ matrix.captures }}
+      - name: Record the verdict
+        if: always()
+        run: |
+          mkdir -p .tmp/component-check-proof
+          printf 'check=%s\ncapture=%s\n' '${{ steps.check.outcome }}' '${{ steps.capture.outcome }}' | tee .tmp/component-check-proof/verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clearance-visual-${{ matrix.name }}
+          path: |
+            .tmp/component-beauty-${{ matrix.name }}*.png
+            .tmp/component-check-proof/report.json
+            .tmp/component-check-proof/verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
           retention-days: 7

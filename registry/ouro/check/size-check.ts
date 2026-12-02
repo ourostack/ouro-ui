@@ -37,6 +37,7 @@ interface PageIssue {
   rule: string;
   element: string;
   detail: string;
+  state?: string;
   // A measured rule's number, its budget and their unit ("ms", or "" for a score).
   value?: number;
   budget?: number;

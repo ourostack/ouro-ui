@@ -2,6 +2,7 @@ export { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorner
 export type { CornerMedia, CornerReading, DesignOptions };
 
 import type { PageIssue } from "./size-check.ts";
+import type { FocusRingBaseline } from "./theme-check.ts";
 
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside its function. Design rules that
 // measurement decides, after Refactoring UI (Wathan and Schoger) and the craft findings they came from:
@@ -95,6 +96,8 @@ interface DesignOptions {
   squirclePx?: number;
   /** Keep the original nested-frame corner finding; the runner uses corners-nest instead. */
   legacyCorners?: boolean;
+  /** Recheck rules whose results can change when paint order alone changes. */
+  stackingOnly?: boolean;
 }
 
 interface CornerMedia {
@@ -120,14 +123,26 @@ interface CornerReading {
   corners: string[];
 }
 
-function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5, legacyCorners = true, inkSlackPx = 1 }: DesignOptions = {}): PageIssue[] {
+function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5, legacyCorners = true, inkSlackPx = 1, stackingOnly = false }: DesignOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
+  const styles = new WeakMap<Element, CSSStyleDeclaration>();
+  const getComputedStyle = (el: Element, pseudo?: string | null) => {
+    if (pseudo) return window.getComputedStyle(el, pseudo);
+    let style = styles.get(el);
+    if (!style) { style = window.getComputedStyle(el); styles.set(el, style); }
+    return style;
+  };
   const counter = window as unknown as { __ouroCheckRef?: number };
+  const marks: { el: Element; id: string }[] = [];
   const ref = (el: Element) => {
     counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
     const id = `d${counter.__ouroCheckRef}`;
-    el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${id}`.trim());
+    marks.push({ el, id });
     return id;
+  };
+  const finish = () => {
+    for (const { el, id } of marks) el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${id}`.trim());
+    return issues;
   };
   const optedOut = (el: Element, rule: string) => {
     for (let n: Element | null = el; n; n = n.parentElement) {
@@ -145,8 +160,17 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // The part of a box that is drawn: its rect cut by each ancestor that clips it (overflow other than visible, or paint
   // containment) to that ancestor's padding box, following containing blocks, so an absolutely positioned box escapes
   // ancestors below its positioned one and a fixed box escapes them all. null when nothing of it is drawn.
+  const boxes = new WeakMap<Element, DOMRect>();
+  const rectOf = (el: Element) => {
+    let box = boxes.get(el);
+    if (!box) { box = el.getBoundingClientRect(); boxes.set(el, box); }
+    return box;
+  };
+  const drawnBoxes = new WeakMap<Element, DOMRect | null>();
   const drawnRect = (el: Element): DOMRect | null => {
-    const box = el.getBoundingClientRect();
+    const saved = drawnBoxes.get(el);
+    if (saved !== undefined) return saved;
+    const box = rectOf(el);
     let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
     const own = getComputedStyle(el).position;
     let escaping = own === "absolute";
@@ -157,7 +181,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         // Overflow doesn't apply to inline boxes or display: contents, and body's goes to the viewport when html's is visible.
         const clips = !/^(inline|contents)$/.test(s.display) && !(n === document.body && getComputedStyle(document.documentElement).overflow === "visible");
         if (clips && (!escaping || positioned)) {
-          const c = n.getBoundingClientRect();
+          const c = rectOf(n);
           const [x, y] = [c.left + n.clientLeft, c.top + n.clientTop];
           const paint = /paint|strict|content/.test(s.contain);
           if (paint || s.overflowX !== "visible") [left, right] = [Math.max(left, x), Math.min(right, x + n.clientWidth)];
@@ -167,19 +191,29 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         if (s.position === "fixed") break;
       }
     }
-    return new DOMRect(left, top, right - left, bottom - top);
+    const drawn = right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : null;
+    drawnBoxes.set(el, drawn);
+    return drawn;
   };
+  const visibility = new WeakMap<Element, boolean>();
   const shown = (el: Element) => {
-    if (el.closest("[hidden], template, .visually-hidden, .sr-only")) return false;
-    // A closed details draws only its summary, though its other children keep the boxes they would have.
-    if (el.closest("details:not([open]) > :not(summary)")) return false;
-    const r = el.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) return false;
-    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
-      const s = getComputedStyle(n);
-      if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
-    }
-    return drawnRect(el) !== null;
+    const saved = visibility.get(el);
+    if (saved !== undefined) return saved;
+    const result = () => {
+      if (el.closest("[hidden], template, .visually-hidden, .sr-only")) return false;
+      // A closed details draws only its summary, though its other children keep the boxes they would have.
+      if (el.closest("details:not([open]) > :not(summary)")) return false;
+      const r = rectOf(el);
+      if (r.width < 2 || r.height < 2) return false;
+      for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
+        const s = getComputedStyle(n);
+        if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
+      }
+      return drawnRect(el) !== null;
+    };
+    const value = result();
+    visibility.set(el, value);
+    return value;
   };
   const px = (value: string) => parseFloat(value) || 0;
   const all = [...document.body.querySelectorAll("*")].filter((el) => !el.closest("svg, script, style, template, head") || el.tagName === "svg");
@@ -258,13 +292,27 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (/none|hidden/.test(s.getPropertyValue(`border-${side}-style`)) || px(s.getPropertyValue(`border-${side}-width`)) < 0.5) return false;
     return visibleInk(s.getPropertyValue(`border-${side}-color`), surface);
   };
+  const focusBefore = (el: Element) => {
+    const saved = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings;
+    if (!saved?.control.contains(document.activeElement)) return undefined;
+    const before = saved.looks.get(el);
+    if (!before) return undefined;
+    if (!el.contains(saved.control) && !saved.control.contains(el)) {
+      const box = saved.control.getBoundingClientRect();
+      const sibling = el.getBoundingClientRect();
+      if (sibling.left > box.left + 1 || sibling.right < box.right - 1 ||
+        sibling.top > box.top + 1 || sibling.bottom < box.bottom - 1) return undefined;
+    }
+    return before[0].split("|");
+  };
   const sideNames = ["top", "right", "bottom", "left"] as const;
   const visibleEdge = (el: Element, side: typeof sideNames[number], surface: number[]) => {
     if (visibleBorder(el, side, surface)) return true;
     const s = getComputedStyle(el);
-    if (!/none|hidden/.test(s.outlineStyle) && px(s.outlineWidth) >= 0.5 && Math.abs(px(s.outlineOffset)) <= 1 && visibleInk(s.outlineColor, surface)) return true;
+    const before = focusBefore(el);
+    if ((!before || !["none", "hidden"].includes(before[0]!)) && !/none|hidden/.test(s.outlineStyle) && px(s.outlineWidth) >= 0.5 && Math.abs(px(s.outlineOffset)) <= 1 && visibleInk(s.outlineColor, surface)) return true;
     const ring = /(?:^|,\s*)([a-z]+\([^)]*\))\s+0px 0px 0px ([\d.]+)px/.exec(s.boxShadow);
-    return ring !== null && px(ring[2]!) >= 0.5 && visibleInk(ring[1]!, surface);
+    return (!before || !["none", "hidden"].includes(before[1]!)) && ring !== null && px(ring[2]!) >= 0.5 && visibleInk(ring[1]!, surface);
   };
   const gradientFades = (image: string) => {
     if (!/gradient\(/.test(image)) return false;
@@ -272,6 +320,18 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (stops.length < 2) return false;
     const alphas = stops.map((stop) => rgba(stop)[3]);
     return Math.max(...alphas) - Math.min(...alphas) > 0.05;
+  };
+  const maskFadesEdge = (mask: string, side: typeof sideNames[number]) => {
+    if (!gradientFades(mask)) return false;
+    const linear = /^linear-gradient\(\s*(?:(?:to\s+(left|right|top|bottom)|(0|90|180|270)deg)\s*,)?/i.exec(mask);
+    if (!linear || /^\s*(?:\d|to\b)/i.test(mask.slice(linear[0].length))) return true;
+    const directions: Record<string, string> = { "0": "top", "90": "right", "180": "bottom", "270": "left" };
+    const direction = linear[1]?.toLowerCase() ?? directions[linear[2] ?? ""] ?? "bottom";
+    const opposite: Record<string, string> = { top: "bottom", right: "left", bottom: "top", left: "right" };
+    const stops = mask.match(/(?:rgba?|hsla?|oklch|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi)!;
+    const alphas = stops.map((stop) => rgba(stop)[3]);
+    const opaque = Math.max(...alphas);
+    return (side === opposite[direction] && alphas[0]! < opaque - 0.05) || (side === direction && alphas[alphas.length - 1]! < opaque - 0.05);
   };
   const pictureLike = (el: Element) => el.matches("img, video, canvas, picture, svg, [role=img]") || (getComputedStyle(el).backgroundImage.includes("url(") && !el.textContent!.trim());
   // A page behind a gradient or a picture has no one colour to differ from, so no fill is judged against it.
@@ -311,18 +371,19 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   const frameOf = (el: Element): number | null => {
     const s = getComputedStyle(el);
     const sides = ["Top", "Right", "Bottom", "Left"] as const;
+    const before = focusBefore(el);
     const border = sides.every((side) => s[`border${side}Style`] !== "none" && px(s[`border${side}Width`]) >= 1 && rgba(s[`border${side}Color`])[3] >= 0.2);
-    if (border) return px(s.borderTopWidth);
-    if (s.outlineStyle !== "none" && px(s.outlineWidth) >= 1 && rgba(s.outlineColor)[3] >= 0.2) return px(s.outlineWidth);
+    if (border && (!before || before.slice(2, 6).some((side) => side !== "none"))) return px(s.borderTopWidth);
+    if ((!before || !["none", "hidden"].includes(before[0]!)) && s.outlineStyle !== "none" && px(s.outlineWidth) >= 1 && rgba(s.outlineColor)[3] >= 0.2) return px(s.outlineWidth);
     const ring = /(?:^|,)\s*(?:[a-z]+\([^)]*\)\s+)?0px 0px 0px ([1-9][\d.]*)px/.exec(s.boxShadow);
-    return ring ? px(ring[1]!) : null;
+    return ring && (!before || !["none", "hidden"].includes(before[1]!)) ? px(ring[1]!) : null;
   };
   const headingLevel = (el: Element) => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : el.getAttribute("role") === "heading" ? Number(el.getAttribute("aria-level") ?? 2) : 0);
   const headings = visible.filter((el) => headingLevel(el) > 0);
 
   // giant-picture: a picture that leads a content item and outweighs its words. A page's own banner (in a header, or
   // above an h1) is a hero, not an item, and is left alone.
-  for (const pic of visible.filter((el) => el.matches("img, video, canvas, svg, [role=img]") || (getComputedStyle(el).backgroundImage.includes("url(") && !el.textContent!.trim()))) {
+  for (const pic of stackingOnly ? [] : visible.filter((el) => el.matches("img, video, canvas, svg, [role=img]") || (getComputedStyle(el).backgroundImage.includes("url(") && !el.textContent!.trim()))) {
     // A picture out of the flow is a layer drawn under or over its item (a backdrop, a map's lines), not one leading it.
     if (pic.closest("header, [role=banner], button, a[href] > *:only-child") || pic.parentElement?.closest("svg") || /absolute|fixed/.test(getComputedStyle(pic).position) || optedOut(pic, "giant-picture")) continue;
     const p = pic.getBoundingClientRect();
@@ -393,11 +454,11 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         || (box.height >= i.height * share && !region.querySelector("p, article, section")));
     });
   };
-  const blocks = visible.filter((el) => {
+  const blocks = stackingOnly ? [] : visible.filter((el) => {
     const r = drawnRect(el)!;
     return r.width >= 48 && r.height >= 48 && filled(el) && !windowLayer(el) && !decoration(el);
   });
-  for (const heading of headings) {
+  for (const heading of stackingOnly ? [] : headings) {
     if (optedOut(heading, "cramped-heading")) continue;
     const parent = heading.parentElement!;
     const ps = getComputedStyle(parent);
@@ -432,13 +493,21 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // nested-frame: a frame hugging a frame, a lighter framed surface inside one, or corners that don't nest. An Ouro
   // surface layer is its parent's own paint, never a frame inside it.
   const isLayer = (el: Element) => el.hasAttribute("data-ouro-surface") || el.hasAttribute("data-ouro-avatar-surface");
-  const framed = visible.filter((el) => frameOf(el) !== null);
+  const floatingFrom = (inner: Element, outer: Element) => {
+    let popup = false, positioned = false;
+    for (let node: Element | null = inner; node && node !== outer; node = node.parentElement) {
+      popup ||= node.matches('[role=tooltip], [role=status], [popover], [data-ouro=popover]');
+      positioned ||= /absolute|fixed/.test(getComputedStyle(node).position);
+    }
+    return popup && positioned;
+  };
+  const framed = stackingOnly ? [] : visible.filter((el) => frameOf(el) !== null);
   const reported = new Set<Element>();
   for (const outer of framed) {
     if (optedOut(outer, "nested-frame")) continue;
     const o = outer.getBoundingClientRect();
     for (const inner of framed) {
-      if (inner === outer || !outer.contains(inner) || reported.has(inner) || isLayer(inner) || optedOut(inner, "nested-frame")) continue;
+      if (inner === outer || !outer.contains(inner) || reported.has(inner) || isLayer(inner) || floatingFrom(inner, outer) || optedOut(inner, "nested-frame")) continue;
       const i = inner.getBoundingClientRect();
       const drawn = drawnRect(inner)!;
       if (i.width < 48 || i.height < 32 || drawn.width < 2 || drawn.height < 2) continue;
@@ -508,32 +577,42 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
   // A radius as drawn: CSS shrinks one larger than half the box (a pill's 9999px) to that half.
-  const radiusOf = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    return Math.min(px(getComputedStyle(el).borderTopLeftRadius), r.width / 2, r.height / 2);
-  };
-  for (const outer of legacyCorners ? visible : []) {
+  const corners = ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"] as const;
+  const radiusOf = (style: CSSStyleDeclaration, rect: DOMRect, corner: typeof corners[number]) =>
+    Math.min(px(style[corner]), rect.width / 2, rect.height / 2);
+  for (const outer of legacyCorners && !stackingOnly ? visible : []) {
     const os = getComputedStyle(outer);
-    const radius = radiusOf(outer);
+    const o = outer.getBoundingClientRect();
+    const radii = corners.map((corner) => radiusOf(os, o, corner));
     // Only a corner people see: a visible frame or fill, which doesn't clip what is in it, around a child near enough
     // its corner (under half the radius in) for the two curves to read as one shape.
-    if (radius < 6 || /hidden|clip/.test(os.overflow) || !filled(outer) || optedOut(outer, "nested-frame")) continue;
-    const o = outer.getBoundingClientRect();
+    if (radii.every((radius) => radius < 6) || /hidden|clip/.test(os.overflow) || !filled(outer) || optedOut(outer, "nested-frame")) continue;
     for (const inner of outer.children) {
-      if (reported.has(inner) || isLayer(inner) || optedOut(inner, "nested-frame") || !shown(inner) || !edged(inner)) continue;
+      if (reported.has(inner) || isLayer(inner) || floatingFrom(inner, outer) || optedOut(inner, "nested-frame") || !shown(inner) || !edged(inner)) continue;
       const i = inner.getBoundingClientRect();
-      const inset = Math.max(0, Math.min(i.top - o.top, i.left - o.left));
-      if (inset >= radius / 2) continue;
-      const own = radiusOf(inner);
-      const want = Math.max(0, radius - inset);
-      if (Math.abs(own - want) > Math.max(2, radius * 0.25)) {
-        reported.add(inner);
-        issues.push({
-          ref: ref(inner),
-          rule: "nested-frame",
-          element: `${describe(inner)} in ${describe(outer)}`,
-          detail: `corner radius ${Math.round(own)}px, ${Math.round(inset)}px inside a ${Math.round(radius)}px corner: the corners nest at ${Math.round(want)}px`,
-        });
+      const distances: [number, number][] = [
+        [i.left - o.left, i.top - o.top],
+        [o.right - i.right, i.top - o.top],
+        [o.right - i.right, o.bottom - i.bottom],
+        [i.left - o.left, o.bottom - i.bottom],
+      ];
+      for (const [index, corner] of corners.entries()) {
+        const radius = radii[index]!;
+        const [horizontal, vertical] = distances[index]!;
+        if (radius < 6 || Math.max(horizontal, vertical) >= radius / 2) continue;
+        const inset = Math.max(0, Math.min(horizontal, vertical));
+        const own = radiusOf(getComputedStyle(inner), i, corner);
+        const want = Math.max(0, radius - inset);
+        if (Math.abs(own - want) > Math.max(2, radius * 0.25)) {
+          reported.add(inner);
+          issues.push({
+            ref: ref(inner),
+            rule: "nested-frame",
+            element: `${describe(inner)} in ${describe(outer)}`,
+            detail: `corner radius ${Math.round(own)}px, ${Math.round(inset)}px inside a ${Math.round(radius)}px corner: the corners nest at ${Math.round(want)}px`,
+          });
+          break;
+        }
       }
     }
   }
@@ -603,8 +682,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   };
   // A hairline under 2px is too thin for `visible`, which wants a box a person can see whole, so it is found on its own.
   const thin = all.filter((el) => {
-    const r = el.getBoundingClientRect();
-    return Math.min(r.width, r.height) > 0 && Math.min(r.width, r.height) < 2 && Math.max(r.width, r.height) >= 16 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const r = rectOf(el);
+    return Math.min(r.width, r.height) > 0 && Math.min(r.width, r.height) < 2 && Math.max(r.width, r.height) >= 16 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && drawnRect(el) !== null;
   });
   for (const el of [...visible, ...thin]) {
     const table = el.closest("table");
@@ -640,6 +719,34 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   }
   const paired = new Set<Element>();
   const bars = visible.filter((el) => /sticky|fixed/.test(getComputedStyle(el).position) && rgba(getComputedStyle(el).backgroundColor)[3] >= 0.9);
+  const plane = (el: Element) => el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]');
+  const passesSticky = (fixed: Line, moving: Line) => {
+    for (let sticky: Element | null = fixed.el; sticky; sticky = sticky.parentElement) {
+      const style = getComputedStyle(sticky);
+      if (style.position !== "sticky") continue;
+      for (let scroll = sticky.parentElement; scroll; scroll = scroll.parentElement) {
+        const s = getComputedStyle(scroll);
+        if (!/auto|scroll/.test(fixed.across ? s.overflowY : s.overflowX)) continue;
+        const offset = fixed.across ? scroll.scrollTop : scroll.scrollLeft;
+        const extent = fixed.across ? scroll.scrollHeight - scroll.clientHeight : scroll.scrollWidth - scroll.clientWidth;
+        if (offset <= 0 || extent <= 1 || !scroll.contains(moving.el) || sticky.contains(moving.el)) break;
+        let movingWithScroll = true;
+        for (let node: Element | null = moving.el; node && node !== scroll; node = node.parentElement) {
+          if (/sticky|fixed/.test(getComputedStyle(node).position)) { movingWithScroll = false; break; }
+        }
+        if (!movingWithScroll) break;
+        const box = sticky.getBoundingClientRect();
+        const port = scroll.getBoundingClientRect();
+        const start = parseFloat(fixed.across ? style.top : style.left);
+        const end = parseFloat(fixed.across ? style.bottom : style.right);
+        const near = fixed.across ? box.top - port.top - scroll.clientTop : box.left - port.left - scroll.clientLeft;
+        const far = fixed.across ? port.top + scroll.clientTop + scroll.clientHeight - box.bottom : port.left + scroll.clientLeft + scroll.clientWidth - box.right;
+        if ((Number.isFinite(start) && Math.abs(near - start) <= 1) || (Number.isFinite(end) && Math.abs(far - end) <= 1)) return true;
+        break;
+      }
+    }
+    return false;
+  };
   for (const across of [true, false]) {
     const run = lines.filter((l) => l.across === across).sort((a, b) => a.near - b.near);
     for (const [i, a] of run.entries()) {
@@ -648,7 +755,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         if (gap > lineGapPx) break;
         const overlap = Math.min(a.to, b.to) - Math.max(a.from, b.from);
         const pair = a.el !== b.el && gap >= 0 && (dividers.has(a.el) || dividers.has(b.el)) && !paired.has(a.el) && !paired.has(b.el);
-        if (!pair || overlap < Math.max(24, Math.min(a.to - a.from, b.to - b.from) * 0.5)) continue;
+        if (!pair || plane(a.el) !== plane(b.el) || overlap < Math.max(24, Math.min(a.to - a.from, b.to - b.from) * 0.5) ||
+          passesSticky(a, b) || passesSticky(b, a)) continue;
         // Each line has to be on top where they run together: one under a sticky bar or an opaque layer isn't seen, but
         // a glass or translucent one still shows it. Off the screen nothing can be hit, so only the page's sticky and
         // fixed bars are looked for there. A hit test lands on a whole pixel, so the line is tried at the pixels its
@@ -693,7 +801,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const scrollX = /auto|scroll/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1;
     const scrollY = /auto|scroll/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
     const mask = s.maskImage || "none";
-    if ((!scrollX && !scrollY) || (mask !== "none" && (!/gradient\(/.test(mask) || gradientFades(mask)))) continue;
+    if ((!scrollX && !scrollY) || (mask !== "none" && !/gradient\(/.test(mask))) continue;
     if (el.tabIndex >= 0 && el.children.length === 1 && el.firstElementChild?.matches("img, video, canvas")) continue;
     const surface = surfaceOf(el);
     if (!surface) continue;
@@ -730,6 +838,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const cut = sideNames.filter((side) => {
       const horizontal = side === "top" || side === "bottom";
       if (horizontal ? !scrollY : !scrollX) return false;
+      if (maskFadesEdge(mask, side)) return false;
       const edge = side === "top" ? top : side === "right" ? right : side === "bottom" ? bottom : left;
       const limit = horizontal ? innerHeight : innerWidth;
       if (edge <= 1 || edge >= limit - 1 || visibleEdge(el, side, surface) || enclosingEdge(side, edge)) return false;
@@ -758,8 +867,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       };
       const crossing = textRects.some(crosses) || content.some((child) => {
         const r = child.getBoundingClientRect();
-        const d = drawnRect(child)!;
-        if (d.width < 1 || d.height < 1) return false;
+        const d = drawnRect(child);
+        if (!d || d.width < 1 || d.height < 1) return false;
         return crosses(r) && !clippedBefore(child) && (horizontal ? d.top <= edge + 1 && d.bottom >= edge - 1 : d.left <= edge + 1 && d.right >= edge - 1);
       });
       if (!crossing) return false;
@@ -922,7 +1031,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const borderAt = (hit: Element, pane: Element, edge: number, borderSide: typeof side | typeof other, surface: number[] | null) => {
           if (!surface) return false;
           for (let node: Element | null = hit; node && pane.contains(node); node = node.parentElement) {
-            const r = drawnRect(node)!;
+            const r = drawnRect(node);
+            if (!r) continue;
             const onEdge = borderSide === "right" ? r.right : borderSide === "left" ? r.left : borderSide === "bottom" ? r.bottom : r.top;
             const length = across ? Math.min(r.right, to) - Math.max(r.left, from) : Math.min(r.bottom, to) - Math.max(r.top, from);
             if (Math.abs(onEdge - edge) <= 1 && length >= 160 && visibleEdge(node, borderSide, surface)) return true;
@@ -947,7 +1057,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
               const innerHit = across ? document.elementFromPoint(along, deep) : document.elementFromPoint(deep, along);
               if (!edgeHit || !innerHit || !pane.contains(edgeHit) || !pane.contains(innerHit)
                 || optedOut(edgeHit, "pane-edge") || optedOut(innerHit, "pane-edge")) return false;
-              const control = innerHit.closest("button, input, select, textarea, [role=button], [role=textbox], [contenteditable=true]");
+              const control = innerHit.closest("a[href], button, input, select, textarea, [role=button], [role=link], [role=textbox], [contenteditable=true]");
               if (control && pane.contains(control)) return false;
               for (let frame: Element | null = innerHit; frame && frame !== pane; frame = frame.parentElement) {
                 if (!frame.querySelector("h1, h2, h3, h4, h5, h6, [role=heading]")
@@ -971,6 +1081,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       }
     }
   }
+
+  if (stackingOnly) return finish();
 
   // count-badge: a count on a small filled pill laid over something (a bell, an avatar, a tab): clipped by a box around
   // it, off-centre on its numerals as the eye reads them (their ink, not their line box), or set at another offset from
@@ -1274,24 +1386,6 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
 
-  // person-shape: a person's picture, a presence dot and a group's "+N" chip each take the avatar's standard squircle, read from the
-  // computed radius against the shorter side (a circle is a half; the avatar's squircle is 0.44 for a person and 0.24 for a team or an agent).
-  for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-avatar-surface], [data-ouro-avatar-presence], [data-ouro-avatar-more], [data-ouro-person-shape]")) {
-    const box = el.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0 || !el.checkVisibility({ visibilityProperty: true }) || optedOut(el, "person-shape")) continue;
-    // A presence dot the Avatar draws as its own squircle path has no radius to measure.
-    if (el.hasAttribute("data-ouro-avatar-presence") && el.querySelector("[data-ouro-presence-shape]") !== null) continue;
-    const owner = el.closest<HTMLElement>('[data-ouro="avatar"]');
-    const team = owner !== null && ["square", "agent"].includes(owner.dataset["shape"] ?? "") && el.hasAttribute("data-ouro-avatar-surface");
-    const wanted = team ? 0.24 : 0.44;
-    const s = getComputedStyle(el);
-    const side = Math.min(box.width, box.height);
-    const ratio = Math.max(...[s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].map((value) => (value.endsWith("%") ? parseFloat(value) / 100 : px(value) / side)));
-    if (Math.abs(ratio - wanted) <= 0.03) continue;
-    const what = ratio >= 0.49 ? "a circle" : `a radius of ${(ratio * 100).toFixed(0)}% of its side`;
-    issues.push({ ref: ref(el), rule: "person-shape", element: `${describe(el)}${quoted(el)}`, detail: `${what} where the avatar's squircle is ${(wanted * 100).toFixed(0)}%: take the Avatar component's corner shape (rounded-[${(wanted * 100).toFixed(0)}%] with corner-shape: squircle), not rounded-full or a radius of its own` });
-  }
-
   // squircle-missing: only where the engine can't draw corner-shape itself.
   for (const el of cornerShape ? [] : visible) {
     const s = getComputedStyle(el);
@@ -1303,7 +1397,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (radius < squirclePx || radius >= half - 0.5 || s.clipPath !== "none" || optedOut(el, "squircle-missing") || !filled(el)) continue;
     issues.push({ ref: ref(el), rule: "squircle-missing", element: `${describe(el)}${quoted(el)}`, detail: `${Math.round(radius)}px plain circular radius on a ${Math.round(box.width)}x${Math.round(box.height)} surface, in an engine without corner-shape: add squircleCorners() to your build's PostCSS plugins, or clip the surface to a squircle with clip-path` });
   }
-  return issues;
+  return finish();
 }
 
 // baked-corner, first half: the pictures and videos worth reading, with how round their drawn corners are (their own

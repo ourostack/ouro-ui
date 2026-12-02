@@ -1,5 +1,9 @@
 [
   {
+    "rule": "clearance",
+    "summary": "Painted elements too close together, text spilling or clipped, or paint crossing a focus ring; findings name the gap and the fix."
+  },
+  {
     "rule": "hidden-animation",
     "summary": "A running endless animation on an invisible element or an element with an empty box; pause or remove it while hidden, and resume it when shown."
   },
@@ -71,10 +75,6 @@
   {
     "rule": "count-badge",
     "summary": "A count badge on an icon that is clipped by a box around it, whose numerals sit off its middle, or that sits at another offset from its icon than the page's other badges."
-  },
-  {
-    "rule": "person-shape",
-    "summary": "A person's picture, presence dot or group count chip drawn as a circle or with a radius of its own, not the Avatar component's squircle."
   },
   {
     "rule": "pointer-not-control",

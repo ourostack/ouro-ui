@@ -279,9 +279,11 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
       .replace(/:(?:where|is)\(\s*\.dark\s*,\s*\.dark\s+\*\s*\)/g, "")
       .replace(/\.dark(?![\w\\-])/g, "")
       .replace(/\[data-theme(?:[~|^$*]?=(?:"[^"]*"|'[^']*'|[^\]]*))?\]/g, "");
-  const plain = (selector: string) =>
+  const withoutPseudoElements = (selector: string) =>
     unscoped(selector)
-      .replace(/::?(?:before|after|placeholder|selection|marker|backdrop|first-line|first-letter|file-selector-button|-webkit-[a-z-]+|-moz-[a-z-]+)(?![\w-])/g, "")
+      .replace(/::?(?:before|after|placeholder|selection|marker|backdrop|first-line|first-letter|file-selector-button|-webkit-[a-z-]+|-moz-[a-z-]+)(?![\w-])/g, "");
+  const plain = (selector: string) =>
+    withoutPseudoElements(selector)
       .replace(/:(?:hover|focus|focus-visible|focus-within|active|visited|target)(?![\w-])/g, "")
       .replace(/^\s*[>+~]\s*/, "");
 
@@ -370,6 +372,28 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   }
 
   const seen = new Set<string>();
+  const watched = ((window as unknown as { __ouroCheckThemeAttributes?: Set<string> }).__ouroCheckThemeAttributes ??= new Set<string>());
+  const watchSelector = (selector: string) => {
+    if (selector.includes(".")) watched.add("class");
+    if (selector.includes("#")) watched.add("id");
+    for (const [, attribute] of selector.matchAll(/(?<!\\)\[\s*([^\s~|^$*!=\]]+)/g)) {
+      watched.add(attribute!.includes("\\") ? "*" : attribute!.toLowerCase());
+    }
+    if (/:lang\(/.test(selector)) watched.add("lang");
+    if (/:dir\(/.test(selector)) watched.add("dir");
+    if (/:(?:checked|indeterminate|valid|invalid|user-valid|user-invalid|placeholder-shown|read-only|read-write|enabled|disabled|required|optional|open)\b/.test(selector)) watched.add("$form");
+  };
+  const watchDefinitions = (value: string, visited = new Set<string>(), depth = 0) => {
+    for (const name of names(value)) {
+      if (depth >= 4 || visited.has(name) || tokenVar(name) || themeVars.has(name)) continue;
+      visited.add(name);
+      for (const definition of defs.get(name) ?? []) {
+        watchSelector(definition.selector);
+        if (/:(?:hover|focus|focus-visible|focus-within|active|visited|target)(?![\w-])/.test(definition.selector)) watched.add("$dynamic");
+        watchDefinitions(definition.value, visited, depth + 1);
+      }
+    }
+  };
   try {
     for (const { rule, layer, selector } of found) {
       if (layer === "theme" || layer === "base" || layer === "squircle-corners") continue;
@@ -391,11 +415,18 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
         if (fallback || seen.has(key)) continue;
         const fixed = kind.fixed(value, property);
         if (!fixed && !throughOwn(value, ownFixed, null)) continue;
+        watchSelector(selector);
+        if (!fixed) watchDefinitions(value);
         let elements: Element[];
         try {
           elements = [...document.querySelectorAll(plain(selector) || "*")];
         } catch {
-          continue;
+          try {
+            elements = [...document.querySelectorAll(withoutPseudoElements(selector) || "*")];
+            if (/:(?:hover|focus|focus-visible|focus-within|active|visited|target)(?![\w-])/.test(selector)) watched.add("$dynamic");
+          } catch {
+            continue;
+          }
         }
         // A utility on an Ouro component's own element is the component's; a drawing's fills are its picture's.
         let held = "";

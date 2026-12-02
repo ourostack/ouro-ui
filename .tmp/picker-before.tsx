@@ -1,0 +1,1220 @@
+"use client";
+
+import {
+  cloneElement,
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
+import { announce } from "@/registry/ouro/lib/ouro/announce";
+import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open-mode";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
+import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "./popover-before";
+import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
+import { Emoji, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
+import { catalogueIndex, emojiToken } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
+import {
+  barButtonClass,
+  barClass,
+  bodyClass,
+  cellClass,
+  COLUMNS,
+  emojiSkinTones,
+  FIRST_CELLS,
+  fillCount,
+  gridClass,
+  headingClass,
+  matchEmoji,
+  panelClass,
+  previewClass,
+  previewGlyphClass,
+  quickClass,
+  scrollerClass,
+  skinToneNames as defaultSkinToneNames,
+  stepInRow,
+  toned,
+  toneOptionClass,
+  type EmojiSkinTone,
+} from "./picker-before-styles";
+
+export type { EmojiSkinTone } from "./picker-before-styles";
+
+/** One emoji the picker offers: the character, its name and the words that find it. */
+export interface EmojiPickerEmoji {
+  /** The emoji as text, drawn with the platform's own emoji font: `"👍"`. */
+  emoji: string;
+  /** Its name, which screen readers hear and the search matches: `"thumbs up"`. */
+  name: string;
+  /** More words the search matches: `["like", "yes", "approve"]`. */
+  keywords?: readonly string[] | undefined;
+  /**
+   * It comes in skin tones. `true` puts Unicode's tone modifier after its first character
+   * (right for one person or hand, such as 👍 or 🧑‍💻); for an emoji where that is not
+   * right, such as two people holding hands, list its five toned forms, light to dark.
+   *
+  
+ * @claim "list its five toned forms" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker skin tones > puts the tone into what it chooses, by Unicode's modifier or the toned forms the app listed)
+   */
+  skinTones?: boolean | readonly string[] | undefined;
+}
+
+/** Draws an emoji in the given skin tone: `renderEmoji`. */
+export type EmojiRender = (item: EmojiPickerEmoji, skinTone: EmojiSkinTone) => ReactNode;
+
+/** A category of emoji: its name, the icon its button shows, and its emoji in order. */
+export interface EmojiPickerCategory {
+  /** The category's name, shown as its heading and read for its button: `"Smileys"`. Unique within the picker. */
+  label: string;
+  /** What its button in the category bar shows: an icon element or image. Defaults to its first emoji, drawn by `renderEmoji` when given. */
+  icon?: ReactNode;
+  /** The category's emoji, in the order they show. */
+  emoji: readonly EmojiPickerEmoji[];
+}
+
+/** What `onSelect` receives: the emoji chosen, in the skin tone it was chosen in. */
+export interface EmojiPickerSelection {
+  /** The emoji as text, in the chosen skin tone when it has tones: `"👍🏽"`. */
+  emoji: string;
+  /** Its name: `"thumbs up"`. */
+  name: string;
+  /** The skin tone it was chosen in; `"default"` for an emoji without tones. */
+  skinTone: EmojiSkinTone;
+  /** The entry from `categories`, `frequent` or `quick` that was chosen, as the app passed it. */
+  item: EmojiPickerEmoji;
+}
+
+/** What `onSelect` receives from a picker with a `catalogue`: the emoji chosen, in the skin tone it was chosen in. */
+export interface EmojiPickerCatalogueSelection {
+  /** The emoji's id, or its tone's id when it was chosen in a skin tone: `"thumbs-up-tone3"`. Keep it to react with, or among the person's frequently used emoji. */
+  id: string;
+  /** Its name: `"Thumbs up"`. */
+  name: string;
+  /**
+   * The text to put into a message for it, `:shortcode:` (its first shortcode, else its id, and
+   * in a tone the tone's id), which `EmojiText` draws as the image: `":party:"`.
+   *
+  
+ * @claim "which `EmojiText` draws as the image" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > chooses an emoji: onSelect gets its id, name, token, tone and catalogue item, and the token draws as its image)
+   */
+  token: string;
+  /** The skin tone it was chosen in; `"default"` for an emoji without tones. */
+  skinTone: EmojiSkinTone;
+  /** The catalogue's emoji, as the app passed it. */
+  item: EmojiItem;
+}
+
+/** The props an EmojiPicker takes whichever emoji it offers and however it opens. */
+export interface EmojiPickerBaseProps {
+  /** What the picker is for, which names it for screen readers: `"Add a reaction"`, `"Insert emoji"`. Required. */
+  label: string;
+  /**
+   * The skin tone the emoji show in, when you keep it (in the person's settings, say). Pair it
+   * with `onSkinToneChange`. Without it, the picker remembers the tone while it is mounted.
+   */
+  skinTone?: EmojiSkinTone | (string & { 'Use "default", "light", "medium-light", "medium", "medium-dark" or "dark"': never }) | undefined;
+  /** Called with the new skin tone when the person picks one, so the app can keep it. */
+  onSkinToneChange?: ((skinTone: EmojiSkinTone) => void) | undefined;
+  /**
+   * `auto`, the default, is a popover from 640px up and a bottom sheet below. `popover` stays
+   * beside the trigger at every width; `sheet` is always a bottom sheet.
+   * @default "auto"
+  
+ * @claim "a popover from 640px up" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker opening and closing > is a bottom sheet below 640px, filling its width, and a popover from 640px up)
+  
+ * @claim "beside the trigger at every width" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker opening and closing > stays a popover on a phone with presentation popover, and falls back to it for an unknown presentation)
+  
+ * @claim "is always a bottom sheet" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker opening and closing > is a sheet at every width with presentation sheet)
+   */
+  presentation?: PopoverPresentation | (string & { 'Use "auto", "popover" or "sheet"': never }) | undefined;
+  /**
+   * The side of the trigger the popover sits on; it flips when there is no room. @default "bottom"
+   *
+  
+ * @claim "it flips when there is no room" https://base-ui.com/react/components/popover verify:urlOk(https://base-ui.com/react/components/popover)
+   */
+  side?: PopoverSide | (string & { 'Use "top", "bottom", "left" or "right"': never }) | undefined;
+  /** How the popover lines up with the trigger along that side. @default "center" */
+  align?: PopoverAlign | (string & { 'Use "start", "center" or "end": left is "start", right is "end"': never }) | undefined;
+  /** The search field's label and placeholder. @default "Search emoji" */
+  searchLabel?: string | undefined;
+  /** The heading of the frequently used emoji. @default "Frequently used" */
+  frequentLabel?: string | undefined;
+  /** What screen readers hear for the `quick` row. @default "Quick reactions" */
+  quickLabel?: string | undefined;
+  /** What screen readers hear for the category bar. @default "Categories" */
+  categoriesLabel?: string | undefined;
+  /** The name of the skin tone button and its choices. @default "Skin tone" */
+  skinToneLabel?: string | undefined;
+  /**
+   * The name of each skin tone, for other languages.
+   * @default { default: "Default", light: "Light", "medium-light": "Medium-light", medium: "Medium", "medium-dark": "Medium-dark", dark: "Dark" }
+  
+ * @claim "name of each skin tone" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker labels > takes every word it shows or speaks from its props, for other languages)
+   */
+  skinToneNames?: Readonly<Record<EmojiSkinTone, string>> | undefined;
+  /** The heading of the search results, also announced as they change; `{count}` is the number found. @default "{count} emoji" */
+  resultsLabel?: string | undefined;
+  /** What shows, and is announced, when nothing matches the search. @default "No emoji found" */
+  noResultsLabel?: string | undefined;
+  /** The label of the popover's close button, which only screen-reader and keyboard users see. @default "Close" */
+  closeLabel?: string | undefined;
+  /** Layout only, applied to the panel inside the popover: width (`w-full`). Appearance classes warn in development. */
+  className?: string | undefined;
+
+  /** Not a prop. A chosen emoji calls `onSelect`: `<EmojiPicker onSelect={(selection) => insert(selection.emoji)}>`. */
+  onEmojiSelect?: { 'Use onSelect={(selection) => insert(selection.emoji)}': never };
+  /** Not a prop. A chosen emoji calls `onSelect`: `<EmojiPicker onSelect={(selection) => insert(selection.emoji)}>`. */
+  onEmojiClick?: { 'Use onSelect={(selection) => insert(selection.emoji)}': never };
+  /** Not a prop. The emoji come by category in `categories`: `<EmojiPicker categories={[{ label, emoji }]}>`. */
+  data?: { 'Use categories={[{ label: "Smileys", emoji: [{ emoji, name }] }]}': never };
+  /** Not a prop. Ouro UI uses `open` with `onOpenChange`: `<EmojiPicker open={open} onOpenChange={setOpen} anchor={buttonRef}>`. */
+  isOpen?: { 'Use <EmojiPicker open={open} onOpenChange={setOpen} anchor={buttonRef}>': never };
+  /** Not a prop. `onOpenChange(false)` fires on close: `<EmojiPicker open={open} onOpenChange={setOpen} anchor={buttonRef}>`. */
+  onClose?: { 'Use <EmojiPicker open={open} onOpenChange={setOpen} anchor={buttonRef}>': never };
+}
+
+/** An EmojiPicker of the platform's own emoji: the app passes them by category as text. */
+export type EmojiPickerUnicodeProps = {
+  /**
+   * Every emoji the picker offers, by category, in order. The app supplies them, so it picks the set, the names and the language.
+   *
+  
+ * @claim "Every emoji the picker offers" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
+   */
+  categories: readonly EmojiPickerCategory[];
+  /** The person's frequently used emoji, which the app keeps. Shown first, under `frequentLabel`, with its own button in the category bar. */
+  frequent?: readonly EmojiPickerEmoji[] | undefined;
+  /** A row of emoji above the categories for a single press, such as the quick reactions on a message. */
+  quick?: readonly EmojiPickerEmoji[] | undefined;
+  /**
+   * Draws an emoji in the grid, the quick row, the preview, the category buttons (each
+   * category's first emoji) and the skin tone choice (the first emoji with tones), for an app with its own emoji art:
+   * return an image 1em square, so it takes the size of the text, with an empty `alt` (the button
+   * already has the emoji's name). Pass a function that stays the same between renders, so moving
+   * focus redraws only the emoji it leaves and reaches. Without it, the picker shows the
+   * platform's own glyphs, in the skin tone in use.
+   *
+  
+ * @claim "the category buttons (each" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > draws the platform's emoji categories' icons and skin tones with renderEmoji, kept still)
+  
+ * @claim "Draws an emoji in the grid, the quick row" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > draws each emoji with renderEmoji in the skin tone in use, keeping its name for screen readers)
+   */
+  renderEmoji?: EmojiRender | undefined;
+  /**
+   * Called with the chosen emoji when the person presses one, or presses Enter in the search
+   * for its first result; the picker then closes. The event comes second, so the app can check
+   * `event.isTrusted` before it acts.
+   */
+  onSelect: (selection: EmojiPickerSelection, event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
+  /** Not with `categories`. Remove `categories`, `frequent` and `quick` to offer an image catalogue's emoji instead. */
+  catalogue?: never;
+  /** Not with `categories`. A placeholder stands in for a catalogue's pictures; `renderEmoji` draws your own art. */
+  placeholder?: never;
+};
+
+/**
+ * An EmojiPicker of an image catalogue's emoji, the app's own set: it draws only the
+ * catalogue's images, never the platform's emoji font, and takes frequently used and quick
+ * emoji by id.
+ *
+ * @claim "it draws only the" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > draws only the catalogue's images, each named by its emoji's name, with the custom category labelled by the app)
+ */
+export type EmojiPickerCatalogueProps = {
+  /**
+   * The emoji the picker offers, as images, by category, in order: a standard set, and an
+   * organization's custom emoji in a category of their own. The search matches their names,
+   * shortcodes and keywords.
+   *
+  
+ * @claim "The search matches their names" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > searches by shortcode, with or without colons, by keyword and by the emoji's text)
+   */
+  catalogue: EmojiCatalogue;
+  /**
+   * The ids of the person's frequently used or recent emoji, which the app keeps (a tone's id
+   * shows its emoji). Shown first, under `frequentLabel`. An id the catalogue no longer has is
+   * left out.
+   *
+  
+ * @claim "An id the catalogue no longer has is" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > shows frequently used and quick emoji by id, leaving out ids the catalogue lacks)
+   */
+  frequent?: readonly string[] | undefined;
+  /** The ids of a row of emoji above the categories for a single press, such as the quick reactions on a message. */
+  quick?: readonly string[] | undefined;
+  /**
+   * Shows in each emoji's place until its picture has loaded and decoded, as `Emoji`'s
+   * `placeholder`: an image's address, or an element. The picker passes it to every emoji it
+   * draws: the grid, the quick row, the preview, the category buttons and the skin tones. Pass
+   * a value that stays the same between renders (an address, or an element made once), so the
+   * grid is not redrawn while the app renders.
+   *
+  
+ * @claim "Shows in each emoji's place until" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > passes its placeholder to every emoji it draws, each picture keeping its emoji's name, until each picture has decoded)
+  
+ * @claim "The picker passes it to every" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > passes its placeholder to every emoji it draws, each picture keeping its emoji's name, until each picture has decoded)
+   */
+  placeholder?: string | ReactElement | undefined;
+  /**
+   * Called with the chosen emoji when the person presses one, or presses Enter in the search
+   * for its first result; the picker then closes. The event comes second, so the app can check
+   * `event.isTrusted` before it acts.
+   */
+  onSelect: (selection: EmojiPickerCatalogueSelection, event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
+  /** Not with `catalogue`. The emoji come from the catalogue: remove `categories`. */
+  categories?: never;
+  /** Not with `catalogue`. The picker draws the catalogue's images. */
+  renderEmoji?: never;
+};
+
+/** How an uncontrolled EmojiPicker opens: `trigger` opens and closes it. */
+export type EmojiPickerTriggerOpening = {
+  /** The element that opens and closes the picker, usually an icon Button: `trigger={<Button aria-label="Add a reaction">…</Button>}`. */
+  trigger: ReactElement;
+  /** Not with `trigger`. Remove `trigger` to control the picker with `open`, `onOpenChange` and `anchor`. */
+  open?: TriggerOrOpen;
+  /** Not with `trigger`. Remove `trigger` to control the picker with `open`, `onOpenChange` and `anchor`. */
+  onOpenChange?: never;
+  /** Not with `trigger`. The picker sits beside its trigger. */
+  anchor?: never;
+};
+
+/** How a controlled EmojiPicker opens: you own `open`, update it in `onOpenChange`, and say what it points at with `anchor`. */
+export type EmojiPickerControlledOpening = {
+  /** Whether the picker is open. */
+  open: boolean;
+  /** Called with `false` when the person dismisses the picker (Escape, an outside press, the close button) or chooses an emoji. */
+  onOpenChange: (open: boolean) => void;
+  /** The element the picker points at, usually the button that toggles it: `anchor={buttonRef}`. */
+  anchor: RefObject<HTMLElement | null>;
+  /** Not with `open`. Remove `open`, `onOpenChange` and `anchor` to let a trigger open the picker. */
+  trigger?: never;
+};
+
+/** An uncontrolled EmojiPicker of the platform's emoji: `trigger` opens and closes it. */
+export type EmojiPickerWithTriggerProps = EmojiPickerBaseProps & EmojiPickerUnicodeProps & EmojiPickerTriggerOpening;
+
+/** A controlled EmojiPicker of the platform's emoji: you own `open`, update it in `onOpenChange`, and say what it points at with `anchor`. */
+export type EmojiPickerControlledProps = EmojiPickerBaseProps & EmojiPickerUnicodeProps & EmojiPickerControlledOpening;
+
+/** An uncontrolled EmojiPicker of an image catalogue's emoji: `trigger` opens and closes it. */
+export type EmojiPickerCatalogueWithTriggerProps = EmojiPickerBaseProps & EmojiPickerCatalogueProps & EmojiPickerTriggerOpening;
+
+/** A controlled EmojiPicker of an image catalogue's emoji: you own `open`, update it in `onOpenChange`, and say what it points at with `anchor`. */
+export type EmojiPickerCatalogueControlledProps = EmojiPickerBaseProps & EmojiPickerCatalogueProps & EmojiPickerControlledOpening;
+
+/**
+ * Props for {@link EmojiPicker}: the emoji, by `categories` or an image `catalogue`, and either
+ * `trigger`, or `open` with `onOpenChange` and `anchor`.
+ */
+export type EmojiPickerProps = EmojiPickerWithTriggerProps | EmojiPickerControlledProps | EmojiPickerCatalogueWithTriggerProps | EmojiPickerCatalogueControlledProps;
+
+type TriggerProps = {
+  ref?: Ref<HTMLElement> | undefined;
+  onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
+};
+
+const categoriesFix = '<EmojiPicker label="Add a reaction" categories={[{ label: "Smileys", emoji: [{ emoji: "😀", name: "grinning face" }] }]} onSelect={react}>';
+const catalogueFix = '<EmojiPicker label="Add a reaction" catalogue={{ categories: [{ id: "smileys", label: "Smileys", items }] }} onSelect={react}>';
+const selectFix = "<EmojiPicker onSelect={(selection) => insert(selection.emoji)}>";
+const controlFix = "<EmojiPicker open={open} onOpenChange={setOpen} anchor={buttonRef}>";
+
+/**
+ * An emoji picker for reactions and for putting emoji into text. It has a search field, a bar
+ * of categories, an optional row of quick reactions, a skin tone choice and a grid of the
+ * platform's own emoji, in a `Popover` that is a bottom sheet on phones. The app passes the
+ * emoji by category, with names and keywords in its own language, and the person's
+ * frequently used ones. With `catalogue` it offers an image catalogue's emoji instead (a
+ * standard set and an organization's custom emoji), drawn only as the catalogue's images, an
+ * animated one playing while it is in focus or under the mouse, and gives `onSelect` the
+ * emoji's id and the `:shortcode:` token to put into text. A catalogue's images are all fetched
+ * as the picker opens, the quick row and the grid's first eight rows first; while the browser asks
+ * to save data, the rest of the grid's wait until they near the screen.
+ *
+ * The search matches the start of any word in an emoji's name, keywords or shortcodes, ignoring
+ * case and accents, and announces how many it found. The grid is one Tab stop: the arrow keys move
+ * through it, Home and End go to the ends of a row (with Ctrl, of the grid), Page Down and
+ * Page Up go to the next and previous category, and Enter chooses. Every emoji is named for
+ * screen readers, and the one in focus shows large with its name under the grid. Choosing one
+ * calls `onSelect` and closes the picker; Escape closes it too.
+ *
+ * A closed picker makes nothing from its emoji, so one in each conversation's reply box costs
+ * next to nothing to mount; the first to open makes what it shows from a catalogue, once for every
+ * picker given that catalogue.
+ *
+ * Use `ReactionBar` instead to show a message's reactions and its few quick ones, with an
+ * EmojiPicker beside it for the rest. Use `Command` instead for a searchable list of actions.
+ *
+ * @claim "A closed picker makes nothing from its" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open)
+ * @group Chat
+ * @see https://ui.ouroboros.bot/docs/emoji-picker
+ *
+ * @example
+ * <EmojiPicker
+ *   label="Add a reaction"
+ *   trigger={<Button variant="plain" aria-label="Add a reaction"><SmileIcon /></Button>}
+ *   categories={categories}
+ *   frequent={frequent}
+ *   quick={quickReactions}
+ *   skinTone={tone}
+ *   onSkinToneChange={setTone}
+ *   onSelect={(selection) => react(message.id, selection.emoji)}
+ * />
+ * <EmojiPicker
+ *   label="Add a reaction"
+ *   trigger={<Button variant="plain" aria-label="Add a reaction"><SmileIcon /></Button>}
+ *   catalogue={catalogue}
+ *   frequent={recentIds}
+ *   quick={["like", "heart", "laugh"]}
+ *   placeholder="/emoji/waiting.svg"
+ *   onSelect={(selection) => react(message.id, selection.id)}
+ * />
+ * @claim "while the browser asks to save data, the rest" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches the grid past its first eight rows only as it nears the screen while the browser asks to save data)
+ * @claim "A catalogue's images are all fetched" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches every image as it opens, the quick row and the grid's first eight rows first, then the rest in order)
+ * @claim "drawn only as the catalogue's images" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > draws only the catalogue's images, each named by its emoji's name, with the custom category labelled by the app)
+ * @claim "an animated one playing while it is in focus" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > plays an animated emoji while it is in focus or under the mouse, and the preview with it)
+ * @claim "Every emoji is named for" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
+ * @claim "the one in focus shows large" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the name of the emoji in focus, or under the mouse, large beside its glyph)
+ * @claim "announces how many it found" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker search > announces how many it found as the count changes, once each, and when nothing matches)
+ * @claim "The grid is one Tab stop" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker keyboard > is one Tab stop that follows focus)
+ * @claim "Page Up go to the next" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker keyboard > goes to the next and previous category with Page Down and Page Up, keeping the column)
+ * @claim "Home and End go to the" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker keyboard > goes to the ends of a row with Home and End, and of the grid with Ctrl)
+ * @claim "calls `onSelect` and closes the picker" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > chooses an emoji with a press: onSelect gets it, its name, its tone and the event, and the picker closes)
+ */
+export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
+  const {
+    label,
+    categories,
+    catalogue,
+    frequent,
+    quick,
+    renderEmoji,
+    placeholder,
+    onSelect,
+    skinTone: skinToneProp,
+    onSkinToneChange,
+    presentation = "auto",
+    side,
+    align,
+    searchLabel = "Search emoji",
+    frequentLabel = "Frequently used",
+    quickLabel = "Quick reactions",
+    categoriesLabel = "Categories",
+    skinToneLabel = "Skin tone",
+    skinToneNames = defaultSkinToneNames,
+    resultsLabel = "{count} emoji",
+    noResultsLabel = "No emoji found",
+    closeLabel = "Close",
+    className,
+    trigger,
+    open,
+    onOpenChange,
+    anchor,
+    // Guard props (hint types), dropped here so they never reach the DOM.
+    onEmojiSelect,
+    onEmojiClick,
+    data,
+    isOpen,
+    onClose,
+  } = props as EmojiPickerBaseProps & {
+    categories?: readonly EmojiPickerCategory[];
+    catalogue?: EmojiCatalogue;
+    frequent?: readonly EmojiPickerEmoji[] | readonly string[];
+    quick?: readonly EmojiPickerEmoji[] | readonly string[];
+    renderEmoji?: EmojiRender;
+    placeholder?: string | ReactElement;
+    onSelect: (selection: EmojiPickerSelection & EmojiPickerCatalogueSelection, event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
+    trigger?: ReactElement;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    anchor?: RefObject<HTMLElement | null>;
+  };
+
+  checkOpenMode("EmojiPicker", "emoji picker", trigger !== undefined, open, onOpenChange);
+
+  const knownTone = skinToneProp === undefined || emojiSkinTones.includes(skinToneProp as EmojiSkinTone);
+  useAppearanceClassNameCheck(
+    "EmojiPicker",
+    className,
+    process.env.NODE_ENV !== "production"
+      ? (token: string) => `remove "${token}"; EmojiPicker takes its colors from the theme`
+      : // Stryker disable next-line StringLiteral: production only; the check never runs there.
+        /* istanbul ignore next @preserve -- production only */ "",
+  );
+  useDevWarnings(
+    "EmojiPicker",
+    process.env.NODE_ENV !== "production"
+      ? () => [
+          !label && ["label is required; it names the picker for screen readers", '<EmojiPicker label="Add a reaction">'],
+          !(catalogue?.categories ?? categories)?.length &&
+            (catalogue ? ["catalogue has no categories; pass the emoji to offer", catalogueFix] : ["categories is empty; pass the emoji to offer", categoriesFix]),
+          !knownTone && [
+            `skinTone="${String(skinToneProp)}" is not a skin tone; use ${emojiSkinTones.map((tone) => `"${tone}"`).join(", ")}`,
+            '<EmojiPicker skinTone="medium">',
+          ],
+          onEmojiSelect !== undefined && ["onEmojiSelect is not a prop", selectFix],
+          onEmojiClick !== undefined && ["onEmojiClick is not a prop", selectFix],
+          data !== undefined && ["data is not a prop; the emoji come by category in categories", categoriesFix],
+          isOpen !== undefined && ["isOpen is not a prop", controlFix],
+          onClose !== undefined && ["onClose is not a prop", controlFix],
+        ]
+      : /* istanbul ignore next @preserve -- production only */ undefined,
+  );
+
+  // The picker owns the open state even with a trigger, so choosing an emoji can close it.
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = open !== undefined;
+  const isOpenNow = controlled ? open : ownOpen;
+  const setOpen = controlled ? onOpenChange! : setOwnOpen;
+
+  const [ownTone, setOwnTone] = useState<EmojiSkinTone>("default");
+  const tone: EmojiSkinTone = skinToneProp === undefined ? ownTone : knownTone ? (skinToneProp as EmojiSkinTone) : "default";
+  const setTone = (next: EmojiSkinTone) => {
+    setOwnTone(next);
+    onSkinToneChange?.(next);
+  };
+
+
+  // A presentation that is not one of Popover's is a popover there, and is no sheet here either.
+  const asSheet = useSheetPresentation(presentation);
+
+  const triggerRef = useRef<HTMLElement>(null);
+  // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
+  const triggerElement = serverElement(trigger);
+  const triggerProps = (triggerElement?.props ?? {}) as TriggerProps;
+  const mergedTriggerRef = useMergedRef(triggerProps.ref, triggerRef);
+  const triggerNode =
+    triggerElement !== undefined &&
+    cloneElement(triggerElement as ReactElement<TriggerProps & { "aria-haspopup"?: string; "aria-expanded"?: boolean }>, {
+      ref: mergedTriggerRef,
+      onClick: (event: MouseEvent<HTMLElement>) => {
+        triggerProps.onClick?.(event);
+        if (!event.defaultPrevented) setOwnOpen(!ownOpen);
+      },
+      "aria-haspopup": "dialog",
+      "aria-expanded": isOpenNow,
+    });
+
+  return (
+    <>
+      {triggerNode}
+      <Popover
+        // Without a label (a development message names the fix), the dialog still has a name.
+        title={label || "Emoji"}
+        hideTitle
+        closeLabel={closeLabel}
+        presentation={presentation}
+        side={side}
+        align={align}
+        className="w-auto p-1"
+        open={isOpenNow}
+        onOpenChange={setOpen}
+        anchor={controlled ? anchor! : triggerRef}
+      >
+        <PickerPanel
+          source={{ catalogue, categories, frequent, quick, renderEmoji, placeholder }}
+          tone={tone}
+          setTone={setTone}
+          asSheet={asSheet}
+          labels={{ searchLabel, frequentLabel, quickLabel, categoriesLabel, skinToneLabel, skinToneNames, resultsLabel, noResultsLabel }}
+          className={className}
+          onChoose={(item, event) => {
+            const skinTone = item.skinTones ? tone : "default";
+            const image = (item as CatalogueEntry).image;
+            onSelect(
+              image
+                ? ({ id: toned(item, tone), name: item.name, token: emojiToken(image, skinTone), skinTone, item: image } as EmojiPickerSelection & EmojiPickerCatalogueSelection)
+                : ({ emoji: toned(item, tone), name: item.name, skinTone, item } as EmojiPickerSelection & EmojiPickerCatalogueSelection),
+              event,
+            );
+            setOpen(false);
+          }}
+        />
+      </Popover>
+    </>
+  );
+}
+
+/**
+ * How soon an emoji's image is fetched: `high` for what shows as the picker opens, `low` for the
+ * rest, in order, and `saved` for the rest while the browser asks to save data, fetched only as it
+ * nears the screen.
+ */
+type GlyphPriority = "high" | "low" | "saved";
+
+/** Whether the browser asks to save data (Save-Data). */
+const savingData = () => Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+/** Draws an emoji in a skin tone, and plays it (`true`), keeps it still (`false`) or lets it play for its button (`undefined`). */
+type GlyphRender = (item: EmojiPickerEmoji, skinTone: EmojiSkinTone, play?: boolean, priority?: GlyphPriority) => ReactNode;
+
+/** A catalogue's emoji as the panel holds it: its id as `emoji`, its tones' ids as its toned forms, and the item to draw. */
+interface CatalogueEntry extends EmojiPickerEmoji {
+  shortcodes: EmojiItem["shortcodes"];
+  text: EmojiItem["text"];
+  image: EmojiItem;
+}
+
+/** The raised hand the skin tone button and its choices show. */
+const hand = { emoji: "✋", skinTones: true };
+
+/** A catalogue item's entry, made once per item, so the cells it fills keep their memo while the app re-renders. */
+const entries = new WeakMap<EmojiItem, CatalogueEntry>();
+function entryOf(item: EmojiItem): CatalogueEntry {
+  let entry = entries.get(item);
+  if (entry === undefined) {
+    entry = {
+      emoji: item.id,
+      name: item.name,
+      keywords: item.keywords,
+      shortcodes: item.shortcodes,
+      text: item.text,
+      skinTones: item.skinTones?.length ? item.skinTones.map((form) => form.id) : undefined,
+      image: item,
+    };
+    entries.set(item, entry);
+  }
+  return entry;
+}
+
+/**
+ * A catalogue's categories as the panel shows them, and the first of their emoji with tones: made once per catalogue, so a
+ * picker that mounts closed (one in each conversation's reply box, say) costs next to nothing after the first.
+ * @claim "A catalogue's categories as the panel" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open)
+ */
+function buildCatalogueContent(catalogue: EmojiCatalogue) {
+  const list = catalogue.categories.map((category) => ({ label: category.label, icon: category.icon, emoji: category.items.map(entryOf) }));
+  return { list, toned: list.flatMap((category) => category.emoji).find((entry) => entry.skinTones) };
+}
+const catalogueContents = new WeakMap<EmojiCatalogue, ReturnType<typeof buildCatalogueContent>>();
+function catalogueContent(catalogue: EmojiCatalogue) {
+  let made = catalogueContents.get(catalogue);
+  if (made === undefined) catalogueContents.set(catalogue, (made = buildCatalogueContent(catalogue)));
+  return made;
+}
+
+/** The emoji a picker offers, as its props give them, for the panel to make into what it shows. */
+interface PickerSource {
+  catalogue: EmojiCatalogue | undefined;
+  categories: readonly EmojiPickerCategory[] | undefined;
+  frequent: readonly EmojiPickerEmoji[] | readonly string[] | undefined;
+  quick: readonly EmojiPickerEmoji[] | readonly string[] | undefined;
+  renderEmoji: EmojiRender | undefined;
+  placeholder: string | ReactElement | undefined;
+}
+
+/**
+ * The panel, with what it shows made from the picker's emoji. Inside the popover, which renders it only while open, so a
+ * picker that mounts closed (one in each conversation's reply box, say) makes nothing.
+ * @claim "Inside the popover, which renders it" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open)
+ */
+function PickerPanel({ source, ...rest }: { source: PickerSource } & Omit<Parameters<typeof Panel>[0], "categories" | "frequent" | "quick" | "render" | "toneGlyph">): JSX.Element {
+  const content = usePickerContent(source.catalogue, source.categories, source.frequent, source.quick, source.renderEmoji, source.placeholder);
+  return <Panel categories={content.categories} frequent={content.frequent} quick={content.quick} render={content.render} toneGlyph={content.toneGlyph} {...rest} />;
+}
+
+/** What the panel shows: the app's categories as they are, or a catalogue's as entries, with the frequent and quick ids found in it. */
+function usePickerContent(
+  catalogue: EmojiCatalogue | undefined,
+  categories: readonly EmojiPickerCategory[] | undefined,
+  frequent: readonly EmojiPickerEmoji[] | readonly string[] | undefined,
+  quick: readonly EmojiPickerEmoji[] | readonly string[] | undefined,
+  renderEmoji: EmojiRender | undefined,
+  placeholder: string | ReactElement | undefined,
+) {
+  // A catalogue's ids stand in as their text, so a new array of the same ids keeps the content.
+  const frequentKey = catalogue ? (frequent as readonly string[] | undefined)?.join("\n") : frequent;
+  const quickKey = catalogue ? (quick as readonly string[] | undefined)?.join("\n") : quick;
+  return useMemo(() => {
+    if (!catalogue) {
+      const given = { categories: categories ?? [], frequent: frequentKey as readonly EmojiPickerEmoji[] | undefined, quick: quickKey as readonly EmojiPickerEmoji[] | undefined };
+      // With the app's own art, the tones show on its first emoji with tones, drawn by it; else on a raised hand.
+      const sample = renderEmoji && [...(given.quick ?? []), ...(given.frequent ?? []), ...given.categories.flatMap((category) => category.emoji)].find((item) => item.skinTones);
+      return {
+        ...given,
+        render: renderEmoji as GlyphRender | undefined,
+        toneGlyph: (tone: EmojiSkinTone): ReactNode => (sample ? renderEmoji!(sample, tone) : toned(hand, tone)),
+      };
+    }
+    const { byId } = catalogueIndex(catalogue);
+    const byIds = (ids: string | undefined) => ids?.split("\n").flatMap((id) => (byId.has(id) ? [entryOf(byId.get(id)!.item)] : []));
+    const { list, toned: firstToned } = catalogueContent(catalogue);
+    const found = { frequent: byIds(frequentKey as string | undefined), quick: byIds(quickKey as string | undefined) };
+    const withTones = <T extends { skinTones?: unknown }>(list: readonly T[] | undefined) => list?.find((entry) => entry.skinTones);
+    const sample = withTones(found.quick) ?? withTones(found.frequent) ?? firstToned;
+    // Draws a catalogue's emoji: its image, in the tone, playing for its button unless told otherwise.
+    const drawCatalogue: GlyphRender = (item, skinTone, play, priority) => (
+      <Emoji
+        item={(item as CatalogueEntry).image}
+        skinTone={skinTone}
+        play={play}
+        placeholder={placeholder}
+        fetchPriority={priority === "saved" ? "low" : priority}
+        // The one place Ouro waits for an image to near the screen: the person asked to save data.
+        loading={priority === "saved" ? "lazy" : undefined}
+      />
+    );
+    return {
+      categories: list,
+      ...found,
+      render: drawCatalogue,
+      // Shown only when some emoji has tones, so there is a sample.
+      toneGlyph: (tone: EmojiSkinTone): ReactNode => drawCatalogue(sample!, tone, false),
+    };
+  }, [catalogue, categories, frequentKey, quickKey, renderEmoji, placeholder]);
+}
+
+/** A run of grid cells: one category, or the search results. */
+interface Section {
+  label: string;
+  icon: ReactNode;
+  items: readonly EmojiPickerEmoji[];
+  /** Where its first emoji is among the grid's cells. */
+  start: number;
+}
+
+/** One row of the grid: the section it is in and the cells it holds. */
+interface Row {
+  section: number;
+  start: number;
+  length: number;
+}
+
+interface PanelLabels {
+  searchLabel: string;
+  frequentLabel: string;
+  quickLabel: string;
+  categoriesLabel: string;
+  skinToneLabel: string;
+  skinToneNames: Readonly<Record<EmojiSkinTone, string>>;
+  resultsLabel: string;
+  noResultsLabel: string;
+}
+
+interface PanelProps {
+  categories: readonly EmojiPickerCategory[];
+  frequent: readonly EmojiPickerEmoji[] | undefined;
+  quick: readonly EmojiPickerEmoji[] | undefined;
+  render: GlyphRender | undefined;
+  toneGlyph: (tone: EmojiSkinTone) => ReactNode;
+  tone: EmojiSkinTone;
+  setTone: (tone: EmojiSkinTone) => void;
+  asSheet: boolean;
+  labels: PanelLabels;
+  className: string | undefined;
+  onChoose: (item: EmojiPickerEmoji, event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
+}
+
+const isRtl = (element: Element) => getComputedStyle(element).direction === "rtl";
+const offersTones = (items: readonly EmojiPickerEmoji[] | undefined) => items?.some((item) => Boolean(item.skinTones)) ?? false;
+
+/** A clock, the frequently used category's icon. */
+function ClockIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8 4.5V8l2.5 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** A magnifier, the search field's icon. */
+function SearchIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+      <circle cx="7" cy="7" r="4.75" stroke="currentColor" strokeWidth="1.5" />
+      <path d="m10.5 10.5 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** An emoji as the app or the catalogue draws it, else its platform glyph in the tone. */
+const glyphOf = (item: EmojiPickerEmoji, tone: EmojiSkinTone, render: GlyphRender | undefined, play?: boolean, priority?: GlyphPriority) =>
+  render ? render(item, tone, play, priority) : toned(item, tone);
+
+/** One emoji button. Memoized, so moving focus re-renders only the cells it leaves and reaches. */
+const Cell = memo(function Cell({ item, tone, render, index, active, quick, priority }: { item: EmojiPickerEmoji; tone: EmojiSkinTone; render: GlyphRender | undefined; index: number; active: boolean; quick: boolean; priority: GlyphPriority }) {
+  return (
+    <button
+      type="button"
+      tabIndex={active ? 0 : -1}
+      aria-label={item.name}
+      data-cell={index}
+      data-ouro-control="emoji-picker"
+      data-ouro-part={quick ? "quick" : "emoji"}
+      className={cellClass}
+    >
+      <span aria-hidden="true">{glyphOf(item, tone, render, undefined, priority)}</span>
+    </button>
+  );
+});
+
+/**
+ * The emoji a search finds, the frequently used first, each once.
+ *
+ * @claim "frequently used first, each once" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker search > finds an emoji pasted into the search, and lists one found twice only once)
+ */
+function found(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string): EmojiPickerEmoji[] {
+  const seen = new Set<string>();
+  // Stryker disable next-line ArrayDeclaration: a stand-in with no emoji or name matches no search, so it changes no result.
+  return [...(frequent ?? []), ...categories.flatMap((category) => category.emoji)].filter((item) => {
+    if (seen.has(item.emoji) || !matchEmoji(item, query)) return false;
+    seen.add(item.emoji);
+    return true;
+  });
+}
+
+/** The grid's sections and rows: the search's results while there is a search, else the frequently used emoji and the categories. */
+function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined) {
+  const searching = query.trim() !== "";
+  const { resultsLabel, frequentLabel } = labels;
+  const sections = useMemo(() => {
+    const results = (items: EmojiPickerEmoji[]) => ({ label: fillCount(resultsLabel, items.length), icon: null, items });
+    const list: Omit<Section, "start">[] = searching
+      ? [results(found(categories, frequent, query))]
+      : [
+          ...(frequent?.length ? [{ label: frequentLabel, icon: <ClockIcon />, items: frequent }] : []),
+          ...categories
+            .filter((category) => category.emoji.length)
+            .map((category) => ({ label: category.label, icon: category.icon ?? glyphOf(category.emoji[0]!, "default", render, false), items: category.emoji })),
+        ];
+    let start = 0;
+    return list.map((section) => {
+      const placed = { ...section, start };
+      start += section.items.length;
+      return placed;
+    });
+  }, [searching, query, frequent, categories, resultsLabel, frequentLabel, render]);
+  const rows = useMemo(() => {
+    const list: Row[] = [];
+    sections.forEach((section, index) => {
+      for (let offset = 0; offset < section.items.length; offset += COLUMNS) {
+        list.push({ section: index, start: section.start + offset, length: Math.min(COLUMNS, section.items.length - offset) });
+      }
+    });
+    return list;
+  }, [sections]);
+  const total = rows.length ? rows.at(-1)!.start + rows.at(-1)!.length : 0;
+  return { searching, sections, rows, total };
+}
+
+/** Speaks a message politely when it changes, and nothing when it is empty. */
+function useAnnouncement(message: string): void {
+  useEffect(() => {
+    if (message) announce(message);
+  }, [message]);
+}
+
+/** Where a key takes focus in the grid. */
+interface GridStep {
+  /**
+   * The cell focus moves to, or -1 for the search field.
+   *
+  
+ * @claim "or -1 for the search" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker keyboard > moves from the search into the grid with Down, and back up from the first row with Up)
+   */
+  next: number;
+  /** The column an Up, Down or page key keeps, for the next one. */
+  column?: number;
+}
+
+/**
+ * Where a key moves focus in the grid from cell `at`: the arrows (Left and Right swapped in a
+ * right-to-left page), Up from the first row to the search, Home and End to the ends of the row
+ * (with Ctrl or Command, of the grid), Page Down and Page Up by category. Up, Down and the page
+ * keys keep `column` across shorter rows. Any other key is not the grid's.
+ */
+function gridStep(key: string, ctrl: boolean, at: number, column: number, rows: readonly Row[], sectionCount: number, rtl: boolean): GridStep | undefined {
+  const rowIndex = rows.findLastIndex((row) => row.start <= at);
+  const row = rows[rowIndex]!;
+  const total = rows.at(-1)!.start + rows.at(-1)!.length;
+  const inRow = (other: Row | undefined) => (other ? other.start + Math.min(column, other.length - 1) : undefined);
+  const firstRowOf = (section: number) => rows.find((entry) => entry.section === section)!;
+  const vertical = (next: number | undefined) => (next === undefined ? undefined : { next, column });
+  if (key === "ArrowDown") return vertical(inRow(rows[rowIndex + 1]));
+  if (key === "ArrowUp") return vertical(rowIndex === 0 ? -1 : inRow(rows[rowIndex - 1]));
+  if (key === "PageDown") return vertical(inRow(row.section + 1 < sectionCount ? firstRowOf(row.section + 1) : rows.at(-1)));
+  if (key === "PageUp") return vertical(inRow(firstRowOf(firstRowOf(row.section) === row ? Math.max(row.section - 1, 0) : row.section)));
+  if (key === "Home") return { next: ctrl ? 0 : row.start };
+  if (key === "End") return { next: ctrl ? total - 1 : row.start + row.length - 1 };
+  if (key !== "ArrowRight" && key !== "ArrowLeft") return undefined;
+  const forward = (key === "ArrowRight") !== rtl;
+  return { next: Math.min(Math.max(at + (forward ? 1 : -1), 0), total - 1) };
+}
+
+/** The skin tones as a radio group, in place of the search while the person chooses. */
+function ToneChoice({ tone, setTone, label, names, glyph, onDone }: { tone: EmojiSkinTone; setTone: (tone: EmojiSkinTone) => void; label: string; names: Readonly<Record<EmojiSkinTone, string>>; glyph: (tone: EmojiSkinTone) => ReactNode; onDone: (returnFocus: boolean) => void }) {
+  const group = useRef<HTMLDivElement>(null);
+  // Stryker disable next-line ArrayDeclaration: a list that never changes runs the effect once, as an empty one does.
+  useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
+  return (
+    <div
+      ref={group}
+      role="radiogroup"
+      aria-label={label}
+      className="flex min-h-9 min-w-0 flex-1 items-center justify-between gap-1"
+      // Keeps focus on the checked tone while another is pressed: Safari does not focus a
+      // pressed button, and the row would close on the blur before the press lands.
+      onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          // Stryker disable next-line CallExpression: the popover and the sheet already keep a handled Escape from the page; this keeps it so if they change.
+          event.stopPropagation();
+          onDone(true);
+          return;
+        }
+        const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
+        const key = arrows[event.key] ?? event.key;
+        const next = stepInRow(key, emojiSkinTones.indexOf(tone), emojiSkinTones.length, key === event.key && isRtl(event.currentTarget));
+        if (next === undefined) return;
+        event.preventDefault();
+        setTone(emojiSkinTones[next]!);
+        event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]!.focus();
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
+      }}
+    >
+      {emojiSkinTones.map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={option === tone}
+          aria-label={names[option]}
+          tabIndex={option === tone ? 0 : -1}
+          data-ouro-control="emoji-picker"
+          data-ouro-part="tone"
+          className={toneOptionClass}
+          onClick={() => {
+            setTone(option);
+            onDone(true);
+          }}
+        >
+          <span aria-hidden="true">{glyph(option)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The categories' or results' grids, each labelled by its heading, which stays at the top as its emoji scroll.
+ * Every image is fetched as the picker opens: the first eight rows' (about what shows first) at high priority, the rest at low, in order.
+ * While the browser asks to save data, the rest wait until they near the screen.
+ *
+ * @claim "While the browser asks to save data" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches the grid past its first eight rows only as it nears the screen while the browser asks to save data)
+ * @claim "Every image is fetched as the picker" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches every image as it opens, the quick row and the grid's first eight rows first, then the rest in order)
+ * @claim "each labelled by its heading" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
+ */
+function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean }) {
+  return sections.map((section, index) => (
+    <div
+      key={index}
+      ref={(element) => {
+        sectionRefs.current[index] = element;
+      }}
+    >
+      <div id={`${id}-s${index}`} className={headingClass}>
+        {section.label}
+      </div>
+      <div role="grid" aria-labelledby={`${id}-s${index}`} className="grid">
+        {rows
+          .filter((row) => row.section === index)
+          .map((row) => (
+            <div role="row" key={row.start} className={gridClass}>
+              {section.items.slice(row.start - section.start, row.start - section.start + row.length).map((item, offset) => (
+                <div role="gridcell" key={offset} className="flex justify-center">
+                  <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_CELLS ? "high" : saving ? "saved" : "low"} />
+                </div>
+              ))}
+            </div>
+          ))}
+      </div>
+    </div>
+  ));
+}
+
+/** The cell an event came from, if any. */
+const cellOf = (event: { target: EventTarget }) => (event.target as Element).closest<HTMLElement>("[data-cell]");
+
+/** Moves along a row of buttons (the quick row, the category bar) on its arrow, Home and End keys. */
+function onRowKey(event: KeyboardEvent<HTMLDivElement>, count: number, at: number, move: (index: number) => void) {
+  const next = stepInRow(event.key, at, count, isRtl(event.currentTarget));
+  if (next === undefined) return;
+  event.preventDefault();
+  move(next);
+  event.currentTarget.querySelectorAll<HTMLElement>("button")[next]!.focus();
+}
+
+/** Whether the skin tones are showing, and their closing, which can put focus back on the button that opened them. */
+function useToneChoice() {
+  const [choosingTone, setChoosingTone] = useState(false);
+  const toneReturn = useRef(false);
+  const toneButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!choosingTone && toneReturn.current) toneButtonRef.current!.focus();
+  }, [choosingTone]);
+  const doneChoosingTone = (returnFocus: boolean) => {
+    toneReturn.current = returnFocus;
+    setChoosingTone(false);
+  };
+  return { choosingTone, openTones: () => setChoosingTone(true), doneChoosingTone, toneButtonRef };
+}
+
+/** The category in view as the grid scrolls, and a category button's jump to its category. */
+function useCategoryScroll(scrollerRef: RefObject<HTMLDivElement | null>, sectionRefs: RefObject<(HTMLElement | null)[]>, focusFirst: (section: number) => void) {
+  const [categoryActive, setCategoryActive] = useState(0);
+  const [inView, setInView] = useState(0);
+  // Where a category button scrolled the grid, so that scroll does not mark another category.
+  const jumpedTo = useRef<number | null>(null);
+  const onScroll = () => {
+    const { scrollTop } = scrollerRef.current!;
+    if (scrollTop === jumpedTo.current) return;
+    jumpedTo.current = null;
+    // The first section starts at the top, so one always qualifies.
+    setInView(sectionRefs.current.findLastIndex((section) => section !== null && section.offsetTop <= scrollTop + 1));
+  };
+  const jumpTo = (index: number) => {
+    setCategoryActive(index);
+    setInView(index);
+    scrollerRef.current!.scrollTop = sectionRefs.current[index]!.offsetTop;
+    jumpedTo.current = scrollerRef.current!.scrollTop;
+    // The cell sits just under its sticky heading, which its scroll margin clears, so focus does not scroll.
+    focusFirst(index);
+  };
+  return { categoryActive, setCategoryActive, inView, onScroll, jumpTo };
+}
+
+/** The grid's key handler: moves focus by `gridStep`, and from the first row up to the search. */
+function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () => void, focusCell: (index: number) => void) {
+  // The column Up and Down keep while they cross shorter rows, for the cell they last moved to.
+  const sticky = useRef<{ at: number; column: number } | null>(null);
+  return (event: KeyboardEvent<HTMLDivElement>) => {
+    const cell = cellOf(event);
+    if (!cell) return;
+    const at = Number(cell.dataset.cell);
+    const column = sticky.current?.at === at ? sticky.current.column : at - rows[rows.findLastIndex((row) => row.start <= at)]!.start;
+    const step = gridStep(event.key, event.ctrlKey || event.metaKey, at, column, rows, sectionCount, isRtl(event.currentTarget));
+    if (!step) return;
+    event.preventDefault();
+    sticky.current = step.column === undefined ? null : { at: step.next, column: step.column };
+    if (step.next < 0) toSearch();
+    else focusCell(step.next);
+  };
+}
+
+/** The skin tone button: the hand in the tone in use, named by it. */
+function ToneButton({ tone, labels, glyph, buttonRef, onOpen }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void }) {
+  return (
+    <Button
+      ref={buttonRef}
+      variant="plain"
+      tone="secondary"
+      aria-label={`${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`}
+      aria-expanded={false}
+      data-ouro-control="emoji-picker"
+      data-ouro-part="skin-tone"
+      className="aspect-square shrink-0 px-0"
+      onClick={onOpen}
+    >
+      <span aria-hidden="true" className="text-xl leading-none">
+        {glyph(tone)}
+      </span>
+    </Button>
+  );
+}
+
+/** The quick row: a toolbar of emoji for a reaction, one Tab stop. */
+function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly EmojiPickerEmoji[]; tone: EmojiSkinTone; render: GlyphRender | undefined; label: string; onChoose: PanelProps["onChoose"] }) {
+  const [quickActive, setQuickActive] = useState(0);
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      className={quickClass}
+      onKeyDown={(event) => onRowKey(event, quick.length, quickActive, setQuickActive)}
+      onClick={(event) => {
+        const cell = cellOf(event);
+        if (cell) onChoose(quick[Number(cell.dataset.cell)]!, event);
+      }}
+    >
+      {quick.map((item, index) => (
+        <Cell key={index} item={item} tone={tone} render={render} index={index} active={index === quickActive} quick priority="high" />
+      ))}
+    </div>
+  );
+}
+
+/** The category bar: a toolbar with a button per category, one Tab stop, marking the one in view. */
+function CategoryBar({ sections, label, active, inView, setActive, onJump }: { sections: readonly Section[]; label: string; active: number; inView: number; setActive: (index: number) => void; onJump: (index: number) => void }) {
+  return (
+    <div role="toolbar" aria-label={label} className={barClass} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
+      {sections.map((section, index) => (
+        <button
+          key={index}
+          type="button"
+          aria-label={section.label}
+          aria-current={index === inView ? "true" : undefined}
+          tabIndex={index === active ? 0 : -1}
+          data-ouro-control="emoji-picker"
+          data-ouro-part="category"
+          className={barButtonClass}
+          onClick={() => onJump(index)}
+        >
+          <span aria-hidden="true" className="flex items-center justify-center">
+            {section.icon}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The name of the emoji under the mouse or in focus, beside its glyph. */
+function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
+  return (
+    <div aria-hidden="true" className={previewClass}>
+      {item && (
+        <>
+          <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>
+          <span className="min-w-0 truncate">{item.name}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, asSheet, labels, className, onChoose }: PanelProps): JSX.Element {
+  const id = useId();
+  const [query, setQuery] = useState("");
+  const [activeCell, setActive] = useState(0);
+  const [hovered, setHovered] = useState<EmojiPickerEmoji | undefined>(undefined);
+  // Focus is on an emoji in the grid, so the preview of the one in focus plays.
+  const [gridFocus, setGridFocus] = useState(false);
+  const { choosingTone, openTones, doneChoosingTone, toneButtonRef } = useToneChoice();
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
+  const sectionRefs = useRef<(HTMLElement | null)[]>([]);
+
+  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render);
+  // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
+  const [saving] = useState(savingData);
+  // The app can take emoji away while the picker is open; the Tab stop stays on the last one.
+  const active = Math.min(activeCell, total - 1);
+  const itemAt = (index: number) => {
+    const section = sections.findLast((entry) => entry.start <= index)!;
+    return section.items[index - section.start]!;
+  };
+
+  useAnnouncement(searching ? (total ? fillCount(labels.resultsLabel, total) : labels.noResultsLabel) : "");
+
+  const tonesShown = offersTones(frequent) || offersTones(quick) || categories.some((category) => offersTones(category.emoji));
+  // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
+  // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
+  // the bar's height on the first letter typed: ourostack/ouro-ui#696).
+  const barShown = (frequent?.length ? 1 : 0) + categories.filter((category) => category.emoji.length).length > 1;
+
+  // The grid's focus handler makes the cell that gains focus the Tab stop.
+  const focusCell = (index: number) => scrollerRef.current!.querySelector<HTMLElement>(`[data-cell="${index}"]`)!.focus();
+  const onGridKey = useGridKeys(rows, sections.length, () => searchRef.current!.focus(), focusCell);
+  const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
+
+  const preview = hovered ?? (total ? itemAt(active) : undefined);
+
+  return (
+    <div data-ouro="emoji-picker" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
+      <div className="flex min-w-0 shrink-0 items-center gap-1">
+        {choosingTone ? (
+          <ToneChoice tone={tone} setTone={setTone} label={labels.skinToneLabel} names={labels.skinToneNames} glyph={toneGlyph} onDone={doneChoosingTone} />
+        ) : (
+          <>
+            <TextField
+              ref={searchRef}
+              type="search"
+              label={labels.searchLabel}
+              hideLabel
+              placeholder={labels.searchLabel}
+              clearable
+              startAdornment={<SearchIcon />}
+              value={query}
+              className="min-w-0 flex-1"
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                setActive(0);
+                setHovered(undefined);
+                scrollerRef.current!.scrollTop = 0;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" && total) {
+                  event.preventDefault();
+                  focusCell(active);
+                } else if (event.key === "Enter" && searching && total) {
+                  event.preventDefault();
+                  onChoose(itemAt(0), event);
+                }
+              }}
+            />
+            {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
+          </>
+        )}
+      </div>
+      {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
+      <div className={cn(bodyClass, barShown ? "grid-rows-[auto_18rem]" : "grid-rows-[18rem]")}>
+        {barShown &&
+          (searching ? (
+            <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
+              <span className={barButtonClass} />
+            </div>
+          ) : (
+            <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
+          ))}
+        <div
+          ref={scrollerRef}
+          className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
+          onScroll={onScroll}
+          onKeyDown={onGridKey}
+          onClick={(event) => {
+            const cell = cellOf(event);
+            if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
+          }}
+          onPointerOver={(event) => {
+            const cell = cellOf(event);
+            if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
+          }}
+          onPointerLeave={() => setHovered(undefined)}
+          onFocus={(event) => {
+            const cell = cellOf(event);
+            if (cell) setActive(Number(cell.dataset.cell));
+            setGridFocus(Boolean(cell));
+          }}
+          // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
+          onBlur={() => setGridFocus(false)}
+        >
+          {total === 0 ? (
+            <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
+          ) : (
+            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+          )}
+        </div>
+      </div>
+      <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
+    </div>
+  );
+}

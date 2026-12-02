@@ -874,15 +874,12 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
+                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                 const isolated = () => [...el.querySelectorAll("*")].every((node) => getComputedStyle(node).opacity === "0") &&
                   (["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).every((pseudo) => {
                     const computed = getComputedStyle(el, `::${pseudo}`);
                     return computed.content === "none" || computed.content === "normal" || computed.opacity === "0";
                   });
-                // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
-                for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
-                  await new Promise((resolve) => requestAnimationFrame(resolve));
-                }
                 if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
                 const frame = await captureFrame();
                 if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");

@@ -125,33 +125,46 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   for (const el of document.querySelectorAll(blocks)) {
     // A block that holds blocks of its own (a list item with paragraphs) is judged through them.
     if (el.querySelector(blocks) || !drawn(el)) continue;
-    const { lines, cut } = linesOf(el);
-    if (!lines.length) continue;
-    const size = parseFloat(getComputedStyle(el).fontSize);
-    const words = lines.flat().length;
-    const last = lines.at(-1)!;
-    // A flex or grid row's items wrap as boxes, such as a row of tags, not as lines of text.
-    const flow = el.children.length < 2 || !/flex|grid/.test(getComputedStyle(el).display);
-    if (flow && !cut && lines.length > 1 && last.length === 1 && words > 3 && breakable(last[0]!)) add(el, "lone-word", `ends on "${last[0]!.text}" alone: ${show(lines)}`);
-    if (el.tagName === "H1" && size >= displayPx && lines.length >= tallLines) add(el, "tall-heading", `${lines.length} lines at ${Math.round(size)}px: ${show(lines)}`);
-    if (flow && size >= bigPx && lines.length > 2) {
-      // Alone by choice, not by force: the next line's first word would have fit beside it.
-      const column = el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight);
-      const alone = lines.slice(0, -1).find((line, index) => line.length === 1 && breakable(line[0]!) && line[0]!.width + size / 4 + lines[index + 1]![0]!.width <= column);
-      if (alone) add(el, "one-word-line", `"${alone[0]!.text}" alone on a line at ${Math.round(size)}px: ${show(lines)}`);
+    let child = el.tagName === "LI" && el.children.length === 1 &&
+      ![...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) ? el.firstElementChild : null;
+    while (child?.children.length === 1 &&
+      ![...child.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) {
+      child = child.firstElementChild;
     }
-    if (!/^H[1-6]$/.test(el.tagName)) continue;
-    const spans = [...el.querySelectorAll("*")].filter((child) => {
-      const display = getComputedStyle(child).display;
-      return /^(block|flex|grid|list-item|table)$/.test(display) && nameOf(child) && !child.querySelector("img, svg, picture, video, canvas") && drawn(child);
-    });
-    if (el.querySelector("br")) add(el, "hard-break", "a <br> breaks it by hand");
-    else if (spans.length > 1) add(el, "hard-break", `its words are split into ${spans.length} block-level line spans`);
-    const max = getComputedStyle(el).maxWidth;
-    const room = el.parentElement!.clientWidth - parseFloat(getComputedStyle(el.parentElement!).paddingLeft) - parseFloat(getComputedStyle(el.parentElement!).paddingRight);
-    const width = el.getBoundingClientRect().width;
-    if (size >= bigPx && lines.length > 1 && max !== "none" && width < room * narrowShare)
-      add(el, "narrow-heading", `max-width ${max} holds it to ${Math.round(width)}px of the ${Math.round(room)}px its parent gives it: ${show(lines)}`);
+    const columnStyle = child && child.children.length > 1 ? getComputedStyle(child) : null;
+    // A list row's title and description are separate blocks, not one paragraph.
+    const parts = columnStyle && /flex/.test(columnStyle.display) && /^column/.test(columnStyle.flexDirection)
+      ? [...child!.children] : [el];
+    for (const part of parts) {
+      if (!drawn(part)) continue;
+      const { lines, cut } = linesOf(part);
+      if (!lines.length) continue;
+      const size = parseFloat(getComputedStyle(part).fontSize);
+      const words = lines.flat().length;
+      const last = lines.at(-1)!;
+      // A flex or grid row's items wrap as boxes, such as a row of tags, not as lines of text.
+      const flow = part.children.length < 2 || !/flex|grid/.test(getComputedStyle(part).display);
+      if (flow && !cut && lines.length > 1 && last.length === 1 && words > 3 && breakable(last[0]!)) add(part, "lone-word", `ends on "${last[0]!.text}" alone: ${show(lines)}`);
+      if (part.tagName === "H1" && size >= displayPx && lines.length >= tallLines) add(part, "tall-heading", `${lines.length} lines at ${Math.round(size)}px: ${show(lines)}`);
+      if (flow && size >= bigPx && lines.length > 2) {
+        // Alone by choice, not by force: the next line's first word would have fit beside it.
+        const column = part.clientWidth - parseFloat(getComputedStyle(part).paddingLeft) - parseFloat(getComputedStyle(part).paddingRight);
+        const alone = lines.slice(0, -1).find((line, index) => line.length === 1 && breakable(line[0]!) && line[0]!.width + size / 4 + lines[index + 1]![0]!.width <= column);
+        if (alone) add(part, "one-word-line", `"${alone[0]!.text}" alone on a line at ${Math.round(size)}px: ${show(lines)}`);
+      }
+      if (!/^H[1-6]$/.test(part.tagName)) continue;
+      const spans = [...part.querySelectorAll("*")].filter((child) => {
+        const display = getComputedStyle(child).display;
+        return /^(block|flex|grid|list-item|table)$/.test(display) && nameOf(child) && !child.querySelector("img, svg, picture, video, canvas") && drawn(child);
+      });
+      if (part.querySelector("br")) add(part, "hard-break", "a <br> breaks it by hand");
+      else if (spans.length > 1) add(part, "hard-break", `its words are split into ${spans.length} block-level line spans`);
+      const max = getComputedStyle(part).maxWidth;
+      const room = part.parentElement!.clientWidth - parseFloat(getComputedStyle(part.parentElement!).paddingLeft) - parseFloat(getComputedStyle(part.parentElement!).paddingRight);
+      const width = part.getBoundingClientRect().width;
+      if (size >= bigPx && lines.length > 1 && max !== "none" && width < room * narrowShare)
+        add(part, "narrow-heading", `max-width ${max} holds it to ${Math.round(width)}px of the ${Math.round(room)}px its parent gives it: ${show(lines)}`);
+    }
   }
   return issues;
 }

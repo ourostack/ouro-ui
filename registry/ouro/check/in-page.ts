@@ -94,10 +94,10 @@ function veiled(refs: string[]): string[] {
 
 // The box, in page coordinates and padded, around the elements a finding marked, scrolled into view; the screen when it
 // marked none, or marked only the page itself.
-function boxOf({ ref, width, height }: { ref: string; width: number; height: number }): Box {
+function boxOf({ ref, width, height, current = false }: { ref: string; width: number; height: number; current?: boolean }): Box {
   const els = [...document.querySelectorAll(`[data-ouro-check-ref~="${ref}"]`)];
   if (!els.length || els[0] === document.body) return { x: 0, y: scrollY, width, height };
-  els[0]!.scrollIntoView({ block: "center", behavior: "instant" });
+  if (!current) els[0]!.scrollIntoView({ block: "center", behavior: "instant" });
   const rects = els.map((el) => el.getBoundingClientRect());
   const pad = 24;
   const left = Math.max(0, Math.min(...rects.map((r) => r.left)) - pad);
