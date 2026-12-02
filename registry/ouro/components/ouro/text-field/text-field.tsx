@@ -437,6 +437,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
           )}
           <FieldControl
             data-slot="input"
+            {...defaults}
             {...rest}
             ref={setRef}
             value={value}
@@ -447,9 +448,6 @@ export function TextField(props: TextFieldProps): JSX.Element {
             type={password && revealed ? "text" : type}
             inputMode={inputMode ?? (typeProp === "number" ? "decimal" : defaults.inputMode)}
             autoComplete={autoComplete ?? defaults.autoComplete}
-            autoCapitalize={rest.autoCapitalize ?? defaults.autoCapitalize}
-            spellCheck={rest.spellCheck ?? defaults.spellCheck}
-            enterKeyHint={rest.enterKeyHint ?? defaults.enterKeyHint}
             aria-describedby={describedBy}
             render={(controlProps) => (
               <input {...controlProps} data-ouro-control="text-field" data-ouro-part="input" className={cn(inputClass, clearable && type === "search" && nativeClearClass)} />
