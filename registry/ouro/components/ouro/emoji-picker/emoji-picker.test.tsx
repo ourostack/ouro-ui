@@ -289,7 +289,9 @@ describe("EmojiPicker surfaces", () => {
     expect(place()).toEqual(before);
     await userEvent.click(toneButton()!);
     expect(toneOptions()).toHaveLength(6);
-    expect(place()).toEqual(before);
+    expect(cells()[0]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom - 1);
+    expect(place().search).toBe(before.search);
+    expect(place().height).toBeGreaterThan(before.height);
     await userEvent.click(toneOptions()[1]!);
     expect(place()).toEqual(before);
     expect(cell("thumbs up").textContent).toBe("👍🏻");

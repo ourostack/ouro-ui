@@ -1206,7 +1206,11 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)] pointer-coarse:[--ouro-tone-row:calc(var(--ouro-size-11)+var(--spacing))]",
           barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
         )}
-        style={{ "--ouro-emoji-grid-h": choosingTone ? `calc(${gridHeight} - var(--ouro-tone-row))` : gridHeight } as CSSProperties}
+        style={{
+          "--ouro-emoji-grid-h": choosingTone
+            ? `max(calc(${gridHeight} - var(--ouro-tone-row)), calc(var(--ouro-emoji-row) + 6 * var(--spacing) + 1px))`
+            : gridHeight,
+        } as CSSProperties}
       >
         {barShown &&
           (searching ? (
