@@ -22,6 +22,8 @@ const cases = {
   picker: { root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="skin-tone"]', states: ["rest", "hover", "focus"] },
   "picker-emoji": { component: "picker", root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="emoji"][aria-label="wave"]' },
   "picker-tones": { component: "picker", root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="tone"][aria-checked="true"]', states: ["focus"] },
+  "picker-small": { component: "picker", small: true, root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="skin-tone"]', states: ["rest"] },
+  "picker-small-tones": { component: "picker", small: true, root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="tone"][aria-checked="true"]', states: ["focus"] },
   header: { root: '[data-ouro="chat-header"]', target: '[data-ouro-part="back"]', states: ["rest", "hover", "focus"] },
   composer: { root: '[data-ouro="composer"]', target: '[data-ouro-part="send"]', states: ["rest", "hover", "focus"] },
   field: { root: '[data-ouro="text-field"]', target: '[data-ouro-part="show-password"]', states: ["rest", "hover", "focus"] },
@@ -43,11 +45,12 @@ try {
       for (const version of ["before", "after"]) {
         for (const state of selectors.states ?? ["hover", "focus"]) {
           const query = new URLSearchParams({ component: selectors.component ?? component });
+          if (selectors.small) query.set("small", "");
           if (version === "before") query.set("before", "");
           if (theme === "dark") query.set("dark", "");
           await page.goto(`http://127.0.0.1:${address.port}/component-clearance-proof.html?${query}`);
           if (component.startsWith("picker")) await page.getByRole("button", { name: "React" }).click();
-          if (component === "picker-tones") await page.locator('[data-ouro-part="skin-tone"]').click();
+          if (component.endsWith("tones")) await page.locator('[data-ouro-part="skin-tone"]').click();
           if (component.startsWith("popover")) await page.getByRole("button", { name: "Share link" }).click();
           const root = page.locator(selectors.root);
           const target = root.locator(selectors.target);

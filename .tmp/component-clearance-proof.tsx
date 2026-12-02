@@ -54,7 +54,7 @@ flushSync(() => createRoot(document.getElementById("root")!).render(
             { emoji: "❤️", name: "heart" },
             { emoji: "🔥", name: "fire" },
             { emoji: "🌟", name: "star" },
-          ],
+          ].slice(0, query.has("small") ? 2 : undefined),
         }]}
         onSelect={() => {}}
       />

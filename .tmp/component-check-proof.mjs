@@ -32,7 +32,7 @@ try {
   if (!address || typeof address === "string") throw new Error("Vite preview did not open a local port");
   const origin = `http://127.0.0.1:${address.port}`;
   const targets = (process.argv.length > 2 ? process.argv.slice(2) : ["picker", "header", "composer", "field", "popover"]).map(
-    (component) => `${origin}/component-clearance-proof.html?component=${component}`,
+    (component) => `${origin}/component-clearance-proof.html?component=${component === "picker-small" ? "picker&small=" : component}`,
   );
   const require = createRequire(import.meta.url);
   const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -44,6 +44,9 @@ try {
     config: {
       states: {
         "/component-clearance-proof.html?component=picker": {
+          open: ['text=React'],
+        },
+        "/component-clearance-proof.html?component=picker&small=": {
           open: ['text=React'],
         },
         "/component-clearance-proof.html?component=popover": {

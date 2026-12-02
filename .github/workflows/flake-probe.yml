@@ -81,7 +81,7 @@ jobs:
       matrix:
         include:
           - name: picker
-            captures: picker picker-tones
+            captures: picker picker-tones picker-small picker-small-tones
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,7 +96,7 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Check synthetic component states
         id: check
-        run: node .tmp/component-check-proof.mjs "${{ matrix.name }}"
+        run: node .tmp/component-check-proof.mjs "${{ matrix.name }}" picker-small
       - name: Capture the synthetic renderer
         id: capture
         run: node .tmp/component-beauty-proof.mjs ${{ matrix.captures }}
