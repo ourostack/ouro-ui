@@ -41,13 +41,16 @@ jobs:
           test_status=0
           for theme in light dark; do
             xcrun simctl ui "$device" appearance "$theme"
-            for size in full small; do
+            for size in full small sheet; do
               if [ "$size" = full ]; then
                 url="http://127.0.0.1:4173/probes/native-picker/?theme=$theme"
                 method="testFullPickerTonesAndScrolling"
-              else
+              elif [ "$size" = small ]; then
                 url="http://127.0.0.1:4173/probes/native-picker/?theme=$theme&small"
                 method="testSmallPickerTones"
+              else
+                url="http://127.0.0.1:4173/probes/native-picker/?theme=$theme&sheet"
+                method="testSheetSearchCategoriesAndTones"
               fi
               xcrun simctl openurl "$device" "$url"
               result="$RUNNER_TEMP/picker-$theme-$size.xcresult"

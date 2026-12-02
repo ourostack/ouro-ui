@@ -58,6 +58,52 @@ final class PickerProof: XCTestCase {
         try runPickerProof(full: false)
     }
 
+    func testSheetSearchCategoriesAndTones() throws {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.activate()
+        let web = safari.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30), safari.debugDescription)
+        func named(_ label: String) -> XCUIElement {
+            web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        let react = named("React")
+        XCTAssertTrue(react.waitForExistence(timeout: 30), safari.debugDescription)
+        react.tap()
+        let tone = named("Skin tone: Default")
+        XCTAssertTrue(tone.waitForExistence(timeout: 15), safari.debugDescription)
+        XCTAssertTrue(named("Food").exists, safari.debugDescription)
+        capture("Sheet with categories")
+
+        tone.tap()
+        let light = named("Light")
+        XCTAssertTrue(light.waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Sheet tone choices")
+        light.tap()
+        XCTAssertTrue(named("Skin tone: Light").waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Sheet light tone selected")
+
+        named("Food").tap()
+        XCTAssertTrue(named("coffee").waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Sheet category jump")
+        named("Reactions").tap()
+        let grid = named("think")
+        XCTAssertTrue(grid.waitForExistence(timeout: 15), safari.debugDescription)
+        let start = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -65)))
+        capture("Sheet grid swiped")
+
+        let search = web.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 15), safari.debugDescription)
+        search.tap()
+        XCTAssertTrue(safari.keyboards.firstMatch.waitForExistence(timeout: 15), safari.debugDescription)
+        search.typeText("thumb")
+        XCTAssertTrue(named("thumbs up").waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Sheet search results with keyboard")
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "zzzz")
+        XCTAssertTrue(named("No emoji found").waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Sheet empty search with keyboard")
+    }
+
     func testSkinToneAccessibilityDiagnostics() throws {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         safari.activate()

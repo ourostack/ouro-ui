@@ -29,6 +29,7 @@ const reactions = [
 ];
 
 const small = new URLSearchParams(location.search).has("small");
+const sheet = new URLSearchParams(location.search).has("sheet");
 
 if (new URLSearchParams(location.search).has("diagnostics")) {
   const variants = [
@@ -90,9 +91,12 @@ createRoot(document.getElementById("root")!).render(
   <main style={{ padding: 16 }}>
     <EmojiPicker
       label="Add a reaction"
-      presentation="popover"
+      presentation={sheet ? "auto" : "popover"}
       trigger={<Button>React</Button>}
-      categories={[{ label: "Reactions", emoji: small ? reactions.slice(0, 2) : reactions }]}
+      categories={[
+        { label: "Reactions", emoji: small ? reactions.slice(0, 2) : reactions },
+        ...(sheet ? [{ label: "Food", emoji: [{ emoji: "☕", name: "coffee" }, { emoji: "🍕", name: "pizza" }] }] : []),
+      ]}
       onSelect={() => {}}
     />
   </main>,
