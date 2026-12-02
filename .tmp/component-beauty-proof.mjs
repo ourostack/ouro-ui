@@ -22,6 +22,7 @@ const cases = {
   picker: { root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="skin-tone"]', states: ["rest", "hover", "focus"] },
   "picker-emoji": { component: "picker", root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="emoji"][aria-label="wave"]' },
   "picker-tones": { component: "picker", root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="tone"][aria-checked="true"]', states: ["focus"] },
+  "picker-tones-bottom": { component: "picker", root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="tone"][aria-checked="true"]', states: ["focus"], scrollBottom: true },
   "picker-small": { component: "picker", small: true, root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="skin-tone"]', states: ["rest"] },
   "picker-small-tones": { component: "picker", small: true, root: '[data-ouro="emoji-picker"]', target: '[data-ouro-part="tone"][aria-checked="true"]', states: ["focus"] },
   header: { root: '[data-ouro="chat-header"]', target: '[data-ouro-part="back"]', states: ["rest", "hover", "focus"] },
@@ -37,7 +38,7 @@ let browser;
 try {
   const address = server.httpServer.address();
   if (!address || typeof address === "string") throw new Error("Vite preview did not open a local port");
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
   const page = await browser.newPage({ viewport: { width: 390, height: 600 }, deviceScaleFactor: 2 });
   for (const [component, selectors] of Object.entries(cases)) {
     if (process.argv.length > 2 && !process.argv.slice(2).includes(component)) continue;
@@ -50,7 +51,7 @@ try {
           if (theme === "dark") query.set("dark", "");
           await page.goto(`http://127.0.0.1:${address.port}/component-clearance-proof.html?${query}`);
           if (component.startsWith("picker")) await page.getByRole("button", { name: "React" }).click();
-          if (component.endsWith("tones")) await page.locator('[data-ouro-part="skin-tone"]').click();
+          if (component.includes("tones")) await page.locator('[data-ouro-part="skin-tone"]').click();
           if (component.startsWith("popover")) await page.getByRole("button", { name: "Share link" }).click();
           const root = page.locator(selectors.root);
           const target = root.locator(selectors.target);
@@ -70,6 +71,9 @@ try {
           }
           if (component === "picker-emoji") {
             await page.getByText("wave", { exact: true }).waitFor({ state: "visible" });
+          }
+          if (selectors.scrollBottom) {
+            await root.locator(".overflow-y-auto").evaluate((element) => { element.scrollTop = element.scrollHeight; });
           }
           const name = `.tmp/component-beauty-${component}-${version}-${theme}-${state}`;
           await page.screenshot({ path: `${name}.png`, animations: "disabled" });
