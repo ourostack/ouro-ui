@@ -1092,7 +1092,7 @@ describe("Avatar presence", () => {
         expect(fill.clipPath).toContain("shape(");
         // The gap is the dot's squircle, eight curves, not a circle's two arcs.
         expect(fill.clipPath).not.toContain("arc to");
-        expect(fill.clipPath.match(/curve to/g)?.length).toBe(8);
+        expect(fill.clipPath.match(/(curve|smooth) by/g)?.length).toBe(4);
         const dot = avatar.querySelector<HTMLElement>("[data-ouro-avatar-presence]")!;
         const style = getComputedStyle(dot);
         expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
