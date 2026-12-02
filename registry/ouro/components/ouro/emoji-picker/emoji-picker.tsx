@@ -1183,7 +1183,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     }
     const minimum = "max(var(--ouro-emoji-row), calc(17 * var(--spacing)))";
     // Reserve the divider's pixel before it appears, so a grid that fits does not scroll.
-    return `max(${minimum}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing) + 1px)))`;
+    return `max(${minimum}, min(calc(18rem + 1px), calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing) + 1px)))`;
   }, [categories, frequent, columns]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
