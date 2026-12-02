@@ -544,7 +544,7 @@ describe("TextField adornments", () => {
 
   it.each([[null], [false], [undefined]])("draws no adornment for %s, and draws 0 and an empty string", async (nothing) => {
     const none = await render(<TextField label="A" startAdornment={nothing} endAdornment={nothing} />);
-    expect(none.host.querySelectorAll("[data-slot=text-field-adornment]")).toHaveLength(0);
+    expect(none.host.querySelectorAll("[data-ouro-adornment]")).toHaveLength(0);
     const some = await render(<TextField label="B" startAdornment={0} endAdornment="" />);
     expect(some.host.querySelectorAll("[data-ouro-adornment=start]")).toHaveLength(1);
     expect(some.host.querySelectorAll("[data-ouro-adornment=end]")).toHaveLength(1);
@@ -700,8 +700,8 @@ describe("TextField variant and size", () => {
   it("lets only a plain field's last action touch the box's end", async () => {
     const plain = await render(<TextField label="Plain" type="search" variant="plain" clearable defaultValue="x" />);
     const outline = await render(<TextField label="Outline" type="search" clearable defaultValue="x" />);
-    expect(plain.group.querySelector("[data-slot=text-field-actions]")!.className).toContain("last:me-0");
-    expect(outline.group.querySelector("[data-slot=text-field-actions]")!.className).not.toContain("last:me-0");
+    expect(plain.group.querySelector("[data-ouro-part=clear],[data-ouro-part=show-password]")!.parentElement!.className).toContain("last:me-0");
+    expect(outline.group.querySelector("[data-ouro-part=clear],[data-ouro-part=show-password]")!.parentElement!.className).not.toContain("last:me-0");
   });
 
   it("keeps a plain field's buttons inside its box", async () => {

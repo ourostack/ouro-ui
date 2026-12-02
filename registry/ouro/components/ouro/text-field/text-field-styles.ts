@@ -164,9 +164,8 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
  * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.tsx verify:fileLine(registry/ouro/components/ouro/text-field/text-field.tsx, /variant\s===\s"plain"\s&&\s"last:me-0"/)
  */
 const endSlotClass =
-  "last:me-[calc(var(--ouro-gap-min)-var(--ouro-control-px))] " +
-  "flex h-full shrink-0 items-center gap-1 pointer-coarse:gap-3 " +
-  "*:max-h-[calc(100%-2px)] *:-outline-offset-2";
+  "flex h-full shrink-0 items-center gap-1 pointer-coarse:gap-3 *:max-h-[calc(100%-2px)] *:-outline-offset-2 " +
+  "last:me-[calc(var(--ouro-gap-min)-var(--ouro-control-px))]";
 
 /** Types that are another component's job, with why and the fix. */
 const otherComponents: Readonly<Record<string, (label: string) => readonly [string, string]>> = {

@@ -179,7 +179,7 @@ const preventFocusMove = (event: MouseEvent) => event.preventDefault();
 const isText = (node: ReactNode): node is string | number => typeof node === "string" || typeof node === "number";
 
 /** The value prop as text, to know whether there is something to clear. */
-const textOf = (value: unknown): string => (value == null ? "" : String(value));
+const textOf = (value: unknown): string => String(value ?? "");
 
 /**
  * Icons drawn in the text color at 16px, like the other Ouro icons.
@@ -405,8 +405,8 @@ export function TextField(props: TextFieldProps): JSX.Element {
 
   const setRef = useMergedRef(ref, inputRef);
 
-  const hasStart = startAdornment != null && startAdornment !== false;
-  const hasEnd = endAdornment != null && endAdornment !== false;
+  const hasStart = (startAdornment ?? false) !== false;
+  const hasEnd = (endAdornment ?? false) !== false;
   const describedBy =
     [isText(startAdornment) && startId, isText(endAdornment) && endId, describedByProp].filter(Boolean).join(" ") || undefined;
   const showClear = clearable && filled && !disabled && !readOnly;
@@ -431,7 +431,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
           onMouseDown={focusInput}
         >
           {hasStart && (
-            <span data-slot="text-field-adornment" id={startId} data-ouro-adornment="start" className={adornmentClass}>
+            <span id={startId} data-ouro-adornment="start" className={adornmentClass}>
               {startAdornment}
             </span>
           )}
@@ -459,7 +459,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
               label text, so a label lookup for the field ("Password") would also find a button
               whose label contains it ("Show password"). */}
           {(showClear || password) && (
-            <span data-slot="text-field-actions" className={cn(endSlotClass, variant === "plain" && "last:me-0")}>
+            <span className={cn(endSlotClass, variant === "plain" && "last:me-0")}>
               {showClear && (
                 <Button
                   variant="plain"
@@ -503,7 +503,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
             </span>
           )}
           {hasEnd && (
-            <span data-slot="text-field-adornment" id={endId} data-ouro-adornment="end" className={adornmentClass}>
+            <span id={endId} data-ouro-adornment="end" className={adornmentClass}>
               {endAdornment}
             </span>
           )}
