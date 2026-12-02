@@ -1449,19 +1449,33 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             };
             const surfaceShape = (item: Item) => {
               if (item.kind !== "surface" || item.el.getClientRects().length !== 1) return undefined;
+              const masks: { box: Item["rect"]; radii: Radius[]; shapes: ReturnType<typeof cornerShapes> }[] = [];
               for (let node: Element | null = item.el; node && node !== document.documentElement; node = node.parentElement) {
                 const style = getComputedStyle(node);
                 if (style.transform !== "none" || !["", "none"].includes(style.rotate) ||
                   !["", "none"].includes(style.scale) || style.perspective !== "none") return undefined;
+                if (node !== item.el && (style.overflowX === "visible" || style.overflowY === "visible")) continue;
+                const box = rectOf(node);
+                const scaleX = node instanceof HTMLElement && node.offsetWidth ? box.width / node.offsetWidth : 1;
+                const scaleY = node instanceof HTMLElement && node.offsetHeight ? box.height / node.offsetHeight : 1;
+                let radii = radiiOf(style, box, scaleX, scaleY);
+                if (!radii.some(({ x, y }) => x > 0 && y > 0)) continue;
+                let bounds: Item["rect"] = box;
+                if (node !== item.el) {
+                  const top = parseFloat(style.borderTopWidth) * scaleY;
+                  const right = parseFloat(style.borderRightWidth) * scaleX;
+                  const bottom = parseFloat(style.borderBottomWidth) * scaleY;
+                  const left = parseFloat(style.borderLeftWidth) * scaleX;
+                  bounds = { left: box.left + left, top: box.top + top, right: box.right - right, bottom: box.bottom - bottom };
+                  radii = normalizeRadii(radii.map(({ x, y }, index) => ({
+                    x: Math.max(0, x - (index === 0 || index === 3 ? left : right)),
+                    y: Math.max(0, y - (index < 2 ? top : bottom)),
+                  })), bounds);
+                }
+                masks.push({ box: bounds, radii, shapes: cornerShapes(style) });
               }
-              const style = getComputedStyle(item.el);
-              const box = rectOf(item.el);
-              const scaleX = item.el instanceof HTMLElement && item.el.offsetWidth ? box.width / item.el.offsetWidth : 1;
-              const scaleY = item.el instanceof HTMLElement && item.el.offsetHeight ? box.height / item.el.offsetHeight : 1;
-              const radii = radiiOf(style, box, scaleX, scaleY);
-              if (!radii.some(({ x, y }) => x > 0 && y > 0)) return undefined;
-              const shapes = cornerShapes(style);
-              return (x: number, y: number) => withinShape(x, y, box, radii, shapes);
+              return masks.length ? (x: number, y: number) =>
+                masks.every(({ box, radii, shapes }) => withinShape(x, y, box, radii, shapes)) : undefined;
             };
             for (let ancestor = owner.parentElement; ancestor; ancestor = ancestor.parentElement) {
               if (!visible(ancestor)) continue;
@@ -1472,10 +1486,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             }
             for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
+              const areas = bands.map((band) => intersection(intersection(band, item.rect), clip))
+                .filter((area) => area.right - area.left > 0.5 && area.bottom - area.top > 0.5);
+              if (!areas.length) continue;
               const paint = surfaceShape(item);
-              const measured = bands.map((band) => intersection(intersection(band, item.rect), clip))
-                .filter((area) => area.right - area.left > 0.5 && area.bottom - area.top > 0.5)
-                .map((area) => ({ area, crossing: measure(area, paint) }))
+              const measured = areas.map((area) => ({ area, crossing: measure(area, paint) }))
                 .filter(({ crossing }) => crossing > 0.5);
               const crossings = measured.map(({ area }) => area);
               const crossing = Math.max(0, ...measured.map(({ crossing }) => crossing));

@@ -1393,6 +1393,41 @@ i</span>
     }
   });
 
+  it("measures a surface through its rounded clipping frame against a focus ring", () => {
+    const page = render(`
+      <style>#picture-ring:focus-visible { outline:2px solid blue; outline-offset:0 }</style>
+      <div id="picture-ring" tabindex="0" style="position:relative;translate:20px 10px;width:120px;height:60px;border-radius:20px">
+        <div id="picture-frame" style="width:100%;height:100%;overflow:hidden;border-radius:inherit">
+          <div id="picture-content" style="width:100%;height:100%;background:red"></div>
+        </div>
+        <div id="picture-intruder" style="display:none;position:absolute;z-index:2;left:1px;top:8px;width:6px;height:8px;background:black"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#picture-ring"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLElement>("#picture-ring")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const frame = page.querySelector<HTMLElement>("#picture-frame")!;
+    const intruder = page.querySelector<HTMLElement>("#picture-intruder")!;
+    const rings = (focusOnly: boolean) => findOverlaps({ clearance: true, currentOnly: true, focusOnly })
+      .filter(({ detail }) => detail.includes("focus ring"));
+    for (const focusOnly of [false, true]) {
+      expect(rings(focusOnly).filter(({ element }) => /picture-content.*picture-ring/.test(element))).toEqual([]);
+      intruder.style.display = "block";
+      expect(rings(focusOnly)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ element: expect.stringMatching(/picture-intruder.*picture-ring/) }),
+      ]));
+      intruder.style.display = "none";
+      frame.style.overflow = "visible";
+      expect(rings(focusOnly)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ element: expect.stringMatching(/picture-content.*picture-ring/) }),
+      ]));
+      frame.style.overflow = "hidden";
+      frame.style.boxSizing = "border-box";
+      frame.style.border = "4px solid transparent";
+      expect(rings(focusOnly).filter(({ element }) => /picture-content.*picture-ring/.test(element))).toEqual([]);
+      frame.style.border = "";
+    }
+  });
+
   it("keeps a scroller's content behind its sibling focus overlay while finding paint above it", () => {
     const page = render(`
       <style>#scroll-focus:focus-visible + #scroll-ring { outline:2px solid blue; outline-offset:-2px }</style>
