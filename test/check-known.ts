@@ -516,11 +516,4 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "The story shows Porthole's Status unknown on purpose, for an area that is unverified or whose heartbeat stops; it stays until the line can carry an opt-out with its reason.",
   },
-  {
-    story: "Porthole/States",
-    rule: "unknown-value",
-    issue: 4985,
-    reason:
-      "Porthole says Status unknown on purpose when an area is unverified or its heartbeat stops, and the story shows that state; it stays until the line can carry an opt-out with its reason.",
-  },
 ];
