@@ -1182,13 +1182,18 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     if (searching || columns === undefined) return;
     const headings = sectionRefs.current.slice(0, sections.length).map((section) => section!.firstElementChild!);
     const measure = () => {
-      const heights = headings.map((heading) => heading.getBoundingClientRect().height);
+      // Bounding rectangles follow the opening popover's scale; computed heights do not.
+      const heights = headings.map((heading) => {
+        const style = getComputedStyle(heading);
+        return parseFloat(style.height) + (style.boxSizing === "border-box" ? 0 :
+          parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth));
+      });
       const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
       setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const heading of headings) observer.observe(heading);
+    for (const heading of headings) observer.observe(heading, { box: "border-box" });
     return () => observer.disconnect();
   }, [columns, searching, sections]);
   useLayoutEffect(() => {

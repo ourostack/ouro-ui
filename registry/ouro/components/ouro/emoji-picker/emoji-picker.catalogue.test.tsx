@@ -117,6 +117,21 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker with a catalogue", () => {
+  it("keeps a short image catalogue free of a stray scrollbar while choosing a tone", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    onTestFinished(() => commands.emulateMedia({ reducedMotion: "reduce" }));
+    await open({ quick: ["wave", "heart", "party"] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    await userEvent.click(page.getByRole("button", { name: "Skin tone: Default" }));
+    expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
+    for (const grid of scroller.querySelectorAll<HTMLElement>('[role="grid"]')) {
+      const heading = grid.previousElementSibling as HTMLElement;
+      heading.style.boxSizing = "content-box";
+      heading.style.paddingBlock = "12px";
+    }
+    await expect.poll(() => scroller.scrollHeight - scroller.clientHeight).toBeLessThanOrEqual(0);
+  });
+
   it("reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open", async () => {
     let reads = 0;
     const counted: EmojiCatalogue = {
