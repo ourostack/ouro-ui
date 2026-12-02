@@ -96,6 +96,14 @@ final class PickerProof: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 15), safari.debugDescription)
         XCTAssertTrue(web.buttons["Clear all selections"].exists, safari.debugDescription)
         capture("Long selected labels in sheet")
+        let selected = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Selected:")).firstMatch
+        XCTAssertTrue(selected.waitForExistence(timeout: 15), safari.debugDescription)
+        selected.tap()
+        let first = web.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@", "Rosemary for slow-cooked vegetables and a very long recipe title"
+        )).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Long selected labels expanded")
         done.tap()
     }
 }
