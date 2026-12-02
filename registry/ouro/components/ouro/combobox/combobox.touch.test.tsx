@@ -144,6 +144,23 @@ describe("Combobox on a phone", () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
+  it("keeps the first four option labels whole above the footer on a short phone viewport", async () => {
+    await rotate(390, 445);
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "mi");
+    await commands.tap('[data-ouro-part="search-clear"]');
+    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const label = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!.querySelector<HTMLElement>("span.col-start-2")!;
+    expect(label.textContent).toBe("Mint");
+    expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
+    const footer = panel.querySelector<HTMLElement>("[data-ouro-footer]")!;
+    expect(getComputedStyle(footer).borderTopStyle).toBe("solid");
+    expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(1);
+  });
+
   it("clears the sheet's selected chips without discarding its query", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
@@ -914,6 +931,18 @@ describe("Combobox chips on a phone clear the field's corner", () => {
   const tags = ["Weeknight dinner", "Quick lunch", "Vegan", "One pot", "Make ahead"];
   /** Spoonjoy's capsule: Apple's continuous capsule, whose ends are superellipse(1.05). */
   const continuousCapsule = { "--ouro-control-radius": "9999px", "--ouro-control-corner-shape": "superellipse(1.05)" } as CSSProperties;
+
+  it("keeps adjacent chips at the theme's minimum gap", async () => {
+    const host = await render(
+      <div style={{ "--ouro-gap-min": "12px" } as CSSProperties}>
+        <Combobox label="Tags" multiple items={tags} defaultValue={["Vegan", "One pot"]} />
+      </div>,
+    );
+    const chips = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")].map((chip) => chip.getBoundingClientRect());
+    expect(chips).toHaveLength(2);
+    expect(chips[1]!.top).toBe(chips[0]!.top);
+    expect(chips[1]!.left - chips[0]!.right).toBeGreaterThanOrEqual(12);
+  });
 
   it.each([
     ["Ouro's corner", {}],
