@@ -1238,11 +1238,15 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     let rows = frequent?.length ? Math.ceil(frequent.length / layoutColumns) : 0;
     let headings = frequent?.length ? 1 : 0;
     for (const category of categories) {
+      // Stryker disable next-line ConditionalExpression: only the heading count before the first measure reads this; an empty category adds no rows.
       if (!category.emoji.length) continue;
       rows += Math.ceil(category.emoji.length / layoutColumns);
+      // Stryker disable next-line UpdateOperator: the count only sizes the fallback the first measure replaces before paint.
       headings++;
     }
+    // Stryker disable next-line StringLiteral: the measured heights replace this fallback before the first paint.
     const largestHeading = headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))";
+    // Stryker disable next-line ArithmeticOperator,StringLiteral: the measured heights replace this fallback before the first paint.
     const allHeadings = headingHeights ? `${headingHeights.total}px` : `calc(${headings * 6} * var(--spacing))`;
     const minimum = `calc(max(calc(var(--ouro-emoji-row) + ${largestHeading}), calc(17 * var(--spacing))) + 1px)`;
     // Reserve the divider's pixel, so a grid that fits does not scroll.

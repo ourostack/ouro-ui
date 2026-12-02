@@ -303,6 +303,38 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
+  it("scrolls the skin tone button into view on keyboard focus, not on a press", async () => {
+    await open();
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const scrolled = () => scroll.mock.contexts.filter((element) => (element as HTMLElement).matches('[data-ouro-part="skin-tone"]'));
+    try {
+      await userEvent.click(toneButton()!);
+      expect(scrolled()).toEqual([]);
+      await act(async () => toneButton()!.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      expect(toneButton()!.matches(":focus-visible")).toBe(true);
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest", behavior: "instant" });
+      expect(scrolled()).toHaveLength(1);
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it("makes the open skin tone button a square and the closed one wider", async () => {
+    await open();
+    const closed = toneButton()!.getBoundingClientRect();
+    expect(closed.width).toBeGreaterThan(closed.height);
+    await userEvent.click(toneButton()!);
+    const expanded = toneButton()!.getBoundingClientRect();
+    expect(expanded.width).toBe(expanded.height);
+  });
+
+  it("sizes the grid to its rows when the frequently used emoji fill it", async () => {
+    await open({ categories: [{ label: "Animals", emoji: many[0]!.emoji.slice(0, 1) }], frequent: many[1]!.emoji });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.clientHeight).toBeLessThan(18 * 16);
+    expect(scroller.scrollHeight - scroller.clientHeight).toBeLessThanOrEqual(0);
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the grid clear of the header and category bar with a wider theme gap (%s)", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
