@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { URL, fileURLToPath } from "node:url";
-import { declarationsByRule, docsDelta, dropDeclarations, dropRepeatedDeclarations } from "./docs-css.mts";
+import { declarationsByRule, docsDelta, dropDeclarations, dropRepeatedDeclarations, fullDocsReferenceCss } from "./docs-css.mts";
 
 const demo = (name) => fileURLToPath(new URL(`../src/docs/demos/${name}.demo.tsx`, import.meta.url));
 
@@ -39,6 +39,12 @@ test("the page delta drops only adjacent identical declarations from the same bl
   const expected = ".a{-webkit-text-decoration-color:red;text-decoration-color:red;color:red!important;color:red;color:blue;color:red}" +
     "@media (hover:hover){.a{color:red}}.b{color:red}";
   assert.equal(dropRepeatedDeclarations(css), expected);
+});
+
+test("the full reference includes the production squircle declarations used by the cascade check", async () => {
+  const css = await fullDocsReferenceCss();
+  assert.ok(/\.border\{[^}]*--sq-/.test(css), "border has the squircle declarations");
+  assert.ok(css.includes("@layer squircle-corners"), "the squircle layer is present");
 });
 
 test("a page without a demo adds nothing to the shell, and a demo adds the classes the shell lacks", async () => {

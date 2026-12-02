@@ -675,6 +675,7 @@ test("each docs page links the shared shell or the whole build, and inlines only
 });
 
 test("the 404 compass and Markdown tables are styled before JavaScript", async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error("The site test needs a base URL");
   const context = await browser.newContext({
     baseURL,
     ignoreHTTPSErrors: true,
