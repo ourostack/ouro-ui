@@ -519,6 +519,8 @@ describe("Combobox multiple", () => {
   it("keeps the selection action's focus ring clear of the popup and divider", async () => {
     const { host, input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
     await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    await pressTab();
     await pressTab();
     const clear = page.getByRole("button", { name: "Clear all selections" }).element() as HTMLElement;
     expect(document.activeElement).toBe(clear);
@@ -552,6 +554,19 @@ describe("Combobox multiple", () => {
     await userEvent.click(clear);
     expect([...host.querySelectorAll("[data-ouro-combobox-chip] > span")].map((chip) => chip.textContent)).toEqual(["Basil", "Mint"]);
     expect(changed).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
+  });
+
+  it("clears selected chips from the field in one press when there is no query", async () => {
+    const changed = vi.fn();
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />,
+    );
+    const clear = host.querySelector<HTMLButtonElement>('[data-ouro-part="clear"]');
+    expect(clear?.textContent).toBe("Clear all selections");
+    await userEvent.click(clear!);
+    expect(changed).toHaveBeenLastCalledWith([]);
+    expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
     expect(input.value).toBe("");
   });
 
@@ -685,6 +700,17 @@ describe("Combobox multiple", () => {
     await pressTab();
     expect(document.activeElement?.textContent).toBe("Next");
     await expect.poll(popup).toBeNull();
+  });
+
+  it("returns focus to the input when Escape closes selection clear", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
+    expect(popup()).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(popup).toBeNull();
+    expect(document.activeElement).toBe(input);
   });
 
   it("returns from selection clear to the next control with a search present", async () => {

@@ -290,6 +290,40 @@ describe("Combobox on a phone", () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
+  it("clears a sheet query without focusing search when the sheet has focus", async () => {
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "mi");
+    panel.focus();
+    const focused = vi.fn();
+    input.addEventListener("focus", focused);
+    await commands.tap('[data-ouro-part="search-clear"]');
+    expect(input.value).toBe("");
+    expect(focused).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(panel);
+    expect(chipLabels(host)).toEqual(["Basil"]);
+  });
+
+  it("keeps keyboard-highlighted options below the sticky search while scrolling upward", async () => {
+    await rotate(390, 445);
+    await render(<Combobox label="Spices" multiple items={many} defaultValue={["Spice 1"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const search = panel.querySelector<HTMLElement>("[data-ouro-combobox-search]")!;
+    await userEvent.click(input);
+    for (let index = 0; index < 18; index++) await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => body.scrollTop).toBeGreaterThan(0);
+    for (let index = 0; index < 12; index++) {
+      await userEvent.keyboard("{ArrowUp}");
+      await expect.poll(() => panel.querySelector<HTMLElement>('[role="option"][data-highlighted]')!.getBoundingClientRect().top)
+        .toBeGreaterThanOrEqual(search.getBoundingClientRect().bottom);
+    }
+  });
+
   it("keeps the first four option labels whole above the footer on a short phone viewport", async () => {
     await rotate(390, 445);
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
@@ -380,8 +414,11 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     expect(document.activeElement).not.toBe(input);
+    const focused = vi.fn();
+    input.addEventListener("focus", focused);
     await commands.tap('[data-ouro-part="clear-selections"]');
     await expect.poll(() => document.activeElement).toBe(panel);
+    expect(focused).not.toHaveBeenCalled();
     expect(panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
   });
 
