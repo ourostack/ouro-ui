@@ -81,7 +81,7 @@ export const guideLabel = (label: string): string => (SITE_SECTIONS.some((sectio
 export const sectionHref = (path: string): string => (path.startsWith("/") ? href(path) : path);
 
 const row =
-  "relative flex min-h-11 items-center gap-3 rounded-md px-3 no-underline outline-ring -outline-offset-2 [-webkit-tap-highlight-color:transparent] touch-manipulation " +
+  "relative flex min-h-11 items-center gap-3 rounded-ouro-md px-3 no-underline outline-ring -outline-offset-2 [-webkit-tap-highlight-color:transparent] touch-manipulation " +
   "transition-colors duration-(--ouro-duration-fast) ease-[ease] focus-visible:outline-2 focus-visible:outline-solid " +
   "pointer-fine:hover:bg-accent active:bg-accent";
 

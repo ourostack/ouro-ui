@@ -771,6 +771,12 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const inside = document.elementFromPoint(ix, iy);
         const outside = document.elementFromPoint(ox, oy);
         if (!inside || !el.contains(inside) || !outside || el.contains(outside)) return false;
+        const opposite = side === "top" ? "bottom" : side === "bottom" ? "top" : side === "left" ? "right" : "left";
+        for (let neighbour: Element | null = outside; neighbour && !neighbour.contains(el); neighbour = neighbour.parentElement) {
+          const r = neighbour.getBoundingClientRect();
+          const border = side === "top" ? r.bottom : side === "bottom" ? r.top : side === "left" ? r.right : r.left;
+          if (Math.abs(border - edge) <= 1 && visibleBorder(neighbour, opposite, surfaceOf(neighbour) ?? surface)) return false;
+        }
         let painted: Element = inside;
         while (painted !== el) {
           const r = painted.getBoundingClientRect();

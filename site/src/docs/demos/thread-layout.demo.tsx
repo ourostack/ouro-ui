@@ -11,7 +11,7 @@ import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-r
 export default function ThreadLayoutDemo(): JSX.Element {
   const [open, setOpen] = useState(true);
   return (
-    <div className="h-[420px] w-full overflow-hidden rounded-lg border border-border bg-background">
+    <div className="h-[420px] w-full overflow-hidden rounded-ouro-lg border border-border bg-background">
       <ThreadLayout
         conversation={
           <div className="flex flex-col gap-3 p-4">

@@ -50,6 +50,16 @@ test("the full docs' CSS sources are current and keep glob-loaded demos, but lea
   for (const name of ["accordion", "porthole"]) assert.doesNotMatch(css, new RegExp(`components/ouro/${name}";`), name);
 });
 
+test("the full docs build leaves out the 404 and the Markdown table renderer, which its pages never draw", () => {
+  const full = generateDocsFull();
+  const shell = generateDocsShell();
+  for (const path of ["../components/lost-at-sea.tsx", "markdown-table.tsx"]) {
+    assert.ok(full.includes(`@source not "${path}";`), path);
+    assert.ok(!shell.includes(`@source not "${path}";`), path);
+  }
+  assert.ok(!full.includes('@source not "markdown.tsx";'));
+});
+
 test("the docs' shell leaves out the demos and the components only a demo renders, and keeps the shell's own", () => {
   const css = generateDocsShell();
   assert.match(css, /@source not "demos";/);

@@ -16,7 +16,7 @@ export default function TabBarDemo(): JSX.Element {
   return (
     // The frame's transform makes it the bar's containing block, so the fixed bar sits at the frame's foot, not the page's.
     <div
-      className="relative h-64 max-w-sm overflow-hidden rounded-xl border border-border p-4 [transform:translateZ(0)]"
+      className="relative h-64 max-w-sm overflow-hidden rounded-ouro-xl border border-border p-4 [transform:translateZ(0)]"
       onClick={(event) => {
         const link = (event.target as Element).closest("a");
         if (!link) return;

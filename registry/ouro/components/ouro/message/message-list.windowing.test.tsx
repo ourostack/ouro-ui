@@ -982,7 +982,7 @@ describe("MessageList windowing", () => {
     const more = scrolled();
     scroller.scrollTop -= 5;
     await more;
-    now += 10_000;
+    now += 100;
     for (let elapsed = 0; elapsed < 78; elapsed += 6) {
       vi.advanceTimersByTime(6);
       await frameLater();
@@ -1011,6 +1011,18 @@ describe("MessageList windowing", () => {
     turn(-20);
     now += 1000;
     await scrollTo(scroller, 2000);
+    await heldByScrolling();
+    // Without a scrollend from the browser, a wheel scroll has ended once the list has not scrolled for a while, after the rest.
+    now += 10_000;
+    turn(-20);
+    const unended = scrolled();
+    scroller.scrollTop -= 50;
+    await unended;
+    now += 10_000;
+    await expect.poll(async () => (await rafs(1), now += 10_000, true)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await rafs(2);
+    await scrollTo(scroller, 1500);
     await heldByScrolling();
   });
 

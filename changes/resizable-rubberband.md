@@ -1,0 +1,1 @@
+- New: a ResizableHandle dragged past the end of its range follows with resistance and springs back on release.
