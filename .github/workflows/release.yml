@@ -356,11 +356,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Pages follows CI on a push to main, and no push happened here, so deploy it now.
-          # A Pages run that already succeeded on main's head, whenever it started, is the deploy: a dispatch now would only wait for a newer run that may never come.
+          # Pages builds the @ouro namespace from GitHub's newest release, so only a successful Pages run created at or after this release's publish time can serve it: one from before is not the deploy, even for the same commit.
           head=$(git rev-parse HEAD)
-          done_run=$(gh run list --workflow pages.yml --commit "$head" --status success --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+          published=$(gh release view "$TAG" --json publishedAt --jq .publishedAt)
+          done_run=$(gh run list --workflow pages.yml --commit "$head" --status success --created ">=$published" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
           if [ "$done_run" != 0 ]; then
-            echo "::notice::Pages run $done_run already deployed $head, so no new Pages run is dispatched."
+            echo "::notice::Pages run $done_run started after $TAG was published, so no new Pages run is dispatched."
           else
             dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             gh workflow run pages.yml --ref main
