@@ -13,7 +13,7 @@ final class PickerProof: XCTestCase {
         safari.activate()
         let web = safari.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 30), safari.debugDescription)
-        let trigger = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Herbs")).firstMatch
+        let trigger = web.otherElements.matching(NSPredicate(format: "label == %@", "Herbs")).element(boundBy: 1)
         XCTAssertTrue(trigger.waitForExistence(timeout: 30), safari.debugDescription)
         capture("Rest")
         trigger.tap()
