@@ -519,9 +519,9 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
   const stretch = useRef<{ offset: number; settle?: SpringHandle | undefined }>({ offset: 0 });
   const write = (offset: number) => {
     stretch.current.offset = offset;
-    const handle = target.current;
-    // Stryker disable next-line ConditionalExpression: the handle is set before any pointer move can reach `write`
-    if (handle) handle.style.translate = offset === 0 ? "" : handle.getAttribute("aria-orientation") === "vertical" ? `${offset}px 0px` : `0px ${offset}px`;
+    // The handle is set before any pointer event can reach `write`.
+    const handle = target.current!;
+    handle.style.translate = offset === 0 ? "" : handle.getAttribute("aria-orientation") === "vertical" ? `${offset}px 0px` : `0px ${offset}px`;
   };
   const springBack = () => {
     const now = stretch.current;
