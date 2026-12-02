@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
+import { commands, page, server, userEvent } from "vitest/browser";
 import {
   EmojiPicker,
   type EmojiPickerCategory,
@@ -99,7 +99,7 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
-  it.each(["ltr", "rtl"] as const)("keeps hovered emoji clear of the popup with a classic scrollbar (%s)", async (direction) => {
+  it.each(["ltr", "rtl"] as const)("keeps hovered emoji clear of the popup with a scrollbar (%s)", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
     const dir = root.getAttribute("dir");
@@ -112,7 +112,8 @@ describe("EmojiPicker surfaces", () => {
       await open({ categories: many });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
       scroller.classList.add("test-classic-scrollbar");
-      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
+      // Headless WebKit on Linux uses overlay scrollbars even with this styling.
+      if (server.browser === "chromium") expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
       const frame = popup()!.getBoundingClientRect();
       for (const emoji of cells().slice(0, 8)) {
         await userEvent.hover(emoji);
@@ -286,6 +287,12 @@ describe("EmojiPicker surfaces", () => {
     expect(place()).toEqual(before);
     await userEvent.clear(search());
     expect(place()).toEqual(before);
+    await userEvent.click(toneButton()!);
+    expect(toneOptions()).toHaveLength(6);
+    expect(place()).toEqual(before);
+    await userEvent.click(toneOptions()[1]!);
+    expect(place()).toEqual(before);
+    expect(cell("thumbs up").textContent).toBe("👍🏻");
   });
 });
 
