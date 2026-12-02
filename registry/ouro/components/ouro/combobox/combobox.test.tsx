@@ -1571,6 +1571,8 @@ describe("Combobox rich items", () => {
     const { input, host } = await render(<Combobox label="To" multiple
       items={[{ value: "iris", label: "Iris Okafor", media: <Avatar name="Iris Okafor" alt="" size="xs" /> }, { value: "rowan", label: "Rowan Vale", media: <Avatar name="Rowan Vale" alt="" size="xs" /> }]}
       defaultValue={["iris", "rowan"]} placeholder="Add someone" />);
+    await userEvent.click(input);
+    await userEvent.type(input, "i");
     const clear = host.querySelector<HTMLElement>("[data-ouro-combobox-clear]")!;
     const middle = (element: HTMLElement) => { const rect = element.getBoundingClientRect(); return rect.y + rect.height / 2; };
     const before = { width: innerWidth, height: innerHeight };

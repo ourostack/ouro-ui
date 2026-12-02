@@ -264,6 +264,7 @@ describe("Combobox on a phone", () => {
     await userEvent.type(input, "mi");
     await commands.tap('[data-ouro-part="clear-selections"]');
     expect(input.value).toBe("mi");
+    await expect.poll(() => panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
     await commands.tap('[role="option"]');
     await expect.poll(() => chipLabels(host)).toEqual(["Mint"]);
     await commands.tap('[data-ouro-part="done"]');
@@ -859,7 +860,7 @@ describe("Combobox on a phone", () => {
     await userEvent.type(panel.querySelector("input")!, "Picnic");
     await expect.poll(rows).toEqual(["Add as a new tag"]);
     await commands.tap('[role="option"]:nth-child(1)');
-    expect(onValueChange).toHaveBeenLastCalledWith(["Picnic"]);
+    await expect.poll(() => onValueChange.mock.lastCall?.[0]).toEqual(["Picnic"]);
   });
 
   it("adds typed text as a chip from the sheet's row with multiple and allowCustomValue", async () => {
