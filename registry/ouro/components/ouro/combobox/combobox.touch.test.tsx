@@ -100,6 +100,27 @@ describe("Combobox on a phone", () => {
     expect(getComputedStyle(highlighted()).backgroundColor).not.toBe(getComputedStyle(other()).backgroundColor);
   });
 
+  it("keeps the option highlight for the keyboard only in forced colours", async () => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+      await commands.tap(TRIGGER);
+      const panel = await opened();
+      const highlighted = () => panel.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
+      await expect.poll(highlighted).not.toBeNull();
+      const other = () => panel.querySelector<HTMLElement>('[role="option"]:not([data-highlighted])')!;
+      expect(getComputedStyle(highlighted()).outlineStyle).toBe("none");
+      expect(getComputedStyle(highlighted()).backgroundColor).toBe(getComputedStyle(other()).backgroundColor);
+      const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      await userEvent.click(input);
+      await userEvent.keyboard("{ArrowDown}");
+      expect(getComputedStyle(highlighted()).outlineStyle).toBe("solid");
+      expect(getComputedStyle(highlighted()).backgroundColor).not.toBe(getComputedStyle(other()).backgroundColor);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
   it("clears a sheet query without removing selected chips", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} selectedLabel="Chosen" onValueChange={changed} />);

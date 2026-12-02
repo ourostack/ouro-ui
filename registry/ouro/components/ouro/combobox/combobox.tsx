@@ -38,6 +38,7 @@ import {
   sheetChipsTriggerClass,
   sheetFieldClass,
   sheetInputClass,
+  sheetItemClass,
   sheetListClass,
   statusClass,
   triggerClass,
@@ -1101,7 +1102,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   );
 
   const renderItem = (option: Option) => (
-    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" className={itemClass}>
+    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" className={sheet ? sheetItemClass : itemClass}>
       <BaseCombobox.ItemIndicator className="col-start-1 flex">
         <Icon>
           <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />

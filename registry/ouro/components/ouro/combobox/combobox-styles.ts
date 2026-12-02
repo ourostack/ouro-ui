@@ -13,6 +13,7 @@ export {
   sheetChipsTriggerClass,
   sheetFieldClass,
   sheetInputClass,
+  sheetItemClass,
   sheetListClass,
   statusClass,
   triggerClass,
@@ -108,13 +109,17 @@ const itemClass =
   "relative box-border grid min-h-ouro-11 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-ouro-sm px-2 py-1.5 " +
   "text-base leading-5 outline-ring -outline-offset-2 select-none sm:pointer-fine:min-h-8 sm:pointer-fine:text-sm " +
   "data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:outline-2 data-highlighted:outline-solid " +
-  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:outline-none " +
-  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:bg-transparent " +
-  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:text-inherit " +
   "not-data-disabled:active:bg-accent not-data-disabled:active:text-accent-foreground " +
   // Forced colours drop the fill, so the highlight takes the system's pair; its own outline still shows the option apart.
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
+
+/** A sheet option hides the keyboard highlight while the last interaction was a press. @internal */
+const sheetItemClass =
+  itemClass +
+  " [:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:outline-none" +
+  " [:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:bg-transparent" +
+  " [:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:text-inherit";
 
 /**
  * The line that says nothing matched.
