@@ -1012,6 +1012,18 @@ describe("MessageList windowing", () => {
     now += 1000;
     await scrollTo(scroller, 2000);
     await heldByScrolling();
+    // Without a scrollend from the browser, a wheel scroll has ended once the list has not scrolled for a while, after the rest.
+    now += 10_000;
+    turn(-20);
+    const unended = scrolled();
+    scroller.scrollTop -= 50;
+    await unended;
+    now += 10_000;
+    await expect.poll(async () => (await rafs(1), now += 10_000, true)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await rafs(2);
+    await scrollTo(scroller, 1500);
+    await heldByScrolling();
   });
 
   it("pays what it holds as the reader nears either end, so what went in above is in reach while the wheel still turns", async () => {

@@ -2246,6 +2246,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       resting = setTimeout(
         () =>
           (restFrame = requestAnimationFrame(() => {
+            // Stryker disable next-line EqualityOperator: a clock reading exactly WHEEL_GAP past the last scroll is the one case the two differ in, and no frame lands on it.
             if (wheelScrolling && performance.now() - scrollAt > WHEEL_GAP) wheelScrolling = false;
             return turning() ? (release(), rest()) : pay();
           })),
