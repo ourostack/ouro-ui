@@ -1,0 +1,44 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "EFD4DD2A-5C4F-41E4-934E-E9B85D26B848.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Delivery date_0_7E3A0919-AFF9-48D3-865C-81976C05587D.png",
+        "timestamp" : 1796160677.15
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "8764F964-4ADD-4660-B0CA-C659E9538582.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Start at_0_5354975D-CFC2-4C6E-A515-8D13C48A7A14.png",
+        "timestamp" : 1796160672.932
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "B8DA1151-0802-4501-9C69-31D4B723B03A.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Cook on_0_55818DB8-AAE8-4799-99E3-13FC3F94345C.png",
+        "timestamp" : 1796160668.138
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "482BDE11-3420-4C0F-B6E0-BC2B2DA66731.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Rest_0_9966E7C1-327A-451C-B201-4C9A26587D26.png",
+        "timestamp" : 1796160664.46
+      }
+    ],
+    "testIdentifier" : "PickerProof/testNativePickers()",
+    "testIdentifierURL" : "test://com.apple.xcode/PickerProof/PickerProof/PickerProof/testNativePickers"
+  }
+]

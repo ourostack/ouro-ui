@@ -1,0 +1,2205 @@
+--- nova theme, Ouro check nova light states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 20/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_2uf_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_2up_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on hover of div#base-ui-_r_2up_.relative.m-0.box-border \"🎉 Party 4\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_2up_.relative.m-0.box-border \"🎉 Party 4\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002967210:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=9a7ceff3:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 6/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_4qr_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_4rf_.relative.m-0.box-border \"Delete\"",
+    "detail": "on focus of div#base-ui-_r_4rf_.relative.m-0.box-border \"Delete\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_4rf_.relative.m-0.box-border \"Delete\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_4qr_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_4r1_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"❤️ Heart\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"❤️ Heart\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002967210:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=9a7ceff3:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 ConversationList/RowMenu passes Ouro check in hover and focus (part 1/2)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_3p3_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_3p9_.relative.m-0.box-border \"Pin\"",
+    "detail": "on focus of div#base-ui-_r_3p9_.relative.m-0.box-border \"Pin\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_3p9_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_3p3_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_3p7_.relative.m-0.box-border \"Mark as unread\"",
+    "detail": "on hover of div#base-ui-_r_3p7_.relative.m-0.box-border \"Mark as unread\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_3p7_.relative.m-0.box-border \"Mark as unread\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_3p3_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_3p9_.relative.m-0.box-border \"Pin\"",
+    "detail": "on hover of div#base-ui-_r_3p9_.relative.m-0.box-border \"Pin\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_3p9_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969291:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=4c003e01:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 TimeGrid/BackgroundEvents passes Ouro check in hover and focus (part 2/6)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "TimeGrid/BackgroundEvents",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "span.pointer-events-none.absolute.inset-y-0 \"\" × button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team\"",
+    "detail": "on focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\"): paint crosses the focus ring's 2px outline by 2px; move it clear of the ring",
+    "state": "focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969291:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=4c003e01:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 46/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_2bu_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_2c4_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"❤️ Heart\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"❤️ Heart\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002963918:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=5af46724:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 TimeGrid/BackgroundEvents passes Ouro check in hover and focus (part 3/6)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "TimeGrid/BackgroundEvents",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "span.pointer-events-none.absolute.inset-y-0 \"\" × button.m-0.box-border.flex \"Portfolio review, 10:00 – 11:00 AM, Thursday, Desi\"",
+    "detail": "on focus of button.m-0.box-border.flex \"Portfolio review, 10:00 – 11:00 AM, Thursday, Design team, S…\" (while hover of button.m-0.box-border.flex \"Portfolio review, 10:00 – 11:00 AM, Thursday, Design team, S…\"): paint crosses the focus ring's 2px outline by 2px; move it clear of the ring",
+    "state": "focus of button.m-0.box-border.flex \"Portfolio review, 10:00 – 11:00 AM, Thursday, Design team, S…\" (while hover of button.m-0.box-border.flex \"Portfolio review, 10:00 – 11:00 AM, Thursday, Design team, S…\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002963918:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=5af46724:5211:20
+--- nova theme, Ouro check nova dark states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 24/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5hp_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5i3_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on hover of div#base-ui-_r_5i3_.relative.m-0.box-border \"🎉 Party 4\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_5i3_.relative.m-0.box-border \"🎉 Party 4\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002963918:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=5af46724:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 23/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_2ii_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_2iu_.relative.m-0.box-border \"More reactions\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"More reactions\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"More reactions\"",
+    "hovered": "",
+    "focused": "div[id=_r_2ii_][data-ouro=menu][data-ouro-presentation=menu][data-ouro-check-ref=v4808]"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002978880:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=7a495c61:5211:20
+--- nova theme, Ouro check nova dark states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 3/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5jc_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5jm_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on focus of div#base-ui-_r_5jm_.relative.m-0.box-border \"🎉 Party 4\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_5jm_.relative.m-0.box-border \"🎉 Party 4\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5jc_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5jo_.relative.m-0.box-border \"More reactions\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"More reactions\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"More reactions\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002978880:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=7a495c61:5211:20
+--- nova theme, Ouro check nova dark states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 27/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5mk_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5ms_.relative.m-0.box-border \"😄 Laugh 3\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"😄 Laugh\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"😄 Laugh\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002978880:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=7a495c61:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 13/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_1h9_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_1hj_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"🎉 Party\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"🎉 Party\"",
+    "hovered": "",
+    "focused": "div[id=_r_1h9_][data-ouro=menu][data-ouro-presentation=menu][data-ouro-check-ref=v1584]"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969565:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=a237c37d:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 NavigationMenu/Featured passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of div.box-border.h-full.max-h-(--available-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of div.box-border.h-full.max-h-(--available-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span \"Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of span \"Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Tags\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Tags\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_26d_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a \"Short ribs of the week Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a \"Short ribs of the week Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_26d_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Tags Group them your way.\"): 1 line of 60 characters or fewer wraps at 1280px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Tags Group them your way.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): 292×9px at scroll 0",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 7px; move the elements apart and leave at least 2px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 15px; move the elements apart and leave at least 2px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 40px; move the elements apart and leave at least 2px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): 292×9px at scroll 0",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 7px; move the elements apart and leave at least 2px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 15px; move the elements apart and leave at least 2px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 40px; move the elements apart and leave at least 2px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): 292×9px at scroll 0",
+    "state": "focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 7px; move the elements apart and leave at least 2px",
+    "state": "focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 15px; move the elements apart and leave at least 2px",
+    "state": "focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 40px; move the elements apart and leave at least 2px",
+    "state": "focus of nav#base-ui-_r_26h_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969565:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=a237c37d:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 37/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_30m_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_30u_.relative.m-0.box-border \"😄 Laugh 3\"",
+    "detail": "on focus of div#base-ui-_r_30u_.relative.m-0.box-border \"😄 Laugh 3\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_30u_.relative.m-0.box-border \"😄 Laugh 3\"",
+    "hovered": "",
+    "focused": "div[id=_r_30m_][data-ouro=menu][data-ouro-presentation=menu][data-ouro-check-ref=v4895]"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969565:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=a237c37d:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 NavigationMenu/Featured passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of div.box-border.h-full.max-h-(--available-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div.box-border.h-full.max-h-(--available-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of div.box-border.h-full.max-h-(--available-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of div.box-border.h-full.max-h-(--available-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of span \"Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span \"Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span \"Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of span \"Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of li \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of li \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of li \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of li \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of li \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of li \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Tags\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Tags\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Tags\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Tags\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six hours. Browse Everyth…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a \"Short ribs of the week Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a \"Short ribs of the week Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a \"Short ribs of the week Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a \"Short ribs of the week Braised for six hours.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "hover of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_3ea_.relative.box-border.h-(--popup-height) \"Short ribs of the week Braised for six h…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Tags Group them your way.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Tags Group them your way.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "wrapped-short-line",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "nav#base-ui-_r_3ea_[data-ouro=navigation-menu-popup]: \"Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Tags Group them your way.\"): 1 line of 60 characters or fewer wraps at 2560px (\"Recipes you have not finished.\")",
+    "state": "focus of a.relative.m-0.box-border \"Tags Group them your way.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Tags Group them your way.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): 330×13px at scroll 0",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 9.9px; move the elements apart and leave at least 2.3px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 16.9px; move the elements apart and leave at least 2.3px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 45px; move the elements apart and leave at least 2.3px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Help\" and nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com…\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Help\" and nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com…\"",
+    "detail": "on focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): 330×13px at scroll 0",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 9.9px; move the elements apart and leave at least 2.3px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 16.9px; move the elements apart and leave at least 2.3px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 45px; move the elements apart and leave at least 2.3px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Help\" and nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com…\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): 330×13px at scroll 0",
+    "state": "focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 9.9px; move the elements apart and leave at least 2.3px",
+    "state": "focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 16.9px; move the elements apart and leave at least 2.3px",
+    "state": "focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 45px; move the elements apart and leave at least 2.3px",
+    "state": "focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Help\" and nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com…\"",
+    "detail": "on focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of nav#base-ui-_r_3ee_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969565:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=a237c37d:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 34/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_4oe_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_4oq_.relative.m-0.box-border \"More reactions\"",
+    "detail": "on hover of div#base-ui-_r_4oq_.relative.m-0.box-border \"More reactions\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_4oq_.relative.m-0.box-border \"More reactions\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969565:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=a237c37d:5211:20
+--- nova theme, Ouro check nova dark states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 4/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5v4_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5va_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "detail": "on hover of div#base-ui-_r_5va_.relative.m-0.box-border \"❤️ Heart 2\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_5va_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002969565:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=a237c37d:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 36/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_1bg_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_1bk_.relative.m-0.box-border \"👍 Like 1\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"👍 Like\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"👍 Like\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002973925:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=bac2eb96:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 NavigationMenu/InContext passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div \"Recipes Cookbooks Pricing Hover or press…\" and a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"",
+    "detail": "on hover of span.decoration-primary.decoration-2.underline-offset-5 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_1pr_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\"): 5px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.decoration-primary.decoration-2.underline-offset-5 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_1pr_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div \"Recipes Cookbooks Pricing Hover or press…\" and a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 5px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div \"Recipes Cookbooks Pricing Hover or press…\" and a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"): 5px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002973925:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=bac2eb96:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 36/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_2po_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_2ps_.relative.m-0.box-border \"👍 Like 1\"",
+    "detail": "on focus of div#base-ui-_r_2ps_.relative.m-0.box-border \"👍 Like 1\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_2ps_.relative.m-0.box-border \"👍 Like 1\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002973925:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=bac2eb96:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 NavigationMenu/InContext passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of div.box-border.h-full.max-h-(--available-height) \"Browse Everything you have saved. Drafts Recipes you have no…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div.box-border.h-full.max-h-(--available-height) \"Browse Everything you have saved. Drafts Recipes you have no…\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Browse\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of li \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of span.decoration-primary.decoration-2.underline-offset-5 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.decoration-primary.decoration-2.underline-offset-5 \"Drafts\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of li \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.font-medium.decoration-primary.decoration-2 \"Import\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and focus of nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts Recipes you have no…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Browse Everything you have saved.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Browse Everything you have saved.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Recipes\" and nav#base-ui-_r_36j_.relative.box-border.h-(--popup-height) \"Browse Everything you have saved. Drafts…\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Import Bring one in from a link.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Import Bring one in from a link.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of button.press.relative.m-0 \"Cookbooks\" (while hover of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of button.press.relative.m-0 \"Cookbooks\" (while hover of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Yours Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-full.max-h-(--available-height) \"Yours Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-full.max-h-(--available-height) \"Yours Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-full.max-h-(--available-height) \"Yours Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.box-border.h-full.max-h-(--available-height) \"Yours Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.grid.gap-2 \"Yours Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.grid.gap-2 \"Yours Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.grid.gap-2 \"Yours Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of div.grid.gap-2 \"Yours Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of li \"Yours\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of li \"Yours\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of a.relative.m-0.box-border \"Yours\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Yours\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of a.relative.m-0.box-border \"Yours\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on hover of li \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of li \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of li \"Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of li \"Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "button.press.relative.m-0 \"Cookbooks\" and nav#base-ui-_r_36n_.relative.box-border.h-(--popup-height) \"Yours Shared with you\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of a.relative.m-0.box-border \"Shared with you\"): 8px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Shared with you\" (while hover of button.press.relative.m-0 \"Cookbooks\" and focus of button.press.relative.m-0 \"Cookbooks\" and hover of a.relative.m-0.box-border \"Shared with you\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002973925:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=bac2eb96:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 35/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_4hr_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_4hv_.relative.m-0.box-border \"👍 Like 1\"",
+    "detail": "on focus of div#base-ui-_r_4hv_.relative.m-0.box-border \"👍 Like 1\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_4hv_.relative.m-0.box-border \"👍 Like 1\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002973925:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=bac2eb96:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 6/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_15v_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_16j_.relative.m-0.box-border \"Delete\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"Delete\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"Delete\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796003007170:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=17d09145:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 30/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_198_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_19i_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"🎉 Party\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"🎉 Party\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796003007170:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=17d09145:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 54/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_1dg_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_1dk_.relative.m-0.box-border \"👍 Like 1\"",
+    "detail": "on focus of div#base-ui-_r_1dk_.relative.m-0.box-border \"👍 Like 1\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_1dk_.relative.m-0.box-border \"👍 Like 1\"",
+    "hovered": "",
+    "focused": "div[id=_r_1dg_][data-ouro=menu][data-ouro-presentation=menu][data-ouro-check-ref=v1861]"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796003007170:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=17d09145:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 24/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_463_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_46d_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on hover of div#base-ui-_r_46d_.relative.m-0.box-border \"🎉 Party 4\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_46d_.relative.m-0.box-border \"🎉 Party 4\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796003007170:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=17d09145:5211:20
+--- nova theme, Ouro check nova dark states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 26/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5e2_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5ec_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"🎉 Party\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"🎉 Party\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796003007170:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=17d09145:5211:20
+--- nova theme, Ouro check nova dark states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 50/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5i6_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5ic_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "detail": "on focus of div#base-ui-_r_5ic_.relative.m-0.box-border \"❤️ Heart 2\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_5ic_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63320/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63320/test/check-story.ts:34:10)
+    at async http://localhost:63320/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796003007170:56:6
+    at async http://localhost:63320/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=17d09145:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 ConversationList/RowMenu passes Ouro check in hover and focus (part 1/2)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_rn_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_rt_.relative.m-0.box-border \"Pin\"",
+    "detail": "on focus of div#base-ui-_r_rt_.relative.m-0.box-border \"Pin\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_rt_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 7/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_1af_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_1ap_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on focus of div#base-ui-_r_1ap_.relative.m-0.box-border \"🎉 Party 4\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_1ap_.relative.m-0.box-border \"🎉 Party 4\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 31/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_1d9_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_1dt_.relative.m-0.box-border \"Delete\"",
+    "detail": "on hover of div#base-ui-_r_1dt_.relative.m-0.box-border \"Delete\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_1dt_.relative.m-0.box-border \"Delete\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20
+--- nova theme, Ouro check nova light states at 1280 x 800 TimeGrid/BackgroundEvents passes Ouro check in hover and focus (part 2/6)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "TimeGrid/BackgroundEvents",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "span.pointer-events-none.absolute.inset-y-0 \"\" × button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team\"",
+    "detail": "on focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\"): paint crosses the focus ring's 2px outline by 2px; move it clear of the ring",
+    "state": "focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 ConversationList/RowMenu passes Ouro check in hover and focus (part 1/2)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_281_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_287_.relative.m-0.box-border \"Pin\"",
+    "detail": "on focus of div#base-ui-_r_287_.relative.m-0.box-border \"Pin\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_287_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_281_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_285_.relative.m-0.box-border \"Mark as unread\"",
+    "detail": "on hover of div#base-ui-_r_285_.relative.m-0.box-border \"Mark as unread\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_285_.relative.m-0.box-border \"Mark as unread\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "div#_r_281_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_287_.relative.m-0.box-border \"Pin\"",
+    "detail": "on hover of div#base-ui-_r_287_.relative.m-0.box-border \"Pin\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_287_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20
+--- nova theme, Ouro check nova light states at 2560 x 1440 TimeGrid/BackgroundEvents passes Ouro check in hover and focus (part 2/6)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "TimeGrid/BackgroundEvents",
+    "rule": "clearance",
+    "size": "2560x1440",
+    "scheme": "light",
+    "element": "span.pointer-events-none.absolute.inset-y-0 \"\" × button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team\"",
+    "detail": "on focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\"): paint crosses the focus ring's 2px outline by 2px; move it clear of the ring",
+    "state": "focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20
+--- nova theme, Ouro check nova dark states at 1280 x 800 MessageList/ActionsMenu passes Ouro check in hover and focus (part 51/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_4d7_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_4dj_.relative.m-0.box-border \"More reactions\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"More reactions\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"More reactions\"",
+    "hovered": "",
+    "focused": "div[id=_r_4d7_][data-ouro=menu][data-ouro-presentation=menu][data-ouro-check-ref=v8151]"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20
+--- nova theme, Ouro check nova dark states at 2560 x 1440 MessageList/ActionsMenu passes Ouro check in hover and focus (part 49/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "2560x1440",
+    "scheme": "dark",
+    "element": "div#_r_5l4_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_5lg_.relative.m-0.box-border \"More reactions\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"More reactions\": 4.5px apart: more than 0 and under the 9px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"More reactions\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63319/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63319/test/check-story.ts:34:10)
+    at async http://localhost:63319/__w/ouro-ui/ouro-ui/test/themes/nova-check.test.tsx?import&browserv=1796002968500:56:6
+    at async http://localhost:63319/node_modules/.vite/vitest/615a8e40b12e40188b3ebcab753c3f02db8a216b/deps/plugins.D2ut1V9b-CpqzU00O.js?v=f840a100:5211:20

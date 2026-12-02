@@ -1,0 +1,1137 @@
+{
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/46320294468/attempts/1",
+  "event": "pull_request",
+  "full": false,
+  "fallback": false,
+  "criticalPathSeconds": 536,
+  "workPathSeconds": 445,
+  "laneRan": false,
+  "laneCriticalPathSeconds": null,
+  "laneWorkPathSeconds": null,
+  "laneYieldSeconds": 0,
+  "laneBudgetMinutes": null,
+  "laneVerdict": "not-run",
+  "workPath": [
+    {
+      "job": "plan",
+      "seconds": 4
+    },
+    {
+      "job": "sweeps (1/14)",
+      "seconds": 429
+    },
+    {
+      "job": "e2e",
+      "seconds": 12
+    }
+  ],
+  "criticalPath": [
+    {
+      "job": "plan",
+      "seconds": 33
+    },
+    {
+      "job": "sweeps (1/14)",
+      "seconds": 462
+    },
+    {
+      "job": "e2e",
+      "seconds": 41
+    }
+  ],
+  "wallSeconds": 757,
+  "runnerSeconds": 37282,
+  "recentWall": {
+    "event": "pull_request",
+    "runs": 4,
+    "p50Seconds": 1368,
+    "p90Seconds": 1461
+  },
+  "budget": {
+    "targetMinutes": 10,
+    "margin": 0.2,
+    "baselineRuns": 5,
+    "regressionMinutes": 3,
+    "ceilingMinutes": 10,
+    "ceilingFactor": 1.5,
+    "limitSeconds": 720
+  },
+  "baseline": {
+    "seconds": 706,
+    "runs": [
+      705,
+      684,
+      706,
+      724,
+      708
+    ],
+    "workSeconds": 607,
+    "workRuns": [
+      620,
+      585,
+      604,
+      635,
+      607
+    ]
+  },
+  "earlierWork": null,
+  "ceilingSeconds": 911,
+  "jobs": [
+    {
+      "job": "sweeps (1/14)",
+      "conclusion": "success",
+      "queuedSeconds": 158,
+      "seconds": 462
+    },
+    {
+      "job": "e2e (3/8)",
+      "conclusion": "success",
+      "queuedSeconds": 115,
+      "seconds": 427
+    },
+    {
+      "job": "e2e (4/8)",
+      "conclusion": "success",
+      "queuedSeconds": 88,
+      "seconds": 423
+    },
+    {
+      "job": "sweeps (5/14)",
+      "conclusion": "success",
+      "queuedSeconds": 144,
+      "seconds": 417
+    },
+    {
+      "job": "e2e (5/8)",
+      "conclusion": "success",
+      "queuedSeconds": 99,
+      "seconds": 399
+    },
+    {
+      "job": "sweeps (6/14)",
+      "conclusion": "success",
+      "queuedSeconds": 153,
+      "seconds": 396
+    },
+    {
+      "job": "sweeps (13/14)",
+      "conclusion": "success",
+      "queuedSeconds": 167,
+      "seconds": 396
+    },
+    {
+      "job": "sweeps (2/14)",
+      "conclusion": "success",
+      "queuedSeconds": 165,
+      "seconds": 393
+    },
+    {
+      "job": "e2e (1/8)",
+      "conclusion": "success",
+      "queuedSeconds": 88,
+      "seconds": 386
+    },
+    {
+      "job": "sweeps (3/14)",
+      "conclusion": "success",
+      "queuedSeconds": 149,
+      "seconds": 386
+    },
+    {
+      "job": "latency (3/6)",
+      "conclusion": "success",
+      "queuedSeconds": 142,
+      "seconds": 385
+    },
+    {
+      "job": "latency (4/6)",
+      "conclusion": "success",
+      "queuedSeconds": 123,
+      "seconds": 375
+    },
+    {
+      "job": "latency (5/6)",
+      "conclusion": "success",
+      "queuedSeconds": 126,
+      "seconds": 373
+    },
+    {
+      "job": "e2e (6/8)",
+      "conclusion": "success",
+      "queuedSeconds": 104,
+      "seconds": 372
+    },
+    {
+      "job": "design (12/36)",
+      "conclusion": "success",
+      "queuedSeconds": 209,
+      "seconds": 371
+    },
+    {
+      "job": "design (8/36)",
+      "conclusion": "success",
+      "queuedSeconds": 179,
+      "seconds": 369
+    },
+    {
+      "job": "design (32/36)",
+      "conclusion": "success",
+      "queuedSeconds": 170,
+      "seconds": 367
+    },
+    {
+      "job": "quarantined-files",
+      "conclusion": "success",
+      "queuedSeconds": 6,
+      "seconds": 364
+    },
+    {
+      "job": "design (9/36)",
+      "conclusion": "success",
+      "queuedSeconds": 193,
+      "seconds": 364
+    },
+    {
+      "job": "design (5/36)",
+      "conclusion": "success",
+      "queuedSeconds": 172,
+      "seconds": 360
+    },
+    {
+      "job": "design (10/36)",
+      "conclusion": "success",
+      "queuedSeconds": 191,
+      "seconds": 360
+    },
+    {
+      "job": "design (23/36)",
+      "conclusion": "success",
+      "queuedSeconds": 193,
+      "seconds": 358
+    },
+    {
+      "job": "design (33/36)",
+      "conclusion": "success",
+      "queuedSeconds": 209,
+      "seconds": 357
+    },
+    {
+      "job": "e2e (7/8)",
+      "conclusion": "success",
+      "queuedSeconds": 85,
+      "seconds": 356
+    },
+    {
+      "job": "design (24/36)",
+      "conclusion": "success",
+      "queuedSeconds": 195,
+      "seconds": 356
+    },
+    {
+      "job": "design (28/36)",
+      "conclusion": "success",
+      "queuedSeconds": 208,
+      "seconds": 355
+    },
+    {
+      "job": "design (35/36)",
+      "conclusion": "success",
+      "queuedSeconds": 177,
+      "seconds": 352
+    },
+    {
+      "job": "design (2/36)",
+      "conclusion": "success",
+      "queuedSeconds": 172,
+      "seconds": 349
+    },
+    {
+      "job": "sweeps (11/14)",
+      "conclusion": "success",
+      "queuedSeconds": 166,
+      "seconds": 348
+    },
+    {
+      "job": "design (11/36)",
+      "conclusion": "success",
+      "queuedSeconds": 190,
+      "seconds": 348
+    },
+    {
+      "job": "design (19/36)",
+      "conclusion": "success",
+      "queuedSeconds": 177,
+      "seconds": 347
+    },
+    {
+      "job": "design (27/36)",
+      "conclusion": "success",
+      "queuedSeconds": 177,
+      "seconds": 346
+    },
+    {
+      "job": "sweeps (14/14)",
+      "conclusion": "success",
+      "queuedSeconds": 161,
+      "seconds": 345
+    },
+    {
+      "job": "design (13/36)",
+      "conclusion": "success",
+      "queuedSeconds": 168,
+      "seconds": 345
+    },
+    {
+      "job": "design (15/36)",
+      "conclusion": "success",
+      "queuedSeconds": 193,
+      "seconds": 345
+    },
+    {
+      "job": "design (16/36)",
+      "conclusion": "success",
+      "queuedSeconds": 209,
+      "seconds": 345
+    },
+    {
+      "job": "design (3/36)",
+      "conclusion": "success",
+      "queuedSeconds": 178,
+      "seconds": 345
+    },
+    {
+      "job": "design (4/36)",
+      "conclusion": "success",
+      "queuedSeconds": 204,
+      "seconds": 345
+    },
+    {
+      "job": "design (36/36)",
+      "conclusion": "success",
+      "queuedSeconds": 190,
+      "seconds": 344
+    },
+    {
+      "job": "design (6/36)",
+      "conclusion": "success",
+      "queuedSeconds": 173,
+      "seconds": 343
+    },
+    {
+      "job": "design (25/36)",
+      "conclusion": "success",
+      "queuedSeconds": 169,
+      "seconds": 343
+    },
+    {
+      "job": "design (18/36)",
+      "conclusion": "success",
+      "queuedSeconds": 203,
+      "seconds": 341
+    },
+    {
+      "job": "install-current",
+      "conclusion": "success",
+      "queuedSeconds": 28,
+      "seconds": 340
+    },
+    {
+      "job": "design (20/36)",
+      "conclusion": "success",
+      "queuedSeconds": 172,
+      "seconds": 340
+    },
+    {
+      "job": "design (29/36)",
+      "conclusion": "success",
+      "queuedSeconds": 210,
+      "seconds": 340
+    },
+    {
+      "job": "browser (1/11)",
+      "conclusion": "success",
+      "queuedSeconds": 28,
+      "seconds": 338
+    },
+    {
+      "job": "check (node check-shards)",
+      "conclusion": "success",
+      "queuedSeconds": 45,
+      "seconds": 335
+    },
+    {
+      "job": "design (22/36)",
+      "conclusion": "success",
+      "queuedSeconds": 191,
+      "seconds": 331
+    },
+    {
+      "job": "sweeps (7/14)",
+      "conclusion": "success",
+      "queuedSeconds": 155,
+      "seconds": 330
+    },
+    {
+      "job": "e2e (2/8)",
+      "conclusion": "success",
+      "queuedSeconds": 93,
+      "seconds": 329
+    },
+    {
+      "job": "latency (2/6)",
+      "conclusion": "success",
+      "queuedSeconds": 134,
+      "seconds": 328
+    },
+    {
+      "job": "design (34/36)",
+      "conclusion": "success",
+      "queuedSeconds": 183,
+      "seconds": 327
+    },
+    {
+      "job": "scripts (1/3)",
+      "conclusion": "success",
+      "queuedSeconds": 32,
+      "seconds": 325
+    },
+    {
+      "job": "design (21/36)",
+      "conclusion": "success",
+      "queuedSeconds": 209,
+      "seconds": 323
+    },
+    {
+      "job": "design (7/36)",
+      "conclusion": "success",
+      "queuedSeconds": 185,
+      "seconds": 323
+    },
+    {
+      "job": "browser (6/11)",
+      "conclusion": "success",
+      "queuedSeconds": 28,
+      "seconds": 322
+    },
+    {
+      "job": "browser (7/11)",
+      "conclusion": "success",
+      "queuedSeconds": 72,
+      "seconds": 322
+    },
+    {
+      "job": "design (26/36)",
+      "conclusion": "success",
+      "queuedSeconds": 167,
+      "seconds": 322
+    },
+    {
+      "job": "design (1/36)",
+      "conclusion": "success",
+      "queuedSeconds": 179,
+      "seconds": 321
+    },
+    {
+      "job": "sweeps (12/14)",
+      "conclusion": "success",
+      "queuedSeconds": 167,
+      "seconds": 313
+    },
+    {
+      "job": "design (30/36)",
+      "conclusion": "success",
+      "queuedSeconds": 180,
+      "seconds": 313
+    },
+    {
+      "job": "sweeps (4/14)",
+      "conclusion": "success",
+      "queuedSeconds": 159,
+      "seconds": 308
+    },
+    {
+      "job": "browser (9/11)",
+      "conclusion": "success",
+      "queuedSeconds": 80,
+      "seconds": 306
+    },
+    {
+      "job": "design (17/36)",
+      "conclusion": "success",
+      "queuedSeconds": 198,
+      "seconds": 306
+    },
+    {
+      "job": "design (31/36)",
+      "conclusion": "success",
+      "queuedSeconds": 182,
+      "seconds": 305
+    },
+    {
+      "job": "install checks (shadcn, vega, 2)",
+      "conclusion": "success",
+      "queuedSeconds": 61,
+      "seconds": 302
+    },
+    {
+      "job": "design (14/36)",
+      "conclusion": "success",
+      "queuedSeconds": 169,
+      "seconds": 300
+    },
+    {
+      "job": "browser (10/11)",
+      "conclusion": "success",
+      "queuedSeconds": 77,
+      "seconds": 298
+    },
+    {
+      "job": "visual",
+      "conclusion": "success",
+      "queuedSeconds": 53,
+      "seconds": 297
+    },
+    {
+      "job": "checks",
+      "conclusion": "success",
+      "queuedSeconds": 6,
+      "seconds": 296
+    },
+    {
+      "job": "browser (5/11)",
+      "conclusion": "success",
+      "queuedSeconds": 78,
+      "seconds": 295
+    },
+    {
+      "job": "browser (11/11)",
+      "conclusion": "success",
+      "queuedSeconds": 73,
+      "seconds": 292
+    },
+    {
+      "job": "browser (8/11)",
+      "conclusion": "success",
+      "queuedSeconds": 81,
+      "seconds": 291
+    },
+    {
+      "job": "lighthouse",
+      "conclusion": "success",
+      "queuedSeconds": 42,
+      "seconds": 287
+    },
+    {
+      "job": "sweeps (8/14)",
+      "conclusion": "success",
+      "queuedSeconds": 167,
+      "seconds": 287
+    },
+    {
+      "job": "mutation (1/5)",
+      "conclusion": "success",
+      "queuedSeconds": 144,
+      "seconds": 285
+    },
+    {
+      "job": "browser (3/11)",
+      "conclusion": "success",
+      "queuedSeconds": 39,
+      "seconds": 284
+    },
+    {
+      "job": "install checks (shadcn, nova, 2)",
+      "conclusion": "success",
+      "queuedSeconds": 59,
+      "seconds": 283
+    },
+    {
+      "job": "browser (4/11)",
+      "conclusion": "success",
+      "queuedSeconds": 41,
+      "seconds": 282
+    },
+    {
+      "job": "browser (2/11)",
+      "conclusion": "success",
+      "queuedSeconds": 75,
+      "seconds": 282
+    },
+    {
+      "job": "scripts (browser 1/4)",
+      "conclusion": "success",
+      "queuedSeconds": 10,
+      "seconds": 277
+    },
+    {
+      "job": "sweeps (9/14)",
+      "conclusion": "success",
+      "queuedSeconds": 169,
+      "seconds": 276
+    },
+    {
+      "job": "e2e (8/8)",
+      "conclusion": "success",
+      "queuedSeconds": 88,
+      "seconds": 273
+    },
+    {
+      "job": "mutation (2/5)",
+      "conclusion": "success",
+      "queuedSeconds": 144,
+      "seconds": 273
+    },
+    {
+      "job": "check (node check-rules)",
+      "conclusion": "success",
+      "queuedSeconds": 46,
+      "seconds": 259
+    },
+    {
+      "job": "theme-install",
+      "conclusion": "success",
+      "queuedSeconds": 66,
+      "seconds": 252
+    },
+    {
+      "job": "latency (1/6)",
+      "conclusion": "success",
+      "queuedSeconds": 142,
+      "seconds": 250
+    },
+    {
+      "job": "sweeps (10/14)",
+      "conclusion": "success",
+      "queuedSeconds": 163,
+      "seconds": 242
+    },
+    {
+      "job": "check (node check)",
+      "conclusion": "success",
+      "queuedSeconds": 62,
+      "seconds": 231
+    },
+    {
+      "job": "scripts (2/3)",
+      "conclusion": "success",
+      "queuedSeconds": 6,
+      "seconds": 223
+    },
+    {
+      "job": "install-upgrade",
+      "conclusion": "success",
+      "queuedSeconds": 52,
+      "seconds": 216
+    },
+    {
+      "job": "latency (6/6)",
+      "conclusion": "success",
+      "queuedSeconds": 141,
+      "seconds": 200
+    },
+    {
+      "job": "scripts (3/3)",
+      "conclusion": "success",
+      "queuedSeconds": 5,
+      "seconds": 190
+    },
+    {
+      "job": "install (next, nova)",
+      "conclusion": "success",
+      "queuedSeconds": 33,
+      "seconds": 190
+    },
+    {
+      "job": "scripts (browser 2/4)",
+      "conclusion": "success",
+      "queuedSeconds": 7,
+      "seconds": 180
+    },
+    {
+      "job": "check (node rules-command)",
+      "conclusion": "success",
+      "queuedSeconds": 48,
+      "seconds": 174
+    },
+    {
+      "job": "mutation (4/5)",
+      "conclusion": "success",
+      "queuedSeconds": 142,
+      "seconds": 171
+    },
+    {
+      "job": "scripts (browser 4/4)",
+      "conclusion": "success",
+      "queuedSeconds": 9,
+      "seconds": 158
+    },
+    {
+      "job": "scripts (browser 3/4)",
+      "conclusion": "success",
+      "queuedSeconds": 60,
+      "seconds": 158
+    },
+    {
+      "job": "mutation (5/5)",
+      "conclusion": "success",
+      "queuedSeconds": 145,
+      "seconds": 143
+    },
+    {
+      "job": "themes (1/6)",
+      "conclusion": "success",
+      "queuedSeconds": 48,
+      "seconds": 141
+    },
+    {
+      "job": "install prep (shadcn, vega)",
+      "conclusion": "success",
+      "queuedSeconds": 56,
+      "seconds": 138
+    },
+    {
+      "job": "conformance (1/1)",
+      "conclusion": "success",
+      "queuedSeconds": 21,
+      "seconds": 137
+    },
+    {
+      "job": "install checks (shadcn, vega, 1)",
+      "conclusion": "success",
+      "queuedSeconds": 60,
+      "seconds": 133
+    },
+    {
+      "job": "install (shadcn, vega, 3/10)",
+      "conclusion": "success",
+      "queuedSeconds": 139,
+      "seconds": 131
+    },
+    {
+      "job": "install (ouro, nova, 3/10)",
+      "conclusion": "success",
+      "queuedSeconds": 153,
+      "seconds": 131
+    },
+    {
+      "job": "install prep (ouro, nova)",
+      "conclusion": "success",
+      "queuedSeconds": 58,
+      "seconds": 130
+    },
+    {
+      "job": "mutation (3/5)",
+      "conclusion": "success",
+      "queuedSeconds": 145,
+      "seconds": 126
+    },
+    {
+      "job": "install (ouro, nova, 6/10)",
+      "conclusion": "success",
+      "queuedSeconds": 81,
+      "seconds": 126
+    },
+    {
+      "job": "check (node pages-a)",
+      "conclusion": "success",
+      "queuedSeconds": 43,
+      "seconds": 125
+    },
+    {
+      "job": "install (shadcn, nova, 2/10)",
+      "conclusion": "success",
+      "queuedSeconds": 74,
+      "seconds": 125
+    },
+    {
+      "job": "install (shadcn, vega, 2/10)",
+      "conclusion": "success",
+      "queuedSeconds": 66,
+      "seconds": 124
+    },
+    {
+      "job": "install (shadcn, nova, 3/10)",
+      "conclusion": "success",
+      "queuedSeconds": 74,
+      "seconds": 122
+    },
+    {
+      "job": "install (ouro, nova, 2/10)",
+      "conclusion": "success",
+      "queuedSeconds": 161,
+      "seconds": 121
+    },
+    {
+      "job": "check (node watch-small)",
+      "conclusion": "success",
+      "queuedSeconds": 26,
+      "seconds": 118
+    },
+    {
+      "job": "install checks (shadcn, nova, 1)",
+      "conclusion": "success",
+      "queuedSeconds": 63,
+      "seconds": 118
+    },
+    {
+      "job": "install prep (shadcn, nova)",
+      "conclusion": "success",
+      "queuedSeconds": 59,
+      "seconds": 106
+    },
+    {
+      "job": "fresh-main",
+      "conclusion": "success",
+      "queuedSeconds": 48,
+      "seconds": 104
+    },
+    {
+      "job": "install checks (ouro, nova, 1)",
+      "conclusion": "success",
+      "queuedSeconds": 60,
+      "seconds": 102
+    },
+    {
+      "job": "check (node pages-b)",
+      "conclusion": "success",
+      "queuedSeconds": 43,
+      "seconds": 100
+    },
+    {
+      "job": "install (ouro, nova, 10/10)",
+      "conclusion": "success",
+      "queuedSeconds": 154,
+      "seconds": 100
+    },
+    {
+      "job": "install (shadcn, vega, 4/10)",
+      "conclusion": "success",
+      "queuedSeconds": 146,
+      "seconds": 100
+    },
+    {
+      "job": "themes (6/6)",
+      "conclusion": "success",
+      "queuedSeconds": 167,
+      "seconds": 98
+    },
+    {
+      "job": "install (shadcn, vega, 5/10)",
+      "conclusion": "success",
+      "queuedSeconds": 67,
+      "seconds": 95
+    },
+    {
+      "job": "install (shadcn, vega, 1/10)",
+      "conclusion": "success",
+      "queuedSeconds": 93,
+      "seconds": 94
+    },
+    {
+      "job": "themes (2/6)",
+      "conclusion": "success",
+      "queuedSeconds": 166,
+      "seconds": 93
+    },
+    {
+      "job": "themes (3/6)",
+      "conclusion": "success",
+      "queuedSeconds": 51,
+      "seconds": 93
+    },
+    {
+      "job": "install (shadcn, nova, 1/10)",
+      "conclusion": "success",
+      "queuedSeconds": 104,
+      "seconds": 93
+    },
+    {
+      "job": "themes (5/6)",
+      "conclusion": "success",
+      "queuedSeconds": 49,
+      "seconds": 92
+    },
+    {
+      "job": "install (shadcn, nova, 5/10)",
+      "conclusion": "success",
+      "queuedSeconds": 82,
+      "seconds": 91
+    },
+    {
+      "job": "install (ouro, nova, 8/10)",
+      "conclusion": "success",
+      "queuedSeconds": 135,
+      "seconds": 91
+    },
+    {
+      "job": "install (ouro, nova, 1/10)",
+      "conclusion": "success",
+      "queuedSeconds": 76,
+      "seconds": 89
+    },
+    {
+      "job": "install (shadcn, nova, 6/10)",
+      "conclusion": "success",
+      "queuedSeconds": 101,
+      "seconds": 88
+    },
+    {
+      "job": "install (shadcn, nova, 4/10)",
+      "conclusion": "success",
+      "queuedSeconds": 70,
+      "seconds": 87
+    },
+    {
+      "job": "install (shadcn, nova, 9/10)",
+      "conclusion": "success",
+      "queuedSeconds": 70,
+      "seconds": 87
+    },
+    {
+      "job": "install (ouro, nova, 7/10)",
+      "conclusion": "success",
+      "queuedSeconds": 163,
+      "seconds": 87
+    },
+    {
+      "job": "themes (4/6)",
+      "conclusion": "success",
+      "queuedSeconds": 51,
+      "seconds": 86
+    },
+    {
+      "job": "install (ouro, nova, 4/10)",
+      "conclusion": "success",
+      "queuedSeconds": 130,
+      "seconds": 86
+    },
+    {
+      "job": "install (ouro, nova, 9/10)",
+      "conclusion": "success",
+      "queuedSeconds": 140,
+      "seconds": 86
+    },
+    {
+      "job": "install (ouro, nova, 5/10)",
+      "conclusion": "success",
+      "queuedSeconds": 81,
+      "seconds": 85
+    },
+    {
+      "job": "install (shadcn, vega, 6/10)",
+      "conclusion": "success",
+      "queuedSeconds": 62,
+      "seconds": 83
+    },
+    {
+      "job": "install (shadcn, vega, 7/10)",
+      "conclusion": "success",
+      "queuedSeconds": 92,
+      "seconds": 83
+    },
+    {
+      "job": "subsets (1/5)",
+      "conclusion": "success",
+      "queuedSeconds": 8,
+      "seconds": 81
+    },
+    {
+      "job": "install (shadcn, vega, 8/10)",
+      "conclusion": "success",
+      "queuedSeconds": 64,
+      "seconds": 81
+    },
+    {
+      "job": "install (shadcn, nova, 10/10)",
+      "conclusion": "success",
+      "queuedSeconds": 106,
+      "seconds": 81
+    },
+    {
+      "job": "install (shadcn, nova, 8/10)",
+      "conclusion": "success",
+      "queuedSeconds": 71,
+      "seconds": 80
+    },
+    {
+      "job": "install (shadcn, vega, 9/10)",
+      "conclusion": "success",
+      "queuedSeconds": 114,
+      "seconds": 79
+    },
+    {
+      "job": "subsets (4/5)",
+      "conclusion": "success",
+      "queuedSeconds": 14,
+      "seconds": 78
+    },
+    {
+      "job": "install (shadcn, vega, 10/10)",
+      "conclusion": "success",
+      "queuedSeconds": 133,
+      "seconds": 78
+    },
+    {
+      "job": "subsets (3/5)",
+      "conclusion": "success",
+      "queuedSeconds": 32,
+      "seconds": 77
+    },
+    {
+      "job": "install (shadcn, nova, 7/10)",
+      "conclusion": "success",
+      "queuedSeconds": 66,
+      "seconds": 76
+    },
+    {
+      "job": "install (namespace, nova)",
+      "conclusion": "success",
+      "queuedSeconds": 50,
+      "seconds": 71
+    },
+    {
+      "job": "subsets (2/5)",
+      "conclusion": "success",
+      "queuedSeconds": 14,
+      "seconds": 65
+    },
+    {
+      "job": "subsets (5/5)",
+      "conclusion": "success",
+      "queuedSeconds": 38,
+      "seconds": 63
+    },
+    {
+      "job": "check (node coverage)",
+      "conclusion": "success",
+      "queuedSeconds": 52,
+      "seconds": 57
+    },
+    {
+      "job": "registry",
+      "conclusion": "success",
+      "queuedSeconds": 54,
+      "seconds": 43
+    },
+    {
+      "job": "e2e",
+      "conclusion": "success",
+      "queuedSeconds": 54,
+      "seconds": 41
+    },
+    {
+      "job": "coverage",
+      "conclusion": "success",
+      "queuedSeconds": 67,
+      "seconds": 39
+    },
+    {
+      "job": "plan",
+      "conclusion": "success",
+      "queuedSeconds": 7,
+      "seconds": 34
+    },
+    {
+      "job": "mutation-plan",
+      "conclusion": "success",
+      "queuedSeconds": 33,
+      "seconds": 34
+    },
+    {
+      "job": "attribution",
+      "conclusion": "success",
+      "queuedSeconds": 32,
+      "seconds": 21
+    },
+    {
+      "job": "mutation",
+      "conclusion": "success",
+      "queuedSeconds": 138,
+      "seconds": 16
+    },
+    {
+      "job": "yield",
+      "conclusion": "success",
+      "queuedSeconds": 9,
+      "seconds": 12
+    },
+    {
+      "job": "install (ouro, nova)",
+      "conclusion": "success",
+      "queuedSeconds": 92,
+      "seconds": 6
+    },
+    {
+      "job": "install (shadcn, vega)",
+      "conclusion": "success",
+      "queuedSeconds": 91,
+      "seconds": 6
+    },
+    {
+      "job": "install (shadcn, nova)",
+      "conclusion": "success",
+      "queuedSeconds": 95,
+      "seconds": 6
+    },
+    {
+      "job": "latency",
+      "conclusion": "success",
+      "queuedSeconds": 111,
+      "seconds": 4
+    },
+    {
+      "job": "conformance",
+      "conclusion": "success",
+      "queuedSeconds": 3,
+      "seconds": 2
+    },
+    {
+      "job": "themes",
+      "conclusion": "success",
+      "queuedSeconds": 64,
+      "seconds": 2
+    },
+    {
+      "job": "ci",
+      "conclusion": "success",
+      "queuedSeconds": 80,
+      "seconds": 2
+    },
+    {
+      "job": "install-github",
+      "conclusion": "skipped",
+      "queuedSeconds": 0,
+      "seconds": 0
+    },
+    {
+      "job": "install (shadcn@latest, nova)",
+      "conclusion": "skipped",
+      "queuedSeconds": 0,
+      "seconds": 0
+    },
+    {
+      "job": "Screen-reader yield",
+      "conclusion": "skipped",
+      "queuedSeconds": 0,
+      "seconds": 0
+    },
+    {
+      "job": "screen-reader",
+      "conclusion": "skipped",
+      "queuedSeconds": 0,
+      "seconds": 0
+    },
+    {
+      "job": "browser fallback (${{ matrix.shard }}/28)",
+      "conclusion": "skipped",
+      "queuedSeconds": 0,
+      "seconds": 0
+    },
+    {
+      "job": "Full suite passed on tree ${{ needs.plan.outputs.tree }}",
+      "conclusion": "skipped",
+      "queuedSeconds": 0,
+      "seconds": 0
+    }
+  ]
+}

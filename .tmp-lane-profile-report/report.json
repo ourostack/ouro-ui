@@ -1,0 +1,145 @@
+{
+  "targets": [
+    "site/dist"
+  ],
+  "sizes": [
+    [
+      390,
+      844
+    ]
+  ],
+  "themes": [
+    "light"
+  ],
+  "cornerChecks": false,
+  "shard": "3/4",
+  "stateShard": "3/4",
+  "sweepKey": "ad55fac7a436cb24426b6f624168322b62d941e293bd41ea25e42c37a24175d8",
+  "pages": [
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "name": "docs-avatar-group",
+      "asks": []
+    }
+  ],
+  "findings": [
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "rule": "cut-off-edge",
+      "element": "div.@container.box-content.flex",
+      "detail": "on focus of a.relative.m-0.box-border \"Ari Mendelow\": content is clipped at the left into the same surface: use a step between theme surface tokens",
+      "state": "focus of a.relative.m-0.box-border \"Ari Mendelow\"",
+      "gated": true,
+      "dpr": 2,
+      "closeUp": "findings/docs-avatar-group-1.png",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 80
+      }
+    }
+  ],
+  "fixed": [],
+  "candidates": [],
+  "shots": [
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "file": "docs-avatar-group-390x844-light.jpg",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "count": 1,
+      "ready": true,
+      "elements": 1124,
+      "rules": 20
+    }
+  ],
+  "allowances": [
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "lone-word",
+      "element": "ul.grid.max-w-[68ch].gap-2 \"layout-classes: The test that proves it:…\"",
+      "reason": "a source is a path, a test name or a check as written, which breaks where its characters allow"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "leaked-value odd-timestamp",
+      "element": "a.font-medium.text-primary.underline \"The test that proves it: Avatar > forwar…\"",
+      "reason": "a source names its test or file as written"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "leaked-value odd-timestamp",
+      "element": "span.[overflow-wrap:anywhere] \"A test with this name exists: Avatar > f…\"",
+      "reason": "a check names its test, file or pattern as written"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "nested-frame",
+      "element": "button.press.relative.m-0 \"Sky\"",
+      "reason": "the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "nested-frame",
+      "element": "button.press.relative.m-0 \"Pearl\"",
+      "reason": "the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "nested-frame",
+      "element": "button.press.relative.m-0 \"Abyss\"",
+      "reason": "the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "nested-frame",
+      "element": "button.press.relative.m-0 \"Brass\"",
+      "reason": "the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "nested-frame",
+      "element": "button.press.relative.m-0 \"Chart\"",
+      "reason": "the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "nested-frame",
+      "element": "button.press.relative.m-0 \"Coral\"",
+      "reason": "the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+    },
+    {
+      "site": "dist",
+      "page": "/docs/avatar-group/",
+      "rules": "nested-frame",
+      "element": "button.press.relative.m-0 \"Cookbook\"",
+      "reason": "the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+    }
+  ],
+  "scanned": {
+    "pages": 1,
+    "sizes": 1,
+    "themes": 1,
+    "visits": 1,
+    "ready": 1,
+    "elements": 1124,
+    "rules": 20
+  }
+}

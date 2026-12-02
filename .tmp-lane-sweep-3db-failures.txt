@@ -1,0 +1,769 @@
+--- stories pass Ouro check's rules states at 1280 x 800 in light MessageList/ActionsMenu passes Ouro check in hover and focus (part 25/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_4jc_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_4k0_.relative.m-0.box-border \"Delete\"",
+    "detail": "on focus of div#base-ui-_r_4k0_.relative.m-0.box-border \"Delete\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_4k0_.relative.m-0.box-border \"Delete\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63315/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63315/test/check-story.ts:34:10)
+    at async http://localhost:63315/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002975168:2838:5
+    at async http://localhost:63315/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=57c7d0b7:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in light MessageList/ActionsMenu passes Ouro check in hover and focus (part 14/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_56q_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_57e_.relative.m-0.box-border \"Delete\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"Delete\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"Delete\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63315/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63315/test/check-story.ts:34:10)
+    at async http://localhost:63315/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002967269:2838:5
+    at async http://localhost:63315/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=3f16ae52:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in light Card/Rise passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\": paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\": paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div.relative.isolate.flex \"Braising Low heat, a lid, and time\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div.relative.isolate.flex \"Braising Low heat, a lid, and time\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of a.text-inherit.no-underline.outline-none \"Braising\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of a.text-inherit.no-underline.outline-none \"Braising\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div.relative.isolate.flex \"Searing A dry pan and patience\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div.relative.isolate.flex \"Searing A dry pan and patience\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of a.text-inherit.no-underline.outline-none \"Searing\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of a.text-inherit.no-underline.outline-none \"Searing\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63317/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63317/test/check-story.ts:34:10)
+    at async http://localhost:63317/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002967484:2838:5
+    at async http://localhost:63317/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=ddb1b2b6:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in dark MessageList/ActionsMenu passes Ouro check in hover and focus (part 28/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_680_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_68c_.relative.m-0.box-border \"More reactions\"",
+    "detail": "on focus of div#base-ui-_r_68c_.relative.m-0.box-border \"More reactions\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_68c_.relative.m-0.box-border \"More reactions\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_680_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_686_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "detail": "on hover of div#base-ui-_r_686_.relative.m-0.box-border \"❤️ Heart 2\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_686_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63317/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63317/test/check-story.ts:34:10)
+    at async http://localhost:63317/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002967484:2838:5
+    at async http://localhost:63317/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=ddb1b2b6:5211:20
+--- stories pass Ouro check's rules states at 390 x 844 in light NavigationMenu/Featured passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): 287×12px at scroll 0",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 6.1px; move the elements apart and leave at least 2px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 13.8px; move the elements apart and leave at least 2px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\"): paint overlaps by 40px; move the elements apart and leave at least 2px",
+    "state": "focus of button.press.relative.m-0 \"Help\" (while hover of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): 287×12px at scroll 0",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 6.1px; move the elements apart and leave at least 2px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 13.8px; move the elements apart and leave at least 2px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\"): paint overlaps by 40px; move the elements apart and leave at least 2px",
+    "state": "hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "overlap",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): 287×12px at scroll 0",
+    "state": "focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 6.1px; move the elements apart and leave at least 2px",
+    "state": "focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "p.[@layer_ouro-reset]:m-0.text-base.text-foreground \"Hover or press Recipes to open its panel.\" × nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 13.8px; move the elements apart and leave at least 2px",
+    "state": "focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/Featured",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div \"RecipesHelpPricingHover or press Recipes to open i\" × nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\"",
+    "detail": "on focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\"): paint overlaps by 40px; move the elements apart and leave at least 2px",
+    "state": "focus of nav#base-ui-_r_24m_.relative.box-border.h-(--popup-height) \"Write to us any time at help@example.com.\" (while hover of button.press.relative.m-0 \"Help\" and focus of button.press.relative.m-0 \"Help\" and hover of div.box-border.h-(--positioner-height).w-(--positioner-width) \"Write to us any time at help@example.com.\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63318/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63318/test/check-story.ts:34:10)
+    at async http://localhost:63318/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002958427:2838:5
+    at async http://localhost:63318/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=0bee82a3:5211:20
+--- stories pass Ouro check's rules states at 390 x 844 in dark Card/Rise passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\": paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\": paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of main \"Story Section Guides Braising Low heat, a lid, and time Sear…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Guides Braising Low heat, a lid, and time Searing A dry pan …\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div \"Braising Low heat, a lid, and time Searing A dry pan and pat…\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div.relative.isolate.flex \"Braising Low heat, a lid, and time\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of div.relative.isolate.flex \"Braising Low heat, a lid, and time\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"BraisingLow heat, a lid, and time\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of a.text-inherit.no-underline.outline-none \"Braising\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Braising\" (while hover of a.text-inherit.no-underline.outline-none \"Braising\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div.relative.isolate.flex \"Searing A dry pan and patience\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of div.relative.isolate.flex \"Searing A dry pan and patience\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "Card/Rise",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div.z-1.[grid-area:1/1].[--ouro-scroller-surface:transparent] \"\" × div.relative.isolate.flex \"SearingA dry pan and patience\"",
+    "detail": "on focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of a.text-inherit.no-underline.outline-none \"Searing\"): paint crosses the focus ring's 2px outline by 1px; move it clear of the ring",
+    "state": "focus of a.text-inherit.no-underline.outline-none \"Searing\" (while hover of a.text-inherit.no-underline.outline-none \"Searing\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63318/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63318/test/check-story.ts:34:10)
+    at async http://localhost:63318/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002958427:2838:5
+    at async http://localhost:63318/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=0bee82a3:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in light ConversationList/RowMenu passes Ouro check in hover and focus (part 2/2)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_46i_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_46m_.relative.m-0.box-border \"Mark as unread\"",
+    "detail": "on focus of div#base-ui-_r_46m_.relative.m-0.box-border \"Mark as unread\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_46m_.relative.m-0.box-border \"Mark as unread\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_46i_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_46o_.relative.m-0.box-border \"Pin\"",
+    "detail": "on focus of div#base-ui-_r_46o_.relative.m-0.box-border \"Pin\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_46o_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_46i_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_46m_.relative.m-0.box-border \"Mark as unread\"",
+    "detail": "on hover of div#base-ui-_r_46m_.relative.m-0.box-border \"Mark as unread\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_46m_.relative.m-0.box-border \"Mark as unread\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_46i_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_46o_.relative.m-0.box-border \"Pin\"",
+    "detail": "on hover of div#base-ui-_r_46o_.relative.m-0.box-border \"Pin\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_46o_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63318/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63318/test/check-story.ts:34:10)
+    at async http://localhost:63318/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002958427:2838:5
+    at async http://localhost:63318/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=0bee82a3:5211:20
+--- stories pass Ouro check's rules states at 390 x 844 in light NavigationMenu/InContext passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div \"Recipes Cookbooks Pricing Hover or press…\" and a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"",
+    "detail": "on hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\"): 5px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\")",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "NavigationMenu/InContext",
+    "rule": "near-miss",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div \"Recipes Cookbooks Pricing Hover or press…\" and a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"",
+    "detail": "on focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\"): 5px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\" (while hover of button.press.relative.m-0 \"Recipes\" and focus of button.press.relative.m-0 \"Recipes\" and hover of a.relative.m-0.box-border \"Drafts Recipes you have not finished.\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63317/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63317/test/check-story.ts:34:10)
+    at async http://localhost:63317/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002970384:2838:5
+    at async http://localhost:63317/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=fe3d41a0:5211:20
+--- stories pass Ouro check's rules states at 390 x 844 in dark ConversationList/RowMenu passes Ouro check in hover and focus (part 2/2)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "390x844",
+    "scheme": "dark",
+    "element": "div#_r_2ja_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_2jg_.relative.m-0.box-border \"Pin\"",
+    "detail": "on focus of div#base-ui-_r_2jg_.relative.m-0.box-border \"Pin\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_2jg_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63317/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63317/test/check-story.ts:34:10)
+    at async http://localhost:63317/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002970384:2838:5
+    at async http://localhost:63317/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=fe3d41a0:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in light ConversationList/SectionMenu passes Ouro check in hover and focus
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "ConversationList/SectionMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_45g_.box-border.min-w-ouro-48.max-w-(--available-width) \"My team\" and div#base-ui-_r_45k_.relative.m-0.box-border \"Rename\"",
+    "detail": "on focus of div#base-ui-_r_45k_.relative.m-0.box-border \"Rename\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_45k_.relative.m-0.box-border \"Rename\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/SectionMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_45g_.box-border.min-w-ouro-48.max-w-(--available-width) \"My team\" and div#base-ui-_r_45m_.relative.m-0.box-border \"Delete\"",
+    "detail": "on focus of div#base-ui-_r_45m_.relative.m-0.box-border \"Delete\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_45m_.relative.m-0.box-border \"Delete\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/SectionMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_45g_.box-border.min-w-ouro-48.max-w-(--available-width) \"My team\" and div#base-ui-_r_45k_.relative.m-0.box-border \"Rename\"",
+    "detail": "on hover of div#base-ui-_r_45k_.relative.m-0.box-border \"Rename\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_45k_.relative.m-0.box-border \"Rename\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/SectionMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_45g_.box-border.min-w-ouro-48.max-w-(--available-width) \"My team\" and div#base-ui-_r_45m_.relative.m-0.box-border \"Delete\"",
+    "detail": "on hover of div#base-ui-_r_45m_.relative.m-0.box-border \"Delete\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_45m_.relative.m-0.box-border \"Delete\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63317/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63317/test/check-story.ts:34:10)
+    at async http://localhost:63317/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002970384:2838:5
+    at async http://localhost:63317/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=fe3d41a0:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in dark MessageList/ActionsMenu passes Ouro check in hover and focus (part 26/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_635_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_63f_.relative.m-0.box-border \"🎉 Party 4\"",
+    "detail": "on hover of div#base-ui-_r_63f_.relative.m-0.box-border \"🎉 Party 4\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_63f_.relative.m-0.box-border \"🎉 Party 4\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63317/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63317/test/check-story.ts:34:10)
+    at async http://localhost:63317/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002970384:2838:5
+    at async http://localhost:63317/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=fe3d41a0:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in dark MessageList/ActionsMenu passes Ouro check in hover and focus (part 50/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_67a_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_67g_.relative.m-0.box-border \"❤️ Heart 2\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"❤️ Heart\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"❤️ Heart\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "dark",
+    "element": "div#_r_67a_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_67m_.relative.m-0.box-border \"More reactions\"",
+    "detail": "on hover of div#base-ui-_r_67m_.relative.m-0.box-border \"More reactions\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_67m_.relative.m-0.box-border \"More reactions\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63317/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63317/test/check-story.ts:34:10)
+    at async http://localhost:63317/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002970384:2838:5
+    at async http://localhost:63317/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=fe3d41a0:5211:20
+--- stories pass Ouro check's rules states at 1280 x 800 in light MessageList/ActionsMenu passes Ouro check in hover and focus (part 43/54)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "MessageList/ActionsMenu",
+    "rule": "near-miss",
+    "size": "1280x800",
+    "scheme": "light",
+    "element": "div#_r_4qm_.box-border.min-w-ouro-48.max-w-(--available-width) \"Message actions for Ouro\" and div#base-ui-_r_4qu_.relative.m-0.box-border \"😄 Laugh 3\"",
+    "detail": "on hover of span.flex.min-w-0.flex-1 \"😄 Laugh\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of span.flex.min-w-0.flex-1 \"😄 Laugh\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63315/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63315/test/check-story.ts:34:10)
+    at async http://localhost:63315/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002964367:2838:5
+    at async http://localhost:63315/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=cdf10f4e:5211:20
+--- stories pass Ouro check's rules states at 390 x 844 in light ConversationList/RowMenu passes Ouro check in hover and focus (part 1/2)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div#_r_118_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_11c_.relative.m-0.box-border \"Mark as unread\"",
+    "detail": "on focus of div#base-ui-_r_11c_.relative.m-0.box-border \"Mark as unread\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_11c_.relative.m-0.box-border \"Mark as unread\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div#_r_118_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_11e_.relative.m-0.box-border \"Pin\"",
+    "detail": "on focus of div#base-ui-_r_11e_.relative.m-0.box-border \"Pin\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "focus of div#base-ui-_r_11e_.relative.m-0.box-border \"Pin\"",
+    "hovered": "",
+    "focused": "body"
+  },
+  {
+    "story": "ConversationList/RowMenu",
+    "rule": "near-miss",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "div#_r_118_.box-border.min-w-ouro-48.max-w-(--available-width) \"Ana Lind\" and div#base-ui-_r_11c_.relative.m-0.box-border \"Mark as unread\"",
+    "detail": "on hover of div#base-ui-_r_11c_.relative.m-0.box-border \"Mark as unread\": 4px apart: more than 0 and under the 8px minimum gap, so neither touching nor clearly apart",
+    "state": "hover of div#base-ui-_r_11c_.relative.m-0.box-border \"Mark as unread\"",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63318/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63318/test/check-story.ts:34:10)
+    at async http://localhost:63318/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002955830:2838:5
+    at async http://localhost:63318/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=18f7e68f:5211:20
+--- stories pass Ouro check's rules states at 390 x 844 in light TimeGrid/BackgroundEvents passes Ouro check in hover and focus (part 2/6)
+Error: findings not in check-known.ts, as JSON:
+[
+  {
+    "story": "TimeGrid/BackgroundEvents",
+    "rule": "clearance",
+    "size": "390x844",
+    "scheme": "light",
+    "element": "span.pointer-events-none.absolute.inset-y-0 \"\" × button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team\"",
+    "detail": "on focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\"): paint crosses the focus ring's 2px outline by 2px; move it clear of the ring",
+    "state": "focus of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\" (while hover of button.m-0.box-border.flex \"All hands, 10:30 – 11:30 AM, Thursday, Design team, 412 peop…\")",
+    "hovered": "",
+    "focused": "body"
+  }
+]
+    at http://localhost:63318/test/check-sweep.ts:56:33
+    at async trackStoryCheck (http://localhost:63318/test/check-story.ts:34:10)
+    at async http://localhost:63318/__w/ouro-ui/ouro-ui/test/stories.test.tsx?import&browserv=1796002955830:2838:5
+    at async http://localhost:63318/node_modules/.vite/vitest/f3bedc7f046b902af6463dad93127f0d928a35e2/deps/plugins.D2ut1V9b-CpqzU00O.js?v=18f7e68f:5211:20

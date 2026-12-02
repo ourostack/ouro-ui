@@ -1,0 +1,2421 @@
+diff --git a/registry/ouro/check/overlap-check.ts b/registry/ouro/check/overlap-check.ts
+index 0d4275699..93b9d9fde 100644
+--- a/registry/ouro/check/overlap-check.ts
++++ b/registry/ouro/check/overlap-check.ts
+@@ -4,0 +5 @@ import type { PageIssue } from "./size-check.ts";
++import type { FocusRingBaseline } from "./theme-check.ts";
+@@ -20,0 +22,3 @@ interface OverlapOptions {
++  clearance?: boolean;
++  currentOnly?: boolean;
++  focusOnly?: boolean;
+@@ -24 +28 @@ interface Item {
+-  kind: "text" | "image";
++  kind: "text" | "image" | "surface" | "effect";
+@@ -28,0 +33 @@ interface Item {
++  raw: { left: number; right: number; top: number; bottom: number };
+@@ -29,0 +35 @@ interface Item {
++  effect?: "shadow" | "pseudo";
+@@ -32 +38,15 @@ interface Item {
+-function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIssue[] {
++function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly = false, focusOnly = false }: OverlapOptions = {}): PageIssue[] {
++  const styles = new WeakMap<Element, CSSStyleDeclaration>();
++  const pseudoStyles = new WeakMap<Element, Map<string, CSSStyleDeclaration>>();
++  const getComputedStyle = (el: Element, pseudo?: string | null) => {
++    if (pseudo) {
++      let parts = pseudoStyles.get(el);
++      if (!parts) { parts = new Map(); pseudoStyles.set(el, parts); }
++      let style = parts.get(pseudo);
++      if (!style) { style = window.getComputedStyle(el, pseudo); parts.set(pseudo, style); }
++      return style;
++    }
++    let style = styles.get(el);
++    if (!style) { style = window.getComputedStyle(el); styles.set(el, style); }
++    return style;
++  };
+@@ -36,0 +57,2 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++  const transparentColor = (color: string) => color === "transparent" || /\/\s*0(?:\.0+)?\s*\)$/.test(color) ||
++    /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0+)?\s*\)$/.test(color);
+@@ -40 +62,8 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      if (reasonOf(n, "data-overlap-ignore") || ((rules.includes("overlap") || rules.includes("all")) && reasonOf(n, "data-ouro-allow-why"))) return true;
++      if ((!clearance && reasonOf(n, "data-overlap-ignore")) || ((rules.includes(clearance ? "clearance" : "overlap") || rules.includes("all")) && reasonOf(n, "data-ouro-allow-why"))) return true;
++    }
++    return false;
++  };
++  const markedOverlay = (el: Element, other: Element) => {
++    for (let node: Element | null = el; node && !node.contains(other); node = node.parentElement) {
++      const rules = reasonOf(node, "data-ouro-allow").split(/\s+/);
++      if (reasonOf(node, "data-overlap-ignore") || (rules.includes("overlap") && reasonOf(node, "data-ouro-allow-why"))) return true;
+@@ -50 +79,8 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) if (Number(getComputedStyle(node).opacity) <= 0.05) return false;
++    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
++      const s = getComputedStyle(node);
++      if (Number(s.opacity) <= 0.05 || /inset\(50%\)/.test(s.clipPath)) return false;
++      if (s.clip !== "auto" || s.clipPath !== "none") {
++        const box = node.getBoundingClientRect();
++        if (box.width <= 1 && box.height <= 1) return false;
++      }
++    }
+@@ -68,4 +104,8 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-        box.left = Math.max(box.left, r.left);
+-        box.right = Math.min(box.right, r.right);
+-        box.top = Math.max(box.top, r.top);
+-        box.bottom = Math.min(box.bottom, r.bottom);
++        if (style.overflowX !== "visible") {
++          box.left = Math.max(box.left, r.left);
++          box.right = Math.min(box.right, r.right);
++        }
++        if (style.overflowY !== "visible") {
++          box.top = Math.max(box.top, r.top);
++          box.bottom = Math.min(box.bottom, r.bottom);
++        }
+@@ -81 +121,2 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-  const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [popover], [data-popover]";
++  const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [data-ouro-message-time-tooltip], [popover], [data-popover]";
++  const partialCovers = new Map<Element, Element>();
+@@ -83,0 +125,2 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++    let opaqueBacking: Element | null = null;
++    let floatingToolbar: Element | null = null;
+@@ -88 +131,6 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      opaque ||= filled && Number(alpha) >= 0.9;
++      if (filled && Number(alpha) >= 0.9) {
++        opaque = true;
++        opaqueBacking = node;
++      }
++      if (node.matches("[role=toolbar]") && filled &&
++        (Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter)))) floatingToolbar = node;
+@@ -89,0 +138,4 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++      if (style.position === "sticky" && opaqueBacking) {
++        partialCovers.set(opaqueBacking, node);
++        return opaqueBacking;
++      }
+@@ -92 +144,3 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      if (opaque && (node.matches(overlay) || floating)) return node;
++      const toolbar = node.matches("[role=toolbar]") && (style.position === "absolute" || style.position === "fixed");
++      if (floatingToolbar && /absolute|fixed/.test(style.position)) return floatingToolbar;
++      if (opaque && (node.matches(overlay) || floating || toolbar)) return node;
+@@ -96 +150,296 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-  const collect = () => {
++  const svgPaint = (svg: SVGSVGElement) => {
++    const boxes: Item["rect"][] = [];
++    for (const shape of svg.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")) {
++      if (!(shape instanceof SVGGraphicsElement) || shape.closest("defs, clipPath, mask, marker, symbol, pattern") || !visible(shape)) continue;
++      const style = getComputedStyle(shape);
++      const fill = style.fill !== "none" && Number(style.fillOpacity) > 0.05;
++      const stroke = style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 ? parseFloat(style.strokeWidth) : 0;
++      if (!fill && !stroke) continue;
++      const box = shape.getBBox();
++      const matrix = shape.getScreenCTM();
++      if (!matrix) continue;
++      const corners = [
++        new DOMPoint(box.x, box.y), new DOMPoint(box.x + box.width, box.y),
++        new DOMPoint(box.x, box.y + box.height), new DOMPoint(box.x + box.width, box.y + box.height),
++      ].map((point) => point.matrixTransform(matrix));
++      const scaleX = style.vectorEffect === "non-scaling-stroke" ? 1 : Math.hypot(matrix.a, matrix.c);
++      const scaleY = style.vectorEffect === "non-scaling-stroke" ? 1 : Math.hypot(matrix.b, matrix.d);
++      boxes.push({
++        left: Math.min(...corners.map((point) => point.x)) - stroke * scaleX / 2,
++        right: Math.max(...corners.map((point) => point.x)) + stroke * scaleX / 2,
++        top: Math.min(...corners.map((point) => point.y)) - stroke * scaleY / 2,
++        bottom: Math.max(...corners.map((point) => point.y)) + stroke * scaleY / 2,
++      });
++    }
++    if (!boxes.length) return null;
++    return {
++      left: Math.min(...boxes.map((box) => box.left)),
++      right: Math.max(...boxes.map((box) => box.right)),
++      top: Math.min(...boxes.map((box) => box.top)),
++      bottom: Math.max(...boxes.map((box) => box.bottom)),
++    };
++  };
++  type SvgHole =
++    | { box: DOMRect; inverse: DOMMatrix; stroke: number; nonScaling: boolean }
++    | { bounds: Item["rect"] }
++    | { points: DOMPoint[]; radius: number };
++  const svgHoles = new Map<SVGSVGElement, SvgHole[] | null>();
++  const insideSvgHole = (item: Item, box: Item["rect"], gap: number) => {
++    if (!(item.el instanceof SVGSVGElement)) return false;
++    const svg = item.el;
++    if (!svgHoles.has(svg)) {
++      const holes: SvgHole[] = [];
++      let safe = getComputedStyle(svg).filter === "none";
++      for (let node = svg.parentElement; node && node !== document.body; node = node.parentElement) {
++        if (getComputedStyle(node).filter !== "none") safe = false;
++      }
++      for (const shape of svg.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")) {
++        if (!(shape instanceof SVGGraphicsElement) || shape.closest("defs, clipPath, mask, marker, symbol, pattern") || !visible(shape)) continue;
++        const style = getComputedStyle(shape);
++        const fill = style.fill !== "none" && Number(style.fillOpacity) > 0.05;
++        const stroke = style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 ? parseFloat(style.strokeWidth) : 0;
++        if (!fill && !stroke) continue;
++        if (fill || !Number.isFinite(stroke) || [style.markerStart, style.markerMid, style.markerEnd].some((marker) => marker !== "none")) { safe = false; break; }
++        for (let node: Element | null = shape; node && node !== svg; node = node.parentElement) {
++          if (getComputedStyle(node).filter !== "none") safe = false;
++        }
++        const matrix = shape.getScreenCTM();
++        if (!matrix) { safe = false; break; }
++        const nonScaling = style.vectorEffect === "non-scaling-stroke";
++        if (shape.matches("circle, ellipse")) {
++          holes.push({ box: shape.getBBox(), inverse: matrix.inverse(), stroke, nonScaling });
++        } else if (shape instanceof SVGPathElement) {
++          const computed = style.getPropertyValue("d").trim();
++          const cssPath = /^path\(\s*(["'])(.*?)\1\s*\)$/.exec(computed);
++          const data = cssPath?.[2] ?? (computed ? "" : shape.getAttribute("d") ?? "");
++          const moves = data.match(/[Mm]/g) ?? [];
++          const parts = moves.length === 1 ? [{ path: shape, data }] : (
++            moves.length > 1 && !data.includes("m") && /^\s*M/.test(data)
++              ? data.trim().split(/(?=M)/).map((part) => {
++                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
++                path.setAttribute("d", part);
++                return { path, data: part };
++              })
++              : []
++          );
++          if (!parts.length) { safe = false; break; }
++          const squared = matrix.a ** 2 + matrix.b ** 2 + matrix.c ** 2 + matrix.d ** 2;
++          const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
++          const scale = Math.sqrt((squared + Math.sqrt(Math.max(0, squared ** 2 - 4 * determinant ** 2))) / 2);
++          const miter = style.strokeLinejoin === "miter" ? parseFloat(style.strokeMiterlimit) : 1;
++          if (!Number.isFinite(miter)) { safe = false; break; }
++          let samples = 0;
++          const number = "[-+]?(?:\\d*\\.\\d+|\\d+\\.?)(?:[eE][-+]?\\d+)?";
++          const separator = "(?:\\s*,\\s*|\\s+)";
++          const line = new RegExp(`^\\s*[Mm]\\s*${number}${separator}${number}\\s*(?:[HhVv]\\s*${number}|[Ll]\\s*${number}${separator}${number})\\s*$`);
++          for (const part of parts) {
++            const length = part.path.getTotalLength();
++            if (line.test(part.data) && Number.isFinite(length) && length > 0) {
++              const from = part.path.getPointAtLength(0);
++              const to = part.path.getPointAtLength(length);
++              const start = from.matrixTransform(matrix);
++              const end = to.matrixTransform(matrix);
++              const dx = nonScaling ? end.x - start.x : to.x - from.x;
++              const dy = nonScaling ? end.y - start.y : to.y - from.y;
++              const distance = Math.hypot(dx, dy);
++              if (!Number.isFinite(distance) || distance === 0) { safe = false; break; }
++              const half = stroke / 2;
++              const tangent = new DOMPoint(dx * half / distance, dy * half / distance);
++              const normal = new DOMPoint(-tangent.y, tangent.x);
++              const xNormal = nonScaling ? normal.x : matrix.a * normal.x + matrix.c * normal.y;
++              const yNormal = nonScaling ? normal.y : matrix.b * normal.x + matrix.d * normal.y;
++              const xTangent = nonScaling ? tangent.x : matrix.a * tangent.x + matrix.c * tangent.y;
++              const yTangent = nonScaling ? tangent.y : matrix.b * tangent.x + matrix.d * tangent.y;
++              const xRadius = style.strokeLinecap === "round" ? half * (nonScaling ? 1 : Math.hypot(matrix.a, matrix.c))
++                : Math.abs(xNormal) + (style.strokeLinecap === "square" ? Math.abs(xTangent) : 0);
++              const yRadius = style.strokeLinecap === "round" ? half * (nonScaling ? 1 : Math.hypot(matrix.b, matrix.d))
++                : Math.abs(yNormal) + (style.strokeLinecap === "square" ? Math.abs(yTangent) : 0);
++              if (![xRadius, yRadius].every(Number.isFinite)) { safe = false; break; }
++              holes.push({ bounds: {
++                left: Math.min(start.x, end.x) - xRadius, right: Math.max(start.x, end.x) + xRadius,
++                top: Math.min(start.y, end.y) - yRadius, bottom: Math.max(start.y, end.y) + yRadius,
++              } });
++              continue;
++            }
++            const count = Math.ceil(length * scale / 2);
++            samples += count;
++            if (!Number.isFinite(count) || count < 1 || samples > 4096) { safe = false; break; }
++            // Every point is within half a sample's arc length; include that and the furthest stroke join.
++            const radius = stroke * Math.max(1, miter, style.strokeLinecap === "square" ? Math.SQRT2 : 1) * (nonScaling ? 1 : scale) / 2 + length * scale / count / 2;
++            const points = Array.from({ length: count + 1 }, (_, index) => part.path.getPointAtLength(length * index / count).matrixTransform(matrix));
++            holes.push({ points, radius });
++          }
++        } else {
++          safe = false;
++          break;
++        }
++      }
++      svgHoles.set(svg, safe && holes.length ? holes : null);
++    }
++    const holes = svgHoles.get(svg);
++    if (!holes) return false;
++    return holes.every((hole) => {
++      if ("bounds" in hole) {
++        return hole.bounds.right + gap <= box.left || hole.bounds.left - gap >= box.right ||
++          hole.bounds.bottom + gap <= box.top || hole.bounds.top - gap >= box.bottom;
++      }
++      if ("points" in hole) {
++        const radius = hole.radius + gap;
++        return hole.points.every(({ x, y }) => x + radius < box.left || x - radius > box.right || y + radius < box.top || y - radius > box.bottom);
++      }
++      const { box: ellipse, inverse, stroke, nonScaling } = hole;
++      const rx = ellipse.width / 2;
++      const ry = ellipse.height / 2;
++      if (!(rx > 0 && ry > 0)) return false;
++      const screenRadius = Math.hypot(inverse.a / rx, inverse.c / rx, inverse.b / ry, inverse.d / ry);
++      const strokeRadius = nonScaling ? stroke * screenRadius / 2 : stroke * Math.hypot(1 / rx, 1 / ry) / 2;
++      return [
++        new DOMPoint(box.left, box.top), new DOMPoint(box.right, box.top),
++        new DOMPoint(box.left, box.bottom), new DOMPoint(box.right, box.bottom),
++      ].every((point) => {
++        const local = point.matrixTransform(inverse);
++        return Math.hypot((local.x - ellipse.x - rx) / rx, (local.y - ellipse.y - ry) / ry) + strokeRadius + gap * screenRadius < 1;
++      });
++    });
++  };
++  const clippedAvatars = new WeakMap<SVGSVGElement, WeakMap<Element, boolean>>();
++  const clipContains = (surface: Element): ((x: number, y: number) => boolean) | null => {
++    const surfaceStyle = getComputedStyle(surface);
++    const size = (dimension: "width" | "height") => {
++      const sides = dimension === "width" ? ["Left", "Right"] as const : ["Top", "Bottom"] as const;
++      const extra = surfaceStyle.boxSizing === "border-box" ? 0 : sides.reduce(
++        (sum, side) => sum + parseFloat(surfaceStyle[`padding${side}`]) + parseFloat(surfaceStyle[`border${side}Width`]), 0,
++      );
++      return parseFloat(surfaceStyle[dimension]) + extra;
++    };
++    const width = size("width"), height = size("height");
++    if (!(width > 0 && height > 0)) return null;
++    let matrix = new DOMMatrix();
++    for (let node: Element | null = surface; node; node = node.parentElement) {
++      const style = getComputedStyle(node);
++      if (style.perspective !== "none" || (style.zoom && style.zoom !== "normal" && Number(style.zoom) !== 1)) return null;
++      const part = new DOMMatrix();
++      if (style.rotate !== "none") {
++        const angle = /^(-?(?:\d+(?:\.\d+)?|\.\d+))deg$/.exec(style.rotate);
++        if (!angle) return null;
++        part.rotateSelf(Number(angle[1]));
++      }
++      if (style.scale !== "none") {
++        const values = style.scale.split(/\s+/).map((value) => value.endsWith("%") ? parseFloat(value) / 100 : Number(value));
++        if (values.length > 2 || values.some((value) => !Number.isFinite(value))) return null;
++        part.scaleSelf(values[0], values[1] ?? values[0]);
++      }
++      if (style.transform !== "none") {
++        const transform = new DOMMatrix(style.transform);
++        if (!transform.is2D) return null;
++        part.multiplySelf(transform);
++      }
++      matrix = part.multiply(matrix);
++    }
++    const box = surface.getBoundingClientRect();
++    const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
++    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-8) return null;
++    // The transformed box's extrema recover its screen-space origin, including ancestor transforms.
++    const left = Math.min(0, matrix.a * width, matrix.c * height, matrix.a * width + matrix.c * height);
++    const top = Math.min(0, matrix.b * width, matrix.d * height, matrix.b * width + matrix.d * height);
++    const inverse = new DOMMatrix([matrix.a, matrix.b, matrix.c, matrix.d, box.left - left, box.top - top]).inverse();
++    const clip = surfaceStyle.clipPath;
++    const path = new Path2D();
++    const match = /^path\(\s*(?:(evenodd|nonzero)\s*,\s*)?(["'])(.*?)\2\s*\)$/.exec(clip);
++    let rule: CanvasFillRule = "nonzero";
++    if (match) {
++      path.addPath(new Path2D(match[3]));
++      if (match[1] === "evenodd") rule = "evenodd";
++    } else {
++      const number = "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
++      const coordinate = `(?:calc\\(100%\\s*[+-]\\s*${number}px\\)|${number}(?:px|%))`;
++      const shape = new RegExp(
++        `^shape\\((?:nonzero\\s+)?from\\s+0(?:px)?\\s+0(?:px)?\\s*,\\s*hline\\s+to\\s+100%\\s*,\\s*vline\\s+to\\s+100%\\s*,\\s*hline\\s+to\\s+0(?:px)?\\s*,\\s*close\\s*,\\s*move\\s+to\\s+(${coordinate})\\s+(${coordinate})\\s*,\\s*arc\\s+to\\s+(${coordinate})\\s+(${coordinate})\\s+of\\s+(${number})px\\s*,\\s*arc\\s+to\\s+(${coordinate})\\s+(${coordinate})\\s+of\\s+(${number})px\\s*,\\s*close\\s*\\)$`,
++      ).exec(clip);
++      if (!shape) return null;
++      const length = (value: string, dimension: number) => {
++        const calc = /^calc\(100%\s*([+-])\s*([\d.]+)px\)$/.exec(value);
++        if (calc) return dimension + (calc[1] === "+" ? 1 : -1) * Number(calc[2]);
++        return value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value);
++      };
++      const x = length(shape[1]!, width), y = length(shape[2]!, height);
++      const oppositeX = length(shape[3]!, width), oppositeY = length(shape[4]!, height);
++      const radius = Number(shape[5]);
++      const endX = length(shape[6]!, width), endY = length(shape[7]!, height);
++      if (radius <= 0 || Math.abs(x - oppositeX - 2 * radius) > 0.01 ||
++        Math.abs(y - oppositeY) > 0.01 || Math.abs(x - endX) > 0.01 ||
++        Math.abs(y - endY) > 0.01 || Math.abs(radius - Number(shape[8])) > 0.01) return null;
++      path.rect(0, 0, width, height);
++      path.moveTo(x, y);
++      path.arc(x - radius, y, radius, 0, -2 * Math.PI, true);
++      path.closePath();
++    }
++    const context = document.createElement("canvas").getContext("2d");
++    if (!context) return null;
++    return (x, y) => {
++      const point = new DOMPoint(x, y).matrixTransform(inverse);
++      return context.isPointInPath(path, point.x, point.y, rule);
++    };
++  };
++  const clippedAvatarPresence = (mark: Item, other: Item) => {
++    if (!(mark.el instanceof SVGSVGElement)) return false;
++    const presence = mark.el.closest("[data-ouro-avatar-presence]");
++    const surface = other.el.closest("[data-ouro-avatar-surface][data-ouro-bite]");
++    const avatar = surface?.closest('[data-ouro="avatar"]');
++    if (!presence || !surface || !avatar || presence.closest('[data-ouro="avatar"]') !== avatar ||
++      getComputedStyle(surface).clipPath === "none") return false;
++    let checked = clippedAvatars.get(mark.el);
++    if (!checked) { checked = new WeakMap(); clippedAvatars.set(mark.el, checked); }
++    const previous = checked.get(surface);
++    if (previous !== undefined) return previous;
++    const contains = clipContains(surface);
++    const hit = contains ?? ((x: number, y: number) => document.elementsFromPoint(x, y).some((el) => el === surface || surface.contains(el)));
++    const box = surface.getBoundingClientRect();
++    const clip = clipOf(surface);
++    const shown = {
++      left: Math.max(box.left, clip.left, 0), right: Math.min(box.right, clip.right, innerWidth),
++      top: Math.max(box.top, clip.top, 0), bottom: Math.min(box.bottom, clip.bottom, innerHeight),
++    };
++    const reachable = contains || (shown.left < shown.right && shown.top < shown.bottom &&
++      [0.25, 0.5, 0.75].some((x) => [0.25, 0.5, 0.75].some((y) =>
++        hit(shown.left + (shown.right - shown.left) * x, shown.top + (shown.bottom - shown.top) * y))));
++    if (!reachable) { checked.set(surface, false); return false; }
++    const shapes = [...mark.el.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")]
++      .filter((shape) => !shape.closest("defs, clipPath, mask, marker, symbol, pattern") && visible(shape));
++    if (!shapes.length || shapes.some((shape) => !(shape instanceof SVGGeometryElement) || !shape.getScreenCTM())) {
++      checked.set(surface, false);
++      return false;
++    }
++    const paint = shapes.map((shape) => {
++      const style = getComputedStyle(shape);
++      return {
++        shape: shape as SVGGeometryElement,
++        inverse: (shape as SVGGraphicsElement).getScreenCTM()!.inverse(),
++        fill: style.fill !== "none" && Number(style.fillOpacity) > 0.05,
++        stroke: style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 && parseFloat(style.strokeWidth) > 0,
++      };
++    });
++    const rect = mark.el.getBoundingClientRect();
++    const markClip = clipOf(mark.el);
++    const left = Math.max(box.left, rect.left, clip.left, markClip.left, contains ? -Infinity : 0);
++    const right = Math.min(box.right, rect.right, clip.right, markClip.right, contains ? Infinity : innerWidth);
++    const top = Math.max(box.top, rect.top, clip.top, markClip.top, contains ? -Infinity : 0);
++    const bottom = Math.min(box.bottom, rect.bottom, clip.bottom, markClip.bottom, contains ? Infinity : innerHeight);
++    let sampled = false;
++    for (let y = Math.floor(top) + 0.5; y < bottom; y++) for (let x = Math.floor(left) + 0.5; x < right; x++) {
++      if (x < left || y < top) continue;
++      const painted = paint.some(({ shape, inverse, fill, stroke }) => {
++        const point = new DOMPoint(x, y).matrixTransform(inverse);
++        return (fill && shape.isPointInFill(point)) || (stroke && shape.isPointInStroke(point));
++      });
++      if (!painted) continue;
++      sampled = true;
++      if (hit(x, y)) { checked.set(surface, false); return false; }
++    }
++    checked.set(surface, sampled);
++    return sampled;
++  };
++  const collect = (near?: Item["rect"]) => {
++    const intersects = (box: Item["rect"]) => !near ||
++      (box.left < near.right && box.right > near.left && box.top < near.bottom && box.bottom > near.top);
++    const focused = document.activeElement?.matches(":focus-visible");
+@@ -97,0 +447 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++    const canvas = clearance ? document.createElement("canvas").getContext("2d") : null;
+@@ -103 +452,0 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      if (!visible(parent)) continue;
+@@ -106 +455,7 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      const block = blockOf(parent);
++      const text = node.textContent!;
++      const pictograph = clearance && /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(text) &&
++        !text.replace(/\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3/gu, "").trim();
++      if (clearance) {
++        range.setStart(node, text.search(/\S/));
++        range.setEnd(node, text.trimEnd().length);
++      }
+@@ -108 +463,84 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      const line = parseFloat(getComputedStyle(parent).lineHeight);
++      const allBoxes = [...range.getClientRects()].filter((box) => box.width > 1 && box.height > 1);
++      let boxes = allBoxes.filter(intersects);
++      if (!boxes.length) continue;
++      const style = getComputedStyle(parent);
++      let boxText: string[] | undefined = allBoxes.length === 1 ? [text.trim()] : undefined;
++      if (clearance && style.whiteSpace === "pre-wrap" && allBoxes.length > 1) {
++        boxes = [];
++        const words: string[] = [];
++        let singleLineWords = true;
++        for (const match of text.matchAll(/\S+/gu)) {
++          range.setStart(node, match.index);
++          range.setEnd(node, match.index + match[0].length);
++          const allWordBoxes = [...range.getClientRects()].filter((box) => box.width > 1 && box.height > 1);
++          if (allWordBoxes.length !== 1) singleLineWords = false;
++          const wordBoxes = allWordBoxes.filter(intersects);
++          boxes.push(...wordBoxes);
++          words.push(...wordBoxes.map(() => match[0]));
++        }
++        boxText = singleLineWords ? words : undefined;
++      }
++      if (!boxes.length || !visible(parent)) continue;
++      const block = blockOf(parent);
++      const fill = style.getPropertyValue("-webkit-text-fill-color") || style.color;
++      if (clearance && transparentColor(fill) && style.textShadow === "none" && style.textDecorationLine === "none" &&
++        parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0) continue;
++      const line = parseFloat(style.lineHeight);
++      const scale = parent instanceof HTMLElement && parent.offsetHeight > 0 ? parent.getBoundingClientRect().height / parent.offsetHeight : 1;
++      const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? parent.getBoundingClientRect().width / parent.offsetWidth : 1;
++      let ink: { ascent: number; top: number; bottom: number } | undefined;
++      let overhangs: { left: number; right: number }[] | undefined;
++      if (canvas && !pictograph && style.writingMode === "horizontal-tb" && style.textTransform === "none" &&
++        style.textDecorationLine === "none" && style.textShadow === "none" &&
++        parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0) {
++        canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
++        const ascent = canvas.measureText(text.trim()).fontBoundingBoxAscent;
++        canvas.font = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`;
++        canvas.direction = style.direction === "rtl" ? "rtl" : "ltr";
++        const glyphs = canvas.measureText(text.trim());
++        const size = parseFloat(style.fontSize) / 100;
++        if ([ascent, glyphs.actualBoundingBoxAscent, glyphs.actualBoundingBoxDescent, size, scale].every(Number.isFinite)) {
++          ink = { ascent, top: glyphs.actualBoundingBoxAscent * size, bottom: glyphs.actualBoundingBoxDescent * size };
++        }
++        if (!boxText && boxes.every((box, index) => !boxes.slice(0, index).some((other) => Math.abs(other.top - box.top) < 0.5))) {
++          const start = text.search(/\S/);
++          const end = text.trimEnd().length;
++          const offsets = [start];
++          for (const char of text.slice(start, end)) offsets.push(offsets[offsets.length - 1]! + char.length);
++          const tops = new Map<number, number>();
++          const topAt = (index: number) => {
++            if (!tops.has(index)) {
++              range.setStart(node, offsets[index]!);
++              range.setEnd(node, offsets[index + 1]!);
++              const rect = range.getBoundingClientRect();
++              tops.set(index, rect.height > 0 ? rect.top : NaN);
++            }
++            return tops.get(index)!;
++          };
++          const boundary = (top: number) => {
++            let low = 0, high = offsets.length - 1;
++            while (low < high) {
++              const middle = Math.floor((low + high) / 2);
++              const found = topAt(middle);
++              if (!Number.isFinite(found)) return -1;
++              if (found < top) low = middle + 1;
++              else high = middle;
++            }
++            return low;
++          };
++          const fragments = boxes.map((box) => {
++            const first = boundary(box.top - 0.5);
++            const last = boundary(box.top + 0.5);
++            return first < 0 || last < 0 ? "" : text.slice(offsets[first], offsets[last]).trim();
++          });
++          if (fragments.every(Boolean)) boxText = fragments;
++        }
++        if (boxText && Number.isFinite(size) && Number.isFinite(scaleX)) {
++          overhangs = boxText.map((fragment) => {
++            const metrics = canvas.measureText(fragment);
++            const left = style.direction === "rtl" ? metrics.actualBoundingBoxLeft - metrics.width : metrics.actualBoundingBoxLeft;
++            const right = style.direction === "rtl" ? metrics.actualBoundingBoxRight : metrics.actualBoundingBoxRight - metrics.width;
++            return { left: Math.max(0, left * size * scaleX), right: Math.max(0, right * size * scaleX) };
++          });
++        }
++      }
+@@ -111 +549 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      for (const box of range.getClientRects()) {
++      for (const [index, box] of boxes.entries()) {
+@@ -114,2 +552,8 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-        const rect = { left: Math.max(box.left, clip.left), right: Math.min(box.right, clip.right), top: Math.max(box.top + trim, clip.top), bottom: Math.min(box.bottom - trim, clip.bottom) };
+-        if (rect.right - rect.left > 1 && rect.bottom - rect.top > 1) items.push({ kind: "text", el: parent, block, section: sectionOf(parent), rect, cover });
++        const baseline = ink ? box.top + ink.ascent * scale : 0;
++        const raw = {
++          left: box.left - (overhangs?.[index]?.left ?? 0), right: box.right + (overhangs?.[index]?.right ?? 0),
++          top: ink ? baseline - ink.top * scale : box.top + trim,
++          bottom: ink ? baseline + ink.bottom * scale : box.bottom - trim,
++        };
++        const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
++        if (clearance || (rect.right - rect.left > 1 && rect.bottom - rect.top > 1)) items.push({ kind: pictograph ? "image" : "text", el: parent, block, section: sectionOf(parent), rect, raw, cover });
+@@ -120,3 +564,3 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      if (!visible(el)) continue;
+-      const box = el.getBoundingClientRect();
+-      if (box.width < 40 || box.height < 40) continue;
++      const box = clearance && el instanceof SVGSVGElement ? svgPaint(el) : el.getBoundingClientRect();
++      if (!box) continue;
++      if (!intersects(box) || box.right - box.left < (clearance ? 2 : 40) || box.bottom - box.top < (clearance ? 2 : 40) || !visible(el)) continue;
+@@ -124 +568 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      const clip = clipOf(el.parentElement!);
++      const clip = clipOf(el);
+@@ -126 +570,105 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      if (rect.right - rect.left > 1 && rect.bottom - rect.top > 1) items.push({ kind: "image", el, block: el, section: sectionOf(el), rect, cover: coverOf(el) });
++      if (rect.right - rect.left > 1 && rect.bottom - rect.top > 1) items.push({ kind: "image", el, block: el, section: sectionOf(el), rect, raw: box, cover: coverOf(el) });
++    }
++    if (clearance) for (const el of document.body.querySelectorAll("*")) {
++      if (el instanceof SVGElement || el.matches("img, picture")) continue;
++      const style = getComputedStyle(el);
++      if (style.display === "contents") continue;
++      const bounds = el.getBoundingClientRect();
++      const alpha = (color: string) => {
++        const [, , , value = "1"] = color.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
++        return color === "transparent" ? 0 : Number(value);
++      };
++      if (focused) {
++        let painted: boolean | undefined;
++        const addEffect = (raw: Item["rect"], clipFrom: Element, effect: "shadow" | "pseudo") => {
++          if (!intersects(raw) || !(painted ??= visible(el))) return;
++          const clip = clipOf(clipFrom);
++          const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
++          if (intersects(rect) && rect.right - rect.left > 0.5 && rect.bottom - rect.top > 0.5) {
++            items.push({ kind: "effect", effect, el, block: blockOf(el), section: sectionOf(el), rect, raw, cover: coverOf(el) });
++          }
++        };
++        for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
++          if (shadow === "none" || /\binset\b/.test(shadow)) continue;
++          const colors = shadow.match(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi) ?? [];
++          if (colors.length && !colors.some((color) => alpha(color) > 0.05)) continue;
++          const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(parseFloat);
++          const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
++          const edge = spread + blur / 2;
++          const outer = { left: bounds.left + x - edge, right: bounds.right + x + edge, top: bounds.top + y - edge, bottom: bounds.bottom + y + edge };
++          for (const rect of [
++            { ...outer, bottom: Math.min(outer.bottom, bounds.top) },
++            { ...outer, top: Math.max(outer.top, bounds.bottom) },
++            { left: outer.left, right: Math.min(outer.right, bounds.left), top: Math.max(outer.top, bounds.top), bottom: Math.min(outer.bottom, bounds.bottom) },
++            { left: Math.max(outer.left, bounds.right), right: outer.right, top: Math.max(outer.top, bounds.top), bottom: Math.min(outer.bottom, bounds.bottom) },
++          ]) addEffect(rect, el.parentElement!, "shadow");
++        }
++        for (const pseudo of ["::before", "::after"]) {
++          const part = getComputedStyle(el, pseudo);
++          if (part.content === "none" || part.content === "normal" || part.display === "none" || part.visibility === "hidden" ||
++            Number(part.opacity) <= 0.05 || !/^(absolute|fixed)$/.test(part.position)) continue;
++          const paints = alpha(part.backgroundColor) > 0.05 || part.backgroundImage !== "none" ||
++            [part.borderTopWidth, part.borderRightWidth, part.borderBottomWidth, part.borderLeftWidth].some((width) => parseFloat(width) > 0) ||
++            !/^(['"])\1$/.test(part.content);
++          if (!paints) continue;
++          let containing: Element | null = part.position === "fixed" ? null : el;
++          while (containing && getComputedStyle(containing).position === "static") containing = containing.parentElement;
++          const parent = containing?.getBoundingClientRect() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
++          const width = parseFloat(part.width) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingLeft) + parseFloat(part.paddingRight) + parseFloat(part.borderLeftWidth) + parseFloat(part.borderRightWidth));
++          const height = parseFloat(part.height) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingTop) + parseFloat(part.paddingBottom) + parseFloat(part.borderTopWidth) + parseFloat(part.borderBottomWidth));
++          if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
++          const left = parent.left + (containing?.clientLeft ?? 0) +
++            (part.left !== "auto" ? parseFloat(part.left) : parent.width - (containing?.clientLeft ?? 0) - parseFloat(part.right) - width);
++          const top = parent.top + (containing?.clientTop ?? 0) +
++            (part.top !== "auto" ? parseFloat(part.top) : parent.height - (containing?.clientTop ?? 0) - parseFloat(part.bottom) - height);
++          if (!Number.isFinite(left) || !Number.isFinite(top)) continue;
++          const [originX = 0, originY = 0] = part.transformOrigin.split(" ").map(parseFloat);
++          const matrix = new DOMMatrix(part.transform === "none" ? undefined : part.transform);
++          const corners = [new DOMPoint(0, 0), new DOMPoint(width, 0), new DOMPoint(0, height), new DOMPoint(width, height)].map((point) => {
++            const transformed = new DOMPoint(point.x - originX, point.y - originY).matrixTransform(matrix);
++            return { x: left + originX + transformed.x, y: top + originY + transformed.y };
++          });
++          addEffect({
++            left: Math.min(...corners.map((point) => point.x)), right: Math.max(...corners.map((point) => point.x)),
++            top: Math.min(...corners.map((point) => point.y)), bottom: Math.max(...corners.map((point) => point.y)),
++          }, el, "pseudo");
++        }
++      }
++      if (near && !intersects(bounds)) continue;
++      const fill = alpha(style.backgroundColor) > 0.05 && style.backgroundColor !== getComputedStyle(el.parentElement!).backgroundColor;
++      const background = fill || style.backgroundImage !== "none";
++      const borders = [
++        ["top", parseFloat(style.borderTopWidth), style.borderTopColor],
++        ["right", parseFloat(style.borderRightWidth), style.borderRightColor],
++        ["bottom", parseFloat(style.borderBottomWidth), style.borderBottomColor],
++        ["left", parseFloat(style.borderLeftWidth), style.borderLeftColor],
++      ] as const;
++      if (!background && !borders.some(([, width, color]) => width > 0 && alpha(color) > 0.05)) continue;
++      if (!visible(el)) continue;
++      const clip = clipOf(el.parentElement!);
++      const add = (raw: Item["rect"]) => {
++        const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
++        if (rect.right - rect.left > 0.5 && rect.bottom - rect.top > 0.5) items.push({ kind: "surface", el, block: blockOf(el), section: sectionOf(el), rect, raw, cover: coverOf(el) });
++      };
++      for (const box of style.display === "inline" ? el.getClientRects() : [el.getBoundingClientRect()]) {
++        if (box.width <= 0.5 || box.height <= 0.5) continue;
++        const clips = style.backgroundClip.split(",").map((clip) => clip.trim());
++        const usedClips = style.backgroundImage === "none" ? clips.slice(-1) : clips;
++        const paddingBox = usedClips.every((clip) => clip === "padding-box" || clip === "content-box");
++        const contentBox = usedClips.every((clip) => clip === "content-box");
++        if (background) add({
++          left: box.left + (paddingBox ? parseFloat(style.borderLeftWidth) : 0) + (contentBox ? parseFloat(style.paddingLeft) : 0),
++          right: box.right - (paddingBox ? parseFloat(style.borderRightWidth) : 0) - (contentBox ? parseFloat(style.paddingRight) : 0),
++          top: box.top + (paddingBox ? parseFloat(style.borderTopWidth) : 0) + (contentBox ? parseFloat(style.paddingTop) : 0),
++          bottom: box.bottom - (paddingBox ? parseFloat(style.borderBottomWidth) : 0) - (contentBox ? parseFloat(style.paddingBottom) : 0),
++        });
++        if (!background || paddingBox) for (const [side, width, color] of borders) {
++          if (width <= 0 || alpha(color) <= 0.05) continue;
++          add({
++            left: side === "right" ? box.right - width : box.left,
++            right: side === "left" ? box.left + width : box.right,
++            top: side === "bottom" ? box.bottom - width : box.top,
++            bottom: side === "top" ? box.top + width : box.bottom,
++          });
++        }
++      }
+@@ -130,0 +679,166 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++  const sliderParts = (indicator: Element, thumb: Element) => {
++    const control = indicator.closest("[data-ouro-slider-control]");
++    return indicator.hasAttribute("data-ouro-slider-indicator") && thumb.hasAttribute("data-ouro-slider-thumb") &&
++      control !== null && control === thumb.closest("[data-ouro-slider-control]");
++  };
++  const timeGridOverlay = (slot: Element, line: Element) => {
++    const grid = slot.closest('[data-ouro="time-grid"]');
++    const marker = line.closest('[data-slot="time-grid-line"], [data-ouro-time-grid-now]');
++    if (!grid || !marker || grid !== marker.closest('[data-ouro="time-grid"]')) return false;
++    if (slot.hasAttribute("data-ouro-time-grid-slot")) return line === marker;
++    const day = slot.closest("[data-ouro-time-grid-day]");
++    return slot.hasAttribute("data-ouro-time-grid-bar") && Boolean(slot.closest("[data-ouro-event-key][data-background]")) &&
++      Boolean(slot.closest("[data-ouro-time-grid-background]")) && day !== null && day === marker.closest("[data-ouro-time-grid-day]");
++  };
++  const adjoiningNowLines = (a: Element, b: Element) => {
++    const first = a.closest("[data-ouro-time-grid-now]");
++    const second = b.closest("[data-ouro-time-grid-now]");
++    const grid = first?.closest('[data-ouro="time-grid"]');
++    return Boolean(first && second && first !== second && grid && grid === second.closest('[data-ouro="time-grid"]'));
++  };
++  const stackedAvatars = (a: Item, b: Item) => {
++    if (a.kind === "text" || b.kind === "text") return false;
++    const first = a.el.closest('[data-ouro="avatar"]');
++    const second = b.el.closest('[data-ouro="avatar"]');
++    if (!first || !second || first === second || !first.parentElement || first.parentElement !== second.parentElement ||
++      !/flex/.test(getComputedStyle(first.parentElement).display)) return false;
++    return [first, second].some((avatar) => {
++      const style = getComputedStyle(avatar);
++      return [style.marginLeft, style.marginRight, style.marginTop, style.marginBottom].some((value) => parseFloat(value) < 0);
++    });
++  };
++  const stacks = new Map<Element, { element: Element; level: number }[]>();
++  const stackOf = (element: Element) => {
++    const cached = stacks.get(element);
++    if (cached) return cached;
++    const stack: { element: Element; level: number }[] = [];
++    for (let node: Element | null = element; node && node !== document.documentElement; node = node.parentElement) {
++      const style = getComputedStyle(node);
++      const parentDisplay = node.parentElement ? getComputedStyle(node.parentElement).display : "";
++      const numbered = style.zIndex !== "auto" && (style.position !== "static" || /flex|grid/.test(parentDisplay));
++      if (numbered || /fixed|sticky/.test(style.position) || Number(style.opacity) < 1 || style.transform !== "none" ||
++        style.filter !== "none" || style.backdropFilter !== "none" || style.isolation === "isolate" ||
++        style.mixBlendMode !== "normal" || style.perspective !== "none" || style.clipPath !== "none" ||
++        style.maskImage !== "none" || /\b(paint|layout|strict|content)\b/.test(style.contain)) {
++        stack.unshift({ element: node, level: numbered ? Number(style.zIndex) : 0 });
++      }
++    }
++    stacks.set(element, stack);
++    return stack;
++  };
++  const behind = (a: Element, b: Element) => {
++    const first = stackOf(a);
++    const second = stackOf(b);
++    let shared = 0;
++    while (shared < first.length && shared < second.length && first[shared]!.element === second[shared]!.element) shared++;
++    const aLevel = first[shared]?.level ?? 0;
++    const bLevel = second[shared]?.level ?? 0;
++    return aLevel < bLevel;
++  };
++  const behindPseudo = (a: Element, owner: Element, level: number) => {
++    const first = stackOf(a);
++    const second = stackOf(owner);
++    let shared = 0;
++    while (shared < first.length && shared < second.length && first[shared]!.element === second[shared]!.element) shared++;
++    return (first[shared]?.level ?? 0) < (second[shared]?.level ?? level);
++  };
++  const behindPositioned = (a: Element, b: Element) => {
++    let common: Element | null = a;
++    while (common && !common.contains(b)) common = common.parentElement;
++    if (!common) return false;
++    const positioned = (el: Element) => {
++      for (let node: Element | null = el; node && node !== common; node = node.parentElement) {
++        if (getComputedStyle(node).position !== "static") return true;
++      }
++      return stackOf(el).some(({ element }) => element !== common && common!.contains(element));
++    };
++    return !positioned(a) && positioned(b);
++  };
++  const inFront = (a: Element, b: Element) => {
++    if (behind(b, a)) return true;
++    if (behind(a, b)) return false;
++    if (behindPositioned(b, a)) return true;
++    if (behindPositioned(a, b)) return false;
++    return Boolean(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
++  };
++  const floatingSibling = (foreground: Element, background: Element) => {
++    const control = foreground.closest('button, a[href], [role="button"]');
++    if (!control || control.parentElement !== background.parentElement ||
++      !/^(absolute|fixed)$/.test(getComputedStyle(control).position) || !inFront(control, background)) return false;
++    const a = control.getBoundingClientRect();
++    const b = background.getBoundingClientRect();
++    return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
++  };
++  const steppedEvents = (a: Item, b: Item) => {
++    const first = a.el.closest("[data-ouro-event-key]");
++    const second = b.el.closest("[data-ouro-event-key]");
++    const firstRow = first?.closest("li");
++    const secondRow = second?.closest("li");
++    if (!first || !second || !firstRow || !secondRow || firstRow === secondRow || firstRow.parentElement !== secondRow.parentElement ||
++      !first.closest('[data-ouro="time-grid"]') || first.closest('[data-ouro="time-grid"]') !== second.closest('[data-ouro="time-grid"]') ||
++      !(firstRow.style.getPropertyValue("--ouro-time-grid-cover") || secondRow.style.getPropertyValue("--ouro-time-grid-cover"))) return false;
++    if (a.kind === "surface" && b.kind === "surface") return a.el === first && b.el === second;
++    if (a.kind !== "text" || b.kind !== "surface" || b.el !== second || !inFront(first, second)) return false;
++    const box = first.getBoundingClientRect();
++    return a.rect.left >= box.left && a.rect.right <= box.right && a.rect.top >= box.top && a.rect.bottom <= box.bottom;
++  };
++  const separateCovers = (a: Item, b: Item, partialOverlap = true) => {
++    if (a.cover === b.cover) return false;
++    const covers = (item: Item, other: Item) => {
++      const cover = item.cover;
++      if (!cover || cover.contains(other.el) || inFront(other.el, cover)) return false;
++      const sticky = partialCovers.get(cover);
++      if (!sticky) return true;
++      if (sticky.contains(other.el)) return false;
++      const box = cover.getBoundingClientRect();
++      const contains = (rect: Item["rect"]) => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom;
++      const overlaps = item.rect.left < other.rect.right && other.rect.left < item.rect.right &&
++        item.rect.top < other.rect.bottom && other.rect.top < item.rect.bottom;
++      return contains(other.rect) || (partialOverlap && contains(item.rect) && overlaps);
++    };
++    return covers(a, b) || covers(b, a);
++  };
++  // An opaque control or status floating over a scroller is a separate layer, like the floating panels in coverOf.
++  const floatingOverScroll = (floating: Element, content: Element, controlsOnly = false) => {
++    const control = floating.closest('button, a[href], [role="button"]');
++    if (controlsOnly && !control) return false;
++    let plate: Element | null = control ?? floating;
++    if (control && !backing(control)) return false;
++    while (plate && !backing(plate)) plate = plate.parentElement;
++    if (!plate) return false;
++    let common: Element | null = plate;
++    while (common && !common.contains(content)) common = common.parentElement;
++    if (!common || common === plate) return false;
++    let layer: Element | null = plate;
++    while (layer !== common) {
++      const style = getComputedStyle(layer!);
++      if (/absolute|fixed/.test(style.position) && style.pointerEvents === "none") break;
++      layer = layer!.parentElement;
++    }
++    if (layer === common) return false;
++    let scroller: Element | null = content;
++    while (scroller !== common) {
++      const style = getComputedStyle(scroller!);
++      if ((/auto|scroll/.test(style.overflowX) && scroller!.scrollWidth > scroller!.clientWidth) ||
++        (/auto|scroll/.test(style.overflowY) && scroller!.scrollHeight > scroller!.clientHeight)) break;
++      scroller = scroller!.parentElement;
++    }
++    if (scroller === common) return false;
++    if (behind(content, plate)) return true;
++    const first = stackOf(content);
++    const second = stackOf(plate);
++    let shared = 0;
++    while (shared < first.length && shared < second.length && first[shared]!.element === second[shared]!.element) shared++;
++    return (first[shared]?.level ?? 0) === (second[shared]?.level ?? 0) &&
++      Boolean(scroller!.compareDocumentPosition(layer!) & Node.DOCUMENT_POSITION_FOLLOWING);
++  };
++  const sameProse = (a: Item, b: Item) => {
++    if (a.kind === "image" || b.kind === "image" || (a.kind === "surface" && a.el === a.block) || (b.kind === "surface" && b.el === b.block) ||
++      a.block !== b.block || /flex|grid/.test(getComputedStyle(a.block).display)) return false;
++    for (const item of [a, b]) for (let node: Element | null = item.el; node && node !== item.block; node = node.parentElement) {
++      const style = getComputedStyle(node);
++      if (/absolute|fixed|sticky/.test(style.position) || style.transform !== "none" ||
++        (style.position === "relative" && [style.top, style.right, style.bottom, style.left].some((side) => side !== "auto" && side !== "0px"))) return false;
++    }
++    return true;
++  };
+@@ -135 +849 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-  const backing = (node: Element) => {
++  const backing = (node: Element, translucent = false) => {
+@@ -139 +853 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-    return Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter));
++    return Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && (translucent || /blur\(/.test(style.backdropFilter)));
+@@ -141,2 +855,4 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-  const backed = (text: Item, picture: Item) => {
+-    for (let node: Element | null = text.el; node && !node.contains(picture.el); node = node.parentElement) if (backing(node)) return true;
++  const backed = (text: Item, picture: Item, translucent = false) => {
++    if (text.kind === "surface" && ((!text.el.textContent?.trim() && !text.el.querySelector("img, svg, input, button")) ||
++      !inFront(text.el, picture.el))) return false;
++    for (let node: Element | null = text.el; node && !node.contains(picture.el); node = node.parentElement) if (backing(node, translucent)) return true;
+@@ -156 +872 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      return backing(node) && box.left <= left + slack && box.right >= right - slack && box.top <= top + slack && box.bottom >= bottom - slack;
++      return backing(node, translucent) && box.left <= left + slack && box.right >= right - slack && box.top <= top + slack && box.bottom >= bottom - slack;
+@@ -158,0 +875,20 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++  const markedPicture = (foreground: Item, picture: Item) => {
++    const scope = foreground.el.closest('[data-ouro-allow~="overlap"][data-ouro-allow-why]');
++    return Boolean(scope && reasonOf(scope, "data-ouro-allow-why") && scope.contains(picture.el) &&
++      !inFront(picture.el, foreground.el) && backed(foreground, picture, true));
++  };
++  const pictureScrim = (foreground: Item, picture: Item) => {
++    const control = picture.el.closest('button, a[href], [role="button"]');
++    if (!control || foreground.el.closest('button, a[href], [role="button"]') !== control) return false;
++    for (let node: Element | null = foreground.el; node && node !== control; node = node.parentElement) {
++      const style = getComputedStyle(node);
++      if (!/absolute|fixed/.test(style.position) || style.pointerEvents !== "none" || transparentColor(style.backgroundColor) ||
++        !inFront(node, picture.el)) continue;
++      const box = node.getBoundingClientRect();
++      if (box.left <= picture.rect.left + 0.5 && box.right >= picture.rect.right - 0.5 &&
++        box.top <= picture.rect.top + 0.5 && box.bottom >= picture.rect.bottom - 0.5) return true;
++    }
++    return false;
++  };
++  const decorativePicture = (item: Item) => item.kind === "surface" && Boolean(item.el.closest('[aria-hidden="true"]')) &&
++    !item.el.textContent?.trim() && !item.el.querySelector("a[href], button, input, select, textarea, [tabindex]");
+@@ -160,0 +897,75 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++  const ids = new Map<Element, number>();
++  const idOf = (el: Element) => {
++    if (!ids.has(el)) ids.set(el, ids.size + 1);
++    return ids.get(el)!;
++  };
++  const addClearance = (a: Element, b: Element | null, kind: string, detail: string) => {
++    const key = `${kind}:${idOf(a)}:${b ? idOf(b) : ""}`;
++    if (found.has(key)) return;
++    counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
++    const ref = `o${counter.__ouroCheckRef}`;
++    for (const el of b ? [a, b] : [a]) el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
++    found.set(key, { ref, rule: "clearance", element: b ? `${describe(a)} × ${describe(b)}` : describe(a), detail });
++  };
++  const probe = document.createElement("div");
++  if (clearance && !focusOnly) {
++    probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
++    document.body.append(probe);
++  }
++  const minimum = clearance ? probe.getBoundingClientRect().width : 0;
++  probe.remove();
++  const formDecoration = (icon: Item, control: Item) => {
++    if (icon.kind !== "image" || control.kind !== "surface" || !control.el.matches("input, select, textarea") ||
++      !icon.el.closest('[aria-hidden="true"]') || !inFront(icon.el, control.el)) return false;
++    let layer: Element | null = icon.el;
++    while (layer && layer.parentElement !== control.el.parentElement) layer = layer.parentElement;
++    if (!layer || !/^(absolute|fixed)$/.test(getComputedStyle(layer).position) || getComputedStyle(icon.el).pointerEvents !== "none") return false;
++    const box = control.el.getBoundingClientRect();
++    const style = getComputedStyle(control.el);
++    const left = box.left + parseFloat(style.borderLeftWidth);
++    const right = box.right - parseFloat(style.borderRightWidth);
++    const top = box.top + parseFloat(style.borderTopWidth);
++    const bottom = box.bottom - parseFloat(style.borderBottomWidth);
++    const ink = icon.rect;
++    if (ink.left < left + minimum - 0.5 || ink.right > right - minimum + 0.5 ||
++      ink.top < top + minimum - 0.5 || ink.bottom > bottom - minimum + 0.5) return false;
++    return ink.right <= left + parseFloat(style.paddingLeft) ||
++      ink.left >= right - parseFloat(style.paddingRight) ||
++      ink.bottom <= top + parseFloat(style.paddingTop) ||
++      ink.top >= bottom - parseFloat(style.paddingBottom);
++  };
++  const mirroredHighlights = (mark: Item, control: Item) => {
++    if (control.kind !== "surface" || !(control.el instanceof HTMLTextAreaElement)) return false;
++    const root = control.el.parentElement;
++    const layer = mark.el.closest('[data-ouro-highlights-layer][aria-hidden="true"]');
++    if (!root?.hasAttribute("data-ouro-highlights") || layer?.parentElement !== root ||
++      getComputedStyle(layer).pointerEvents !== "none") return false;
++    const box = control.el.getBoundingClientRect();
++    const overlay = layer.getBoundingClientRect();
++    if (Math.max(Math.abs(box.left - overlay.left), Math.abs(box.right - overlay.right),
++      Math.abs(box.top - overlay.top), Math.abs(box.bottom - overlay.bottom)) > 1) return false;
++    const style = getComputedStyle(control.el);
++    return mark.rect.left >= box.left + parseFloat(style.borderLeftWidth) + minimum - 0.5 &&
++      mark.rect.right <= box.right - parseFloat(style.borderRightWidth) - minimum + 0.5 &&
++      mark.rect.top >= box.top + parseFloat(style.borderTopWidth) + minimum - 0.5 &&
++      mark.rect.bottom <= box.bottom - parseFloat(style.borderBottomWidth) - minimum + 0.5;
++  };
++  const nearbyPairs = (items: Item[], gap: number): [Item, Item][] => {
++    const ordered = items.map((item, index) => ({ item, index }))
++      .filter(({ item }) => item.rect.right > item.rect.left && item.rect.bottom > item.rect.top)
++      .sort((a, b) => a.item.rect.top - b.item.rect.top || a.index - b.index);
++    const active: typeof ordered = [];
++    const pairs: [number, number][] = [];
++    for (const current of ordered) {
++      let keep = 0;
++      for (const previous of active) if (previous.item.rect.bottom + gap > current.item.rect.top) active[keep++] = previous;
++      active.length = keep;
++      for (const previous of active) {
++        if (previous.item.rect.right + gap <= current.item.rect.left || current.item.rect.right + gap <= previous.item.rect.left) continue;
++        pairs.push(previous.index < current.index ? [previous.index, current.index] : [current.index, previous.index]);
++      }
++      active.push(current);
++    }
++    pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
++    return pairs.map(([a, b]) => [items[a]!, items[b]!]);
++  };
+@@ -164 +975,19 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-  for (let y = 0; y < total && positions.length < maxSteps; y += step) positions.push(y);
++  if (currentOnly) positions.push(scrollY);
++  else for (let y = 0; y < total && positions.length < maxSteps; y += step) positions.push(y);
++  const wrappedAway = (item: Item) => {
++    for (let child: Element | null = item.el; child?.parentElement && child.parentElement !== document.body; child = child.parentElement) {
++      const parent: Element = child.parentElement;
++      const style = getComputedStyle(parent);
++      if (style.display !== "flex" || style.flexDirection !== "row" || style.flexWrap !== "wrap" ||
++        !/^(hidden|clip)$/.test(style.overflowY) || parent.children.length !== 2 || parent.lastElementChild !== child) continue;
++      const first = parent.firstElementChild!;
++      const firstBox = first.getBoundingClientRect();
++      const clip = parent.getBoundingClientRect();
++      const line = child.getBoundingClientRect();
++      if (!first.textContent?.trim() && firstBox.width <= 0.5 && Math.abs(firstBox.height - clip.height) <= 1 &&
++        firstBox.top >= clip.top - 0.5 && firstBox.bottom <= clip.bottom + 0.5 &&
++        getComputedStyle(child).whiteSpace === "nowrap" && line.width > clip.width &&
++        line.height <= clip.height + 1 && line.top >= clip.bottom - 0.5 && item.raw.top >= clip.bottom - 0.5) return true;
++    }
++    return false;
++  };
+@@ -167,6 +996,187 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-    window.scrollTo({ top: y, behavior: "instant" });
+-    const items = collect().filter((item) => item.rect.bottom > 0 && item.rect.top < innerHeight);
+-    for (let i = 0; i < items.length; i++) {
+-      for (let j = i + 1; j < items.length; j++) {
+-        const a = items[i]!;
+-        const b = items[j]!;
++    if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
++    const items = (focusOnly ? [] : collect()).filter((item) => {
++      const box = clearance && item.kind === "text" ? item.raw : item.rect;
++      return currentOnly || (box.bottom > 0 && box.top < innerHeight);
++    });
++    if (clearance) {
++      if (!focusOnly) for (const item of items) {
++        if (item.kind !== "text" || item.block === document.body) continue;
++        const style = getComputedStyle(item.block);
++        const box = item.block.getBoundingClientRect();
++        const outerClip = clipOf(item.block.parentElement ?? item.block);
++        if (item.el.closest("[inert]") && (box.right <= outerClip.left || box.left >= outerClip.right || box.bottom <= outerClip.top || box.top >= outerClip.bottom)) continue;
++        let intentional = false;
++        let allowedClip = false;
++        const remaining = { ...item.raw };
++        let clippedX = 0;
++        let clippedY = 0;
++        for (let node: Element | null = item.el; node && node !== document.body; node = node.parentElement) {
++          const s = getComputedStyle(node);
++          const box = node.getBoundingClientRect();
++          if (s.overflowX !== "visible") {
++            const cut = Math.min(remaining.right - remaining.left, Math.max(box.left - remaining.left, remaining.right - box.right, 0));
++            if (!(/auto|scroll/.test(s.overflowX) && node.scrollWidth > node.clientWidth + 1)) clippedX = Math.max(clippedX, cut);
++            remaining.left = Math.max(remaining.left, box.left);
++            remaining.right = Math.min(remaining.right, box.right);
++          }
++          if (s.overflowY !== "visible") {
++            const cut = Math.min(remaining.bottom - remaining.top, Math.max(box.top - remaining.top, remaining.bottom - box.bottom, 0));
++            if (!(/auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1)) clippedY = Math.max(clippedY, cut);
++            remaining.top = Math.max(remaining.top, box.top);
++            remaining.bottom = Math.min(remaining.bottom, box.bottom);
++          }
++          intentional ||= s.textOverflow === "ellipsis" || !["", "none"].includes(s.getPropertyValue("-webkit-line-clamp"));
++          allowedClip ||= reasonOf(node, "data-ouro-allow").split(/\s+/).includes("clipped-text") && Boolean(reasonOf(node, "data-ouro-allow-why"));
++        }
++        const ink = allowedClip ? item.rect : item.raw;
++        const across = /auto|scroll/.test(style.overflowX) && item.block.scrollWidth > item.block.clientWidth ? 0 : Math.max(box.left - ink.left, ink.right - box.right);
++        const down = /auto|scroll/.test(style.overflowY) && item.block.scrollHeight > item.block.clientHeight ? 0 : Math.max(box.top - ink.top, ink.bottom - box.bottom);
++        const spill = Math.max(across, down);
++        const clipped = Math.max(clippedX, clippedY);
++        if (!intentional && !allowedClip && clipped > 1) {
++          if (!wrappedAway(item)) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
++        } else if (!intentional && ink.right > ink.left && ink.bottom > ink.top && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
++      }
++      const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
++      if (!focusOnly) for (const [a, b] of nearbyPairs(items, minimum)) {
++          if (a.kind === "effect" || b.kind === "effect") continue;
++          if (related(a.el, b.el) || sameProse(a, b) || separateCovers(a, b) || stackedAvatars(a, b) ||
++            floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
++          if (a.kind === "surface" && b.kind === "surface" &&
++            (sliderParts(a.el, b.el) || sliderParts(b.el, a.el) || timeGridOverlay(a.el, b.el) || timeGridOverlay(b.el, a.el) || adjoiningNowLines(a.el, b.el))) continue;
++          let joined = false;
++          for (let group = a.el.closest(groups); group; group = group.parentElement?.closest(groups) ?? null) {
++            if (!group.contains(b.el)) continue;
++            if ((a.kind === "surface" && b.kind === "surface") ||
++              (group.matches('[data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]') && a.kind !== "text" && b.kind !== "text")) joined = true;
++          }
++          if (joined) continue;
++          const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
++          const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
++          if (x > 0 && h > 0 && (steppedEvents(a, b) || steppedEvents(b, a))) continue;
++          if (x > 0 && h > 0 && (markedOverlay(a.el, b.el) || markedOverlay(b.el, a.el))) continue;
++          if (a.kind === "surface" && b.kind === "surface" && (x <= 0 || h <= 0) &&
++            getComputedStyle(a.el).display !== "inline" && getComputedStyle(b.el).display !== "inline") continue;
++          const gap = Math.hypot(Math.max(0, -x), Math.max(0, -h));
++          if (gap >= minimum) continue;
++          if ((a.kind === "surface" && floatingSibling(b.el, a.el)) ||
++            (b.kind === "surface" && floatingSibling(a.el, b.el))) continue;
++          if ((a.kind === "surface" && b.kind !== "surface" && behind(a.el, b.el)) ||
++            (b.kind === "surface" && a.kind !== "surface" && behind(b.el, a.el))) continue;
++          if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
++            (b.kind === "image" && insideSvgHole(b, a.rect, minimum))) continue;
++          if (formDecoration(a, b) || formDecoration(b, a)) continue;
++          if (mirroredHighlights(a, b) || mirroredHighlights(b, a)) continue;
++          if ((a.kind === "image" && (backed(b, a) || markedPicture(b, a) || pictureScrim(b, a))) ||
++            (b.kind === "image" && (backed(a, b) || markedPicture(a, b) || pictureScrim(a, b)))) continue;
++          if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||
++            (decorativePicture(b) && !inFront(b.el, a.el) && backed(a, b, true))) continue;
++          if (clippedAvatarPresence(a, b) || clippedAvatarPresence(b, a)) continue;
++          const overlap = Math.round(Math.min(x, h) * 10) / 10;
++          const detail = x > 0 && h > 0 && overlap > 0
++            ? `paint overlaps by ${overlap}px; move the elements apart and leave at least ${Math.round(minimum * 10) / 10}px`
++            : `${Math.round(gap * 10) / 10}px apart; leave at least ${Math.round(minimum * 10) / 10}px, the theme's smallest spacing step`;
++          addClearance(a.el, b.el, "pair", detail);
++      }
++      const active = document.activeElement;
++      if (active && active !== document.body && active.matches(":focus-visible")) {
++        const capture = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings;
++        const baseline = capture?.control.contains(active) ? capture.looks : undefined;
++        const owners = [active, ...(baseline ? active.querySelectorAll("*") : [])];
++        const activeBox = active.getBoundingClientRect();
++        for (const sibling of baseline ? active.parentElement?.children ?? [] : []) {
++          if (sibling === active || !visible(sibling) || !/absolute|fixed/.test(getComputedStyle(sibling).position)) continue;
++          const box = sibling.getBoundingClientRect();
++          if (box.left <= activeBox.left + 1 && box.right >= activeBox.right - 1 && box.top <= activeBox.top + 1 && box.bottom >= activeBox.bottom - 1) owners.push(sibling);
++        }
++        if (baseline) for (let node = active.parentElement; node && node !== document.body; node = node.parentElement) owners.push(node);
++        for (const owner of owners) {
++          if (!visible(owner)) continue;
++          const ownerBox = owner.getBoundingClientRect();
++          const ownerCover = coverOf(owner);
++          const checkRing = (inner: Item["rect"], outer: Item["rect"], detail: string, clipFrom: Element, pseudoLevel?: number) => {
++            const clip = clipOf(clipFrom);
++            const bands = [
++              { left: outer.left, right: outer.right, top: outer.top, bottom: inner.top },
++              { left: outer.left, right: outer.right, top: inner.bottom, bottom: outer.bottom },
++              { left: outer.left, right: inner.left, top: inner.top, bottom: inner.bottom },
++              { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom },
++            ];
++            for (const item of focusOnly ? collect(outer) : items) {
++              if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
++              const crossing = Math.max(0, ...bands.map((band) => {
++                const width = Math.min(band.right, item.rect.right, clip.right) - Math.max(band.left, item.rect.left, clip.left);
++                const height = Math.min(band.bottom, item.rect.bottom, clip.bottom) - Math.max(band.top, item.rect.top, clip.top);
++                return width > 0.5 && height > 0.5 ? Math.min(width, height) : 0;
++              }));
++              if (!crossing) continue;
++              if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
++                separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover }, false)) continue;
++              if (behind(item.el, owner) || (pseudoLevel !== undefined && behindPseudo(item.el, owner, pseudoLevel)) ||
++                ((item.kind === "surface" || item.kind === "image" || item.effect === "shadow") && behindPositioned(item.el, owner)) ||
++                (item.kind === "surface" && floatingSibling(owner, item.el)) ||
++                floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
++              if (owner.parentElement === active.parentElement && active.contains(item.el) &&
++                (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
++              if (item.kind === "image" && bands.every((band) => insideSvgHole(item, band, 0))) continue;
++              if (item.effect === "shadow" && owner.contains(item.el) && !behind(owner, item.el)) {
++                const box = item.el.getBoundingClientRect();
++                if (box.left >= ownerBox.left - 0.5 && box.right <= ownerBox.right + 0.5 && box.top >= ownerBox.top - 0.5 && box.bottom <= ownerBox.bottom + 0.5) continue;
++              }
++              if (item.kind === "image" && owner.contains(item.el) && item.rect.left >= ownerBox.left - 0.5 && item.rect.right <= ownerBox.right + 0.5 && item.rect.top >= ownerBox.top - 0.5 && item.rect.bottom <= ownerBox.bottom + 0.5) continue;
++              addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail} by ${Math.round(crossing * 10) / 10}px; move it clear of the ring`);
++            }
++          };
++          const visibleColor = (color: string) => !transparentColor(color);
++          const rings = (style: CSSStyleDeclaration, box: Item["rect"], before: string | undefined, clipFrom: Element, pseudoLevel?: number) => {
++            const previous = before?.split("|");
++            const width = parseFloat(style.outlineWidth);
++            const outline = `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`;
++            if (style.outlineStyle !== "none" && width > 0 && visibleColor(style.outlineColor) && (!previous || previous[0] !== outline)) {
++              const offset = parseFloat(style.outlineOffset) || 0;
++              const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
++              checkRing(inner, { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width }, `${width}px outline`, clipFrom, pseudoLevel);
++            }
++            const oldShadows = previous?.[1]?.split(/,(?![^()]*\))/).map((shadow) => shadow.trim()) ?? [];
++            for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
++              if (/\binset\b/.test(shadow) || oldShadows.includes(shadow.trim())) continue;
++              const colors = shadow.match(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi) ?? [];
++              if (colors.length && !colors.some(visibleColor)) continue;
++              const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(parseFloat);
++              const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
++              if (spread <= 0 || blur > 0.5) continue;
++              const inner = { left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y };
++              checkRing(inner, { left: inner.left - spread, right: inner.right + spread, top: inner.top - spread, bottom: inner.bottom + spread }, `${spread}px shadow`, clipFrom, pseudoLevel);
++            }
++          };
++          const before = baseline?.get(owner);
++          rings(getComputedStyle(owner), ownerBox, before?.[0], owner.parentElement ?? owner);
++          for (const [index, pseudo] of ["::before", "::after"].entries()) {
++            const style = getComputedStyle(owner, pseudo);
++            if (style.content === "none" || style.content === "normal" || style.display === "none" || style.visibility === "hidden" || Number(style.opacity) <= 0.05 || style.position !== "absolute") continue;
++            let containing: Element | null = owner;
++            while (containing && getComputedStyle(containing).position === "static") containing = containing.parentElement;
++            if (!containing) continue;
++            const parent = containing.getBoundingClientRect();
++            const left = parent.left + containing.clientLeft + (parseFloat(style.left) || 0);
++            const top = parent.top + containing.clientTop + (parseFloat(style.top) || 0);
++            const extraX = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
++            const extraY = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
++            const box = { left, top, right: left + parseFloat(style.width) + extraX, bottom: top + parseFloat(style.height) + extraY };
++            if (box.left > ownerBox.left + 1 || box.right < ownerBox.right - 1 || box.top > ownerBox.top + 1 || box.bottom < ownerBox.bottom - 1) continue;
++            const level = style.zIndex === "auto" ? undefined : Number(style.zIndex);
++            rings(style, box, before?.[index + 1], owner, level);
++            const borders = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(parseFloat);
++            const colors = [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor];
++            const borderLook = borders.map((width, side) => `${width} ${colors[side]}`).join("|");
++            const oldBorder = before?.[index + 1]?.split("|").slice(2, 6).join("|");
++            if (borders.every((width) => width > 0) && colors.every(visibleColor) && borderLook !== oldBorder) {
++              const [topWidth, rightWidth, bottomWidth, leftWidth] = borders;
++              checkRing({ left: box.left + leftWidth!, right: box.right - rightWidth!, top: box.top + topWidth!, bottom: box.bottom - bottomWidth! }, box, `${Math.min(...borders)}px ${pseudo} border`, owner, level);
++            }
++          }
++        }
++      }
++      continue;
++    }
++    for (const [a, b] of nearbyPairs(items, 0)) {
+@@ -174,2 +1183,0 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-        if (a.section !== b.section || related(a.block, b.block) || related(a.el, b.el)) continue;
+-        if (a.cover !== b.cover) continue;
+@@ -178,0 +1187,2 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
++        if (a.section !== b.section || related(a.block, b.block) || related(a.el, b.el)) continue;
++        if (separateCovers(a, b) || floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
+@@ -187 +1196,0 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-      }
+@@ -190 +1199 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
+-  window.scrollTo({ top: original, behavior: "instant" });
++  if (!currentOnly) window.scrollTo({ top: original, behavior: "instant" });
+diff --git a/registry/ouro/check/state-check.ts b/registry/ouro/check/state-check.ts
+new file mode 100644
+index 000000000..e0f8f653b
+--- /dev/null
++++ b/registry/ouro/check/state-check.ts
+@@ -0,0 +1,1286 @@
++export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates };
++export type { StateChanges, StateDriver, StateKind, StatePartition, StateTarget };
++
++import type { FocusRingBaseline } from "./theme-check.ts";
++
++// These functions run in the page after it has loaded. They share no module state because Playwright serializes each
++// one separately; the saved focus and scroll positions stay on the page until the current state has been judged.
++
++interface StateTarget {
++  ref: string;
++  element: string;
++  identity?: string;
++  route?: string;
++  focus: boolean;
++  row: boolean;
++  ancestors?: string[];
++}
++
++interface StatePartition {
++  index: number;
++  count: number;
++}
++
++type StateKind = "hover" | "focus";
++
++interface StateChanges {
++  layout: boolean;
++  paint: boolean;
++  ring: boolean;
++  equivalent?: boolean;
++  targetsUnchanged?: boolean;
++  focusOutlineOnly?: boolean;
++  focusStackOnly?: boolean;
++  hoverChanged?: boolean;
++  awaitingExit?: boolean;
++  reach: boolean;
++  added: boolean;
++  revealed: boolean;
++  attributes: boolean;
++  stylesheets: boolean;
++  targets?: StateTarget[] | undefined;
++}
++
++interface StatePreparation {
++  point: { x: number; y: number } | null;
++  focused: boolean;
++  revealed?: boolean;
++  changes?: StateChanges | undefined;
++  relative?: boolean | undefined;
++  scrolled?: boolean | undefined;
++}
++
++interface StateDriver {
++  batchedTargets?: boolean;
++  targets: () => Promise<StateTarget[]>;
++  available?: (ref: string) => Promise<boolean>;
++  prepare: (target: StateTarget, state: StateKind, visibleOnly?: boolean) => Promise<StatePreparation>;
++  beginFocus: () => Promise<void>;
++  endFocus: (refreshTargets?: boolean) => Promise<StateTarget[] | void>;
++  beginHover: () => Promise<void>;
++  endHover: () => Promise<StateTarget[] | void>;
++  rebase?: () => Promise<void>;
++  point: (ref: string, visibleOnly?: boolean) => Promise<{ x: number; y: number } | null>;
++  hover: (point: { x: number; y: number }) => Promise<void>;
++  settle: () => Promise<void>;
++  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean, scrolled?: boolean) => Promise<StateChanges>;
++  park: () => Promise<void>;
++  restore: (keepScroll?: boolean, refreshTargets?: boolean) => Promise<StateTarget[] | void>;
++}
++
++async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?: StatePartition): Promise<void> {
++  signal?.throwIfAborted();
++  if (partition && (!Number.isInteger(partition.index) || !Number.isInteger(partition.count) ||
++    partition.index < 0 || partition.count < 1 || partition.index >= partition.count)) {
++    throw new Error("Ouro check: invalid state partition");
++  }
++  await driver.park();
++  await driver.settle();
++  const initial = await driver.targets();
++  signal?.throwIfAborted();
++  const shareRoots = Boolean(partition && partition.count > 1 && partition.count < 6 && initial.length <= partition.count);
++  const groupCount = partition && !shareRoots && partition.count >= 6
++    ? Math.min(Math.max(initial.length, 1), Math.ceil(partition.count / 3))
++    : partition?.count ?? 1;
++  const group = partition ? partition.index % groupCount : 0;
++  const groupSize = partition ? Math.ceil((partition.count - group) / groupCount) : 1;
++  const groupPart = partition ? Math.floor(partition.index / groupCount) : 0;
++  const shareGroup = !shareRoots && groupSize > 1;
++  const keyOf = (target: StateTarget) => target.route ?? target.identity ?? target.element;
++  const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
++    let hash = 0x811c9dc5;
++    for (const character of JSON.stringify([...route, state, keyOf(target)])) {
++      hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0;
++    }
++    hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
++    hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
++    return (hash ^ (hash >>> 16)) >>> 0;
++  };
++  // Dense roots are shared only within their group, so large reveals can be split without every partition walking every root.
++  const owns = (target: StateTarget, state: StateKind, route: readonly string[], root: boolean) => {
++    if (!partition || partition.count === 1) return true;
++    const hash = hashOf(target, state, route);
++    if (shareGroup) return root
++      ? hash % groupCount === group && Math.floor(hash / groupCount) % groupSize === groupPart
++      : hash % groupSize === groupPart;
++    return hash % partition.count === partition.index;
++  };
++  const replacement = (target: StateTarget, state: StateKind, before: readonly StateTarget[], after: readonly StateTarget[]) => {
++    const same = (candidate: StateTarget) => (target.identity ?? target.element) === (candidate.identity ?? candidate.element) &&
++      (state !== "focus" || candidate.focus);
++    for (const ancestor of [...(target.ancestors ?? []), ""]) {
++      const inScope = (candidate: StateTarget) => !ancestor || candidate.ancestors?.includes(ancestor);
++      const previous = before.filter((candidate) => same(candidate) && inScope(candidate));
++      const next = after.filter((candidate) => same(candidate) && inScope(candidate));
++      const index = previous.findIndex((candidate) => candidate.ref === target.ref);
++      if (index >= 0 && next.length) return next[index];
++    }
++    return undefined;
++  };
++  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false): Promise<{ revealed: boolean; rebase?: boolean; targets?: StateTarget[] }> => {
++    signal?.throwIfAborted();
++    const outcome: { revealed: boolean; rebase?: boolean; targets?: StateTarget[] } = { revealed: false };
++    if (ancestors.has(target.ref) && !(state === "focus" && parentHover?.ref === target.ref)) return outcome;
++    if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
++    const path = new Set([...ancestors, target.ref]);
++    let keepScroll = false;
++    let prepared = true;
++    try {
++      const judge = owner === undefined ? owns(target, state, route, !ancestors.size) : true;
++      const { point, focused, revealed = false, changes, relative, scrolled } = await driver.prepare(target, state, visibleOnly);
++      signal?.throwIfAborted();
++      // Scrolling can mount controls before the pointer reaches the row; they are not its hover reveal.
++      const beforeHover = state === "hover" && (revealed || changes?.revealed)
++        ? new Map((changes?.targets ?? (changes?.targetsUnchanged ? [...visible.values()] : await driver.targets())).map((candidate) => [candidate.ref, candidate]))
++        : visible;
++      signal?.throwIfAborted();
++      let visited = false;
++      if (state === "hover" && point) {
++        await driver.hover(point);
++        visited = true;
++      } else if (state === "focus" && focused) visited = true;
++      signal?.throwIfAborted();
++      const missing = !visited && parentHover && !replayed && !changes?.revealed
++        ? !(driver.available ? await driver.available(target.ref) : (await driver.targets()).some((candidate) => candidate.ref === target.ref))
++        : false;
++      if (missing && parentHover) {
++        prepared = false;
++        await driver.restore();
++        signal?.throwIfAborted();
++        let parent = parentHover;
++        let anchor = await driver.point(parent.ref, visibleOnly);
++        if (!anchor) {
++          const current = await driver.targets();
++          signal?.throwIfAborted();
++          const nextParent = replacement(parent, "hover", before, current);
++          if (nextParent) {
++            parent = nextParent;
++            anchor = await driver.point(parent.ref, visibleOnly);
++          }
++        }
++        if (anchor) {
++          signal?.throwIfAborted();
++          await driver.park();
++          signal?.throwIfAborted();
++          await driver.hover(anchor);
++          signal?.throwIfAborted();
++          await driver.settle();
++          signal?.throwIfAborted();
++          const current = await driver.targets();
++          signal?.throwIfAborted();
++          const next = replacement(target, state, before, current);
++          if (next) {
++            return await visit(next, state, parent, context, route, ancestors, new Map(current.map((candidate) => [candidate.ref, candidate])), owner, origins, before, true, visibleOnly, refreshAfter);
++          }
++        }
++        return outcome;
++      }
++      const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover");
++      const splitHover = shareHover && (shareRoots || shareGroup);
++      const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover, scrolled) : changes;
++      const changed = Boolean(visited && inspected?.revealed);
++      signal?.throwIfAborted();
++      const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
++      const paintedHover = visited && state === "hover" && Boolean(inspected &&
++        (inspected.hoverChanged ?? (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets)));
++      // Scrolling may reveal a whole virtual list, so its targets need their own shares.
++      const shareScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && (scrolled ?? relative));
++      const discover = judge || shareScroll || shareHover;
++      const stableHoverScroll = state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
++        && !revealed && !changes?.revealed && !changes?.layout && !changes?.paint && !changes?.ring && !changes?.stylesheets);
++      const hoverChanged = Boolean(inspected && (
++        (inspected.hoverChanged ?? inspected.layout) || inspected.paint || inspected.ring || inspected.reach ||
++        inspected.added || inspected.revealed || inspected.attributes || inspected.stylesheets
++      ));
++      keepScroll = (state === "focus" && Boolean(relative)) ||
++        (stableHoverScroll && (!hoverChanged || Boolean(driver.rebase)));
++      outcome.rebase = state === "focus" ? Boolean(judge && visited && scrolled && keepScroll && driver.rebase) : stableHoverScroll && keepScroll && hoverChanged;
++      if (revealed || changes?.revealed || changed || (paintedHover && discover)) {
++        const discovered = revealed || Boolean(changes?.revealed) || changed;
++        const current = !discovered ? before
++          : inspected?.targets ?? (inspected?.targetsUnchanged ? changes?.targets : undefined)
++            ?? (inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged) ? before : await driver.targets());
++        const newlyVisible = discovered ? current.filter((candidate) => {
++          const previous = visible.get(candidate.ref);
++          return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
++        }) : [];
++        const splitScroll = shareScroll && (shareRoots || shareGroup);
++        const descend = judge || splitScroll || splitHover;
++        if (visited && state === "hover") for (const candidate of newlyVisible) {
++          if (candidate.focus && !beforeHover.get(candidate.ref)?.focus) origins?.set(candidate.ref, target);
++        }
++        if (newlyVisible.length && !sameReveal && descend) {
++          await visitAll(
++            newlyVisible,
++            visited && state === "hover" ? target : parentHover,
++            visited ? [...context, `${state} of ${target.element}`] : context,
++            visited ? [...route, `${state}:${keyOf(target)}`] : route,
++            path,
++            splitScroll || splitHover ? undefined : partition?.index,
++            false,
++            current,
++            // An incidental scroll can mount an unbounded virtual list. Check the newly painted
++            // viewport, but let a later hover or focus reveal its own offscreen controls normally.
++            Boolean((scrolled ?? relative) && visited),
++            splitHover,
++          );
++        }
++        if (visited && state === "hover" && descend && (changed || paintedHover)) {
++          const existingControls = current.filter((candidate) => {
++            const origin = origins?.get(candidate.ref);
++            return candidate.focus && (!discovered || visible.get(candidate.ref)?.focus) && (
++              candidate.ref === target.ref ||
++              candidate.ancestors?.includes(target.ref) ||
++              (target.row && origin && origin.ref !== target.ref && !target.ancestors?.includes(origin.ref))
++            );
++          });
++          if (existingControls.length) {
++            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], [...route, `hover:${keyOf(target)}`], path, splitHover ? undefined : partition?.index, true, newlyVisible.length && !sameReveal ? undefined : current, false, splitHover);
++          }
++        }
++      }
++      outcome.revealed = revealed || Boolean(changes?.revealed) || changed;
++      return outcome;
++    } finally {
++      if (prepared) {
++        const targets = await driver.restore(keepScroll && !signal?.aborted, Boolean(driver.batchedTargets && outcome.revealed && !outcome.rebase && refreshAfter && !signal?.aborted));
++        if (targets) outcome.targets = targets;
++      }
++    }
++  };
++  const visitAll = async (targets: readonly StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: readonly StateTarget[], visibleOnly = false, splitTargets = false) => {
++    signal?.throwIfAborted();
++    const partitionRoots = Boolean(partition && partition.count > 1 && !shareRoots && !ancestors.size && owner === undefined);
++    const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup
++      ? hashOf(candidate, state, route) % groupCount === group
++      : owns(candidate, state, route, !ancestors.size);
++    const focusTargets = targets.filter((candidate) => candidate.focus &&
++      (!(splitTargets || partitionRoots) || belongs(candidate, "focus")));
++    // Every member of the group follows a revealed row, so a deeper reveal can be shared too.
++    const hoverTargets = focusOnly ? [] :
++      targets.filter((candidate) => !(splitTargets || partitionRoots) || (splitTargets && candidate.row) || belongs(candidate, "hover"));
++    if (!focusTargets.length && !hoverTargets.length) return;
++    const before = snapshot ?? await driver.targets();
++    const visitOwner = splitTargets ? partition?.index : owner;
++    let afterFocus: StateTarget[] | void = undefined;
++    if (focusTargets.length) {
++      await driver.beginFocus();
++      try {
++        signal?.throwIfAborted();
++        let visible = new Map(before.map((candidate) => [candidate.ref, candidate]));
++        for (const [index, target] of focusTargets.entries()) {
++          const more = index < focusTargets.length - 1;
++          const result = await visit(target, "focus", parentHover, context, route, ancestors, visible, visitOwner, undefined, before, false, visibleOnly, more);
++          if (result.rebase && more && driver.rebase) {
++            // The retained scroll was judged; compare the next focus against that position.
++            await driver.rebase();
++            visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
++          } else if (result.revealed && more) {
++            visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
++          }
++        }
++      } finally {
++        afterFocus = await driver.endFocus(Boolean(driver.batchedTargets && !focusOnly && !signal?.aborted));
++      }
++    }
++    signal?.throwIfAborted();
++    if (focusOnly) return;
++    if (!parentHover) {
++      await driver.park();
++      await driver.settle();
++    }
++    const hoverBefore = focusTargets.length ? afterFocus ?? await driver.targets() : before;
++    let visible = new Map(hoverBefore.map((candidate) => [candidate.ref, candidate]));
++    const origins = new Map<string, StateTarget>();
++    await driver.beginHover();
++    try {
++      signal?.throwIfAborted();
++      let rebase = false;
++      for (const [index, target] of hoverTargets.entries()) {
++        if (index && !parentHover) {
++          await driver.park();
++          await driver.settle();
++          if (rebase && driver.rebase) {
++            await driver.rebase();
++            visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
++          }
++        }
++        const more = index < hoverTargets.length - 1;
++        const result = await visit(target, "hover", parentHover, context, route, ancestors, visible, splitTargets && target.row ? owner : visitOwner, origins, hoverBefore, false, visibleOnly, more);
++        rebase = Boolean(result.rebase);
++        if (result.revealed && more && !rebase) {
++          visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
++        }
++      }
++    } finally {
++      await driver.endHover();
++      const point = !signal?.aborted && parentHover && await driver.point(parentHover.ref, visibleOnly);
++      if (point) await driver.hover(point);
++      else await driver.park();
++    }
++  };
++  if (initial.length) await visitAll(initial, null, [], [], new Set(), undefined, false, initial);
++}
++
++interface SavedState {
++  active: HTMLElement | SVGElement | null;
++  modality: string | null;
++  focusRings: FocusRingBaseline | undefined;
++  looks: Map<Element, StateLook> | undefined;
++  animations: Set<Animation> | undefined;
++  ending: Set<Element> | undefined;
++  sheets: string | undefined;
++  fast: FastState | undefined;
++  scrolls: { el: Element; left: number; top: number }[];
++  pressed: { el: Element; focus: string | null; within: string | null }[];
++}
++
++interface StateLook {
++  layout: string;
++  scrollLayout: string;
++  paint: string;
++  paintWithoutStack: string;
++  ring: string;
++  outline: string;
++  shadow: string;
++  attributes: string;
++  themeAttributes: string;
++  tabIndex: string | null;
++  visible: boolean;
++  target: string;
++}
++
++interface FastState {
++  nodes: { element: Element; parent: Element | null; stable: string; value: string; relative: string }[];
++  selectors: { query: string; matches: Element[] }[];
++  media: { query: string; matches: boolean }[];
++  animations: { animation: Animation; effect: KeyframeEffect; target: Element; timeline: AnimationTimeline | null; value: string }[];
++  active: Element | null;
++  ignoreModality: boolean;
++  selection: { anchor: Node | null; anchorOffset: number; focus: Node | null; focusOffset: number } | null;
++  location: string;
++  fonts: FontFaceSetLoadStatus;
++  hover?: { state: FastState; sheets: string; revealed: boolean } | undefined;
++}
++
++interface SelectorCache {
++  sheets: string;
++  mentionsModality: boolean;
++  selectors: { query: string; possible: string | null }[];
++  media: string[];
++  usable: boolean;
++}
++
++type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, candidate?: boolean) => { focus: boolean; row: boolean } | null;
++
++function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
++  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
++  if (typeof request !== "boolean" && request.finish) {
++    const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
++    const marked = [...document.querySelectorAll("[data-ending-style]")];
++    const endingAnimations = new Map(marked.map((element) => [element, element.getAnimations({ subtree: true })]));
++    const running = marked.filter((element) => saved.__ouroCheckEnding?.has(element) &&
++      endingAnimations.get(element)!.some((animation) => animation.playState !== "finished" && animation.playState !== "idle" &&
++        animation.effect?.getTiming().iterations !== Infinity));
++    if (running.length && saved.__ouroCheckEnding) {
++      saved.__ouroCheckEnding = new Set([...saved.__ouroCheckEnding].filter((element) => !running.includes(element)));
++    }
++    const ending = marked.filter((element) => !saved.__ouroCheckEnding?.has(element));
++    const animations = new Set([
++      ...(el?.getAnimations({ subtree: true }) ?? []),
++      ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation)),
++      ...ending.flatMap((element) => endingAnimations.get(element)!),
++    ]);
++    for (const animation of animations) {
++      if (animation.effect?.getTiming().iterations === Infinity || animation.playState === "finished") continue;
++      if (typeof ScrollTimeline !== "undefined" && animation.timeline instanceof ScrollTimeline) continue;
++      try {
++        animation.finish();
++      } catch (error) {
++        if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
++      }
++    }
++    if (ending.length) {
++      return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false, awaitingExit: true };
++    }
++  }
++  const capture = request === true || (typeof request !== "boolean" && request.capture === true);
++  const captureAfter = typeof request !== "boolean" && request.captureAfter === true;
++  const sheets = [...new Set([...document.styleSheets, ...document.adoptedStyleSheets])].map((sheet) => {
++    let rules = "";
++    try {
++      rules = [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
++    } catch (error) {
++      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
++    }
++    return [sheet.href, sheet.disabled, sheet.media.mediaText, rules];
++  });
++  const stylesheetLook = JSON.stringify(sheets);
++  const styles = new Map<Element, CSSStyleDeclaration>();
++  const styleOf = (element: Element) => {
++    let style = styles.get(element);
++    if (!style) {
++      style = getComputedStyle(element);
++      styles.set(element, style);
++    }
++    return style;
++  };
++  const fixedContainers = new Map<Element, boolean>();
++  const hasFixedContainer = (element: Element): boolean => {
++    const cached = fixedContainers.get(element);
++    if (cached !== undefined) return cached;
++    const parent = element.parentElement;
++    if (!parent) return false;
++    const style = styleOf(parent);
++    const property = (name: string) => style.getPropertyValue(name);
++    const establishes = style.display !== "contents" && style.display !== "none" && (
++      [style.transform, style.perspective, style.filter, property("backdrop-filter"), property("translate"), property("rotate"), property("scale")]
++        .some((value) => value && value !== "none") ||
++      /(?:^|\s)(?:layout|paint|strict|content)(?:\s|$)/.test(style.contain) ||
++      property("content-visibility") === "auto" ||
++      /(?:^|,\s*)(?:transform|perspective|filter|backdrop-filter|translate|rotate|scale|contain)(?:\s*,|$)/.test(style.willChange)
++    );
++    const result = establishes || hasFixedContainer(parent);
++    fixedContainers.set(element, result);
++    return result;
++  };
++  const relativeBox = (element: Element, box: DOMRect, boxes: Map<Element, DOMRect>) => {
++    const parent = element.parentElement;
++    const parentBox = parent ? boxes.get(parent) ?? parent.getBoundingClientRect() : undefined;
++    if (!box.width && !box.height && !element.getClientRects().length) return { x: 0, y: 0, parentBox };
++    if (styleOf(element).position === "fixed" && !hasFixedContainer(element)) return { x: box.x, y: box.y, parentBox };
++    return {
++      x: parentBox ? box.x - parentBox.x + (parent !== document.scrollingElement ? parent?.scrollLeft ?? 0 : 0) : box.x + window.scrollX,
++      y: parentBox ? box.y - parentBox.y + (parent !== document.scrollingElement ? parent?.scrollTop ?? 0 : 0) : box.y + window.scrollY,
++      parentBox,
++    };
++  };
++  const quickNode = (element: Element, boxes: Map<Element, DOMRect>, ignoreModality: boolean) => {
++    const box = element.getBoundingClientRect();
++    boxes.set(element, box);
++    const parent = element.parentElement;
++    const relative = capture || (typeof request !== "boolean" && request.relative) ? relativeBox(element, box, boxes) : undefined;
++    const attributes = [...element.attributes].filter(({ name }) => name !== "data-ouro-check-ref" &&
++      !(ignoreModality && element === document.documentElement && name === "data-ouro-modality")).map(({ name, value }) => [name, value]);
++    const text = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);
++    const value = element instanceof HTMLInputElement ? [element.value, element.checked, element.indeterminate, element.validity.valid]
++      : element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement ? [element.value, element.validity.valid]
++        : element instanceof HTMLOptionElement ? [element.selected]
++          : element instanceof HTMLImageElement ? [element.currentSrc, element.complete, element.naturalWidth, element.naturalHeight] : [];
++    const stable = JSON.stringify([attributes, text, value]);
++    const common = [stable, box.width, box.height];
++    return {
++      element,
++      parent,
++      stable,
++      value: JSON.stringify([...common, box.x, box.y, element.scrollLeft, element.scrollTop]),
++      relative: relative ? JSON.stringify([...common, relative.x, relative.y]) : "",
++    };
++  };
++  const quickState = (baseline?: FastState): FastState | undefined => {
++    const running = document.getAnimations();
++    if (document.compatMode !== "CSS1Compat" || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
++    const ScrollTimeline = (window as unknown as { ScrollTimeline?: new (...args: never[]) => AnimationTimeline }).ScrollTimeline;
++    const animations: FastState["animations"] = [];
++    for (const animation of running) {
++      const effect = animation.effect;
++      const timeline = animation.timeline;
++      if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element) ||
++        (effect.pseudoElement && !["::before", "::after"].includes(effect.pseudoElement)) ||
++        (animation.playState === "running" && !(ScrollTimeline && timeline instanceof ScrollTimeline))) {
++        return undefined;
++      }
++      const timing = Object.entries(effect.getTiming()).map(([key, value]) => [key, typeof value === "number" ? value : String(value)]);
++      const computed = effect.getComputedTiming();
++      animations.push({
++        animation, effect, target: effect.target, timeline,
++        value: JSON.stringify([animation.playState, animation.pending, animation.playbackRate, String(animation.currentTime),
++          String(animation.startTime), effect.composite, effect.pseudoElement, timing, effect.getKeyframes(), computed.progress, computed.currentIteration]),
++      });
++    }
++    const watched = saved.__ouroCheckThemeAttributes;
++    const cached = !baseline && saved.__ouroCheckSelectorCache?.sheets === stylesheetLook ? saved.__ouroCheckSelectorCache : undefined;
++    const css = baseline || cached ? "" : sheets.map((sheet) => sheet[3]).join("\n").replace(
++      /\\(?:([0-9a-f]{1,6})(?:\r\n|[\t\n\f\r ])?|([^\n\r\f]))/gi,
++      (_escape, hex: string | undefined, char: string | undefined) => hex
++        ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff))
++        : char ?? "",
++    );
++    const mentionsModality = cached?.mentionsModality ?? /data-ouro-modality/i.test(css);
++    const ignoreModality = baseline?.ignoreModality ??
++      (!watched?.has("*") && !watched?.has("data-ouro-modality") && !mentionsModality);
++    const boxes = new Map<Element, DOMRect>();
++    const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes, ignoreModality));
++    const media: { query: string; matches: boolean }[] = [];
++    const queries: string[] = [];
++    let withoutState: ((selector: string) => string | null) | undefined;
++    if (baseline) {
++      queries.push(...baseline.selectors.map(({ query }) => query));
++      media.push(...baseline.media.map(({ query }) => ({ query, matches: matchMedia(query).matches })));
++    } else if (cached) {
++      if (!cached.usable) return undefined;
++      queries.push(...cached.selectors.map(({ query }) => query));
++      const possible = new Map(cached.selectors.map(({ query, possible }) => [query, possible]));
++      withoutState = (selector) => possible.get(selector) ?? null;
++      media.push(...cached.media.map((query) => ({ query, matches: matchMedia(query).matches })));
++    } else {
++      const structural = new Set(["is", "where", "not", "has", "root", "scope", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child", "first-of-type", "last-of-type", "only-of-type", "nth-of-type", "nth-last-of-type", "lang", "dir", "before", "after", "first-line", "first-letter"]);
++      const stateful = (selector: string) => {
++        let bracket = 0, quote = "", escaped = false;
++        for (let i = 0; i < selector.length; i++) {
++          const char = selector[i]!;
++          if (escaped) { escaped = false; continue; }
++          if (char === "\\") { escaped = true; continue; }
++          if (quote) { if (char === quote) quote = ""; continue; }
++          if (char === '"' || char === "'") { quote = char; continue; }
++          if (char === "[") bracket++;
++          else if (char === "]") bracket--;
++          else if (!bracket && char === ":" && selector[i - 1] !== ":" && selector[i + 1] !== ":") {
++            const name = /^[\w-]+/.exec(selector.slice(i + 1))?.[0]?.toLowerCase();
++            if (name && !structural.has(name)) return true;
++          }
++        }
++        return false;
++      };
++      withoutState = (selector: string): string | null => {
++        let bracket = 0, depth = 0, quote = "", escaped = false, start = 0;
++        const parts: string[] = [];
++        for (let i = 0; i < selector.length; i++) {
++          const char = selector[i]!;
++          if (escaped) { escaped = false; continue; }
++          if (char === "\\") { escaped = true; continue; }
++          if (quote) { if (char === quote) quote = ""; continue; }
++          if (char === '"' || char === "'") { quote = char; continue; }
++          if (char === "[") bracket++;
++          else if (char === "]") bracket--;
++          else if (!bracket && char === "(") depth++;
++          else if (!bracket && char === ")") depth--;
++          else if (!bracket && char === ":" && selector[i - 1] !== ":" && selector[i + 1] !== ":") {
++            const name = /^[\w-]+/.exec(selector.slice(i + 1))?.[0]?.toLowerCase();
++            if (!name) return null;
++            if (!structural.has(name)) {
++              if (depth || selector[i + name.length + 1] === "(") return null;
++              parts.push(selector.slice(start, i));
++              i += name.length;
++              start = i + 1;
++            }
++          }
++        }
++        return parts.length ? parts.join("") + selector.slice(start) : null;
++      };
++      const split = (selector: string) => {
++        const parts: string[] = [];
++        let start = 0, depth = 0, bracket = 0, quote = "", escaped = false;
++        for (let i = 0; i < selector.length; i++) {
++          const char = selector[i]!;
++          if (escaped) { escaped = false; continue; }
++          if (char === "\\") { escaped = true; continue; }
++          if (quote) { if (char === quote) quote = ""; continue; }
++          if (char === '"' || char === "'") { quote = char; continue; }
++          if (char === "[") bracket++;
++          else if (char === "]") bracket--;
++          else if (!bracket && char === "(") depth++;
++          else if (!bracket && char === ")") depth--;
++          else if (!bracket && !depth && char === ",") { parts.push(selector.slice(start, i).trim()); start = i + 1; }
++        }
++        parts.push(selector.slice(start).trim());
++        return parts;
++      };
++      const withParent = (selector: string, parent: string) => {
++        let bracket = 0, quote = "", escaped = false, used = false, result = "";
++        for (const char of selector) {
++          if (escaped) { result += char; escaped = false; continue; }
++          if (char === "\\") { result += char; escaped = true; continue; }
++          if (quote) { result += char; if (char === quote) quote = ""; continue; }
++          if (char === '"' || char === "'") { result += char; quote = char; continue; }
++          if (char === "[") bracket++;
++          else if (char === "]") bracket--;
++          if (char === "&" && !bracket) { result += `:is(${parent})`; used = true; }
++          else result += char;
++        }
++        return used ? result : `:is(${parent}) ${result}`;
++      };
++      const visit = (rules: CSSRuleList, parent?: string): boolean => {
++        for (const rule of rules) {
++          if (rule instanceof CSSImportRule) return false;
++          if (rule.cssText.startsWith("@scope")) return false;
++          if (rule instanceof CSSStyleRule) {
++            const selector = parent ? split(rule.selectorText).map((part) => withParent(part, parent)).join(", ") : rule.selectorText;
++            const dynamicSelectors = split(selector).filter(stateful);
++            for (const selector of dynamicSelectors) {
++              const modern = selector.indexOf("::");
++              const legacy = /:(?:before|after|first-line|first-letter)$/.exec(selector)?.index ?? -1;
++              const pseudo = modern < 0 ? legacy : modern;
++              if (pseudo >= 0 && !/^:{1,2}[\w-]+$/.test(selector.slice(pseudo))) return false;
++              const query = pseudo < 0 ? selector : selector.slice(0, pseudo);
++              if (!query) return false;
++              queries.push(query);
++            }
++            if ("cssRules" in rule && !visit((rule as CSSStyleRule & { cssRules: CSSRuleList }).cssRules, selector)) return false;
++          } else if ("cssRules" in rule) {
++            if (rule instanceof CSSMediaRule) media.push({ query: rule.conditionText, matches: matchMedia(rule.conditionText).matches });
++            if (!visit((rule as CSSGroupingRule).cssRules, parent)) return false;
++          }
++        }
++        return true;
++      };
++      for (const sheet of new Set([...document.styleSheets, ...document.adoptedStyleSheets])) {
++        try {
++          if (!visit(sheet.cssRules)) {
++            saved.__ouroCheckSelectorCache = { sheets: stylesheetLook, mentionsModality, selectors: [], media: [], usable: false };
++            return undefined;
++          }
++        } catch (error) {
++          if (error instanceof DOMException && error.name === "SecurityError") {
++            saved.__ouroCheckSelectorCache = { sheets: stylesheetLook, mentionsModality, selectors: [], media: [], usable: false };
++            return undefined;
++          }
++          throw error;
++        }
++      }
++      queries.push(":is(a, area, button, input, select, option, optgroup, textarea, summary, progress, meter):hover");
++      saved.__ouroCheckSelectorCache = {
++        sheets: stylesheetLook,
++        mentionsModality,
++        selectors: [...new Set(queries)].map((query) => ({ query, possible: withoutState!(query) })),
++        media: [...new Set(media.map(({ query }) => query))],
++        usable: true,
++      };
++    }
++    const selectors: FastState["selectors"] = [];
++    for (const query of new Set(queries)) {
++      try {
++        if (withoutState) {
++          const possible = withoutState(query);
++          if (possible) {
++            try {
++              if (!document.querySelector(possible)) continue;
++            } catch (error) {
++              if (!(error instanceof DOMException) || error.name !== "SyntaxError") throw error;
++            }
++          }
++        }
++        selectors.push({ query, matches: [...document.querySelectorAll(query)] });
++      } catch (error) {
++        if (error instanceof DOMException && error.name === "SyntaxError") return undefined;
++        throw error;
++      }
++    }
++    const selection = document.getSelection();
++    return {
++      nodes, selectors, media, animations, active: document.activeElement, ignoreModality,
++      selection: selection ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset } : null,
++      location: location.href, fonts: document.fonts.status,
++    };
++  };
++  const sameAnimations = (a: FastState, b: FastState) =>
++    a.animations.length === b.animations.length && a.animations.every((animation, index) => {
++      const other = b.animations[index]!;
++      return animation.animation === other.animation && animation.effect === other.effect && animation.target === other.target &&
++        animation.timeline === other.timeline && animation.value === other.value;
++    });
++  let hoverLook: FastState | undefined;
++  if (!capture && typeof request !== "boolean" && request.hover && saved.__ouroCheckFast) {
++    const previous = saved.__ouroCheckFast.hover;
++    if (request.fast && previous && previous.sheets === stylesheetLook) {
++      const now = quickState(previous.state);
++      if (now && now.nodes.length === previous.state.nodes.length &&
++        now.nodes.every((node, index) => node.element === previous.state.nodes[index]!.element &&
++          node.parent === previous.state.nodes[index]!.parent && node.value === previous.state.nodes[index]!.value)) {
++        hoverLook = now;
++        const same = sameAnimations(now, previous.state) && now.active === previous.state.active &&
++          now.media.every(({ matches }, index) => matches === previous.state.media[index]!.matches) &&
++          now.location === previous.state.location && now.fonts === previous.state.fonts &&
++          now.selection?.anchor === previous.state.selection?.anchor && now.selection?.anchorOffset === previous.state.selection?.anchorOffset &&
++          now.selection?.focus === previous.state.selection?.focus && now.selection?.focusOffset === previous.state.selection?.focusOffset &&
++          now.selectors.every(({ matches }, index) => {
++            const before = previous.state.selectors[index]!.matches;
++            return matches.length === before.length && matches.every((element, position) => element === before[position]);
++          });
++        if (same) {
++          delete saved.__ouroCheckLooks;
++          delete saved.__ouroCheckAnimations;
++          delete saved.__ouroCheckEnding;
++          delete saved.__ouroCheckSheets;
++          delete saved.__ouroCheckFast;
++          return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: previous.revealed, attributes: false, stylesheets: false, equivalent: true };
++        }
++      }
++    }
++    if (!request.fast) saved.__ouroCheckFast.hover = undefined;
++  }
++  let affected: Set<Element> | undefined;
++  let fastAfter: FastState | undefined;
++  if (!capture && typeof request !== "boolean" && request.fast && saved.__ouroCheckFast && saved.__ouroCheckLooks && saved.__ouroCheckSheets === stylesheetLook) {
++    const before = saved.__ouroCheckFast;
++    const now = quickState(before);
++    const comparable = now && sameAnimations(now, before) && now.nodes.length === before.nodes.length &&
++      now.nodes.every((node, index) => node.element === before.nodes[index]!.element &&
++        node.parent === before.nodes[index]!.parent && node.stable === before.nodes[index]!.stable) &&
++      now.media.every(({ matches }, index) => matches === before.media[index]!.matches) &&
++      now.location === before.location && now.fonts === before.fonts &&
++      now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
++      now.selection?.focus === before.selection?.focus && now.selection?.focusOffset === before.selection?.focusOffset;
++    if (comparable) {
++      fastAfter = now;
++      const changed = new Set<Element>();
++      for (const [index, node] of now.nodes.entries()) {
++        const previous = before.nodes[index]!;
++        if (request.relative ? node.relative !== previous.relative : node.value !== previous.value) changed.add(node.element);
++      }
++      for (const [index, { matches }] of now.selectors.entries()) {
++        const previous = before.selectors[index]!.matches;
++        const was = new Set(previous);
++        const is = new Set(matches);
++        for (const element of matches) if (!was.has(element)) changed.add(element);
++        for (const element of previous) if (!is.has(element)) changed.add(element);
++      }
++      if (now.active !== before.active) for (const element of [before.active, now.active]) {
++        if (element && element !== document.body && element !== document.documentElement) changed.add(element);
++      }
++      if (!changed.size) {
++        if (captureAfter) {
++          saved.__ouroCheckFast = now;
++          saved.__ouroCheckAnimations = new Set(document.getAnimations());
++          saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
++        } else {
++          delete saved.__ouroCheckLooks;
++          delete saved.__ouroCheckAnimations;
++          delete saved.__ouroCheckEnding;
++          delete saved.__ouroCheckSheets;
++          delete saved.__ouroCheckFast;
++        }
++        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
++      }
++      affected = new Set(changed);
++      for (const element of changed) for (const descendant of element.querySelectorAll("*")) affected.add(descendant);
++    }
++  }
++  const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
++  const targetOf = (el: Element, style: CSSStyleDeclaration, rect: DOMRect) => {
++    if (el === document.documentElement || el === document.body) return "";
++    const target = saved.__ouroCheckTargetKind?.(el, style, rect);
++    return target ? `${Number(target.focus)}${Number(target.row)}` : "";
++  };
++  if (!capture && typeof request !== "boolean" && request.discoverOnly) {
++    const before = saved.__ouroCheckLooks;
++    const elements = affected ? [...affected] : [document.documentElement, document.body, ...document.body.querySelectorAll("*")];
++    let revealed = Boolean(before && !affected && before.size > elements.length);
++    let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
++    for (const el of elements) {
++      const previous = before?.get(el);
++      const style = styleOf(el);
++      const rect = el.getBoundingClientRect();
++      const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
++      const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
++      if (!previous || targetOf(el, style, rect) !== previous.target || el.textContent?.trim()) targetsUnchanged = false;
++      if (!previous || visible !== previous.visible || (visible && attributes !== previous.attributes)) {
++        revealed = true;
++        if (!targetsUnchanged) break;
++      }
++    }
++    if (request.hover && request.fast && saved.__ouroCheckFast && !document.querySelector("canvas, video")) {
++      const state = hoverLook ?? quickState();
++      saved.__ouroCheckFast.hover = state ? { state, sheets: stylesheetLook, revealed } : undefined;
++    }
++    delete saved.__ouroCheckLooks;
++    delete saved.__ouroCheckAnimations;
++    delete saved.__ouroCheckEnding;
++    delete saved.__ouroCheckSheets;
++    delete saved.__ouroCheckFast;
++    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed, attributes: false, stylesheets: false, targetsUnchanged };
++  }
++  const looks = new Map<Element, StateLook>();
++  const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
++  const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "contain", "mask-image", "mask-position", "mask-size", "mask-repeat", "font", "letter-spacing", "line-height", "white-space", "text-transform", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor", "--spacing"];
++  const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "isolation", "mix-blend-mode", "pointer-events"];
++  const vectorProperties = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-opacity", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "vector-effect"];
++  const ringProperties = ["outline", "outline-offset", "box-shadow"];
++  const watched = saved.__ouroCheckThemeAttributes;
++  const range = document.createRange();
++  const boxes = new Map<Element, DOMRect>();
++  for (const el of affected ?? [document.documentElement, document.body, ...document.body.querySelectorAll("*")]) {
++    const style = styleOf(el);
++    const rect = el.getBoundingClientRect();
++    boxes.set(el, rect);
++    const textNodes = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
++    const text = textNodes.map((node) => node.textContent).join("");
++    const textBoxes = textNodes.filter((node) => node.textContent?.trim()).flatMap((node) => {
++      range.selectNodeContents(node);
++      return [...range.getClientRects()];
++    });
++    const ink = textBoxes.map((box) => [box.x, box.y, box.width, box.height].join(",")).join("|");
++    const relative = relativeBox(el, rect, boxes);
++    let inkAnchor = el;
++    if (!rect.width && !rect.height && !el.getClientRects().length) {
++      while (inkAnchor.parentElement && !inkAnchor.getClientRects().length) inkAnchor = inkAnchor.parentElement;
++    }
++    const inkBox = inkAnchor === el ? rect : boxes.get(inkAnchor) ?? inkAnchor.getBoundingClientRect();
++    const relativeInk = textBoxes.map((box) => [box.x - inkBox.x + inkAnchor.scrollLeft, box.y - inkBox.y + inkAnchor.scrollTop, box.width, box.height].join(",")).join("|");
++    const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
++    const attrs = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref");
++    const attributes = [style.display, ...attrs.filter(({ name }) => name === "tabindex" || !transient.has(name)).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
++    const themeAttributes = attrs.filter(({ name }) => !watched || watched.has("*") || watched.has(name) || name === "style").map(({ name, value }) => `${name}=${value}`).sort();
++    if (watched?.has("$form") && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof HTMLOptionElement)) {
++      themeAttributes.push(`form=${el.matches(":checked")},${el.matches(":disabled")},${el.matches(":valid")},${el.matches(":invalid")},${el.matches(":required")},${el.matches(":placeholder-shown")}`);
++    }
++    const semantic = attrs.filter(({ name }) => !transient.has(name)).map(({ name, value }) => `${name}=${value}`).sort().join("|");
++    const pseudos = ["::before", "::after"].map((pseudo) => {
++      const s = getComputedStyle(el, pseudo);
++      if (s.content === "none" || s.content === "normal" || s.display === "none") return { layout: "", paint: "", ring: "", shadow: "" };
++      return {
++        layout: [s.content, s.position, s.inset, s.width, s.height, values(s, layoutProperties)].join("|"),
++        paint: `${values(s, paintProperties)}|${s.zIndex}`,
++        ring: values(s, ringProperties),
++        shadow: s.boxShadow,
++      };
++    });
++    const layoutStyle = values(style, layoutProperties);
++    const pseudoLayout = pseudos.map((pseudo) => pseudo.layout);
++    const paintWithoutStack = [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|");
++    looks.set(el, {
++      layout: [rect.x, rect.y, rect.width, rect.height, text, ink, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
++      scrollLayout: [relative.x, relative.y, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
++      paint: `${paintWithoutStack}|${style.zIndex}`,
++      paintWithoutStack,
++      ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
++      outline: values(style, ["outline", "outline-offset"]),
++      shadow: [style.boxShadow, ...pseudos.map((pseudo) => pseudo.shadow)].join("|"),
++      attributes,
++      themeAttributes: themeAttributes.join("|"),
++      tabIndex: el.getAttribute("tabindex"),
++      visible: rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
++      target: targetOf(el, style, rect),
++    });
++  }
++  if (capture) {
++    saved.__ouroCheckLooks = looks;
++    saved.__ouroCheckAnimations = new Set(document.getAnimations());
++    saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
++    saved.__ouroCheckSheets = stylesheetLook;
++    const fast = typeof request !== "boolean" && request.fast ? quickState() : undefined;
++    if (fast) saved.__ouroCheckFast = fast;
++    else delete saved.__ouroCheckFast;
++    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
++  }
++  const before = saved.__ouroCheckLooks;
++  const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
++  const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
++  let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
++  let focusOutlineOnly = true;
++  let stackOnly = Boolean(focusBaseline && document.activeElement);
++  for (const [el, now] of looks) {
++    const was = before?.get(el);
++    if (!was || now.target !== was.target || (affected && el.textContent?.trim())) targetsUnchanged = false;
++    if (!was) changed.added = true;
++    const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
++    if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
++    if (!was || now.paint !== was.paint) {
++      changed.paint = true;
++      if (!was || now.paintWithoutStack !== was.paintWithoutStack || el !== document.activeElement) stackOnly = false;
++    }
++    if (!was || now.ring !== was.ring) {
++      changed.ring = true;
++      const previousOutline = focusBaseline?.get(el)?.[0].split("|")[0];
++      if (!was || now.shadow !== was.shadow ||
++        (now.outline !== was.outline && !["none", "hidden"].includes(previousOutline ?? ""))) focusOutlineOnly = false;
++    }
++    if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
++    if (!was || now.themeAttributes !== was.themeAttributes) changed.attributes = true;
++    if (!was || now.visible !== was.visible || (now.visible && now.attributes !== was.attributes)) changed.revealed = true;
++  }
++  if (stackOnly && changed.paint && !changed.layout && !changed.stylesheets && document.activeElement) {
++    const control = document.activeElement;
++    type Box = { left: number; right: number; top: number; bottom: number };
++    const painted = (el: Element): Box[] | null => {
++      const style = getComputedStyle(el);
++      if (style.boxShadow !== "none" || style.textShadow !== "none" || style.filter !== "none" ||
++        parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) > 0 ||
++        style.borderImageOutset.split(" ").some((outset) => parseFloat(outset) > 0) ||
++        (style.display === "list-item" && style.listStylePosition === "outside" && style.listStyleType !== "none")) return null;
++      if (el instanceof SVGElement) {
++        const svg = el.closest("svg");
++        if (svg && !/hidden|clip/.test(getComputedStyle(svg).overflow)) return null;
++      }
++      const rect = el.getBoundingClientRect();
++      const boxes: Box[] = [rect];
++      if (el !== control && !/none|hidden/.test(style.outlineStyle)) {
++        if (style.transform !== "none" || style.scale !== "none" || style.rotate !== "none") return null;
++        const edge = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
++        if (!Number.isFinite(edge)) return null;
++        boxes.push({ left: rect.left - edge, right: rect.right + edge, top: rect.top - edge, bottom: rect.bottom + edge });
++      }
++      for (const node of el.childNodes) {
++        if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue;
++        range.selectNodeContents(node);
++        boxes.push(...range.getClientRects());
++      }
++      for (const pseudo of ["::before", "::after"]) {
++        const part = getComputedStyle(el, pseudo);
++        if (part.content === "none" || part.content === "normal" || part.display === "none" || part.visibility === "hidden" || Number(part.opacity) <= 0.05) continue;
++        const empty = /^(['"])\1$/.test(part.content);
++        const transparent = (color: string) => color === "transparent" || /\/\s*0(?:\.0+)?\s*\)$/.test(color) ||
++          /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0+)?\s*\)$/.test(color);
++        const border = [part.borderTopWidth, part.borderRightWidth, part.borderBottomWidth, part.borderLeftWidth].some((width) => parseFloat(width) > 0);
++        if (empty && transparent(part.backgroundColor) && part.backgroundImage === "none" && !border && part.boxShadow === "none") continue;
++        if (!empty) return null;
++        if (part.position !== "absolute" || style.position === "static" || style.transform !== "none" || style.scale !== "none" ||
++          style.rotate !== "none" || style.translate !== "none" || part.transform !== "none" || part.scale !== "none" ||
++          part.rotate !== "none" || part.translate !== "none" ||
++          part.filter !== "none" || part.boxShadow !== "none" || part.textShadow !== "none") return null;
++        const width = parseFloat(part.width) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingLeft) + parseFloat(part.paddingRight) + parseFloat(part.borderLeftWidth) + parseFloat(part.borderRightWidth));
++        const height = parseFloat(part.height) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingTop) + parseFloat(part.paddingBottom) + parseFloat(part.borderTopWidth) + parseFloat(part.borderBottomWidth));
++        const left = rect.left + el.clientLeft + (part.left !== "auto" ? parseFloat(part.left) : rect.width - el.clientLeft - parseFloat(part.right) - width);
++        const top = rect.top + el.clientTop + (part.top !== "auto" ? parseFloat(part.top) : rect.height - el.clientTop - parseFloat(part.bottom) - height);
++        if (![left, top, width, height].every(Number.isFinite)) return null;
++        boxes.push({ left, right: left + width, top, bottom: top + height });
++      }
++      return boxes;
++    };
++    const own: Box[] = [];
++    const other: Box[] = [];
++    let safe = true;
++    for (const el of document.body.querySelectorAll("*")) {
++      if (el !== control && el.contains(control)) continue;
++      const boxes = painted(el);
++      if (!boxes) { safe = false; break; }
++      (control.contains(el) ? own : other).push(...boxes);
++    }
++    changed.focusStackOnly = safe && !own.some((a) => other.some((b) =>
++      a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
++  }
++  if (typeof request !== "boolean" && request.hover && request.fast && saved.__ouroCheckFast &&
++    !document.querySelector("canvas, video")) {
++    const state = hoverLook ?? quickState();
++    saved.__ouroCheckFast.hover = state ? { state, sheets: stylesheetLook, revealed: changed.revealed } : undefined;
++  }
++  if (captureAfter) {
++    saved.__ouroCheckLooks = affected && before ? new Map([...before, ...looks]) : looks;
++    saved.__ouroCheckAnimations = new Set(document.getAnimations());
++    saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
++    saved.__ouroCheckSheets = stylesheetLook;
++    const fast = fastAfter ?? quickState();
++    if (fast) saved.__ouroCheckFast = fast;
++    else delete saved.__ouroCheckFast;
++  } else {
++    delete saved.__ouroCheckLooks;
++    delete saved.__ouroCheckAnimations;
++    delete saved.__ouroCheckEnding;
++    delete saved.__ouroCheckSheets;
++    delete saved.__ouroCheckFast;
++  }
++  changed.focusOutlineOnly = changed.ring && focusOutlineOnly;
++  changed.targetsUnchanged = targetsUnchanged;
++  return changed;
++}
++
++function releaseStateFindings(refs: string[]): void {
++  const released = new Set(refs);
++  if (!released.size) return;
++  for (const element of document.querySelectorAll("[data-ouro-check-ref]")) {
++    const before = element.getAttribute("data-ouro-check-ref")!;
++    const remaining = before.split(/\s+/).filter((ref) => ref && !released.has(ref));
++    if (remaining.join(" ") === before) continue;
++    if (remaining.length) element.setAttribute("data-ouro-check-ref", remaining.join(" "));
++    else element.removeAttribute("data-ouro-check-ref");
++  }
++}
++
++function markStateTargets(): StateTarget[] {
++  const interactive = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
++  const controls = `${interactive}, [tabindex]`;
++  const rows = 'article, li, tr, [role=row], [role=listitem], div, span, section, p, label, header, footer, main, nav, aside, figure';
++  const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string>; __ouroCheckTargetKind?: TargetKind };
++  counter.__ouroCheckTargetKind ??= (el, style, rect, candidate) => {
++    if (!(el instanceof HTMLElement || el instanceof SVGElement) || (!candidate && !el.matches(`${controls}, ${rows}`)) ||
++      el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) return null;
++    const control = el.matches(controls);
++    const tooltip = el.matches('[role=tooltip], [data-ouro=tooltip]') && el.tabIndex < 0 && !el.matches(interactive);
++    const focus = control && !tooltip && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
++    const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
++    const rowCandidate = (control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
++      /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test((style ?? getComputedStyle(el)).display));
++    const box = rowCandidate ? rect ?? el.getBoundingClientRect() : undefined;
++    const row = Boolean(box && box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
++    return focus || row ? { focus, row } : null;
++  };
++  counter.__ouroCheckTargets ??= new WeakMap();
++  const targets: StateTarget[] = [];
++  const markers: Array<{ el: Element; ref: string }> = [];
++  const paths = new WeakMap<Element, { anchor: string; path: number[] }>();
++  const positions = new WeakMap<Element, Map<Element, number>>();
++  paths.set(document.body, { anchor: "", path: [] });
++  const routeFor = (element: Element) => {
++    const pending: Element[] = [];
++    let node: Element | null = element;
++    while (node && !paths.has(node)) {
++      if (node.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(node.id)) {
++        paths.set(node, { anchor: node.id, path: [] });
++        break;
++      }
++      pending.push(node);
++      node = node.parentElement;
++    }
++    let route = node ? paths.get(node)! : { anchor: "", path: [] };
++    for (const child of pending.reverse()) {
++      const parent = child.parentElement;
++      if (!parent) continue;
++      let siblings = positions.get(parent);
++      if (!siblings) {
++        siblings = new Map([...parent.children].map((sibling, index) => [sibling, index]));
++        positions.set(parent, siblings);
++      }
++      route = { anchor: route.anchor, path: [...route.path, siblings.get(child)!] };
++      paths.set(child, route);
++    }
++    return route;
++  };
++  // A row's reveal can come from an event listener rather than a CSS :hover selector, so its markup does not identify it.
++  for (const el of document.body.querySelectorAll(`${controls}, ${rows}`)) {
++    const kind = counter.__ouroCheckTargetKind(el, undefined, undefined, true);
++    if (!kind || !(el instanceof HTMLElement || el instanceof SVGElement)) continue;
++    const { focus, row } = kind;
++    let ref = counter.__ouroCheckTargets.get(el);
++    if (!ref) {
++      counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
++      ref = `v${counter.__ouroCheckRef}`;
++      counter.__ouroCheckTargets.set(el, ref);
++      markers.push({ el, ref });
++    }
++    const words = (el.getAttribute("aria-label") || (el instanceof HTMLElement ? el.innerText : el.textContent) || "").trim().replace(/\s+/g, " ");
++    const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
++    const id = el.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(el.id) ? el.id : "";
++    const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
++    const { anchor, path } = routeFor(el);
++    const route = JSON.stringify([anchor, path, el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
++    const ancestors: string[] = [];
++    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
++      const ancestor = counter.__ouroCheckTargets.get(parent);
++      if (ancestor) ancestors.push(ancestor);
++    }
++    targets.push({ ref, element, identity, route, focus, row, ancestors });
++  }
++  for (const { el, ref } of markers) {
++    el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
++  }
++  return targets;
++}
++
++function stateTargetAvailable(ref: string): boolean {
++  const kind = (window as unknown as { __ouroCheckTargetKind?: TargetKind }).__ouroCheckTargetKind;
++  if (!kind) throw new Error("Ouro check: discover state targets before checking one");
++  const el = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
++  return Boolean(el && kind(el));
++}
++
++function rememberState(): void {
++  const scrollers = [document.scrollingElement!, ...document.body.querySelectorAll("*")].filter((el) => {
++    if (el === document.scrollingElement) return true;
++    if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return false;
++    const style = getComputedStyle(el);
++    return (style.overflowX !== "visible" && el.scrollWidth > el.clientWidth) || (style.overflowY !== "visible" && el.scrollHeight > el.clientHeight);
++  });
++  const pressed = [...document.querySelectorAll("[data-ouro-pressed-focus], [data-ouro-pressed-within]")].map((el) => ({
++    el,
++    focus: el.getAttribute("data-ouro-pressed-focus"),
++    within: el.getAttribute("data-ouro-pressed-within"),
++  }));
++  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
++  (saved.__ouroCheckState ??= []).push({
++    active: document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null,
++    modality: document.documentElement.getAttribute("data-ouro-modality"),
++    focusRings: saved.__ouroCheckFocusRings,
++    looks: saved.__ouroCheckLooks,
++    animations: saved.__ouroCheckAnimations,
++    ending: saved.__ouroCheckEnding,
++    sheets: saved.__ouroCheckSheets,
++    fast: saved.__ouroCheckFast,
++    scrolls: scrollers.map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop })),
++    pressed,
++  });
++}
++
++function stateScrolled(request: boolean | { includeBaseline?: boolean } = false): boolean {
++  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckAnimations?: Set<Animation> };
++  const state = saved.__ouroCheckState?.at(-1);
++  if (!state) throw new Error("Ouro check: remember the state before checking its scroll position");
++  if (request === true) saved.__ouroCheckAnimations = new Set(document.getAnimations());
++  const baseline = typeof request === "object" && request.includeBaseline ? saved.__ouroCheckState?.at(-2) : undefined;
++  return [state, ...(baseline ? [baseline] : [])].some(({ scrolls }) =>
++    scrolls.some(({ el, left, top }) => el.scrollLeft !== left || el.scrollTop !== top));
++}
++
++function statePoint(request: string | { ref: string; visibleOnly: true }): { x: number; y: number } | null {
++  const ref = typeof request === "string" ? request : request.ref;
++  const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
++  if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
++  const receivesPointer = (element: Element) => {
++    if (getComputedStyle(element).pointerEvents !== "none") return true;
++    return ["::before", "::after"].some((pseudo) => {
++      const style = getComputedStyle(element, pseudo);
++      return style.content !== "none" && style.content !== "normal" && style.pointerEvents !== "none";
++    });
++  };
++  if (!receivesPointer(el) && ![...el.querySelectorAll("*")].some(receivesPointer)) return null;
++  const targets = (window as unknown as { __ouroCheckTargets?: WeakMap<Element, string> }).__ouroCheckTargets;
++  const visiblePoint = () => {
++    const box = el.getBoundingClientRect();
++    const at = (x: number, y: number) => {
++      const hit = document.elementFromPoint(x, y);
++      if (!el.contains(hit)) return { hit, reachable: false };
++      for (let node = hit; node && node !== el; node = node.parentElement) {
++        if (targets?.has(node)) return { hit, reachable: false };
++      }
++      return { hit, reachable: true };
++    };
++    for (const [x, y] of [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
++      const px = box.left + box.width * x!;
++      const py = box.top + box.height * y!;
++      if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
++      if (at(px, py).reachable) return { x: px, y: py };
++    }
++    // The usual points can all land on nested controls while another part of the row is reachable.
++    const areas = [{ left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(innerWidth, box.right), bottom: Math.min(innerHeight, box.bottom) }];
++    while (areas.length) {
++      const area = areas.pop()!;
++      if (area.right - area.left < 1 || area.bottom - area.top < 1) continue;
++      const x = (area.left + area.right) / 2;
++      const y = (area.top + area.bottom) / 2;
++      const { hit, reachable } = at(x, y);
++      if (reachable) return { x, y };
++      if (!hit) continue;
++      for (const [px, py] of [
++        [area.left + 0.5, area.top + 0.5],
++        [area.right - 0.5, area.top + 0.5],
++        [area.left + 0.5, area.bottom - 0.5],
++        [area.right - 0.5, area.bottom - 0.5],
++      ]) {
++        if (at(px!, py!).reachable) return { x: px!, y: py! };
++      }
++      const blocker = hit.getBoundingClientRect();
++      const left = Math.max(area.left, blocker.left);
++      const right = Math.min(area.right, blocker.right);
++      const top = Math.max(area.top, blocker.top);
++      const bottom = Math.min(area.bottom, blocker.bottom);
++      if (right <= left || bottom <= top) continue;
++      areas.push(
++        { left: area.left, right: left, top: area.top, bottom: area.bottom },
++        { left: right, right: area.right, top: area.top, bottom: area.bottom },
++        { left, right, top: area.top, bottom: top },
++        { left, right, top: bottom, bottom: area.bottom },
++      );
++    }
++    return null;
++  };
++  const point = visiblePoint();
++  if (point) return point;
++  if (typeof request !== "string" && request.visibleOnly) return null;
++  const box = el.getBoundingClientRect();
++  const reachable = { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
++  for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
++    const style = getComputedStyle(node);
++    if (node !== el) {
++      const clip = node.getBoundingClientRect();
++      if (/auto|scroll|hidden|clip/.test(style.overflowX)) {
++        const distance = /auto|scroll/.test(style.overflowX) ? Math.max(0, node.scrollWidth - node.clientWidth) : 0;
++        reachable.left = Math.max(clip.left, reachable.left - distance);
++        reachable.right = Math.min(clip.right, reachable.right + distance);
++      }
++      if (/auto|scroll|hidden|clip/.test(style.overflowY)) {
++        const distance = /auto|scroll/.test(style.overflowY) ? Math.max(0, node.scrollHeight - node.clientHeight) : 0;
++        reachable.top = Math.max(clip.top, reachable.top - distance);
++        reachable.bottom = Math.min(clip.bottom, reachable.bottom + distance);
++      }
++      if (reachable.left >= reachable.right || reachable.top >= reachable.bottom) return null;
++    }
++    if (style.position === "fixed") break;
++  }
++  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
++  return visiblePoint();
++}
++
++function focusState(request: string | { ref: string; visibleOnly: true }): boolean {
++  const ref = typeof request === "string" ? request : request.ref;
++  const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
++  if (!el || !el.checkVisibility({ visibilityProperty: true })) return false;
++  if (typeof request !== "string" && request.visibleOnly) {
++    const box = el.getBoundingClientRect();
++    const part = { left: Math.max(0, box.left), right: Math.min(innerWidth, box.right), top: Math.max(0, box.top), bottom: Math.min(innerHeight, box.bottom) };
++    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
++      const style = getComputedStyle(parent);
++      const clip = parent.getBoundingClientRect();
++      if (/auto|scroll|hidden|clip/.test(style.overflowX)) {
++        part.left = Math.max(part.left, clip.left);
++        part.right = Math.min(part.right, clip.right);
++      }
++      if (/auto|scroll|hidden|clip/.test(style.overflowY)) {
++        part.top = Math.max(part.top, clip.top);
++        part.bottom = Math.min(part.bottom, clip.bottom);
++      }
++      if (style.position === "fixed") break;
++    }
++    if (part.left >= part.right || part.top >= part.bottom) return false;
++  } else {
++    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
++  }
++  document.documentElement.setAttribute("data-ouro-modality", "keyboard");
++  el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
++  if (document.activeElement === el) {
++    el.removeAttribute("data-ouro-pressed-focus");
++    for (let node = el.parentElement; node; node = node.parentElement) node.removeAttribute("data-ouro-pressed-within");
++  }
++  return document.activeElement === el || (document.activeElement !== null && el.contains(document.activeElement));
++}
++
++function restoreState(keepScroll = false, checkOnly = false): boolean {
++  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
++  const state = checkOnly ? saved.__ouroCheckState?.at(-1) : saved.__ouroCheckState?.pop();
++  if (!state) return false;
++  let changed = false;
++  if (state.active?.isConnected && state.active !== document.body) {
++    if (document.activeElement !== state.active) {
++      if (!checkOnly) state.active.focus({ preventScroll: true });
++      changed = true;
++    }
++  } else if (document.activeElement && document.activeElement !== document.body) {
++    if (!checkOnly) (document.activeElement as HTMLElement | SVGElement).blur();
++    changed = true;
++  }
++  for (const { el, left, top } of keepScroll ? [] : state.scrolls) {
++    if (el.isConnected && (el.scrollLeft !== left || el.scrollTop !== top)) {
++      if (!checkOnly) el.scrollTo({ left, top, behavior: "instant" });
++      changed = true;
++    }
++  }
++  const set = (el: Element, name: string, value: string | null) => {
++    if (el.getAttribute(name) === value) return;
++    if (!checkOnly) {
++      if (value === null) el.removeAttribute(name);
++      else el.setAttribute(name, value);
++    }
++    changed = true;
++  };
++  set(document.documentElement, "data-ouro-modality", state.modality);
++  const pressed = new Map(state.pressed.map(({ el, focus, within }) => [el, { focus, within }]));
++  for (const el of new Set([...document.querySelectorAll("[data-ouro-pressed-focus], [data-ouro-pressed-within]"), ...pressed.keys()])) {
++    if (!el.isConnected) continue;
++    const previous = pressed.get(el);
++    set(el, "data-ouro-pressed-focus", previous?.focus ?? null);
++    set(el, "data-ouro-pressed-within", previous?.within ?? null);
++  }
++  if (checkOnly) return changed;
++  if (state.focusRings) saved.__ouroCheckFocusRings = state.focusRings;
++  else delete saved.__ouroCheckFocusRings;
++  if (state.looks) saved.__ouroCheckLooks = state.looks;
++  else delete saved.__ouroCheckLooks;
++  if (state.animations) saved.__ouroCheckAnimations = state.animations;
++  else delete saved.__ouroCheckAnimations;
++  if (state.ending) saved.__ouroCheckEnding = state.ending;
++  else delete saved.__ouroCheckEnding;
++  if (state.sheets !== undefined) saved.__ouroCheckSheets = state.sheets;
++  else delete saved.__ouroCheckSheets;
++  if (state.fast) saved.__ouroCheckFast = state.fast;
++  else delete saved.__ouroCheckFast;
++  if (!saved.__ouroCheckState?.length) delete saved.__ouroCheckState;
++  return changed;
++}

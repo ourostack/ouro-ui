@@ -1,0 +1,4198 @@
+{
+  "seconds": 63.153,
+  "times": [
+    [
+      "markStateTargets",
+      {
+        "calls": 266,
+        "milliseconds": 9176.097318000055
+      }
+    ],
+    [
+      "stateChanges:finish",
+      {
+        "calls": 345,
+        "milliseconds": 8227.308105000056
+      }
+    ],
+    [
+      "frame",
+      {
+        "calls": 750,
+        "milliseconds": 7973.977848999842
+      }
+    ],
+    [
+      "findDesignIssues",
+      {
+        "calls": 129,
+        "milliseconds": 4847.561103999981
+      }
+    ],
+    [
+      "findOverlaps:{\"clearance\":true,\"currentOnly\":true}",
+      {
+        "calls": 119,
+        "milliseconds": 4734.9826729999995
+      }
+    ],
+    [
+      "stateChanges:scroll",
+      {
+        "calls": 83,
+        "milliseconds": 4267.533617000001
+      }
+    ],
+    [
+      "decodeImages",
+      {
+        "calls": 7,
+        "milliseconds": 3055.9582449999957
+      }
+    ],
+    [
+      "findLayoutIssues",
+      {
+        "calls": 129,
+        "milliseconds": 2761.5849299999636
+      }
+    ],
+    [
+      "findOverlaps:{\"currentOnly\":true}",
+      {
+        "calls": 119,
+        "milliseconds": 1898.7123769999798
+      }
+    ],
+    [
+      "stateChanges:capture",
+      {
+        "calls": 37,
+        "milliseconds": 1870.1391269999822
+      }
+    ],
+    [
+      "findSizeIssues",
+      {
+        "calls": 120,
+        "milliseconds": 1700.3326359999965
+      }
+    ],
+    [
+      "findOffThemeIssues",
+      {
+        "calls": 20,
+        "milliseconds": 1093.2305159999987
+      }
+    ],
+    [
+      "findWrapIssues",
+      {
+        "calls": 116,
+        "milliseconds": 929.4081299999561
+      }
+    ],
+    [
+      "findThemeIssues",
+      {
+        "calls": 303,
+        "milliseconds": 731.3146580000011
+      }
+    ],
+    [
+      "rememberState",
+      {
+        "calls": 304,
+        "milliseconds": 690.2810210000016
+      }
+    ],
+    [
+      "restoreState",
+      {
+        "calls": 304,
+        "milliseconds": 491.5024269999967
+      }
+    ],
+    [
+      "statePoint",
+      {
+        "calls": 253,
+        "milliseconds": 479.725066999983
+      }
+    ],
+    [
+      "stateScrolled",
+      {
+        "calls": 369,
+        "milliseconds": 461.43926699998883
+      }
+    ],
+    [
+      "findTextIssues",
+      {
+        "calls": 116,
+        "milliseconds": 395.7077710000103
+      }
+    ],
+    [
+      "findImageFades",
+      {
+        "calls": 120,
+        "milliseconds": 332.90053800004716
+      }
+    ],
+    [
+      "findPanelIssues",
+      {
+        "calls": 120,
+        "milliseconds": 300.8696489999911
+      }
+    ],
+    [
+      "findOverlaps:{\"clearance\":true}",
+      {
+        "calls": 1,
+        "milliseconds": 271.3596219999997
+      }
+    ],
+    [
+      "findOverlaps:{\"clearance\":true,\"currentOnly\":true,\"focusOnly\":true}",
+      {
+        "calls": 22,
+        "milliseconds": 233.17212600000494
+      }
+    ],
+    [
+      "findHiddenAnimations",
+      {
+        "calls": 216,
+        "milliseconds": 213.9432849999514
+      }
+    ],
+    [
+      "focusState",
+      {
+        "calls": 98,
+        "milliseconds": 207.5529770000121
+      }
+    ],
+    [
+      "stateChanges:discover",
+      {
+        "calls": 12,
+        "milliseconds": 180.66665199999989
+      }
+    ],
+    [
+      "findInteractionIssues",
+      {
+        "calls": 116,
+        "milliseconds": 171.3900539999786
+      }
+    ],
+    [
+      "findFirstRunIssues",
+      {
+        "calls": 116,
+        "milliseconds": 170.15455000001748
+      }
+    ],
+    [
+      "stateTargetHovered",
+      {
+        "calls": 77,
+        "milliseconds": 139.92267899997387
+      }
+    ],
+    [
+      "findDeadZones",
+      {
+        "calls": 120,
+        "milliseconds": 131.43945700001314
+      }
+    ],
+    [
+      "findOverlaps:{}",
+      {
+        "calls": 1,
+        "milliseconds": 94.4911770000001
+      }
+    ],
+    [
+      "releaseStateFindings",
+      {
+        "calls": 86,
+        "milliseconds": 80.58273600000848
+      }
+    ],
+    [
+      "behindModal",
+      {
+        "calls": 88,
+        "milliseconds": 76.93293599996832
+      }
+    ],
+    [
+      "veiled",
+      {
+        "calls": 88,
+        "milliseconds": 67.05496800000674
+      }
+    ],
+    [
+      "readCorners",
+      {
+        "calls": 1,
+        "milliseconds": 34.97717900000134
+      }
+    ],
+    [
+      "mediaDrawn",
+      {
+        "calls": 1,
+        "milliseconds": 28.098962000003667
+      }
+    ],
+    [
+      "stateTargetAvailable",
+      {
+        "calls": 16,
+        "milliseconds": 23.949010999987877
+      }
+    ],
+    [
+      "expression",
+      {
+        "calls": 18,
+        "milliseconds": 23.38723799999491
+      }
+    ],
+    [
+      "outline",
+      {
+        "calls": 2,
+        "milliseconds": 4.502382999999099
+      }
+    ],
+    [
+      "boxOf",
+      {
+        "calls": 5,
+        "milliseconds": 3.815616999998383
+      }
+    ],
+    [
+      "listCornerMedia",
+      {
+        "calls": 1,
+        "milliseconds": 2.0055760000032024
+      }
+    ],
+    [
+      "readHeroArt",
+      {
+        "calls": 1,
+        "milliseconds": 1.6739920000036363
+      }
+    ],
+    [
+      "shownCorners",
+      {
+        "calls": 1,
+        "milliseconds": 1.5446299999966868
+      }
+    ],
+    [
+      "findDecisionIssues",
+      {
+        "calls": 1,
+        "milliseconds": 1.1661889999995765
+      }
+    ],
+    [
+      "findFragmentFocusIssues",
+      {
+        "calls": 1,
+        "milliseconds": 0.9300229999998919
+      }
+    ],
+    [
+      "listAllowances",
+      {
+        "calls": 1,
+        "milliseconds": 0.909892999996373
+      }
+    ],
+    [
+      "listPersonSignals",
+      {
+        "calls": 1,
+        "milliseconds": 0.6503410000004806
+      }
+    ]
+  ],
+  "samples": [
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Reflex"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": true,
+        "reach": true,
+        "added": true,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Take the reins"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Take the reins"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": true,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Take the reins"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": true,
+        "reach": true,
+        "added": true,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "reset"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "Command"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "do openRecipe {…}"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "do openRecipe {…}"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": true,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "do openRecipe {…}"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": true,
+        "reach": true,
+        "added": true,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Copy Shell.swift"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Copy Shell.swift"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": true,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Copy Shell.swift"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "PRE",
+        "id": "",
+        "text": "import OuroReins\n\n@MainActor\nfinal class Shell: ReinsDrivabl"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Copy A journey, in a test"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Copy A journey, in a test"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": true,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Copy A journey, in a test"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "PRE",
+        "id": "",
+        "text": "$ batch '[{\"action\":\"click\",\"input\":{\"element\":\"button[7]\"}}"
+      },
+      "active": {
+        "tag": "PRE",
+        "id": "",
+        "text": "$ batch '[{\"action\":\"click\",\"input\":{\"element\":\"button[7]\"}}"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": true,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "PRE",
+        "id": "",
+        "text": "$ batch '[{\"action\":\"click\",\"input\":{\"element\":\"button[7]\"}}"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AX X-ray →"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AX X-ray →"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": true,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": true,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AX X-ray →"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Spoonjoy"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro HX"
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "(function(w,d){if(w.__ouroFragmentFocus)return;var s=d.curre"
+      },
+      "hovered": [],
+      "elements": 446,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": false,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": true
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async checkRestore (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:349:26)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:386:23)",
+        "    at async walkStates (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:455:20)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "NAV",
+          "id": "",
+          "text": "Primary"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "PlatformsPartsProofDocs"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Proof"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "text": "Proof"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": true,
+        "reach": true,
+        "added": true,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "DIV",
+        "id": "",
+        "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "NAV",
+        "id": "base-ui-_r_4_",
+        "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+      },
+      "active": {
+        "tag": "NAV",
+        "id": "base-ui-_r_4_",
+        "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "hovered": [
+        {
+          "tag": "MAIN",
+          "id": "main",
+          "text": "OverviewOuro HX for AppleHXOuro FeelFeelOuro AX for AppleAXO"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_2_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "NAV",
+          "id": "base-ui-_r_4_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "_r_5_",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "Proof"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "Proof"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "SPAN",
+        "id": "",
+        "text": "The benchmark, model reviews, adoption, Ouro UI at a company"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "text": "The benchmark, model reviews, adoption, Ouro UI at a company"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "What we borrowedThe projects we learned from"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "The benchmarkAgents building with and without it"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "The benchmarkAgents building with and without it"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "The benchmarkAgents building with and without it"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The benchmarkAgents building with and without it"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "The benchmarkAgents building with and without it"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "The benchmarkAgents building with and without it"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "LI",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "The ErrandOne job, done by screen and by agent"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "The ErrandOne job, done by screen and by agent"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "The ErrandOne job, done by screen and by agent"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "The ErrandOne job, done by screen and by agent"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "The ErrandOne job, done by screen and by agent"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "The ErrandOne job, done by screen and by agent"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "The ErrandOne job, done by screen and by agent"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "LI",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Model reviewsWhat frontier models said"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Model reviewsWhat frontier models said"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Model reviewsWhat frontier models said"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "Model reviewsWhat frontier models said"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Model reviewsWhat frontier models said"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "The benchmarkAgents building with and without itThe ErrandOn"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Model reviewsWhat frontier models said"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "Model reviewsWhat frontier models said"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "DIV",
+        "id": "",
+        "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "At a companyYour own registry, your own pace"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "ProofThe benchmark, model reviews, adoption, Ouro UI at a co"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UI"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UI"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UI"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "AdoptionThe products built on Ouro UI"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UI"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UI"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "LI",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "TestedThe benchmarkAgents building with and without itThe Er"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": false,
+        "ring": true,
+        "reach": true,
+        "added": false,
+        "revealed": true,
+        "attributes": false,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:375:24)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:298:13)"
+      ]
+    },
+    {
+      "target": {
+        "tag": "A",
+        "id": "",
+        "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "Proof"
+      },
+      "hovered": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "text": "In useAdoptionThe products built on Ouro UIOuro CurrentRelea"
+        },
+        {
+          "tag": "UL",
+          "id": "",
+          "text": "AdoptionThe products built on Ouro UIOuro CurrentReleases ar"
+        },
+        {
+          "tag": "LI",
+          "id": "",
+          "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+        },
+        {
+          "tag": "A",
+          "id": "",
+          "text": "Ouro CurrentReleases arrive in your repository as pull reque"
+        }
+      ],
+      "elements": 509,
+      "changes": {
+        "layout": true,
+        "paint": true,
+        "ring": false,
+        "reach": false,
+        "added": false,
+        "revealed": true,
+        "attributes": true,
+        "stylesheets": false,
+        "focusOutlineOnly": false,
+        "targetsUnchanged": false
+      },
+      "stack": [
+        "    at async Object.inspect (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/run.ts:1107:23)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:215:35)",
+        "    at async visitAll (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:417:22)",
+        "    at async visit (file:///__w/ouro-ui/ouro-ui/registry/ouro/check/state-check.ts:273:11)"
+      ]
+    }
+  ]
+}

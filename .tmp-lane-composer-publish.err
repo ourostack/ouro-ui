@@ -1,0 +1,2 @@
+[sh -c f=$(mktemp) && gh api -H "Accept: application/vnd.github.raw" repos/ourostack/.github/contents/tools/ouro-pr/ouro-pr.sh >"$f" && bash "$f" "$@" -- --title Keep Composer text and action rings clear --body-file .tmp-lane-composer-clearance-pr.md --attach .tmp-lane-composer-proof-quote-before.png --attach .tmp-lane-composer-proof-quote-after.png --attach .tmp-lane-composer-proof-expanded-before.png --attach .tmp-lane-composer-proof-expanded-after.png]
+ouro-pr: auto-merge on: it joins the merge queue when its checks pass.

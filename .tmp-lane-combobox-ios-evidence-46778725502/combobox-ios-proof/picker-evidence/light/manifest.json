@@ -1,0 +1,295 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "48D3099F-34F1-421B-965E-7F86098166A2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Mint selected and sheet closed_0_2B11A7EF-EA36-43EC-AA60-08F48135453B.png",
+        "timestamp" : 1796171417.814
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "F271630F-2C86-4BB4-ACCB-13CB9BE45132.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "App UI hierarchy for com.apple_0_C06542C0-8207-4A55-BF17-6869C9F8EA8F.mobilesafari",
+        "timestamp" : 1796171416.012
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "D7B6CB74-C302-4B05-85E5-11BF13D9A548",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-02 at 12.30.16 AM",
+        "timestamp" : 1796171416.012
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "B4F0D783-E532-4ECA-AC85-00126D894161.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_F246F19F-AA70-4A65-AE8D-CB02A48A7AD0.txt",
+        "timestamp" : 1796171414.923
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "A9EDE434-1A48-4D60-BF7C-319744C76CA0.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_3D68CCA3-834D-4E36-AB53-5A4372872950.txt",
+        "timestamp" : 1796171413.869
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "8E0EF721-533F-4617-9B0F-28527E523B7A.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_6AF8CCD8-4EAC-4B92-BE09-78C9481E5432.txt",
+        "timestamp" : 1796171412.911
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "763778F7-7639-4679-9D3D-24B3044A4DB8.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_AEFE2DF2-41FF-4BC2-8B65-8F92E7F95AE3.txt",
+        "timestamp" : 1796171411.938
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "6DB59DDE-372E-42BB-A40B-BB8C3C621881.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_52D9B964-BA3F-468D-86B0-491F21764B6A.txt",
+        "timestamp" : 1796171410.868
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "FEB74941-86EA-498D-A361-38FDFA4B6D6C.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_2D9627FF-AAC2-43F8-8028-CD1A81463F96.txt",
+        "timestamp" : 1796171409.898
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "3D1BBDDD-1717-4E4A-AD2F-C4F8209B7926.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_F6FD5C55-0B97-468D-B130-4CE58B0F43F0.txt",
+        "timestamp" : 1796171408.945
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "3FBAE107-C56C-4459-8E89-123AE00D214C.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_319E705E-2C53-4DF6-9EB5-0F9224D4D3D9.txt",
+        "timestamp" : 1796171407.865
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "088E2235-0374-460E-969A-B0BAB38D5BDD.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_F8B0B995-8719-4659-BC5F-353349A36378.txt",
+        "timestamp" : 1796171406.866
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "4498169B-C904-4FBB-8E77-D1BDBD2331EA.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_12733BBD-9CE5-49A6-B3A5-C3E653A9B662.txt",
+        "timestamp" : 1796171405.89
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "09B0E865-D96E-4311-B849-5A1369F87686.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_0F9DDD89-BC50-4D6F-8FF7-F7DE3DDA17B6.txt",
+        "timestamp" : 1796171404.904
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "4B0763EE-6532-415A-BD17-9E2159251BA0.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_08B96BFF-AF08-4E10-9E6E-C397A42CCEF1.txt",
+        "timestamp" : 1796171403.878
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "213DE804-0DA2-47B1-B3DE-525AB0CC9815.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_AAEF9B53-45A3-4181-A496-9D6D20976BED.txt",
+        "timestamp" : 1796171402.884
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "4CD83696-1960-42DA-8B65-707CF82B6A52.txt",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Debug description for `\"Remove Mint\" Button`_0_A5DC681B-12AF-49E7-9AB8-131375DA76C4.txt",
+        "timestamp" : 1796171401.905
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "A4B0F8DA-15EB-4DCF-91EA-7F5B84CC537B",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.30.00 AM",
+        "timestamp" : 1796171400.377
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "E8D93D51-A516-4F53-8AB6-5A86370F557D",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.58 AM",
+        "timestamp" : 1796171398.505
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "6BA544F0-F9FA-4049-A495-5B4044FF9512.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Selections cleared search retained_0_37F49A1B-4FF5-485E-BFFF-D7D2EAA67695.png",
+        "timestamp" : 1796171397.038
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "9FDDD645-4A32-48FE-8BBA-6EED3330E57C",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.55 AM",
+        "timestamp" : 1796171395.765
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "C2D6388E-558E-4D5A-8748-26A1373B6BE2",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.54 AM",
+        "timestamp" : 1796171394.127
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "EF71362A-2F9C-40DE-8CCC-A58A3679B14D",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.53 AM",
+        "timestamp" : 1796171393.81
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "DC6B8414-1243-4626-8164-C4E8E26B20AF.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Search cleared selections retained_0_A5844BC6-96B8-4318-BD0A-809734E97065.png",
+        "timestamp" : 1796171393.43
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "D9253655-F2C0-4980-8342-18812E193FA6",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.52 AM",
+        "timestamp" : 1796171392.042
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "008BAE7F-11BA-495B-84E4-E335560F411B.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Search and selection actions with keyboard_0_D2226E3B-52A7-47FD-81D0-8EA5CD7A5472.png",
+        "timestamp" : 1796171391.666
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "6657D9AC-F44D-4A97-BB6A-C53A71AF7AAF",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.48 AM",
+        "timestamp" : 1796171388.349
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "2D6DBD17-B770-4DE7-8362-3C7F01A24DF4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.45 AM",
+        "timestamp" : 1796171385.87
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "A59383F6-E64E-4CFD-ADF9-695A6CAA6058",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-02 at 12.29.44 AM",
+        "timestamp" : 1796171384.362
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "FC6E0281-0145-4DCE-9A27-C5A1DB0A1E9C.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Rest_0_30110163-1F2F-4E49-A4AB-C181615ED0D6.png",
+        "timestamp" : 1796171383.809
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "E741CDF7-38EC-496E-AD7B-8EDC05F2D011.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-02 at 12.29.41 AM.mp4",
+        "timestamp" : 1796171381.244
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "47076EB9-5427-4D3A-85CA-454592ACB077",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "FA39A17D-7CB0-4DE4-9865-91E0D64748DD.txt",
+        "isAssociatedWithFailure" : true,
+        "suggestedHumanReadableName" : "Complete Issue Description.txt"
+      }
+    ],
+    "testIdentifier" : "PickerProof/testComboboxWithSoftwareKeyboard()",
+    "testIdentifierURL" : "test://com.apple.xcode/PickerProof/PickerProof/PickerProof/testComboboxWithSoftwareKeyboard"
+  }
+]

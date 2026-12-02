@@ -1,0 +1,145 @@
+{
+  "targets": [
+    "http://127.0.0.1:35943/component-clearance-proof.html?component=picker"
+  ],
+  "sizes": [
+    [
+      390,
+      844
+    ],
+    [
+      1280,
+      800
+    ]
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "cornerChecks": false,
+  "pages": [
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker",
+      "name": "component-clearance-proof-html-component-picker",
+      "asks": []
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker (open)",
+      "name": "component-clearance-proof-html-component-picker-open",
+      "asks": []
+    }
+  ],
+  "findings": [],
+  "fixed": [],
+  "candidates": [],
+  "shots": [
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker",
+      "file": "component-clearance-proof-html-component-picker-390x844-light.jpg",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "count": 0,
+      "ready": true,
+      "elements": 15,
+      "rules": 20
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker (open)",
+      "file": "component-clearance-proof-html-component-picker-open-390x844-light.jpg",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "count": 0,
+      "ready": true,
+      "elements": 108,
+      "rules": 20
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker",
+      "file": "component-clearance-proof-html-component-picker-390x844-dark.jpg",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "count": 0,
+      "ready": true,
+      "elements": 15,
+      "rules": 20
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker (open)",
+      "file": "component-clearance-proof-html-component-picker-open-390x844-dark.jpg",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "count": 0,
+      "ready": true,
+      "elements": 108,
+      "rules": 20
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker",
+      "file": "component-clearance-proof-html-component-picker-1280x800-light.jpg",
+      "width": 1280,
+      "height": 800,
+      "theme": "light",
+      "count": 0,
+      "ready": true,
+      "elements": 15,
+      "rules": 21
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker (open)",
+      "file": "component-clearance-proof-html-component-picker-open-1280x800-light.jpg",
+      "width": 1280,
+      "height": 800,
+      "theme": "light",
+      "count": 0,
+      "ready": true,
+      "elements": 108,
+      "rules": 21
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker",
+      "file": "component-clearance-proof-html-component-picker-1280x800-dark.jpg",
+      "width": 1280,
+      "height": 800,
+      "theme": "dark",
+      "count": 0,
+      "ready": true,
+      "elements": 15,
+      "rules": 19
+    },
+    {
+      "site": "127.0.0.1:35943",
+      "page": "/component-clearance-proof.html?component=picker (open)",
+      "file": "component-clearance-proof-html-component-picker-open-1280x800-dark.jpg",
+      "width": 1280,
+      "height": 800,
+      "theme": "dark",
+      "count": 0,
+      "ready": true,
+      "elements": 108,
+      "rules": 19
+    }
+  ],
+  "allowances": [],
+  "scanned": {
+    "pages": 2,
+    "sizes": 2,
+    "themes": 2,
+    "visits": 8,
+    "ready": 8,
+    "elements": 492,
+    "rules": 160
+  }
+}

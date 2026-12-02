@@ -1,0 +1,53 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "C27A4428-2C1B-409F-9752-D96532EA7356.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Mint selected and sheet closed_0_B16852DE-9188-45FC-A7A2-EAB9F5AD2B26.png",
+        "timestamp" : 1796172095.184
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "74FA45D2-CDBD-460B-816C-BEF1CDC94C83.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Selections cleared search retained_0_9B2A0F2C-5BF2-4B60-A11A-4F5D4E0972D3.png",
+        "timestamp" : 1796172090.466
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "40730AED-1C2C-4FA8-A16C-ACC358943080.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Search cleared selections retained_0_0D62410A-09E4-4DCC-8DAD-FCFB0E079B52.png",
+        "timestamp" : 1796172087.077
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "58BCBACD-06B4-48C3-A10B-28C40C94D155.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Search and selection actions with keyboard_0_EA56DB2C-171E-4941-82FF-70DF9A9817EE.png",
+        "timestamp" : 1796172085.399
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "0C95D7BB-B55C-4EE0-ACB9-8616BB736183",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "9A5F53FD-7C12-4585-8A27-DDAC6B0839FD.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Rest_0_DBA333E8-06D6-43BF-B033-98FF39841AE7.png",
+        "timestamp" : 1796172077.89
+      }
+    ],
+    "testIdentifier" : "PickerProof/testComboboxWithSoftwareKeyboard()",
+    "testIdentifierURL" : "test://com.apple.xcode/PickerProof/PickerProof/PickerProof/testComboboxWithSoftwareKeyboard"
+  }
+]

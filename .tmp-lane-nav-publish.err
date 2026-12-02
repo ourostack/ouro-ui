@@ -1,0 +1,2 @@
+[sh -c f=$(mktemp) && gh api -H "Accept: application/vnd.github.raw" repos/ourostack/.github/contents/tools/ouro-pr/ouro-pr.sh >"$f" && bash "$f" "$@" -- --title Keep navigation hints on the text scale --body-file .tmp-lane-nav-pr.md --attach .tmp-lane-nav-group-before.png --attach .tmp-lane-nav-group-after.png]
+ouro-pr: auto-merge on: it joins the merge queue when its checks pass.
