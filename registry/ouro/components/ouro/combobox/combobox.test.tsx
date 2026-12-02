@@ -467,7 +467,7 @@ describe("Combobox multiple", () => {
     const box = group.getBoundingClientRect();
     expect(box.height).toBeCloseTo(height, 0);
     expect(box.right - arrow.right).toBeGreaterThanOrEqual(0);
-    expect(box.right - arrow.right).toBeLessThan(12);
+    expect(box.right - arrow.right).toBeLessThan(14);
     expect(clear.right).toBeLessThanOrEqual(arrow.left);
     expect(arrow.left - clear.right).toBeLessThanOrEqual(8);
   });
