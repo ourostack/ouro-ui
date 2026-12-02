@@ -118,6 +118,9 @@ export function statesSweep(mode: "light" | "dark", chunk: number) {
             // A transition or a finite (non-looping) animation can start a frame or two after the state does, so
             // wait until none runs for several frames.
             const settle = () => settleMotion(() => motionTick(page));
+            // A control's own children (a row's more button fading in on hover) start their transitions a frame or two
+            // after :hover matches, which can be after the first settle has already read quiet (#5086).
+            await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
             await timed("motion", settle);
             if (!(await control.evaluate((el, p) => el.matches(p), pseudo)) || (await marks()) !== before) return;
             found.push(...(await broken(page, i)).map((m) => `${path} ${state}: ${m}`));
