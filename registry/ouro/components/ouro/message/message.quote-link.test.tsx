@@ -478,6 +478,35 @@ describe("Message quote link", () => {
     expect(getComputedStyle(button).fontWeight).toBe(getComputedStyle(context).fontWeight);
   });
 
+  it("centers a thread action's text when the root type grows", async () => {
+    const rootSize = document.documentElement.style.fontSize;
+    document.documentElement.style.fontSize = "18px";
+    try {
+      const host = await render(
+        <Message variant="chat" role="user" name="Robin Vale" quote={{
+          author: "Fern Moss",
+          excerpt: "The lanterns arrive at noon.",
+          context: <>Replied in thread: <Button size="inline" variant="plain">Lantern delivery plans for Friday morning</Button></>,
+        }} />,
+      );
+      host.style.width = "220px";
+      host.style.fontFamily = "sans-serif";
+      const button = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] button")!;
+      const text = document.createTreeWalker(button, NodeFilter.SHOW_TEXT).nextNode()!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const style = getComputedStyle(text.parentElement!);
+      const canvas = document.createElement("canvas").getContext("2d")!;
+      canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const cap = canvas.measureText("H").actualBoundingBoxAscent;
+      const baseline = range.getBoundingClientRect().top + canvas.measureText(text.textContent!).fontBoundingBoxAscent;
+      const box = button.getBoundingClientRect();
+      expect(Math.abs(baseline - cap / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(2.5);
+    } finally {
+      document.documentElement.style.fontSize = rootSize;
+    }
+  });
+
   it("shows a visible focus outline around a thread context link", async () => {
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
