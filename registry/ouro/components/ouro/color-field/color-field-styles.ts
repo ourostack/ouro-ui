@@ -5,7 +5,7 @@ export { boxClass, hexOf, pickerClass, plainSwatchClass, supportsColorInput, swa
 // when it compiles.
 
 /**
- * A hex color as `#rrggbb` in lowercase: `#abc`, `abc`, `#AABBCC` and `aabbcc` all work, with
+ * A hex color as `#rrggbb` in lower case: `#abc`, `abc`, `#AABBCC` and `aabbcc` all work, with
  * spaces around them. Anything else is `undefined`.
  *
  * @internal

@@ -309,7 +309,7 @@ export interface ConversationListOwnProps {
    * @claim "the first two names, then the rest's count" registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList group chats > draws a group chat's avatar from its members, at the list's size)
    */
   membersLabel?: ((names: readonly string[]) => string) | undefined;
-  /** Layout only: width, margins, grid placement (`w-80`). Appearance classes warn in development. */
+  /** Layout only: width, margins, grid placement (`w-*`). Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLDivElement> | undefined;
 
