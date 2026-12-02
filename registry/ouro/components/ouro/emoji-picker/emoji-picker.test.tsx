@@ -99,6 +99,27 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it("keeps an exactly filled grid from gaining a scrollbar when choosing a tone", async () => {
+    const first = [people[0]!, ...many[0]!.emoji.slice(0, 23)];
+    await open({ categories: [{ label: "People", emoji: first }, many[1]!] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    await userEvent.click(toneButton()!);
+    expect([
+      scroller.scrollHeight - scroller.clientHeight,
+      scroller.scrollWidth - scroller.clientWidth,
+    ]).toEqual([0, 0]);
+  });
+
+  it("keeps every column inside a scrolling grid when choosing a tone", async () => {
+    await open({ categories: [{ label: "People", emoji: people }, ...many] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    await userEvent.click(toneButton()!);
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+    const right = scroller.getBoundingClientRect().left + scroller.clientLeft + scroller.clientWidth;
+    for (const emoji of cells().slice(0, 8)) expect(emoji.getBoundingClientRect().right).toBeLessThanOrEqual(right);
+  });
+
   it("keeps all three visible rows and the search in place while choosing a tone", async () => {
     await open({ categories: [{ label: "People", emoji: [people[0]!, ...many[0]!.emoji.slice(0, 23)] }] });
     const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
