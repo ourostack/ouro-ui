@@ -190,7 +190,6 @@ const textOf = (value: unknown): string => (value == null ? "" : String(value));
 function Icon({ children }: { children: ReactNode }): JSX.Element {
   return (
     <svg
-      data-slot="text-field-icon"
       aria-hidden="true"
       viewBox="0 0 16 16"
       fill="none"
@@ -425,7 +424,6 @@ export function TextField(props: TextFieldProps): JSX.Element {
         className={className}
       >
         <div
-          data-slot="text-field-group"
           data-ouro-input-group=""
           data-variant={variant}
           data-size={size}
@@ -477,7 +475,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                   <Icon>
                     <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
                   </Icon>
-                  <span data-slot="text-field-clear-label" className="sr-only">{clearLabel}</span>
+                  <span className="sr-only">{clearLabel}</span>
                 </Button>
               )}
               {password && (
@@ -499,7 +497,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                     <circle cx="8" cy="8" r="2" />
                     {revealed && <path d="M2.5 2.5l11 11" />}
                   </Icon>
-                  <span data-slot="text-field-reveal-label" className="sr-only">{showPasswordLabel}</span>
+                  <span className="sr-only">{showPasswordLabel}</span>
                 </Button>
               )}
             </span>
