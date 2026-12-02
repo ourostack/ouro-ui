@@ -1154,9 +1154,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       headings++;
     }
     const minimum = "max(var(--ouro-emoji-row), calc(17 * var(--spacing)))";
-    const floor = tonesShown ? `calc(${minimum} + var(--ouro-tone-row))` : minimum;
-    return `max(${floor}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
-  }, [categories, frequent, tonesShown]);
+    return `max(${minimum}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
+  }, [categories, frequent]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
