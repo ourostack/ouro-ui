@@ -203,12 +203,13 @@ const sheetChipsClass =
 const sheetClearClass = "absolute inset-y-0 end-9 my-auto";
 
 /**
- * The search input pinned at the top of the sheet.
+ * The search input pinned at the top of the sheet. Its opaque padding keeps the options
+ * outside Base UI's 16px keyboard hit slop, including when the list scrolls under it.
  *
  * @internal
  */
 const sheetInputClass =
-  "sticky top-0 z-1 -mx-5 -mt-2 box-border flex flex-col bg-popover px-5 pt-2 pb-2";
+  "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pt-2 pb-[max(16px,var(--ouro-gap-min))]";
 
 /**
  * The sheet's list: items fill the width and scroll with the sheet's body.

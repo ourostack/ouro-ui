@@ -498,6 +498,24 @@ describe("Combobox multiple", () => {
     await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Clear search");
   });
 
+  it("groups the selection action beneath the results and aligns it with their labels", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    const clear = page.getByRole("button", { name: "Clear all selections" }).element() as HTMLElement;
+    const footer = clear.parentElement!;
+    const option = document.querySelector<HTMLElement>('[role="option"] span.col-start-2')!;
+    const label = clear.querySelector<HTMLElement>('[data-slot="button-label"] > span')!;
+    expect(getComputedStyle(footer).borderTopStyle).toBe("solid");
+    expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(1);
+    expect(Math.abs(label.getBoundingClientRect().left - option.getBoundingClientRect().left)).toBeLessThanOrEqual(2);
+    const reference = document.createElement("span");
+    reference.style.color = "var(--primary)";
+    footer.append(reference);
+    expect(getComputedStyle(clear).color).toBe(getComputedStyle(reference).color);
+    reference.remove();
+  });
+
   it("clears a query without removing the selected chips", async () => {
     const changed = vi.fn();
     const { host, input } = await render(
@@ -1553,6 +1571,8 @@ describe("Combobox rich items", () => {
     const { input, host } = await render(<Combobox label="To" multiple
       items={[{ value: "iris", label: "Iris Okafor", media: <Avatar name="Iris Okafor" alt="" size="xs" /> }, { value: "rowan", label: "Rowan Vale", media: <Avatar name="Rowan Vale" alt="" size="xs" /> }]}
       defaultValue={["iris", "rowan"]} placeholder="Add someone" />);
+    await userEvent.click(input);
+    await userEvent.type(input, "i");
     const clear = host.querySelector<HTMLElement>("[data-ouro-combobox-clear]")!;
     const middle = (element: HTMLElement) => { const rect = element.getBoundingClientRect(); return rect.y + rect.height / 2; };
     const before = { width: innerWidth, height: innerHeight };

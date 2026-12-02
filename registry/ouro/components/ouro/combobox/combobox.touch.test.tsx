@@ -127,6 +127,33 @@ describe("Combobox on a phone", () => {
     }
   });
 
+  it("reaches both sheet clear actions by keyboard and returns focus to search", async () => {
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear search");
+    expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");
+    await userEvent.keyboard("{Enter}");
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
+    expect(chipLabels(host)).toEqual(["Basil", "Mint"]);
+    await userEvent.type(input, "mi");
+    await pressTab();
+    await pressTab();
+    expect(document.activeElement?.textContent).toContain("Selected:");
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
+    expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");
+    await userEvent.keyboard("{Enter}");
+    expect(input.value).toBe("mi");
+    expect(chipLabels(host)).toEqual([]);
+    expect(document.activeElement).toBe(input);
+  });
+
   it("clears a sheet query without removing selected chips", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} selectedLabel="Chosen" onValueChange={changed} />);
@@ -156,9 +183,42 @@ describe("Combobox on a phone", () => {
     const label = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!.querySelector<HTMLElement>("span.col-start-2")!;
     expect(label.textContent).toBe("Mint");
     expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
-    const footer = panel.querySelector<HTMLElement>("[data-ouro-footer]")!;
-    expect(getComputedStyle(footer).borderTopStyle).toBe("solid");
-    expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(1);
+    const edge = body.parentElement!;
+    expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
+    expect(parseFloat(getComputedStyle(edge).borderBottomWidth)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("keeps the fourth result whole and marks the scroll edge with a keyboard-sized viewport", async () => {
+    await rotate(390, 435);
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const fourth = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!;
+    expect(fourth.textContent).toContain("Mint");
+    expect(fourth.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
+    const edge = body.parentElement!;
+    expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
+    await expect.poll(() => getComputedStyle(edge).borderBottomColor).not.toBe("rgba(0, 0, 0, 0)");
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "mi");
+    await expect.poll(() => getComputedStyle(edge).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("keeps the wide touch layout's search clear target away from the chevron", async () => {
+    await rotate(900, 600);
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    const input = host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    const clear = host.querySelector<HTMLElement>('[data-ouro-part="clear"]')!;
+    const target = clear.querySelector<HTMLElement>("[data-ouro-touch-target]")!.getBoundingClientRect();
+    const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.right).toBeLessThanOrEqual(arrow.left);
+    await commands.tap("[data-ouro-combobox-icon]");
+    expect(input.value).toBe("mi");
   });
 
   it("keeps the scrolled options clear of the footer at the theme's gap", async () => {
@@ -169,10 +229,10 @@ describe("Combobox on a phone", () => {
       await commands.tap(TRIGGER);
       const panel = await opened();
       const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
-      const footer = panel.querySelector<HTMLElement>("[data-ouro-footer]")!;
+      const done = panel.querySelector<HTMLElement>('[data-ouro-part="done"]')!;
       expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
       body.scrollTop = 15;
-      expect(footer.getBoundingClientRect().top - body.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(12);
+      expect(done.getBoundingClientRect().top - body.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(12);
     } finally {
       document.body.style.removeProperty("--ouro-gap-min");
     }
@@ -204,6 +264,7 @@ describe("Combobox on a phone", () => {
     await userEvent.type(input, "mi");
     await commands.tap('[data-ouro-part="clear-selections"]');
     expect(input.value).toBe("mi");
+    await expect.poll(() => panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
     await commands.tap('[role="option"]');
     await expect.poll(() => chipLabels(host)).toEqual(["Mint"]);
     await commands.tap('[data-ouro-part="done"]');
@@ -798,8 +859,19 @@ describe("Combobox on a phone", () => {
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
     await userEvent.type(panel.querySelector("input")!, "Picnic");
     await expect.poll(rows).toEqual(["Add as a new tag"]);
-    await commands.tap('[role="option"]:nth-child(1)');
-    expect(onValueChange).toHaveBeenLastCalledWith(["Picnic"]);
+    const option = panel.querySelector<HTMLElement>('[role="option"]')!;
+    const search = panel.querySelector<HTMLElement>("[data-ouro-combobox-search]")!;
+    const optionBox = option.getBoundingClientRect();
+    expect(optionBox.top).toBeGreaterThanOrEqual(search.getBoundingClientRect().bottom);
+    const x = optionBox.left + optionBox.width / 2;
+    const y = optionBox.top + 1;
+    expect(document.elementFromPoint(x, y)?.closest('[role="option"]')).toBe(option);
+    try {
+      await commands.touchStep({ type: "touchStart", x, y });
+    } finally {
+      await commands.touchStep({ type: "touchEnd" });
+    }
+    await expect.poll(() => onValueChange.mock.lastCall?.[0]).toEqual(["Picnic"]);
   });
 
   it("adds typed text as a chip from the sheet's row with multiple and allowCustomValue", async () => {
