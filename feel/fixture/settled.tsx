@@ -30,6 +30,8 @@ const SETTLE_LIMIT_MS = 4000;
 const QUIET_FRAMES = 3;
 /** How long a story is given to finish the timers it starts on arrival (a search that answers after 400 ms) before it is acted on. */
 const ARRIVAL_MS = 600;
+/** Stories whose motion is on their own clock, so there is no moment they are still: a streamed reply, and a bar that trickles while a navigation loads. */
+const OWN_CLOCK = new Set(["markdown/Streaming", "route-progress/InContext"]);
 
 export type Interaction = "click" | "key";
 
@@ -157,7 +159,7 @@ const calls = {
     await settle();
     const target = controls()[index];
     const none = { story: name, interaction, settledMs: 0, settled: true, frames: 0, moves: [] };
-    if (!target) return none;
+    if (!target || OWN_CLOCK.has(name)) return none;
     const path = describe(target);
     if (interaction === "click") click(target);
     else press(target);
