@@ -1274,9 +1274,9 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
 
-  // person-shape: a person's picture, a presence dot and a group's "+N" chip each take the avatar's standard squircle, read from the
+  // person-shape: a person's picture, a presence dot, an agent's mark and a group's "+N" chip each take the avatar's standard squircle, read from the
   // computed radius against the shorter side (a circle is a half; the avatar's squircle is 0.44 for a person and 0.24 for a team or an agent).
-  for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-avatar-surface], [data-ouro-avatar-presence], [data-ouro-avatar-more], [data-ouro-person-shape]")) {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-avatar-surface], [data-ouro-avatar-presence], [data-ouro-avatar-agent], [data-ouro-avatar-more], [data-ouro-person-shape]")) {
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0 || !el.checkVisibility({ visibilityProperty: true }) || optedOut(el, "person-shape")) continue;
     // A presence dot the Avatar draws as its own squircle path has no radius to measure.

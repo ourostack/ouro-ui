@@ -1,7 +1,7 @@
 "use client";
 
 import { Children, createContext, isValidElement, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import type { HTMLAttributes, JSX, ReactNode, Ref } from "react";
+import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { sizeFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -176,7 +176,7 @@ export interface AvatarPresenceProps {
    * The person's presence, as a dot on the lower end corner. Each state has its own shape
    * and a named tone (available: success; busy and do not disturb: destructive; away:
    * warning; offline: muted; out of office: primary). The avatar is cut away in a
-   * circle round the dot (a bite), so whatever lies behind the avatar, a photo or a gradient
+   * squircle round the dot (a bite), so whatever lies behind the avatar, a photo or a gradient
    * too, shows through the gap. The dot lies over the corner and takes no room, so
    * the initials, icon or picture stay in the middle with or without it, and the dot stays
    * below the letters at every size. `"unknown"` keeps the dot in the tree but draws neither it
@@ -315,15 +315,16 @@ const presenceBottoms = {
 // Where the dot's center falls (--ouro-bite-c, from the lower end corner) and the radius of
 // its ring (--ouro-bite-r): the avatar's surface is cut away there, so what lies behind the
 // avatar shows through the gap, as a ring in the surface's color could not. ouro-base cuts it from
-// the surface's clip path, only while a dot is drawn (data-ouro-bite).
+// the surface's clip path, only while a dot is drawn (data-ouro-bite). They are written inline, not as
+// a utility class per size, so the stylesheet does not carry fourteen rules for them.
 const biteSizes = {
-  xs: "[--ouro-bite-c:1.9px] [--ouro-bite-r:5.5px]",
-  sm: "[--ouro-bite-c:2.5px] [--ouro-bite-r:6.1px]",
-  md: "[--ouro-bite-c:3.2px] [--ouro-bite-r:7.5px]",
-  lg: "[--ouro-bite-c:3.8px] [--ouro-bite-r:8.9px]",
-  xl: "[--ouro-bite-c:5.1px] [--ouro-bite-r:12.2px]",
-  "2xl": "[--ouro-bite-c:5.7px] [--ouro-bite-r:13.6px]",
-  "3xl": "[--ouro-bite-c:8.9px] [--ouro-bite-r:21.1px]",
+  xs: ["1.9px", "5.5px"],
+  sm: ["2.5px", "6.1px"],
+  md: ["3.2px", "7.5px"],
+  lg: ["3.8px", "8.9px"],
+  xl: ["5.1px", "12.2px"],
+  "2xl": ["5.7px", "13.6px"],
+  "3xl": ["8.9px", "21.1px"],
 } as const;
 // Below 40px a glyph cannot be read, so the dot is a plain colour; from 40px up it carries its glyph.
 const plainSizes: readonly AvatarSize[] = ["xs", "sm"];
@@ -616,6 +617,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
     members,
     membersLabel = groupChatWith,
     className,
+    style,
     // Guard props (hint types), dropped here so they never reach the DOM.
     children,
     fallback,
@@ -716,6 +718,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   return (
     <span
       {...rest}
+      style={drawn ? ({ "--ouro-bite-c": biteSizes[size][0], "--ouro-bite-r": biteSizes[size][1], ...style } as CSSProperties) : style}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
       data-ouro="avatar"
       data-image={image}
@@ -733,9 +736,9 @@ export function Avatar(props: AvatarProps): JSX.Element {
         shape === "circle"
           ? "rounded-[24%] supports-[corner-shape:squircle]:rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle]"
           : "rounded-[13%] supports-[corner-shape:squircle]:rounded-[24%] supports-[corner-shape:squircle]:[corner-shape:squircle]",
+        agent && "[clip-path:none]",
         shape === "square" && squareEdgeClass,
         !nameLoading && !group && ink,
-        drawn && biteSizes[size],
         sizes[size],
         (shape === "square" || group) && edges[size],
         className,
@@ -783,7 +786,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
           data-ouro-allow="nested-frame"
           data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
           className={cn(
-            "pointer-events-none absolute box-border flex items-center justify-center rounded-full bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) [--corner-shape:round] [corner-shape:round] top-0 -translate-y-[22%]",
+            "pointer-events-none absolute box-border flex items-center justify-center rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle] bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) top-0 -translate-y-[22%]",
             presenceBoxes[size],
           )}
         >

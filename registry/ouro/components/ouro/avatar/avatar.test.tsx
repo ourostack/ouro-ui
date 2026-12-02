@@ -173,6 +173,18 @@ describe("Avatar agent mark", () => {
     expect(one!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(1);
     expect(two!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(2);
   });
+
+  it("does not clip the avatar's box where the mark overhangs it", async () => {
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" agent="own" />
+        <Avatar name="Ana Lind" />
+      </>,
+    );
+    const [marked, plain] = Array.from(host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]'));
+    expect(marked!.className).toContain("[clip-path:none]");
+    expect(plain!.className).not.toContain("[clip-path:none]");
+  });
 });
 
 describe("Avatar", () => {
@@ -1090,6 +1102,9 @@ describe("Avatar presence", () => {
         const fill = getComputedStyle(surface(avatar));
         expect(fill.maskImage).toBe("none");
         expect(fill.clipPath).toContain("shape(");
+        // The gap is the dot's squircle, eight curves, not a circle's two arcs.
+        expect(fill.clipPath).not.toContain("arc to");
+        expect(fill.clipPath.match(/(curve|smooth) by/g)?.length).toBe(4);
         const dot = avatar.querySelector<HTMLElement>("[data-ouro-avatar-presence]")!;
         const style = getComputedStyle(dot);
         expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
