@@ -399,8 +399,9 @@ export function SheetFrame({
             <SheetClose
               data-ouro-sheet-close=""
               disabled={closeDisabled}
-              // Level with the title, which a bottom sheet's handle puts 21px lower; at the top corner when there is no title row.
+              // Align with the title's first line, including the bottom sheet's handle.
               className={`${closeClass} ${side === "bottom" && showHeader ? "top-8.25" : "top-3"}`}
+              style={hideTitle ? undefined : { translate: "0 calc(var(--spacing)*3 - var(--ouro-size-8)*0.5)" }}
             >
               <TouchTarget />
               <svg data-slot="sheet-close-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
