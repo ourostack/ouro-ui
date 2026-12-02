@@ -132,7 +132,7 @@ export function CatalogPreview({ name }: { name: string }): JSX.Element {
       data-site-preview={name}
       // Set from the moment its turn comes, before its demo has loaded: what the page's budget counts (catalog.spec.ts).
       data-site-preview-drawn={shown ? "" : undefined}
-      className="relative flex h-20 w-30 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted/50 select-none sm:h-24 sm:w-36 dark:bg-muted/65"
+      className="relative flex h-20 w-30 shrink-0 items-center justify-center overflow-hidden rounded-ouro-xl bg-muted/50 select-none sm:h-24 sm:w-36 dark:bg-muted/65"
     >
       {shown && Demo && (
         <Quiet>

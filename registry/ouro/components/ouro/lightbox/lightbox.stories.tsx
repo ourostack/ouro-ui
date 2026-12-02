@@ -179,7 +179,10 @@ export const Zoomed: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = canvasElement.ownerDocument;
-    (await frameUntil(() => page.querySelector<HTMLButtonElement>('[data-ouro="dialog"] [data-ouro-part="zoom"]'))).click();
+    const zoom = await frameUntil(() => page.querySelector<HTMLButtonElement>('[data-ouro="dialog"] [data-ouro-part="zoom"]'));
+    // A real press begins with pointerdown, which is what tells Ouro the focus that follows came from a pointer.
+    zoom.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    zoom.click();
     await frameUntil(() => page.querySelector("[data-ouro-lightbox-zoom-view]"));
   },
 };

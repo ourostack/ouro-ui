@@ -41,7 +41,7 @@ export default function DialogDemo(): JSX.Element {
             name="name"
             type="text"
             defaultValue="Lemon ricotta pasta"
-            className="h-11 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="h-11 w-full rounded-ouro-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           />
         </form>
       </Dialog>

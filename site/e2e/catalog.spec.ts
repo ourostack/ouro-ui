@@ -6,7 +6,7 @@ import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
 import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
-import { declarationsByRule } from "../scripts/docs-css.mts";
+import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
   file: string;
@@ -258,7 +258,9 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // the squircle fallback of #4692 plus ThemePicker's chosen and focus rings and the floating hairline as squircle strokes.
 // Raised to what #4902's build measures (voyage 63,741 and docs 64,652 gzip bytes, 4 and 30 over): the glass segmented control's own hold
 // rule in the squircle fallback, 51 gzip bytes on the pages that carry it.
-const CSS_CEILINGS = { voyage: 63839, docs: 64787, docsShell: 33204, docsPage: 44288 } as const;
+// Lowered to what the CSS diet's build measures (voyage 63,423 and docs 64,412 gzip bytes): the squircle stroke names its radii and
+// widths once, and the site's plain rounded classes use their Ouro twins, so each list of rounded selectors loses entries.
+const CSS_CEILINGS = { voyage: 63440, docs: 64500, docsShell: 33204, docsPage: 44288 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
@@ -530,7 +532,7 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
  * block styles, its inline block repeats no declaration of the shell's, and no utility of its own sorts before a shell utility it
  * shares a property with, so the split resolves every element as the whole build does.
  */
-test("each docs page links the shared shell or the whole build, and inlines only its own demo's classes, within its budget", () => {
+test("each docs page links the shared shell or the whole build, and inlines only its own demo's classes, within its budget", async () => {
   const built = (path: string) => readFileSync(resolve("site/dist", path), "utf8");
   const gzip = (text: string) => gzipSync(text).byteLength;
   const head = (html: string) => html.slice(0, html.indexOf("</head>"));
@@ -590,8 +592,19 @@ test("each docs page links the shared shell or the whole build, and inlines only
   const shellGzip = gzip(shellCss);
   console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
-  const wholeCss = built(wholeSheet);
+  const wholeCss = await fullDocsReferenceCss();
   const wholeClasses = classNames(wholeCss);
+  const indexCss = built(wholeSheet);
+  for (const selector of [".lost-needle", ".docs-scroll-x"]) {
+    expect(indexCss, `the index does not need ${selector}`).not.toContain(selector);
+    expect(shellCss, `the shell keeps ${selector}`).toContain(selector);
+  }
+  expect(indexCss).not.toContain("@keyframes lost-needle");
+  expect(shellCss).toContain("@keyframes lost-needle");
+  for (const path of ["docs/", "docs/demo/", "docs/chat-demo/", "docs/call-demo/", "docs/calendar-demo/"]) {
+    const html = built(`${path}index.html`);
+    expect(html, `${path} does not render the 404 or a Markdown table`).not.toMatch(/class="(?:[^"]*\s)?(?:lost-needle|docs-scroll-x)(?:\s|")/);
+  }
   // The properties each plain one-class utility of a stylesheet sets, and where the whole build places each one.
   const propertiesOf = (css: string) => {
     const map = new Map<string, Set<string>>();
@@ -661,6 +674,36 @@ test("each docs page links the shared shell or the whole build, and inlines only
   for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
   for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(verdict.failures, "each docs page's CSS, gzip bytes").toEqual([]);
+});
+
+test("the 404 compass and Markdown tables are styled before JavaScript", async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error("The site test needs a base URL");
+  const context = await browser.newContext({
+    baseURL,
+    ignoreHTTPSErrors: true,
+    javaScriptEnabled: false,
+    reducedMotion: "no-preference",
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/404.html");
+    const needle = page.locator(".lost-needle");
+    await expect(needle).toHaveCSS("transform-origin", "60px 60px");
+    await expect(needle).toHaveCSS("animation-name", "lost-needle");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(needle).toHaveCSS("animation-name", "none");
+
+    await page.goto("/docs/button/");
+    const table = page.locator(".docs-scroll-x").first();
+    await expect(table).toBeVisible();
+    await expect(table).toHaveCSS("background-image", /linear-gradient/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(table).toBeHidden();
+    await expect(page.locator("dl[aria-label]").first()).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test("a component page keeps the shared spin animation", async ({ page }) => {

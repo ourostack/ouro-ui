@@ -1720,11 +1720,15 @@ jobs:
         with:
           node-version: 24
           cache: ""
+      # Leave time for the existing retry and the check if an install stops making progress (#5040).
       - id: install
+        timeout-minutes: 5
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
-      - *pnpm-install-retry
+      - if: steps.install.outcome == 'failure'
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
       - run: pnpm site:build
       - uses: ./.github/actions/check
         with:
