@@ -22,7 +22,7 @@
   @media (width >= 100rem) {
     .story-world {
       max-width: max(1536px, 79rem);
-      margin: 1.5rem auto 0;
+      margin: calc(var(--spacing) * 6) auto 0;
       border-radius: calc(var(--radius) * 4 / 3);
       overflow: clip;
     }

@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.796 ourostack/ouro-ui/ouro-source-rules#v1.3.796
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.802 ourostack/ouro-ui/ouro-source-rules#v1.3.802
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -262,6 +262,7 @@ The check reads every drawn text, `title` and `aria-label` for words the program
 | --- | --- |
 | `leaked-value` | `[object Object]`, an unfilled template (`{{name}}`, `${name}`), a GUID or a hex id of 24 characters or more, a translation key (`settings.profile.saveButton`, the whole text), `lorem ipsum`, a developer's note (`TODO:`, `TODO(`, `FIXME`, `XXX:`), `console.log`, `NaN`, and `undefined` or `null` where a value goes: alone, after a label (`Owner: null`), twice, after a greeting's comma (`Hello, undefined`) or beside a number or a currency.[^check-text-kinds] In a sentence ("returns null") it is a word, a bare `TODO` is a board's column, and an id in a monospace font, or a GUID or a hash after its label (`Tenant`, `ID`, `commit`, `SHA-256`, `digest`, `@`) or in a link's text, is shown on purpose, so each passes.[^check-text-slot] Mark people's own words, such as a message list, with `data-ouro-allow="leaked-value"` and a reason.[^check-text] |
 | `odd-timestamp` | A time no person should read: `Invalid Date`, the Unix epoch (`1 January 1970`, or `31 December 1969` west of Greenwich), the year 0000, 0001 or 9999, a raw epoch number (10 or 13 digits, 2017 to 2033) as the whole text or after a time's label (`Updated`, `at`, `Last seen`; elsewhere it is an order or a message number), a machine timestamp (`2026-11-09T13:17`), `Date`'s own string (`GMT+0000 (…)`) or a negative age (`-3 minutes ago`, `in -2 days`).[^check-text-kinds] No date is judged against the clock, so a run gives the same answer on any day.[^check-text] |
+| `unknown-value` | The word `unknown` where a value goes: after a label (`Owner: unknown`), as a status (`Status unknown`) or twice. In a sentence it is a word, and a page that means it says so with `data-ouro-allow`.[^check-text] |
 
 ### Layout a person sees as broken
 
@@ -332,6 +333,7 @@ From a fresh install an app goes to sign-in and then to the app, and whatever th
 | Rule | What it finds |
 | --- | --- |
 | `blank-pane` | The pane a person looks at (the open modal dialog, else the `main` landmark, else the page) draws nothing to read, nothing to press and no named progress: a progressbar, a busy region with a name (a Skeleton's), a status region with words, or words that end in "…" or start "Loading", "Signing", "Getting" and the like.[^check-blank-pane] An empty `main` that collapses to no height is still the pane, and an unnamed control that is off, a hidden word or a picture with empty `alt` holds nothing; words hidden only from assistive tech (`aria-hidden`) still count, as a person sees them.[^check-blank-pane-near] |
+| `empty-modal` | An open dialog (`dialog[open]`, `role` dialog or alertdialog, `aria-modal`) whose body holds nothing beyond its title and close control, or only fallback words such as "No updates yet" or "Coming soon": a What's new that opens onto its fallback.[^check-empty-modal] A picture, a control, named progress or any other words pass; a dialog that draws nothing at all is `blank-pane`'s.[^check-empty-modal] |
 | `dismissable-step` | An open modal dialog (every modal dialog takes Escape) over a page that would strand the person once it goes: behind it the `main` landmark is blank, or, signed out, offers no way to sign in and no progress.[^check-dismissable-step] A required step (sign-in, a first-run setup) belongs on the page, with `AuthLayout`, not in a `Dialog` or `Sheet`, which a person can put away with Escape.[^check-dialog-escape] |
 | `signed-out-empty` | A signed-out page that shows the empty state a signed-in person would see: an Ouro `Empty`, or a heading, paragraph or status that says there is nothing ("All caught up", "No messages yet"), which tells a signed-out person nothing is wrong.[^check-signed-out-empty] Signed out, show the way in instead: an `Empty` that holds it (a Sign in control, or progress) passes.[^check-signed-out-way-in] |
 
@@ -394,7 +396,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.796
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.802
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -478,7 +480,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.796
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.802
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -488,7 +490,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.796
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.802
         with:
           merge: "true"
 ```
@@ -508,7 +510,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.796
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.802
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -589,7 +591,7 @@ Fix the findings that fail first, so a session is spent on the task and not on a
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.796
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.802
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -805,6 +807,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-first-run]: test:scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups) verify:fileLine(registry/ouro/check/run.ts, /findFirstRunIssues, config\.firstRun/)
 [^check-blank-pane]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > passes a pane with words, a picture, a control or named progress, however small verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > passes a pane with words, a picture, a control or named progress, however small) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > judges the page when no main landmark is there to see, and the open modal dialog over everything else)
 [^check-blank-pane-near]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > finds a main landmark that draws nothing, though it collapses to no height, and names it the same at every size verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > finds a main landmark that draws nothing, though it collapses to no height, and names it the same at every size) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > does not count what a person can't use or read: an unnamed control that is off, an unnamed busy region, an empty status, a hidden word)
+[^check-empty-modal]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > finds a dialog with only its title and close control, and one that shows only fallback words verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > finds a dialog with only its title and close control, and one that shows only fallback words) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > passes a dialog with words, a control, a picture or named progress, and takes the app's own fallback words)
 [^check-dismissable-step]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: dismissable-step > finds a modal dialog that Escape or its close button puts away onto a blank page verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: dismissable-step > finds a modal dialog that Escape or its close button puts away onto a blank page) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: dismissable-step > finds one that puts a signed-out person onto a page with no way to sign in, and passes one with a way in or progress)
 [^check-signed-out-empty]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > finds an Ouro Empty or words that say there is nothing, on a signed-out page, once per empty state verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > finds an Ouro Empty or words that say there is nothing, on a signed-out page, once per empty state)
 [^check-signed-out-way-in]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > passes the way in, an empty state no one sees, words that only mention nothing and an allowed one, and takes the app's own words verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > passes the way in, an empty state no one sees, words that only mention nothing and an allowed one, and takes the app's own words)
