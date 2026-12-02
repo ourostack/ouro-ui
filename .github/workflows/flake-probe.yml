@@ -20,6 +20,7 @@ jobs:
     if: inputs.target != 'visual'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
@@ -69,6 +70,7 @@ jobs:
     if: inputs.target == 'visual'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
