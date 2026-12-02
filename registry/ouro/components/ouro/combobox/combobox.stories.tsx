@@ -78,7 +78,7 @@ export const SearchWithChips: Story = {
     const [text, setText] = useState("di");
     return (
       <Surface>
-        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} inputValue={text} onInputChange={setText} />
+        <Combobox label="Herbs" multiple items={herbs.filter((herb) => herb.toLowerCase().includes(text.toLowerCase()))} defaultValue={["Basil", "Mint"]} inputValue={text} onInputChange={setText} />
       </Surface>
     );
   },
@@ -86,11 +86,12 @@ export const SearchWithChips: Story = {
 
 /** A phone's selected values can be expanded even when they are not in the results. */
 export const SelectedDetails: Story = {
-  render: () => <Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={["Lemon thyme from the garden"]} />,
+  render: () => <Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={["Lemon thyme from the garden ".repeat(20).trim()]} />,
   play: async ({ canvasElement }) => {
     if (!window.matchMedia(pickerSheetQuery).matches) return;
     (await frameUntil(() => canvasElement.querySelector<HTMLElement>("[data-ouro-combobox-trigger]"))).click();
     (await frameUntil(() => canvasElement.ownerDocument.querySelector<HTMLElement>('[data-ouro-part="selected"]'))).click();
+    await frameUntil(() => canvasElement.ownerDocument.querySelector<HTMLElement>('[data-ouro-part="selected-details"][tabindex="0"]'));
   },
 };
 

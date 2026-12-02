@@ -157,6 +157,25 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("lets a keyboard reach and scroll long selected details", async () => {
+    const longLabel = "Lemon thyme from the garden ".repeat(40).trim();
+    await render(<Combobox label="Herbs" multiple items={[longLabel]} defaultValue={[longLabel]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const show = panel.querySelector<HTMLElement>('[data-ouro-part="selected"]')!;
+    await commands.tap('[data-ouro-part="selected"]');
+    const details = panel.querySelector<HTMLElement>("[data-ouro-combobox-selection-details]")!;
+    expect(details.getAttribute("role")).toBe("list");
+    expect(details.getAttribute("aria-label")).toBe("Selected");
+    await expect.poll(() => details.tabIndex).toBe(0);
+    show.focus();
+    await pressTab();
+    await pressTab();
+    expect(document.activeElement).toBe(details);
+    await userEvent.keyboard("{PageDown}");
+    await expect.poll(() => details.scrollTop).toBeGreaterThan(0);
+  });
+
   it("collapses selected details when a controlled selection is cleared and restored", async () => {
     let update!: (values: string[]) => void;
     function Picker() {
@@ -352,6 +371,17 @@ describe("Combobox on a phone", () => {
     expect(changed).toHaveBeenLastCalledWith([]);
     expect(input.value).toBe("di");
     expect(document.activeElement).toBe(input);
+    expect(panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
+  });
+
+  it("clears sheet selections without opening search when search was not focused", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(document.activeElement).not.toBe(input);
+    await commands.tap('[data-ouro-part="clear-selections"]');
+    await expect.poll(() => document.activeElement).toBe(panel);
     expect(panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
   });
 
@@ -551,7 +581,7 @@ describe("Combobox on a phone", () => {
     await commands.tap(TRIGGER);
     const panel = await opened();
     expect(page.getByRole("dialog").getByRole("button", { name: "Done" }).element()).toBeTruthy();
-    expect(panel.querySelector("[data-ouro-sheet-close]")).not.toBeNull();
+    expect(page.getByRole("dialog").getByRole("button", { name: "Close" }).element()).toBe(panel.querySelector("[data-ouro-sheet-close]"));
     await commands.tap("[data-ouro-sheet-close]");
     await expect.poll(sheet).toBeNull();
     expect(document.activeElement).toBe(host.querySelector(TRIGGER));

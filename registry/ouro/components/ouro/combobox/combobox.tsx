@@ -23,6 +23,7 @@ import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
+import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import {
   chipClass,
   chipRemoveClass,
@@ -230,8 +231,8 @@ export interface ComboboxBaseProps {
   onChange?: { 'Use <Combobox onValueChange={(value) => ...}>': never };
   /** Not a prop. Ouro UI uses `emptyLabel`: `<Combobox emptyLabel="No herbs">`. */
   noOptionsMessage?: { 'Use <Combobox emptyLabel="No herbs">': never };
-  /** Not a prop. The clear button shows whenever there is something to clear. */
-  isClearable?: { 'The clear button shows whenever there is a value': never };
+  /** Not a prop. Clear actions appear when there is something to clear. */
+  isClearable?: { 'Clear actions appear when there is something to clear': never };
 }
 
 /** A Combobox that picks one item: its value, or `null` when nothing is picked. */
@@ -612,7 +613,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
           onInputValueChange !== undefined && ["onInputValueChange is not a prop", "<Combobox onInputChange={(text) => …}>"],
           onChange !== undefined && ["onChange is not a prop", "<Combobox onValueChange={(value) => …}>"],
           noOptionsMessage !== undefined && ["noOptionsMessage is not a prop", `<Combobox emptyLabel="${String(noOptionsMessage)}">`],
-          isClearable !== undefined && ["isClearable is not a prop; the clear button shows whenever there is a value", "<Combobox>"],
+          isClearable !== undefined && ["isClearable is not a prop; clear actions appear when there is something to clear", "<Combobox>"],
           inputValue !== undefined &&
             !onInputChange && ["inputValue needs onInputChange, or the text can never change", "<Combobox inputValue={text} onInputChange={setText}>"],
         ]
@@ -897,6 +898,25 @@ function useCustomReset(ref: RefObject<HTMLInputElement | HTMLButtonElement | nu
   }, [ref, onReset]);
 }
 
+function SelectionDetails({ id, label, values, show }: { id: string; label: string; values: string[]; show: boolean }) {
+  const scrollRef = useKeyboardScrollable<HTMLUListElement>(true);
+  return (
+    <ul
+      ref={scrollRef}
+      id={id}
+      role="list"
+      aria-label={label}
+      data-ouro-control="combobox"
+      data-ouro-part="selected-details"
+      data-ouro-combobox-selection-details=""
+      hidden={!show}
+      className="m-0 max-h-28 list-none overflow-y-auto overscroll-contain break-words px-3 py-2 text-sm text-foreground outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
+    >
+      {values.map((selected, index) => <li key={index}>{selected}</li>)}
+    </ul>
+  );
+}
+
 /** A Combobox that picks one item or several, on Base UI Combobox. */
 function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
@@ -962,6 +982,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const resetInputRef = useRef<HTMLInputElement>(null);
   const searchClearRef = useRef<HTMLButtonElement>(null);
   const selectionClearRef = useRef<HTMLButtonElement>(null);
+  const searchFocusedBeforeClear = useRef(false);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // Combobox always passes its own handler, which calls the app's.
   const report = onValueChange as (value: string | string[] | null) => void;
@@ -1160,6 +1181,16 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       <BaseCombobox.Clear
         ref={selectionClearRef}
         tabIndex={0}
+        onPointerDown={() => {
+          if (sheet) searchFocusedBeforeClear.current = document.activeElement === resetInputRef.current;
+        }}
+        onClick={(event) => {
+          if (!sheet || event.detail === 0 || searchFocusedBeforeClear.current) return;
+          const panel = event.currentTarget.closest<HTMLElement>('[data-ouro="sheet"]');
+          queueMicrotask(() => {
+            if (panel?.isConnected && document.activeElement === resetInputRef.current) panel.focus({ preventScroll: true });
+          });
+        }}
         onFocus={() => setClearFocused(true)}
         onBlur={() => setClearFocused(false)}
         onKeyDown={(event) => {
@@ -1327,14 +1358,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               {selectionAction}
             </div>
             {multiple && !readOnly && selectedLabels.length > 0 && (
-              <ul
-                id={selectionDetailsId}
-                data-ouro-combobox-selection-details=""
-                hidden={!showSelections}
-                className="m-0 max-h-28 list-none overflow-y-auto overscroll-contain break-words px-3 py-2 text-sm text-foreground"
-              >
-                {selectedLabels.map((selected, index) => <li key={index}>{selected}</li>)}
-              </ul>
+              <SelectionDetails id={selectionDetailsId} label={selectedLabel} values={selectedLabels} show={showSelections} />
             )}
             {body(sheetListClass)}
           </SheetFrame>

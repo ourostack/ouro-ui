@@ -9,6 +9,7 @@
       {"part": "search-clear", "role": "button", "portal": true, "touch": true},
       {"part": "clear-selections", "role": "button", "portal": true},
       {"part": "selected", "role": "button", "portal": true, "touch": true},
+      {"part": "selected-details", "role": "list", "portal": true, "touch": true},
       {"part": "chip-remove", "role": "button", "portal": false},
       {"part": "hidden-input", "role": "textbox", "portal": false},
       {"part": "dismiss", "role": "button", "portal": false},
