@@ -8,35 +8,47 @@ final class PickerProof: XCTestCase {
         add(attachment)
     }
 
-    func testPickerTonesAndScrolling() throws {
+    func runPickerProof(full: Bool) throws {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         safari.activate()
         let web = safari.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 30), safari.debugDescription)
-        let react = web.buttons["React"]
+        func named(_ label: String) -> XCUIElement {
+            web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        let react = named("React")
         XCTAssertTrue(react.waitForExistence(timeout: 30), safari.debugDescription)
         react.tap()
-        let tone = web.buttons["Skin tone: Default"]
+        let tone = named("Skin tone: Default")
         XCTAssertTrue(tone.waitForExistence(timeout: 15), safari.debugDescription)
         capture("Picker open")
         tone.tap()
-        let light = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Light")).firstMatch
+        let light = named("Light")
         XCTAssertTrue(light.waitForExistence(timeout: 15), safari.debugDescription)
         capture("Tones open at top")
         light.tap()
-        let selected = web.buttons["Skin tone: Light"]
+        let selected = named("Skin tone: Light")
         XCTAssertTrue(selected.waitForExistence(timeout: 15), safari.debugDescription)
         selected.tap()
         XCTAssertTrue(light.waitForExistence(timeout: 15), safari.debugDescription)
         capture("Light tone selected")
-        let grid = web.buttons["think"]
-        if grid.exists {
+        if full {
+            let grid = named("think")
+            XCTAssertTrue(grid.waitForExistence(timeout: 15), safari.debugDescription)
             XCTAssertTrue(grid.isHittable, safari.debugDescription)
             let start = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             let end = start.withOffset(CGVector(dx: 0, dy: -65))
             start.press(forDuration: 0.1, thenDragTo: end)
-            XCTAssertTrue(web.buttons["star"].isHittable, safari.debugDescription)
+            XCTAssertTrue(named("star").isHittable, safari.debugDescription)
             capture("Scrolled grid with tones")
         }
+    }
+
+    func testFullPickerTonesAndScrolling() throws {
+        try runPickerProof(full: true)
+    }
+
+    func testSmallPickerTones() throws {
+        try runPickerProof(full: false)
     }
 }

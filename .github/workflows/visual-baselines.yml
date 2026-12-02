@@ -42,11 +42,13 @@ jobs:
             for size in full small; do
             xcrun simctl ui "$device" appearance "$system"
             small=""
-            if [ "$size" = "small" ]; then small="&small"; fi
+            test_name="testFullPickerTonesAndScrolling"
+            if [ "$size" = "small" ]; then small="&small"; test_name="testSmallPickerTones"; fi
             xcrun simctl openurl "$device" "http://127.0.0.1:4173/probes/native-picker/?theme=$system$small"
             result="$RUNNER_TEMP/picker-$system-$size.xcresult"
             test_status=0
             xcodebuild test -project PickerProof.xcodeproj -scheme PickerProof \
+              "-only-testing:PickerProof/PickerProof/$test_name" \
               -destination "platform=iOS Simulator,id=$device" -resultBundlePath "$result" \
               CODE_SIGNING_ALLOWED=NO || test_status=$?
             mkdir -p "$RUNNER_TEMP/picker-evidence/$system-$size"
