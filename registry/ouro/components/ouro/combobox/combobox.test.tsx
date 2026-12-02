@@ -425,6 +425,15 @@ describe("Combobox async", () => {
 });
 
 describe("Combobox multiple", () => {
+  it("updates a selected chip when its item's label changes", async () => {
+    const { host, rerender } = await render(
+      <Combobox label="Cheese" multiple items={[{ value: "brie", label: "Brie" }]} defaultValue={["brie"]} />,
+    );
+    expect(host.querySelector("[data-ouro-combobox-chip]")!.textContent).toContain("Brie");
+    await rerender(<Combobox label="Cheese" multiple items={[{ value: "brie", label: "Soft cheese" }]} defaultValue={["brie"]} />);
+    expect(host.querySelector("[data-ouro-combobox-chip]")!.textContent).toContain("Soft cheese");
+  });
+
   it("keeps the search clear at the trailing edge without growing the field", async () => {
     const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     host.style.maxWidth = "388px";
@@ -589,19 +598,25 @@ describe("Combobox multiple", () => {
 
   it("restores uncontrolled multiple selections when their form resets", async () => {
     const changed = vi.fn();
+    let cancel = false;
     const { host, button } = await render(
-      <form><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} /></form>,
+      <form onReset={(event) => { if (cancel) event.preventDefault(); }}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />
+        <button type="reset">Reset</button>
+      </form>,
     );
     await userEvent.click(button("Clear all selections")!);
     expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
-    await act(async () => host.querySelector("form")!.reset());
-    expect([...host.querySelectorAll("[data-ouro-combobox-chip]")].map((chip) => chip.textContent)).toEqual([
+    await userEvent.click(button("Reset")!);
+    await expect.poll(() => [...host.querySelectorAll("[data-ouro-combobox-chip]")].map((chip) => chip.textContent)).toEqual([
       expect.stringContaining("Basil"), expect.stringContaining("Mint"),
     ]);
     expect(changed.mock.calls).toEqual([[[]], [["Basil", "Mint"]]]);
     await userEvent.click(button("Clear all selections")!);
-    host.querySelector("form")!.addEventListener("reset", (event) => event.preventDefault(), { once: true });
-    await act(async () => host.querySelector("form")!.reset());
+    cancel = true;
+    await userEvent.click(button("Reset")!);
+    // Let the reset's post-dispatch task run before asserting that it did not restore.
+    await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
     expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
     expect(changed).toHaveBeenCalledTimes(3);
   });
@@ -871,6 +886,28 @@ describe("Combobox multiple", () => {
 });
 
 describe("Combobox allowCustomValue", () => {
+  it("honors a cancelled or uncancelled reset of typed text", async () => {
+    const changed = vi.fn();
+    let cancel = true;
+    const { input, button } = await render(
+      <form onReset={(event) => { if (cancel) event.preventDefault(); }}>
+        <Combobox label="Cuisine" allowCustomValue items={["Thai"]} defaultValue="Thai" onValueChange={changed} />
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, " food{Escape}");
+    await userEvent.click(button("Reset")!);
+    // Let the reset's post-dispatch task run before asserting that it did not restore.
+    await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+    expect(input.value).toBe("Thai food");
+    expect(changed).toHaveBeenLastCalledWith("Thai food");
+    cancel = false;
+    await userEvent.click(button("Reset")!);
+    await expect.poll(() => input.value).toBe("Thai");
+    expect(changed).toHaveBeenLastCalledWith("Thai");
+  });
+
   it("shows the end of long text on End in a right-to-left page, where the end is on the left", async () => {
     document.documentElement.dir = "rtl";
     try {
