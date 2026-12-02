@@ -28,6 +28,10 @@
     "summary": "A modal dialog a person can put away over a page that would strand them: blank behind it, or signed out with no way to sign in."
   },
   {
+    "rule": "empty-modal",
+    "summary": "An open dialog whose body holds nothing beyond its title and close control, or only fallback words such as an empty What's new; put the content in it, show named progress, or don't open it."
+  },
+  {
     "rule": "signed-out-empty",
     "summary": "A page marked signed out (data-ouro-session) that shows the empty state a signed-in person would see, such as All caught up."
   },
