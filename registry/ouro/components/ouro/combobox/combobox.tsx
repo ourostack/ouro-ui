@@ -915,7 +915,7 @@ function SelectionDetails({ id, label, values, show }: { id: string; label: stri
       data-ouro-part="selected-details"
       data-ouro-combobox-selection-details=""
       hidden={!show}
-      className="m-0 max-h-28 list-none overflow-y-auto overscroll-contain break-words px-3 py-2 text-sm text-foreground outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
+      className="m-0 max-h-24 list-none overflow-y-auto overscroll-contain break-words px-3 py-2 text-sm text-foreground outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
     >
       {values.map((selected, index) => <li key={index}>{selected}</li>)}
     </ul>
@@ -1209,7 +1209,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           aria-controls={selectionDetailsId}
           data-ouro-control="combobox"
           data-ouro-part="selected"
-          className="h-auto min-h-9 min-w-0 flex-1 shrink justify-start gap-1 px-2 py-1 whitespace-normal [&>[data-ouro-label]]:min-w-0"
+          className="h-auto min-h-9 min-w-0 flex-1 shrink justify-start gap-1 px-2 py-1 whitespace-normal"
           onClick={() => setShowSelections((shown) => !shown)}
         >
           <span data-ouro-combobox-selected="" className="line-clamp-1 min-w-0 flex-1 break-words text-start">
