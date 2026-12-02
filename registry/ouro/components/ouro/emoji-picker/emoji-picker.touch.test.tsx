@@ -28,6 +28,29 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker on a phone", () => {
+  it("keeps the visible emoji rows and search in place while choosing a tone", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const emoji = [categories[0]!.emoji[0]!, ...Array.from({ length: 23 }, (_, index) => ({ emoji: "😀", name: `face ${index}` }))];
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji }]} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const panel = () => document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]');
+    await expect.poll(() => panel()?.closest('[data-ouro="sheet"]')).toBeTruthy();
+    const sheet = panel()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    const cells = [...panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+    const scroller = cells[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const before = { height: scroller.getBoundingClientRect().height, search: search.getBoundingClientRect().top };
+    expect(cells[23]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+    await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+    expect(scroller.getBoundingClientRect().height).toBe(before.height);
+    expect(search.getBoundingClientRect().top).toBe(before.search);
+    expect(cells[23]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+  });
+
   it("keeps the skin tone button tappable at its edge when its size token is compact", async () => {
     const host = document.createElement("div");
     document.body.append(host);

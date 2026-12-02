@@ -863,7 +863,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
-      className="flex min-w-0 flex-1 flex-col gap-1"
+      className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
@@ -876,14 +876,11 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
         }
       }}
     >
-      <div className="flex min-w-0 justify-end">
-        <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
-      </div>
       <div
         ref={group}
         role="radiogroup"
         aria-label={labels.skinToneLabel}
-        className="flex min-h-ouro-10 min-w-0 items-center justify-between gap-1 pointer-coarse:min-h-ouro-11"
+        className="flex min-h-ouro-10 min-w-max max-w-full flex-1 items-center justify-between pointer-coarse:min-h-ouro-11"
         // Safari does not focus a pressed button; keep focus in the group until its click lands.
         onMouseDown={(event) => event.preventDefault()}
         onKeyDown={(event) => {
@@ -922,6 +919,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           </button>
         ))}
       </div>
+      <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
     </div>
   );
 }
@@ -1045,11 +1043,11 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "max-w-full")}
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" className="truncate">{expanded ? name : labels.skinToneLabel}</span>
+      <span aria-hidden="true" className={expanded ? "sr-only" : "truncate"}>{expanded ? name : labels.skinToneLabel}</span>
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -1201,15 +1199,11 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       <div
         className={cn(
           bodyClass,
-          "[--ouro-emoji-row:var(--ouro-size-10)] [--ouro-tone-row:calc(var(--ouro-size-10)+var(--spacing))]",
-          "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)] pointer-coarse:[--ouro-tone-row:calc(var(--ouro-size-11)+var(--spacing))]",
+          "[--ouro-emoji-row:var(--ouro-size-10)]",
+          "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
           barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
         )}
-        style={{
-          "--ouro-emoji-grid-h": choosingTone
-            ? `max(calc(${gridHeight} - var(--ouro-tone-row)), calc(var(--ouro-emoji-row) + 6 * var(--spacing) + 1px))`
-            : gridHeight,
-        } as CSSProperties}
+        style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
       >
         {barShown &&
           (searching ? (
