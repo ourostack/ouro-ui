@@ -1296,11 +1296,11 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
           "[--ouro-emoji-bar:var(--ouro-size-8)]",
           "pointer-coarse:[--ouro-emoji-bar:var(--ouro-size-11)]",
-          barShown ? "grid-rows-[auto_minmax(var(--ouro-emoji-grid-min),var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(var(--ouro-emoji-grid-min),var(--ouro-emoji-grid-h))]",
+          barShown ? "grid-rows-[auto_var(--ouro-emoji-rows)]" : "grid-rows-[var(--ouro-emoji-rows)]",
         )}
         style={{
           "--ouro-emoji-grid-min": gridHeight.minimum,
-          "--ouro-emoji-grid-h": gridHeight.height,
+          "--ouro-emoji-rows": `minmax(${gridHeight.minimum},${gridHeight.height})`,
           minHeight: barShown
             ? "calc(var(--ouro-emoji-grid-min) + var(--ouro-emoji-bar) + var(--spacing) + 1px + var(--ouro-gap-min))"
             : "var(--ouro-emoji-grid-min)",
