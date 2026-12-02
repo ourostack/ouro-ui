@@ -61,8 +61,9 @@ function Closing(props: Partial<Parameters<typeof Resizable>[0]>) {
   );
 }
 
-/** Drags a handle's center by (dx, dy) with a real mouse. */
+/** Drags a handle's center by (dx, dy) with a real mouse, once a spring back from an earlier drag has settled and the handle is back on its seat. */
 async function dragHandle(handle: HTMLElement, dx: number, dy: number) {
+  await expect.poll(() => handle.hasAttribute("data-ouro-settling")).toBe(false);
   const rect = handle.getBoundingClientRect();
   const x = rect.left + rect.width / 2;
   const y = rect.top + rect.height / 2;
@@ -409,6 +410,47 @@ describe("Resizable handle (window splitter)", () => {
     expect(getComputedStyle(screen.group).userSelect).toBe("none");
     await commands.pointerPress({ action: "up" });
     await expect.poll(() => screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
+  });
+
+  it("stretches the handle with resistance past the end of its range, and springs it back on release", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    // The editor's panel is at most 60% of 400px (240px): 150px past it is a drag the panels cannot follow.
+    await commands.drag({ from: [x, y], to: [x + 300, y], steps: 6, durationMs: 120, hold: true });
+    const stretched = Number.parseFloat(handle.style.translate);
+    expect(stretched).toBeGreaterThan(20);
+    expect(stretched).toBeLessThan(150);
+    expect(handle.getAttribute("aria-valuenow")).toBe("60");
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => handle.style.translate).toBe("");
+    expect(handle.getAttribute("aria-valuenow")).toBe("60");
+  });
+
+  it("stretches a handle between stacked panels along the stack", async () => {
+    const screen = await render(<Editor orientation="vertical" />, { height: 400 });
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    await commands.drag({ from: [x, y], to: [x, y + 400], steps: 6, durationMs: 120, hold: true });
+    expect(handle.style.translate).toMatch(/^0px [1-9]\d*(\.\d+)?px$/);
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => handle.style.translate).toBe("");
+  });
+
+  it("stretches the handle the way the pointer went when the layout is right to left", async () => {
+    const screen = await render(<Editor />, { dir: "rtl" });
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    await commands.drag({ from: [x, y], to: [x - 300, y], steps: 6, durationMs: 120, hold: true });
+    expect(Number.parseFloat(handle.style.translate)).toBeLessThan(-20);
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => handle.style.translate).toBe("");
   });
 
   it("follows the pointer that took the handle and ignores a second one", async () => {
@@ -1411,7 +1453,7 @@ describe("Resizable slide", () => {
   });
 
   it("slides nothing under reduced motion", async () => {
-    const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media }) as MediaQueryList);
+    const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);
     const screen = await render(tree(false));
     await settle();
