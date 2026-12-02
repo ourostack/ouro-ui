@@ -510,6 +510,42 @@ for (const path of ["./", "docs/button/"]) {
     // real clock: the sheet stays open until it is closed; no timer ends it.
     await expect(sheet(page)).toBeVisible();
   });
+
+  for (const width of [320, 360, 375, 390]) {
+    test(`at ${width}px /${path === "./" ? "" : path}'s menu keeps its title and tools separate`, async ({ page }) => {
+      await open(page, path);
+      await page.setViewportSize({ width, height: PHONE.height });
+      await openMenu(page);
+      const title = await sheet(page).getByRole("heading", { name: "Menu", exact: true }).evaluate((heading) => {
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        const box = range.getBoundingClientRect();
+        return { right: box.right, bottom: box.bottom };
+      });
+      const minimum = await sheet(page).evaluate((element) => {
+        const probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;width:var(--ouro-gap-min)";
+        element.append(probe);
+        const width = probe.getBoundingClientRect().width;
+        probe.remove();
+        return width;
+      });
+      const close = (await sheet(page).locator("[data-ouro-sheet-close]").boundingBox())!;
+      const below = (await (path === "./" ? sheet(page).getByRole("heading", { name: "Home", exact: true }) : sheet(page).getByRole("searchbox")).boundingBox())!;
+      const pills = sheet(page).getByRole("button", { name: /^(Search|Show X-ray)$/ });
+      expect(await pills.count()).toBeGreaterThan(0);
+      const chips = await Promise.all((await pills.all()).map(async (pill) => (await pill.locator("> span").boundingBox())!));
+      for (const [index, chip] of chips.entries()) {
+        expect(chip.y >= title.bottom
+          ? chip.y - title.bottom
+          : chip.x - title.right).toBeGreaterThanOrEqual(minimum);
+        expect(chip.y >= close.y + close.height || chip.x + chip.width <= close.x).toBe(true);
+        expect(chip.y + chip.height).toBeLessThanOrEqual(below.y);
+        const next = chips[index + 1];
+        if (next) expect(next.x - (chip.x + chip.width)).toBeGreaterThanOrEqual(minimum);
+      }
+    });
+  }
 }
 
 // A slow screen's moving fish once held WebKit's frames with the menu open over them until a press never came back (CI's
@@ -636,6 +672,15 @@ for (const path of ["./", "docs/button/"]) {
       // The pill's drawn chip (its child) ends above what comes under the title row.
       const chip = await box(pill.locator("> span"));
       expect(chip.y + chip.height).toBeLessThanOrEqual(below.y);
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--spacing", "5px");
+      document.documentElement.style.setProperty("--ouro-size-8", "40px");
+    });
+    const customizedClose = await box(sheet(page).locator("[data-ouro-sheet-close]"));
+    for (const pill of await pills.all()) {
+      const at = await box(pill);
+      expect(Math.abs(at.y + at.height / 2 - (customizedClose.y + customizedClose.height / 2))).toBeLessThanOrEqual(1);
     }
   });
 }
