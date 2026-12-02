@@ -32,7 +32,7 @@ export default function MomentDemo(): JSX.Element {
   }, [step]);
   const [title, description, label] = copy[step];
   return (
-    <div className="w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground">
+    <div className="w-full max-w-lg rounded-ouro-xl border border-border bg-card text-card-foreground">
       <Moment
         headingLevel={2}
         kind={step}

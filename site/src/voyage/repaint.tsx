@@ -107,7 +107,7 @@ function DiveWindow({ corners }: { corners?: string | undefined }): JSX.Element 
             <dd className="m-0 flex flex-wrap gap-1.5">
               <span className="sr-only">Background, primary, accent, highlight and border</span>
               {["bg-background", "bg-primary", "bg-accent", "bg-chart-3", "bg-border"].map((color) => (
-                <span key={color} aria-hidden="true" className={`size-5 rounded-md ring-1 ring-foreground/15 ${color}`} />
+                <span key={color} aria-hidden="true" className={`size-5 rounded-ouro-md ring-1 ring-foreground/15 ${color}`} />
               ))}
             </dd>
           </dl>
@@ -307,7 +307,7 @@ export function Repaint(): JSX.Element {
                 }}
               />
             </div>
-            <pre className="site-mono m-0 w-full max-w-xl overflow-x-auto rounded-lg bg-muted px-5 py-4 text-sm leading-relaxed" data-site-maker-css="">
+            <pre className="site-mono m-0 w-full max-w-xl overflow-x-auto rounded-ouro-lg bg-muted px-5 py-4 text-sm leading-relaxed" data-site-maker-css="">
               <code>{makerCss(accent, radius)}</code>
             </pre>
             <Button variant="outline" tone="secondary" onClick={() => void copyText(makerCss(accent, radius), "Copied your paint", "Paste it after your theme's CSS, and the parts pick up the new colour.")}>
