@@ -1431,8 +1431,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
                 { left: outer.left, right: outer.left + bl!.x, top: outer.bottom - bl!.y, bottom: outer.bottom },
               );
             }
-            const measure = (area: Item["rect"]) => {
-              if (!inRing) return Math.min(area.right - area.left, area.bottom - area.top);
+            const measure = (area: Item["rect"], paint?: (x: number, y: number) => boolean) => {
+              if (!inRing && !paint) return Math.min(area.right - area.left, area.bottom - area.top);
               const columns = Math.ceil((area.right - area.left) * 2);
               const rows = Math.ceil((area.bottom - area.top) * 2);
               const dx = (area.right - area.left) / columns;
@@ -1441,11 +1441,27 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               for (let column = 0; column < columns; column++) for (let row = 0; row < rows; row++) {
                 const x = area.left + (column + 0.5) * dx;
                 const y = area.top + (row + 0.5) * dy;
-                if (!inRing(x, y)) continue;
+                if ((inRing && !inRing(x, y)) || (paint && !paint(x, y))) continue;
                 minX = Math.min(minX, x); maxX = Math.max(maxX, x);
                 minY = Math.min(minY, y); maxY = Math.max(maxY, y);
               }
               return minX === Infinity ? 0 : Math.min(maxX - minX + dx, maxY - minY + dy);
+            };
+            const surfaceShape = (item: Item) => {
+              if (item.kind !== "surface" || item.el.getClientRects().length !== 1) return undefined;
+              for (let node: Element | null = item.el; node && node !== document.documentElement; node = node.parentElement) {
+                const style = getComputedStyle(node);
+                if (style.transform !== "none" || !["", "none"].includes(style.rotate) ||
+                  !["", "none"].includes(style.scale) || style.perspective !== "none") return undefined;
+              }
+              const style = getComputedStyle(item.el);
+              const box = rectOf(item.el);
+              const scaleX = item.el instanceof HTMLElement && item.el.offsetWidth ? box.width / item.el.offsetWidth : 1;
+              const scaleY = item.el instanceof HTMLElement && item.el.offsetHeight ? box.height / item.el.offsetHeight : 1;
+              const radii = radiiOf(style, box, scaleX, scaleY);
+              if (!radii.some(({ x, y }) => x > 0 && y > 0)) return undefined;
+              const shapes = cornerShapes(style);
+              return (x: number, y: number) => withinShape(x, y, box, radii, shapes);
             };
             for (let ancestor = owner.parentElement; ancestor; ancestor = ancestor.parentElement) {
               if (!visible(ancestor)) continue;
@@ -1456,9 +1472,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             }
             for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
+              const paint = surfaceShape(item);
               const measured = bands.map((band) => intersection(intersection(band, item.rect), clip))
                 .filter((area) => area.right - area.left > 0.5 && area.bottom - area.top > 0.5)
-                .map((area) => ({ area, crossing: measure(area) }))
+                .map((area) => ({ area, crossing: measure(area, paint) }))
                 .filter(({ crossing }) => crossing > 0.5);
               const crossings = measured.map(({ area }) => area);
               const crossing = Math.max(0, ...measured.map(({ crossing }) => crossing));

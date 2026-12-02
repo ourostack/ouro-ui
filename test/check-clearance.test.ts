@@ -1370,6 +1370,29 @@ i</span>
     },
   );
 
+  it("measures a rounded surface against the focus ring by its paint, not its empty corners", () => {
+    const page = render(`
+      <style>#surface-ring:focus-visible { outline:2px solid blue; outline-offset:0 }</style>
+      <button id="surface-ring" style="position:relative;width:120px;height:48px;padding:0;border:0;border-radius:20px">
+        <span id="round-surface" style="position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;background:red"></span>
+      </button>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#surface-ring"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLButtonElement>("#surface-ring")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const surface = page.querySelector<HTMLElement>("#round-surface")!;
+    const rings = (focusOnly: boolean) => findOverlaps({ clearance: true, currentOnly: true, focusOnly })
+      .filter(({ element, detail }) => /round-surface.*surface-ring/.test(element) && detail.includes("focus ring"));
+    for (const focusOnly of [false, true]) {
+      expect(rings(focusOnly)).toEqual([]);
+      surface.style.borderRadius = "0";
+      expect(rings(focusOnly)).not.toEqual([]);
+      surface.style.borderRadius = "50%";
+      surface.style.left = "-4px";
+      expect(rings(focusOnly)).not.toEqual([]);
+      surface.style.left = "0";
+    }
+  });
+
   it("keeps a scroller's content behind its sibling focus overlay while finding paint above it", () => {
     const page = render(`
       <style>#scroll-focus:focus-visible + #scroll-ring { outline:2px solid blue; outline-offset:-2px }</style>
