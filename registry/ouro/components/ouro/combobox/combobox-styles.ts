@@ -143,14 +143,14 @@ const triggerClass =
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "not-disabled:active:bg-accent/60 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 " +
   "data-placeholder:text-muted-foreground [&>span]:truncate [&_svg]:shrink-0 [&_svg]:text-muted-foreground " +
-  "group-has-[[data-ouro-combobox-clear]]/combobox-field:[&>span]:me-10";
+  "has-[+button]:[&>span]:me-10";
 
 /**
  * The field on a phone: the button, with the clear button over its end, before the chevron.
  *
  * @internal
  */
-const sheetFieldClass = "group/combobox-field relative min-w-0";
+const sheetFieldClass = "relative min-w-0";
 
 /**
  * The field on a phone with `multiple`: the button under the chips, which grows a row at a
@@ -158,7 +158,7 @@ const sheetFieldClass = "group/combobox-field relative min-w-0";
  *
  * @internal
  */
-const sheetChipsFieldClass = "group/combobox-field relative grid min-w-0 [--ouro-control-h:calc(var(--spacing)*11)]";
+const sheetChipsFieldClass = "relative grid min-w-0 [--ouro-control-h:calc(var(--spacing)*11)]";
 
 /**
  * The button under a phone's chips: the field's whole box, so a tap anywhere but a remove

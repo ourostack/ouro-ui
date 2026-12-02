@@ -319,6 +319,30 @@ describe("Combobox on a phone", () => {
     expect(host.querySelectorAll(TRIGGER)).toHaveLength(2);
     expect(host.querySelector("button[data-ouro-combobox-clear]")).toBeNull();
     expect(host.querySelector("[data-ouro-combobox-chip-remove]")).toBeNull();
+    const value = host.querySelector<HTMLElement>(`${TRIGGER} > span`)!;
+    expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps a single value clear of its exiting action in %s", async (direction) => {
+    const longText = "An exceptionally long herb name that reaches the clear button";
+    const host = await render(
+      <div dir={direction}>
+        <Combobox label="Herb" items={[longText]} defaultValue={longText} placeholder={longText} />
+      </div>,
+    );
+    host.style.setProperty("--ouro-duration-press", "2s");
+    const trigger = host.querySelector<HTMLElement>(TRIGGER)!;
+    const value = trigger.querySelector<HTMLElement>(":scope > span")!;
+    const clear = () => host.querySelector<HTMLButtonElement>("button[data-ouro-combobox-clear]");
+    expect(clear()).not.toBeNull();
+    expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBeGreaterThan(0);
+
+    await commands.tap("button[data-ouro-combobox-clear]");
+    expect(trigger.textContent).toContain(longText);
+    expect(clear()).not.toBeNull();
+    expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBeGreaterThan(0);
+    await expect.poll(clear).toBeNull();
+    expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
   });
 
   it("clears a single pick with a clear button beside the field, by tap or from the keyboard", async () => {
