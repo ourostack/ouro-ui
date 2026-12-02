@@ -1212,7 +1212,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           className="h-auto min-h-9 min-w-0 flex-1 shrink justify-start gap-1 px-2 py-1 whitespace-normal [&>[data-ouro-label]]:min-w-0"
           onClick={() => setShowSelections((shown) => !shown)}
         >
-          <span data-ouro-combobox-selected="" className="line-clamp-1 min-w-0 flex-1 break-words text-start">
+          <span data-ouro-combobox-selected="" className="min-w-0 flex-1 truncate text-start">
             {selectedLabel}: {selectedLabels.join(", ")}
           </span>
           <span aria-hidden="true" className={cn("shrink-0", showSelections && "rotate-180")}><ChevronIcon /></span>
