@@ -578,6 +578,41 @@
 @utility ouro-composer-clip {
   clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
 }
+/* Inline context actions share one selector instead of repeating it for each spacing utility. */
+@utility ouro-inline-context {
+  & :is([data-ouro="link"], [data-ouro="button"]) {
+    margin-inline: var(--spacing) calc(var(--spacing) * 2);
+    max-width: calc(100% - 3 * var(--spacing));
+    padding-inline: calc(var(--spacing) * 0.5);
+    padding-block: var(--spacing);
+    vertical-align: top;
+    line-height: calc(var(--spacing) * 5);
+    outline-offset: 0px;
+  }
+  & [data-ouro="link"] {
+    display: inline-block;
+    box-sizing: border-box;
+    text-underline-offset: 2px;
+  }
+  & [data-ouro="link"]:focus-visible {
+    outline-color: var(--ring);
+  }
+  & [data-ouro="button"] {
+    margin-block: 0px;
+    justify-content: flex-start;
+    text-align: start;
+  }
+  & [data-ouro="button"][data-variant="plain"] {
+    border-width: 0px;
+    font-weight: var(--font-weight-normal);
+    text-decoration-line: underline;
+  }
+  & :is([data-ouro="link"], [data-ouro="button"] > [data-ouro-label]) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 @utility ouro-rich-gap {
   margin-top: max(var(--ouro-gap-min), var(--spacing) * 2);
 }

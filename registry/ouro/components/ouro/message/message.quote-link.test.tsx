@@ -30,6 +30,28 @@ function minimumSpacing(host: HTMLElement) {
   return minimum;
 }
 
+function paintedRight(text: string, font: string) {
+  const scale = 8;
+  const origin = 10;
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d")!;
+  context.font = font;
+  canvas.width = Math.ceil(context.measureText(text).width + origin * 2) * scale;
+  canvas.height = 40 * scale;
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  context.font = font;
+  context.fillText(text, origin, 30);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  let right = -1;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = right + 1; x < canvas.width; x++) {
+      if (pixels[(y * canvas.width + x) * 4 + 3]! > 0) right = x;
+    }
+  }
+  if (right < 0) throw new Error("The context label painted no pixels");
+  return (right + 1) / scale - origin;
+}
+
 async function focusByKeyboard(element: HTMLElement) {
   const start = document.createElement("button");
   start.dataset["testHarness"] = "";
@@ -398,6 +420,30 @@ describe("Message quote link", () => {
     expect(link.scrollWidth).toBeGreaterThan(link.clientWidth);
   });
 
+  it("keeps a long thread link inside its context without a box-sizing reset", async () => {
+    const style = document.createElement("style");
+    style.textContent = "@layer base { a { box-sizing: content-box; } }";
+    document.head.append(style);
+    try {
+      const host = await render(
+        <Message variant="chat" role="user" name="Robin Vale" quote={{
+          author: "Fern Moss",
+          excerpt: "The lanterns arrive at noon.",
+          context: <>Replied in thread: <Link href="#delivery" inline>Lantern delivery plans for Friday morning</Link></>,
+        }} />,
+      );
+      host.style.width = "180px";
+      const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+      const link = context.querySelector<HTMLElement>("a")!;
+      expect(getComputedStyle(link).boxSizing).toBe("border-box");
+      await focusByKeyboard(link);
+      const reach = parseFloat(getComputedStyle(link).outlineWidth) + parseFloat(getComputedStyle(link).outlineOffset);
+      expect(link.getBoundingClientRect().right + reach).toBeLessThanOrEqual(context.getBoundingClientRect().right);
+    } finally {
+      style.remove();
+    }
+  });
+
   it("truncates a long thread action without shortening its accessible name", async () => {
     const title = "Lantern delivery plans for FridaySupercalifragilisticexpialidocious";
     const host = await render(
@@ -483,18 +529,20 @@ describe("Message quote link", () => {
         <Message variant="chat" role="user" name="Robin Vale" quote={{ author: "Fern Moss", excerpt: "The lanterns arrive at noon.", context: context(<Button size="inline" variant="plain">{title}</Button>) }} />
       </>,
     );
-    host.style.width = "220px";
-    const positions = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-quote-context]")].map((element) => {
-      const control = element.querySelector<HTMLElement>("a, button")!;
-      const text = document.createTreeWalker(control, NodeFilter.SHOW_TEXT).nextNode()!;
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const box = range.getClientRects()[0]!;
-      const parent = element.getBoundingClientRect();
-      return { x: box.left - parent.left, y: box.top - parent.top };
-    });
-    expect(Math.abs(positions[0]!.x - positions[1]!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(positions[0]!.y - positions[1]!.y)).toBeLessThanOrEqual(1);
+    for (let width = 180; width <= 300; width++) {
+      host.style.width = `${width}px`;
+      const positions = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-quote-context]")].map((element) => {
+        const control = element.querySelector<HTMLElement>("a, button")!;
+        const text = document.createTreeWalker(control, NodeFilter.SHOW_TEXT).nextNode()!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const box = range.getClientRects()[0]!;
+        const parent = element.getBoundingClientRect();
+        return { x: box.left - parent.left, y: box.top - parent.top };
+      });
+      expect(Math.abs(positions[0]!.x - positions[1]!.x), `${width}px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(positions[0]!.y - positions[1]!.y), `${width}px`).toBeLessThanOrEqual(1);
+    }
   });
 
   it("aligns the context label with the quote and keeps a short link close to the label", async () => {
@@ -610,8 +658,9 @@ describe("Message quote link", () => {
   });
 
   it.each([
-    ["link", "short"], ["link", "long"], ["action", "short"], ["action", "long"],
-  ] as const)("keeps a %s thread control's %s-label focus ring clear of adjacent text", async (kind, length) => {
+    ["link", "short", " "], ["link", "long", " "], ["action", "short", " "], ["action", "long", " "],
+    ["link", "short", ""], ["action", "short", ""],
+  ] as const)("keeps a %s thread control's %s-label focus ring clear of adjacent text with separator %j", async (kind, length, separator) => {
     await commands.emulateMedia({ forcedColors: "active" });
     try {
       const title = length === "short" ? "Delivery" : "Lantern delivery plans for Friday morning";
@@ -619,23 +668,29 @@ describe("Message quote link", () => {
         <Message variant="chat" role="user" name="Robin Vale" quote={{
           author: "Fern Moss",
           excerpt: "The lanterns arrive at noon.",
-          context: <>Replied in thread: {kind === "link"
+          context: <>{"Replied in thread:" + separator}{kind === "link"
             ? <Link href="#delivery" inline>{title}</Link>
             : <Button size="inline" variant="plain">{title}</Button>}</>,
         }} />,
       );
-      host.style.width = "220px";
+      host.style.width = "600px";
       const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
       const control = context.querySelector<HTMLElement>("a, button")!;
       const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
       const prefix = document.createRange();
       prefix.selectNodeContents(context.firstChild!);
+      prefix.setEnd(context.firstChild!, context.firstChild!.textContent!.trimEnd().length);
       const minimum = minimumSpacing(host);
       await focusByKeyboard(control);
+      const labelBox = prefix.getBoundingClientRect();
+      const labelStyle = getComputedStyle(context);
+      const font = `${labelStyle.fontStyle} ${labelStyle.fontWeight} ${labelStyle.fontSize} ${labelStyle.fontFamily}`;
+      const labelInk = { left: labelBox.left, right: labelBox.left + paintedRight(context.firstChild!.textContent!.trimEnd(), font), top: labelBox.top, bottom: labelBox.bottom };
       const css = getComputedStyle(control);
       const grow = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
       expect(css.outlineStyle).toBe("solid");
-      const neighbours = [["context label", prefix.getBoundingClientRect()], ["quote", quote.getBoundingClientRect()]] as const;
+      expect(control.getBoundingClientRect().top).toBeLessThan(labelBox.bottom);
+      const neighbours = [["context label", labelInk], ["quote", quote.getBoundingClientRect()]] as const;
       for (const fragment of control.getClientRects()) {
         const ring = {
           left: fragment.left - grow, top: fragment.top - grow,

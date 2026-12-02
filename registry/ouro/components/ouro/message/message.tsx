@@ -1308,7 +1308,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   const day = quoteDay(quote);
   const body = (
     <>
-      <span aria-hidden="true" data-ouro-message-quote-bar="" className={cn("w-0.5 shrink-0 self-stretch rounded-full forced-colors:bg-[Highlight]", primaryBubble ? "bg-foreground/70" : "bg-primary/70")} />
+      <span aria-hidden="true" data-ouro-message-quote-bar="" className="w-0.5 shrink-0 self-stretch rounded-full bg-primary/70 forced-colors:bg-[Highlight]" />
       {quote.avatar}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="sr-only">{quote.label ?? (day ? <>Reply to {quote.author}, {day.node}</> : `Reply to ${quote.author}`)}: </span>
@@ -1326,7 +1326,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
         </span>
       </span>
       {(quote.href !== undefined || onOpen) && (
-        <svg data-ouro-message-quote-affordance="" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0 self-center text-foreground/70 forced-colors:stroke-current forced-colors:text-inherit rtl:rotate-180">
+        <svg data-slot="message-quote-affordance" data-ouro-message-quote-affordance="" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0 self-center text-foreground/70 forced-colors:stroke-current forced-colors:text-inherit rtl:rotate-180">
           <path d="m8 5 5 5-5 5" />
         </svg>
       )}
@@ -1369,14 +1369,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
       <div
         data-slot="message-quote-context"
         data-ouro-message-quote-context=""
-        className={cn(
-          "-m-3 min-w-0 overflow-hidden break-words p-3 text-xs leading-7 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] decoration-current/40 decoration-1 underline-offset-2",
-          "[&_:is([data-ouro=link],[data-ouro=button])]:me-2 [&_:is([data-ouro=link],[data-ouro=button])]:ms-1 [&_:is([data-ouro=link],[data-ouro=button])]:max-w-[calc(100%-3*var(--spacing))] [&_:is([data-ouro=link],[data-ouro=button])]:px-0.5 [&_:is([data-ouro=link],[data-ouro=button])]:py-1 [&_:is([data-ouro=link],[data-ouro=button])]:align-top [&_:is([data-ouro=link],[data-ouro=button])]:leading-5 [&_:is([data-ouro=link],[data-ouro=button])]:outline-offset-0",
-          "[&_[data-ouro=link]]:inline-block [&_[data-ouro=link]]:box-border [&_[data-ouro=link]]:truncate [&_[data-ouro=link]]:underline-offset-2 [&_[data-ouro=link]]:focus-visible:outline-ring",
-          "[&_[data-ouro=button]]:my-0 [&_[data-ouro=button]]:justify-start [&_[data-ouro=button]]:text-start",
-          "[&_[data-ouro=button][data-variant=plain]]:font-normal [&_[data-ouro=button][data-variant=plain]]:underline",
-          "[&_[data-ouro=button]>[data-ouro-label]]:truncate",
-        )}
+        className="ouro-inline-context -m-3 min-w-0 overflow-hidden break-words p-3 text-xs leading-7 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] decoration-current/40 decoration-1 underline-offset-2"
       >
         {quote.context}
       </div>
