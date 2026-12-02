@@ -33,5 +33,12 @@ createRoot(document.getElementById("root")!).render(
       items={["Basil", "Chives", "Dill", "Mint", "Oregano"]}
       defaultValue={["Basil", "Mint"]}
     />
+    <Combobox
+      label="Tags"
+      multiple
+      allowCustomValue
+      items={["Weeknight", "Vegan"]}
+      customValueLabel={() => "Add as a new tag"}
+    />
   </main>,
 );

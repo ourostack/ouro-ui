@@ -59,4 +59,28 @@ final class PickerProof: XCTestCase {
         XCTAssertFalse(web.buttons["Remove Basil"].exists, safari.debugDescription)
         capture("Mint selected and sheet closed")
     }
+
+    func testCustomTagWithSoftwareKeyboard() throws {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.activate()
+        let web = safari.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30), safari.debugDescription)
+        let trigger = web.otherElements.matching(NSPredicate(format: "label == %@", "Tags")).element(boundBy: 1)
+        XCTAssertTrue(trigger.waitForExistence(timeout: 30), safari.debugDescription)
+        trigger.tap()
+        let input = web.textFields.matching(NSPredicate(format: "label CONTAINS %@", "Tags")).firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 15), safari.debugDescription)
+        input.tap()
+        XCTAssertTrue(safari.keyboards.firstMatch.waitForExistence(timeout: 15), safari.debugDescription)
+        input.typeText("Picnic")
+        let option = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add as a new tag")).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Custom tag before selection")
+        option.tap()
+        let done = web.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 15), safari.debugDescription)
+        done.tap()
+        XCTAssertTrue(web.buttons["Remove Picnic"].waitForExistence(timeout: 15), safari.debugDescription)
+        capture("Custom tag selected")
+    }
 }
