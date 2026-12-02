@@ -3927,6 +3927,27 @@ test("Docs pin's pull request body asks no one for anything, since the workflow 
   assert.equal(result.output.number, "7");
 });
 
+test("Docs pin tries the pull request's create again after a server error, and goes on without auto-merge when there is no person's token", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
+  const dir = scratchDir("ouro-docs-pin-retry-");
+  writeFileSync(join(dir, "c"), "0");
+  const gh = `gh() {
+  printf 'gh %s\\n' "$*" >> "$LOG"
+  case "$*" in
+    "pr list"*) ;;
+    "pr create"*) n=$(cat "${dir}/c"); echo $((n + 1)) > "${dir}/c"; [ "$n" -ge 2 ] ;;
+    "pr view"*) echo 9 ;;
+    "issue list"*) ;;
+  esac
+}`;
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", ARM_TOKEN: "", ISSUE_TOKEN: "actions" });
+  assert.equal(result.status, 0, result.stdout);
+  const calls = readFileSync(join(dir, "gh.log"), "utf8");
+  assert.equal((calls.match(/^gh pr create /gm) ?? []).length, 3);
+  assert.doesNotMatch(calls, /pr merge/);
+  assert.equal(result.output.number, "9");
+});
+
 test("Docs pin, Core pin and Kit pin enqueue its pull request with a person's token, and without one leaves it out of the queue and says so in one issue", () => {
 for (const [file, who] of [["docs-pin.yml", "Docs pin"], ["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pin"]]) {
   const pin = workflow(file).split("\n  pin:\n")[1];
