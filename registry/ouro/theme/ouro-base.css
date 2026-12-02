@@ -389,9 +389,10 @@
 
 /* Keyboard-only focus rings. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. It never reaches a ring that a keyboard drew. */
 @supports selector(:focus-visible) {
-  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-focus]:focus-visible,
-  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
-  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible) {
+  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):is(
+    [data-ouro-pressed-focus]:focus-visible,
+    [data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible, > * > :is(input, textarea):focus-visible, > * > * > :is(input, textarea):focus-visible)
+  ) {
     outline-style: none;
   }
   .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
@@ -535,8 +536,9 @@
    as a top background layer over the padding box, so it is painted on the control itself and no pseudo-element. The text colour
    is opaque, so the two composite to what one wash over the whole border box paints. At rest the control paints no gradient, so a
    contrast checker such as axe can read its label against its background. --ouro-state is registered, so a change of state fades
-   over --ouro-duration-fast. Under the squircle fallback the border's layer overlaps the padding box by --sq-seam along the corner
-   arcs, so a wash would paint twice there; the wash shrinks that overlap to 0.6px, measured as the largest that leaves no story worse. */
+   over --ouro-duration-fast. Under the squircle fallback the border's layer overlaps the padding box along the corner arcs, so
+   the wash paints there too. A border that is flat or transparent paints its own colour in the layer (--sq-bc), so the tint is
+   drawn once; a translucent outline border (bdw, which sets --sq-w) keeps the state mix in the layer and a thinner overlap (--sq-seam). */
 @property --ouro-state {
   syntax: "<percentage>";
   inherits: false;
@@ -545,18 +547,20 @@
 @utility state-layer {
   border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
 }
+@utility bdw {
+  --ouro-bg: #0000;
+  --ouro-bd: color-mix(in oklab, var(--ouro-tone) 80%, #0000);
+  --sq-w: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
+  --sq-seam: var(--sq-p, 0.6px);
+  @media (min-resolution: 2dppx) {
+    --sq-p: 0px;
+  }
+}
 @utility state-wash {
   /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
   background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
   background-clip: padding-box, border-box;
-  --sq-seam: 0.6px;
-  --sq-seam-pressed: 0.6px;
-  @media (min-resolution: 2dppx) {
-    --sq-seam-pressed: 0px;
-  }
-  &:active {
-    --sq-seam: var(--sq-seam-pressed);
-  }
+  --sq-bc: var(--sq-w, var(--ouro-bd));
 }
 /* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;

@@ -6,7 +6,10 @@ import { Text } from "@/registry/ouro/components/ouro/text/text";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
-/** A themed frame. It follows the page's scheme (the `.dark` class on the root). */
+/**
+ * A themed frame. It follows the page's scheme (the `.dark` class on the root). It clips its corners, so below the sm
+ * breakpoint, where the menu button sits at its edge, it insets the content so the ring clears the rounded corner.
+ */
 function Surface({ children, height }: { children: ReactNode; height?: number }) {
   return (
     <div
@@ -19,7 +22,7 @@ function Surface({ children, height }: { children: ReactNode; height?: number })
         height,
       }}
     >
-      {children}
+      <div className="h-full max-sm:p-2">{children}</div>
     </div>
   );
 }

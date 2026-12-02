@@ -434,7 +434,7 @@ export function Card(props: CardProps): JSX.Element {
       className: cn(
         // A card with a backdrop doesn't clip: the backdrop clips itself, so its text and controls repaint without a clip.
         "relative isolate flex min-w-0 list-none flex-col",
-        backdrop ? "overflow-visible" : "overflow-hidden",
+        backdrop || variant === "plain" ? "overflow-visible" : "overflow-hidden",
         variants[variant],
         rootSizes[variant][size],
         linked && linkRoot,

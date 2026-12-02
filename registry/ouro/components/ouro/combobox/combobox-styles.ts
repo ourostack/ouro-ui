@@ -13,6 +13,7 @@ export {
   sheetChipsTriggerClass,
   sheetFieldClass,
   sheetInputClass,
+  sheetItemClass,
   sheetListClass,
   statusClass,
   triggerClass,
@@ -34,7 +35,7 @@ const chipsGroupClass =
   "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-2 py-2 ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] pe-3 cursor-text " +
   "min-h-(--ouro-control-h) [--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid data-[ouro-pressed-within]:has-[input:focus-visible]:outline-none " +
+  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
   "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] " +
   "has-[input[aria-invalid=true]]:border-destructive has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50 " +
   "dark:bg-input/30";
@@ -108,13 +109,17 @@ const itemClass =
   "relative box-border grid min-h-ouro-11 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-ouro-sm px-2 py-1.5 " +
   "text-base leading-5 outline-ring -outline-offset-2 select-none sm:pointer-fine:min-h-8 sm:pointer-fine:text-sm " +
   "data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:outline-2 data-highlighted:outline-solid " +
-  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:outline-none " +
-  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:bg-transparent " +
-  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:text-inherit " +
   "not-data-disabled:active:bg-accent not-data-disabled:active:text-accent-foreground " +
   // Forced colours drop the fill, so the highlight takes the system's pair; its own outline still shows the option apart.
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
+
+/** A sheet option hides the keyboard highlight while the last interaction was a press. @internal */
+const sheetItemClass =
+  itemClass +
+  " [[data-ouro-pressed-within]_&]:outline-none" +
+  " [[data-ouro-pressed-within]_&]:bg-transparent" +
+  " [[data-ouro-pressed-within]_&]:text-inherit";
 
 /**
  * The line that says nothing matched.
@@ -143,14 +148,14 @@ const triggerClass =
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "not-disabled:active:bg-accent/60 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 " +
   "data-placeholder:text-muted-foreground [&>span]:truncate [&_svg]:shrink-0 [&_svg]:text-muted-foreground " +
-  "group-has-[[data-ouro-combobox-clear]]/combobox-field:[&>span]:me-10";
+  "has-[+button]:[&>span]:me-10";
 
 /**
  * The field on a phone: the button, with the clear button over its end, before the chevron.
  *
  * @internal
  */
-const sheetFieldClass = "group/combobox-field relative min-w-0";
+const sheetFieldClass = "relative min-w-0";
 
 /**
  * The field on a phone with `multiple`: the button under the chips, which grows a row at a
@@ -158,7 +163,7 @@ const sheetFieldClass = "group/combobox-field relative min-w-0";
  *
  * @internal
  */
-const sheetChipsFieldClass = "group/combobox-field relative grid min-w-0 [--ouro-control-h:calc(var(--spacing)*11)]";
+const sheetChipsFieldClass = "relative grid min-w-0 [--ouro-control-h:calc(var(--spacing)*11)]";
 
 /**
  * The button under a phone's chips: the field's whole box, so a tap anywhere but a remove

@@ -94,7 +94,8 @@ describe("ToggleGroup overflow scroll", () => {
     expect(row.scrollWidth).toBeGreaterThan(row.clientWidth);
     const rowHeight = row.getBoundingClientRect().height;
     const toggleHeight = toggles[0]!.getBoundingClientRect().height;
-    expect(rowHeight).toBeLessThanOrEqual(toggleHeight + 2);
+    // The row pads 4px a side, so a focused toggle's ring fits.
+    expect(rowHeight).toBeLessThanOrEqual(toggleHeight + 2 + 8);
   });
 
   it("brings the last toggle fully into view when End moves focus to it", async () => {
