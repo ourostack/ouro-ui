@@ -87,6 +87,36 @@ describe("Combobox on a phone", () => {
     )).toBe(true);
   });
 
+  it.each(["custom", "remote"] as const)("shows a complete %s selection that is not in the results", async (mode) => {
+    const longLabel = "Lemon thyme from the garden ".repeat(40).trim();
+    function Picker() {
+      const [query, setQuery] = useState("");
+      return mode === "custom" ? (
+        <Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={[longLabel]} />
+      ) : (
+        <Combobox label="Herbs" multiple defaultValue={["long"]} items={query ? [] : [{ value: "long", label: longLabel }]} inputValue={query} onInputChange={setQuery} resultsFor={query} />
+      );
+    }
+    await render(<Picker />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    if (mode === "remote") await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "mint");
+    const show = panel.querySelector<HTMLElement>('[data-ouro-part="selected"]')!;
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    await commands.tap('[data-ouro-part="selected"]');
+    expect(show.getAttribute("aria-expanded")).toBe("true");
+    const details = panel.querySelector<HTMLElement>("[data-ouro-combobox-selection-details]")!;
+    expect(details.textContent).toContain(longLabel);
+    expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
+    expect(details.getBoundingClientRect().height).toBeGreaterThan(40);
+    expect(details.closest<HTMLElement>("[data-ouro-sheet-content]")!.scrollHeight).toBeGreaterThan(
+      details.closest<HTMLElement>("[data-ouro-sheet-content]")!.clientHeight,
+    );
+    await commands.tap('[data-ouro-part="selected"]');
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    expect(details.hidden).toBe(true);
+  });
+
   it("does not draw a keyboard outline on an option when a tap opened the sheet", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
     await commands.tap(TRIGGER);
