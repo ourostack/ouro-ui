@@ -1045,7 +1045,7 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 px-2 pointer-coarse:h-ouro-11", expanded && "max-w-full")}
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "max-w-full")}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}

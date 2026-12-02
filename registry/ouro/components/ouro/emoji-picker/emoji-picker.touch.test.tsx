@@ -1,6 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { EmojiPicker, type EmojiPickerCategory } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -28,6 +28,39 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker on a phone", () => {
+  it("keeps the skin tone button tappable at its edge when its size token is compact", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    document.body.style.setProperty("--ouro-size-11", "32px");
+    try {
+      await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={categories} presentation="popover" trigger={<Button>React</Button>} onSelect={() => {}} />));
+      await userEvent.click(host.querySelector("button")!);
+      const tone = () => document.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]');
+      await expect.poll(tone).not.toBeNull();
+      const popover = tone()!.closest<HTMLElement>('[data-ouro="popover"]')!;
+      await expect.poll(() => !popover.hasAttribute("data-starting-style") && popover.getAnimations({ subtree: true }).length === 0).toBe(true);
+      const rect = tone()!.getBoundingClientRect();
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + 2;
+      expect(document.elementFromPoint(x, y)?.closest('[data-ouro-part="skin-tone"]')).toBe(tone());
+      try {
+        await commands.touchStep({ type: "touchStart", x, y });
+      } finally {
+        await commands.touchStep({ type: "touchEnd" });
+      }
+      await expect.poll(() => document.querySelectorAll('[data-ouro-part="tone"]').length).toBe(6);
+      const expanded = tone()!.getBoundingClientRect();
+      expect(expanded.height).toBeGreaterThanOrEqual(44);
+      expect(expanded.width).toBeGreaterThanOrEqual(44);
+    } finally {
+      document.body.style.removeProperty("--ouro-size-11");
+    }
+  });
+
   it("keeps each emoji, category and tone 44px to a finger at a compact --spacing", async () => {
     const host = document.createElement("div");
     document.body.append(host);
