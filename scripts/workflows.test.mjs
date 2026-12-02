@@ -60,7 +60,7 @@ const pnpmFold = new RegExp(
   "gm",
 );
 const installFold = new RegExp(
-  String.raw`^ {6}- (?:(if: .*)\n {8})?id: install\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true\n(?: {6}#.*\n)* {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: .*\n(?: {6}#.*\n)* {6}- if: steps\.install\.outcome == 'failure'\n {8}run: pnpm i --frozen-lockfile\n`,
+  String.raw`^ {6}- (?:(if: .*)\n {8})?id: install\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true\n(?: {6}#.*\n)* {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: .*\n(?: {6}#.*\n)* {6}- if: steps\.install\.outcome == 'failure'\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile\n`,
   "gm",
 );
 // A setup-node that restores the pnpm cache: its first try, warning and retry (#2194), folded back into the one step.
@@ -345,7 +345,7 @@ test("every pnpm setup and dependency install in a workflow that reports a requi
         const [install, installWarning, installRetry] = steps.slice(index, index + 3);
         assert.match(install, /\n {8}continue-on-error: true$/m, `${file}: the first install must not fail the job:\n${install}`);
         assert.match(installWarning, /^ {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: echo "::warning title=pnpm install failed::/, `${file}: the warning before the install retry:\n${installWarning}`);
-        assert.match(installRetry, /^ {6}- if: steps\.install\.outcome == 'failure'\n {8}run: pnpm i --frozen-lockfile$/m, `${file}: the install retry runs only after a failed first install:\n${installRetry}`);
+        assert.match(installRetry, /^ {6}- if: steps\.install\.outcome == 'failure'\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile$/m, `${file}: the install retry runs only after a failed first install:\n${installRetry}`);
       }
     }
     assert.ok(setupJobs > 0, `${file} sets pnpm up`);
@@ -1993,6 +1993,15 @@ test("the full-suite fallback runs in shards, in the same Playwright image, runn
   assert.equal(runStep(passed, { BROWSER: "success" }).status, 0);
   for (const result of ["failure", "cancelled", "skipped"]) assert.equal(runStep(passed, { BROWSER: result }).status, 1, result);
   assert.match(stepScript(coverage, "Browser test coverage"), /node scripts\/test-impact\.mjs coverage /);
+});
+
+test("a stalled design install times out before its retry, and the retry is bounded too", () => {
+  const raw = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const design = raw.split("\n  design:\n")[1].split("\n  ci:\n")[0];
+  assert.match(design, /- id: install\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true/);
+  assert.match(design, /- if: steps\.install\.outcome == 'failure'\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile/);
+  const retry = design.split(/\n(?= {6}- )/).find((step) => /- if: steps\.install\.outcome == 'failure'/.test(step));
+  assert.doesNotMatch(retry, /continue-on-error:/);
 });
 
 test("the design shards run Ouro check on the site at a phone's, a laptop's and a 4K screen's size, light and dark, and a gated finding fails the ci check", () => {
