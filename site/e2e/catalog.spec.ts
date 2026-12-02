@@ -680,6 +680,40 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
   expect(verdict.failures, "each docs page's CSS, gzip bytes").toEqual([]);
 });
 
+test("the home and story pages keep their styles without other pages' island CSS", async ({ page }) => {
+  const full = buildManifest()["src/voyage/voyage-tailwind.css"]?.file;
+  if (!full) throw new Error("The client build has no full voyage stylesheet");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/", "/nautilus/"]) {
+    await page.goto(path);
+    await expect(page.locator("html[data-site-ready]")).toBeAttached();
+    await expect(page.locator('link[rel="stylesheet"][href*="/voyage-"]'), `${path} loads its voyage styles in one sheet`).toHaveCount(1);
+    await page.evaluate(() => document.fonts.ready);
+    const styles = () => page.evaluate(() => {
+      const properties = ["display", "position", "width", "height", "color", "background-color", "background-image", "border", "padding", "margin", "gap", "font", "outline", "overflow", "transform", "grid-template-columns"];
+      const read = (element: Element, pseudo?: string) => {
+        const computed = getComputedStyle(element, pseudo);
+        return properties.map((property) => computed.getPropertyValue(property));
+      };
+      return [...document.querySelectorAll("body *")].map((element) => {
+        const before = getComputedStyle(element, "::before").content;
+        const after = getComputedStyle(element, "::after").content;
+        return [element.tagName, read(element), before === "none" || before === "normal" ? null : read(element, "::before"),
+          after === "none" || after === "normal" ? null : read(element, "::after")];
+      });
+    });
+    const before = await styles();
+    await page.locator('link[href*="/voyage-start-"]').evaluate((link, href) => new Promise<void>((resolve, reject) => {
+      link.addEventListener("load", () => resolve(), { once: true });
+      link.addEventListener("error", () => reject(new Error(`Could not load ${href}`)), { once: true });
+      (link as HTMLLinkElement).href = href;
+    }), `/${full}`);
+    expect(await styles(), `${path} resolves the same styles as the full voyage build`).toEqual(before);
+  }
+  await page.goto("/ax/");
+  await expect(page.locator('link[href*="/voyage-full-"]')).toBeAttached();
+});
+
 test("catalog previews keep their styles without unrelated demo CSS", async ({ page }) => {
   const sheet = buildManifest()["src/docs/full.css"]?.file;
   if (!sheet) throw new Error("The client build has no full docs stylesheet");
