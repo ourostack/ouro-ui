@@ -397,7 +397,7 @@
   [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
     outline: none;
   }
-  [data-ouro-pressed-within] [data-ouro-sheet-item] {
+  [data-ouro-pressed-within] [data-ouro-sheet-item]:not(:active) {
     outline: none;
     background: transparent;
     color: inherit;
