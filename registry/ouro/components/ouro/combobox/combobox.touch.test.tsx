@@ -118,7 +118,7 @@ describe("Combobox on a phone", () => {
     const show = panel.querySelector<HTMLElement>('[data-ouro-part="selected"]')!;
     expect(show.getAttribute("aria-expanded")).toBe("false");
     await commands.tap('[data-ouro-part="selected"]');
-    expect(show.getAttribute("aria-expanded")).toBe("true");
+    await expect.poll(() => show.getAttribute("aria-expanded")).toBe("true");
     const details = panel.querySelector<HTMLElement>("[data-ouro-combobox-selection-details]")!;
     expect(details.textContent).toContain(longLabel);
     expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
@@ -126,8 +126,11 @@ describe("Combobox on a phone", () => {
     expect(details.scrollHeight).toBeGreaterThan(details.clientHeight);
     const detailsBox = details.getBoundingClientRect();
     const x = (detailsBox.left + detailsBox.right) / 2;
+    let scrollEnded = false;
+    details.addEventListener("scrollend", () => { scrollEnded = true; }, { once: true });
     await commands.touchDrag({ from: [x, detailsBox.bottom - 12], to: [x, detailsBox.top + 12], steps: 8, durationMs: 300 });
     await expect.poll(() => details.scrollTop).toBeGreaterThan(0);
+    await expect.poll(() => scrollEnded).toBe(true);
     const result = mode === "custom"
       ? [...panel.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.includes("Mint"))!
       : [...panel.querySelectorAll<HTMLElement>("*")].find((item) => item.textContent === "No results" && !item.firstElementChild)!;
@@ -136,7 +139,7 @@ describe("Combobox on a phone", () => {
     expect(box.top).toBeGreaterThanOrEqual(viewport.top);
     expect(box.bottom).toBeLessThanOrEqual(viewport.bottom);
     await commands.tap('[data-ouro-part="selected"]');
-    expect(show.getAttribute("aria-expanded")).toBe("false");
+    await expect.poll(() => show.getAttribute("aria-expanded")).toBe("false");
     expect(details.hidden).toBe(true);
   });
 
