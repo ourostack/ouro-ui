@@ -72,7 +72,7 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     const summary = panel.querySelector<HTMLElement>("[data-ouro-combobox-selected]")!;
     const search = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(getComputedStyle(summary).getPropertyValue("-webkit-line-clamp")).toBe("2");
+    expect(getComputedStyle(summary).getPropertyValue("-webkit-line-clamp")).toBe("1");
     expect(summary.scrollHeight).toBeGreaterThan(summary.clientHeight);
     expect(summary.textContent).toContain(longLabel);
     expect(summary.hasAttribute("tabindex")).toBe(false);
@@ -176,6 +176,9 @@ describe("Combobox on a phone", () => {
     expect(chipLabels(host)).toEqual(["Basil", "Mint"]);
     await userEvent.type(input, "mi");
     await pressTab();
+    await pressTab();
+    expect(document.activeElement).toBe(panel.querySelector('[data-ouro-part="selected"]'));
+    expect(document.activeElement?.getAttribute("aria-expanded")).toBe("false");
     await pressTab();
     expect(document.activeElement?.textContent).toBe("Clear all selections");
     expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");

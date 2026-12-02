@@ -1131,7 +1131,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
-    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 py-[max(calc(var(--spacing)*1.5),calc(4px+var(--spacing)*0.5))] ps-3" : "border-t border-solid border-border p-2")}>
+    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-[max(calc(var(--spacing)*1.5),calc(4px+var(--spacing)*0.5))] pb-1 ps-3" : "border-t border-solid border-border p-2")}>
       {sheet && selectedLabels.length > 0 && (
         <Button
           variant="plain"
@@ -1144,7 +1144,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           className="h-auto min-h-9 min-w-0 flex-1 shrink justify-start gap-1 px-2 py-1 text-start whitespace-normal [&>[data-ouro-label]]:min-w-0"
           onClick={() => setShowSelections((shown) => !shown)}
         >
-          <span data-ouro-combobox-selected="" className="line-clamp-2 min-w-0 flex-1 break-words">
+          <span data-ouro-combobox-selected="" className="line-clamp-1 min-w-0 flex-1 break-words">
             {selectedLabel}: {selectedLabels.join(", ")}
           </span>
           <span aria-hidden="true" className={cn("shrink-0", showSelections && "rotate-180")}><ChevronIcon /></span>
