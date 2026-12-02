@@ -2004,6 +2004,15 @@ test("a stalled design install times out before its retry, and the retry is boun
   assert.doesNotMatch(retry, /continue-on-error:/);
 });
 
+test("a stalled e2e install leaves time for its bounded retry and fails if that retry fails", () => {
+  const raw = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const shard = raw.split("\n  e2e-shard:\n")[1].split("\n  sweep-shard:\n")[0];
+  assert.match(shard, /- id: install\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true/);
+  assert.match(shard, /- if: steps\.install\.outcome == 'failure'\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile/);
+  const retry = shard.split(/\n(?= {6}- )/).find((step) => /- if: steps\.install\.outcome == 'failure'/.test(step));
+  assert.doesNotMatch(retry, /continue-on-error:/);
+});
+
 test("the design shards run Ouro check on the site at a phone's, a laptop's and a 4K screen's size, light and dark, and a gated finding fails the ci check", () => {
   const jobs = ciJobs();
   const block = jobs.design;
