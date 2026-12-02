@@ -1,0 +1,1 @@
+- Ouro testing: let overlapping accessibility audits finish one at a time, so one scan does not change another's measurements.
