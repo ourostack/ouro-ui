@@ -190,6 +190,36 @@ describe("Combobox on a phone", () => {
     await expect.poll(() => details.scrollTop).toBeGreaterThan(0);
   });
 
+  it("keeps selected details open when another option is picked", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    await commands.tap('[data-ouro-part="selected"]');
+    await expect.poll(() => panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("true");
+    await userEvent.click(page.getByRole("option", { name: "Mint" }));
+    expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows no search clear and no selected details until there is a query or a selection", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    expect(panel.querySelector('[data-ouro-part="search-clear"]')).toBeNull();
+    expect(panel.querySelector("[data-ouro-combobox-selection-details]")).toBeNull();
+    await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "di");
+    expect(panel.querySelector('[data-ouro-part="search-clear"]')).not.toBeNull();
+  });
+
+  it("gives a single picker's sheet no selected details and no multiple-field search clear", async () => {
+    await render(<Combobox label="Herb" items={herbs} defaultValue="Basil" />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "di");
+    expect(panel.querySelector("[data-ouro-combobox-selection-details]")).toBeNull();
+    expect(panel.querySelector('[data-ouro-part="selected"]')).toBeNull();
+    expect(panel.querySelector('[data-ouro-part="search-clear"]')).toBeNull();
+  });
+
   it("collapses selected details when a controlled selection is cleared and restored", async () => {
     let update!: (values: string[]) => void;
     function Picker() {
@@ -612,6 +642,13 @@ describe("Combobox on a phone", () => {
     expect(host.querySelector("[data-ouro-combobox-chip-remove]")).toBeNull();
     const value = host.querySelector<HTMLElement>(`${TRIGGER} > span`)!;
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
+    host.querySelectorAll(TRIGGER)[1]!.setAttribute("data-probe", "");
+    await commands.tap("[data-probe]");
+    const panel = await opened();
+    await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "di");
+    expect(panel.querySelector("[data-ouro-combobox-selection-details]")).toBeNull();
+    expect(panel.querySelector('[data-ouro-part="selected"]')).toBeNull();
+    expect(panel.querySelector('[data-ouro-part="search-clear"]')).toBeNull();
   });
 
   it.each(["ltr", "rtl"] as const)("keeps a single value clear of its exiting action in %s", async (direction) => {

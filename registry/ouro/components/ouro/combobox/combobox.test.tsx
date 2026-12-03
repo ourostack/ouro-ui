@@ -885,6 +885,26 @@ describe("Combobox multiple", () => {
     await expect.poll(popup).toBeNull();
   });
 
+  it("closes the popup when Tab moves focus straight out of the field", async () => {
+    const { input } = await render(<><Combobox label="Herbs" items={herbs} /><button type="button">Next</button></>);
+    await userEvent.click(input);
+    expect(popup()).not.toBeNull();
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Next");
+    await expect.poll(popup).toBeNull();
+  });
+
+  it("keeps the popup open when Shift+Tab returns from selection clear to the input", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(input);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(popup()).not.toBeNull();
+  });
+
   it("returns focus to the input when Escape closes selection clear", async () => {
     const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
     await userEvent.click(input);
