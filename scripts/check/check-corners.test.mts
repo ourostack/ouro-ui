@@ -73,6 +73,8 @@ test("corner checks run by default without dropping the nested-frame gate", asyn
   assert.ok(normal.findings.some((finding) => finding.page === "/legacy.html" && finding.rule === "corners-nest"));
   assert.ok(normal.findings.some((finding) => finding.page === "/nested.html" && finding.rule === "corners-nest"));
   assert.ok(normal.findings.some((finding) => finding.page === "/paint.html" && finding.rule === "squircle-paint"));
+  const waived = await check({ ...options, pages: "paint.html", config: { skipPaint: { "/paint.html": "a page of hundreds of squircles" } }, out: dir("corner-skip-paint") });
+  assert.ok(!waived.findings.some((finding) => finding.rule === "squircle-paint"));
   assert.doesNotMatch(summary(normal), /corner checks were not run on every visit/i);
   assert.match(handoff(normal), /corners do not nest/);
 

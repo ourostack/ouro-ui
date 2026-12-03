@@ -187,6 +187,10 @@ interface Gate {
   measure?: Record<string, string>;
   // Kept for configs from the opt-in release; corner checks now run by default.
   cornerChecks?: true;
+  // Pages whose painted-corner scan (squircle-paint) is skipped, each with the reason: the scan screenshots every squircle
+  // on the page, so a page with hundreds of them can cost minutes a visit. A waiver of last resort; the page still gets
+  // every other rule, including the nested-corner check.
+  skipPaint?: Record<string, string>;
   // The host window's corner radius, in CSS pixels, when its edge lies outside the page.
   windowRadius?: number;
   // The host window's bounds in viewport CSS pixels, when its edges differ from the viewport.
@@ -1195,7 +1199,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       try {
-        shown.push(...(await page.evaluate(findSquirclePaint)));
+        if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
       /* node:coverage disable */
       } catch {
         // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
@@ -1825,11 +1829,14 @@ async function readJson<T>(file: string): Promise<T> {
 }
 
 // What is wrong with a config's press and state settings, which JSON leaves unchecked: a string would read as its letters.
-function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, windowRadius, windowBounds, windowInsets }: Gate): string | null {
+function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets }: Gate): string | null {
   const waived = Object.entries(waive ?? {}).find(([, rules]) => Object.hasOwn(Object(rules), "blurry-image"));
   if (waived)
     return `"waive" > "${waived[0]}" waives blurry-image, which cannot be waived: remove it, and give each picture it reports a larger source, or a srcset whose largest file covers its drawn width at 2x.`;
   if (cornerChecks !== undefined && cornerChecks !== true) return '"cornerChecks" takes true; omit it now that corner checks run by default.';
+  if (skipPaint !== undefined && !(typeof skipPaint === "object" && skipPaint !== null && !Array.isArray(skipPaint) &&
+    Object.values(skipPaint).every((reason) => typeof reason === "string" && reason.trim() !== "")))
+    return '"skipPaint" takes pages, each with the reason its painted-corner scan is skipped, such as {"/docs/guardrails/": "its hundreds of squircles take minutes to scan"}.';
   if (windowRadius !== undefined && !(typeof windowRadius === "number" && Number.isFinite(windowRadius) && windowRadius >= 0)) return '"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels.';
   if (windowBounds !== undefined && windowRadius === undefined) return '"windowBounds" also needs "windowRadius".';
   if (windowInsets !== undefined && windowRadius === undefined) return '"windowInsets" also needs "windowRadius".';

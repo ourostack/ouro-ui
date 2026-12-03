@@ -371,6 +371,12 @@ For a native squircle window that extends beyond the viewport, also give `window
 { "windowRadius": 48, "windowInsets": { "top": 52, "right": 0, "bottom": 0, "left": 0 } }
 ```
 
+A page whose hundreds of squircles take minutes to scan can skip the painted-corner scan with `skipPaint`, which names each page and the reason; the page still gets every other rule, the nested-corner check included.
+
+```json
+{ "skipPaint": { "/docs/guardrails/": "its hundreds of squircles take minutes to scan" } }
+```
+
 An in-page host of `findSquirclePaint` supplies `window.__ouroPaintCapture(clip)`. The clip's `{x, y, width, height}` is the visible rectangle in viewport CSS pixels; return a base64 PNG or data URL covering exactly that rectangle. CSS-pixel and device-pixel captures both work, but captures of the same clip must have the same pixel dimensions. Ouro check supplies this capture for Playwright.[^check-paint-capture]
 
 ### States reached by presses
