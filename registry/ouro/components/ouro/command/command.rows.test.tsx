@@ -154,6 +154,31 @@ describe("Command rows", () => {
     }
   });
 
+  it("keeps an auto-height box's room from its CSS max-height as results narrow and widen, cut to whole pixels", async () => {
+    await page.viewport(1280, 900);
+    // An app that lets the palette be as tall as what it holds: the box follows its content up to a max-height.
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; padding-bottom: 8px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(40, false);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      const first = parseFloat(box.style.maxHeight);
+      expect(Number.isInteger(first)).toBe(true);
+      expect(first).toBeLessThanOrEqual(300 - 8);
+      expect(first).toBeGreaterThan(300 - 8 - 60);
+      const search = page.getByRole("combobox");
+      await userEvent.type(search, "Place 39");
+      await expect.poll(() => box.style.maxHeight).toBe("");
+      // The box shrank to one row; widening the results again gives back the room its max-height allows, not that one row.
+      await userEvent.clear(search);
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBe(first);
+    } finally {
+      style.remove();
+    }
+  });
+
   it("never ends the list on a group heading with none of its rows, at any height", async () => {
     const items = Array.from({ length: 20 }, (_, index) => ({
       label: `Group ${index}`,
