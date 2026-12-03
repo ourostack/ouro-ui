@@ -309,6 +309,27 @@ describe("Combobox on a phone", () => {
     expect(chipLabels(host)).toEqual(["Basil"]);
   });
 
+  it.each([
+    ["Combobox", { defaultValue: ["Basil", "Mint"] }],
+    ["the app", { value: ["Basil", "Mint"] }],
+  ])("clears a sheet's selections by pointer when %s owns them", async (_owner, owned) => {
+    const changed = vi.fn();
+    await render(<Combobox label="Herbs" multiple items={herbs} {...owned} onValueChange={changed} />);
+    await commands.tap(TRIGGER);
+    await opened();
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }));
+    expect(changed).toHaveBeenLastCalledWith([]);
+  });
+
+  it("clears a sheet's custom chips by pointer", async () => {
+    const changed = vi.fn();
+    await render(<Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={["Mint", "Odd"]} onValueChange={changed} />);
+    await commands.tap(TRIGGER);
+    await opened();
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }));
+    expect(changed).toHaveBeenLastCalledWith([]);
+  });
+
   it("keeps keyboard-highlighted options below the sticky search while scrolling upward", async () => {
     await rotate(390, 445);
     await render(<Combobox label="Spices" multiple items={many} defaultValue={["Spice 1"]} />);

@@ -997,12 +997,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectionClearRef = useRef<HTMLButtonElement>(null);
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
   const searchFocusedBeforeClear = useRef(false);
-  const focusBeforeSearchClear = useRef<HTMLElement | null>(null);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
-  const markSheetSearch = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return;
-    const scroller = element.closest<HTMLElement>("[data-ouro-sheet-content]");
-    if (!scroller) throw new Error("Combobox sheet search needs its scrollable sheet content");
+  // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
+  const markSheetSearch = useCallback((element: HTMLDivElement) => {
+    const scroller = element.closest<HTMLElement>("[data-ouro-sheet-content]")!;
     const update = () => {
       scroller.style.scrollPaddingTop = `calc(${element.getBoundingClientRect().height}px + var(--ouro-gap-min))`;
     };
@@ -1059,11 +1057,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const clearSearch = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setPending(null);
     setTyped("");
-    if (!sheet || event.detail === 0 || focusBeforeSearchClear.current === resetInputRef.current) {
+    if (!sheet || event.detail === 0 || searchFocusedBeforeClear.current) {
       resetInputRef.current?.focus();
-    } else if (document.activeElement === event.currentTarget) {
-      const previous = focusBeforeSearchClear.current;
-      (previous?.isConnected ? previous : event.currentTarget.closest<HTMLElement>('[data-ouro="sheet"]'))?.focus({ preventScroll: true });
     }
   };
   const finishPending = useEffectEvent(() => {
@@ -1245,7 +1240,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         onKeyDown={(event) => {
           if (sheet || event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
           if (event.shiftKey) event.preventDefault();
-          (searchClearRef.current ?? resetInputRef.current)?.focus();
+          searchClearRef.current?.focus();
           if (!event.shiftKey) setOpen(false);
         }}
         render={<Button variant="plain" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections" className={sheet ? undefined : "justify-start ps-7"}><span>{clearLabel}</span></Button>}
@@ -1402,13 +1397,13 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               ) : undefined
             }
           >
-            <div ref={markSheetSearch} data-ouro-combobox-search="" className={sheetInputClass}>
+            <div ref={markSheetSearch as RefCallback<HTMLDivElement>} data-ouro-combobox-search="" className={sheetInputClass}>
               <div ref={markDismiss} data-ouro-input-group="" className={groupClass}>
                 {input(inputClass, { "aria-label": label })}
                 {multiple && !readOnly && currentText !== "" && (
                   <span data-slot="combobox-end" className={endSlotClass}>
                     <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onPointerDown={() => {
-                      focusBeforeSearchClear.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                      searchFocusedBeforeClear.current = document.activeElement === resetInputRef.current;
                     }} onFocus={() => setClearFocused(true)} onBlur={() => setClearFocused(false)} />
                   </span>
                 )}

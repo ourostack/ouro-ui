@@ -667,6 +667,32 @@ describe("Combobox multiple", () => {
     expect(changed).toHaveBeenCalledTimes(3);
   });
 
+  it("resets to no selections without a default, and leaves selections already back at the default", async () => {
+    const changed = vi.fn();
+    const form = (defaultValue?: string[]) => (
+      <form>
+        <Combobox label="Herbs" multiple items={herbs} {...(defaultValue ? { defaultValue } : {})} onValueChange={changed} />
+        <button type="reset">Reset</button>
+      </form>
+    );
+    const first = await render(form());
+    await userEvent.type(first.input, "Bas");
+    await userEvent.click(page.getByRole("option", { name: "Basil" }));
+    expect(first.host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(1);
+    await userEvent.click(first.button("Reset")!);
+    await expect.poll(() => first.host.querySelectorAll("[data-ouro-combobox-chip]").length).toBe(0);
+    expect(changed).toHaveBeenLastCalledWith([]);
+    changed.mockClear();
+    const second = await render(form(["Basil"]));
+    await userEvent.click(second.button("Clear all selections")!);
+    await userEvent.type(second.input, "Bas");
+    await userEvent.click(page.getByRole("option", { name: "Basil" }));
+    changed.mockClear();
+    await userEvent.click(second.button("Reset")!);
+    await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("keeps cleared selections when a later document listener cancels a reset", async () => {
     const changed = vi.fn();
     const { host, button } = await render(
