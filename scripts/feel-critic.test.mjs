@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { batchFrames, parseItems, toFindings, recall, critique, principles, promptFor, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { scratchDir } from './scratch.mjs';
+
+const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+const frame = (id, source = 's1') => ({ id, source, input: 'in', file: `${id}.jpg`, atMs: 0 });
+
+test('every rubric class has an id, a title and a question', () => {
+  assert.ok(RUBRIC.classes.length >= 10);
+  for (const c of RUBRIC.classes) assert.ok(c.id && c.title && c.ask, c.id);
+  assert.equal(new Set(RUBRIC.classes.map((c) => c.id)).size, RUBRIC.classes.length);
+});
+
+test("the critic reads its principles from Ouro's design craft, and the prompt carries them", () => {
+  const craft = principles();
+  assert.match(craft, /Find the one thing/);
+  assert.doesNotMatch(craft, /\]\(|\[\^/);
+  assert.ok(promptFor([frame('s1-f001')], { craft }).includes('Find the one thing'));
+  const dir = scratchDir('critic-guide-');
+  fs.writeFileSync(path.join(dir, 'g.md'), '# Guide\n');
+  assert.throws(() => principles(path.join(dir, 'g.md')), /Judge a screen/);
+});
+
+test('batches overlap by one frame and never mix recordings', () => {
+  const frames = [...Array.from({ length: 10 }, (_, i) => frame(`s1-f${i + 1}`)), frame('s2-f1', 's2')];
+  const b = batchFrames(frames, 4).map((x) => x.map((f) => f.id));
+  assert.deepEqual(b, [['s1-f1', 's1-f2', 's1-f3', 's1-f4'], ['s1-f4', 's1-f5', 's1-f6', 's1-f7'], ['s1-f7', 's1-f8', 's1-f9', 's1-f10'], ['s2-f1']]);
+});
+
+test('the answer is read from a fenced or bare array', () => {
+  assert.deepEqual(parseItems('Here:\n```json\n[{"a":1}]\n```'), [{ a: 1 }]);
+  assert.deepEqual(parseItems('[{"a":2}]'), [{ a: 2 }]);
+  assert.equal(parseItems('nothing'), null);
+});
+
+test('findings that cite a frame not shown, or an unknown class, are dropped and counted', () => {
+  const batch = [frame('s1-f001'), frame('s1-f002')];
+  const { findings, rejected } = toFindings([
+    { class: 'clipping', title: 't', frames: ['s1-f002', 'nope'], observation: 'text cut' },
+    { class: 'clipping', frames: ['s9-f001'], observation: 'invented' },
+    { class: 'made-up', frames: ['s1-f001'], observation: 'x' },
+    { class: 'other', suggestedClass: 'new-thing', frames: ['s1-f001'], observation: 'y' },
+  ], batch);
+  assert.equal(rejected, 2);
+  assert.deepEqual(findings.map((f) => [f.class, f.frames]), [['clipping', ['s1-f002']], ['other', ['s1-f001']]]);
+  assert.equal(findings[0].detector, 'overflow');
+  assert.equal(findings[1].suggestedClass, 'new-thing');
+});
+
+test('recall counts expectations a finding matches and says which it missed', () => {
+  const findings = [{ class: 'missing-separator', title: 'no divider', measured: 'the panes share one surface', step: 's1-f001' }, { class: 'clipping', title: 'c', measured: 'z', step: 's1-f002' }];
+  const r = recall(findings, [{ id: 'sep', text: 'separator' }, { id: 'boot', text: 'boot' }], [{ id: 'sep', findings: [1, 9], note: 'same' }, { id: 'boot', findings: [] }]);
+  assert.equal(r.recall, 0.5);
+  assert.deepEqual(r.missed.map((m) => m.id), ['boot']);
+  assert.equal(r.unmatchedFindings, 1);
+});
+
+test('a recording is reviewed end to end by a model command, and a failed batch is incomplete, never clean', { skip: !haveFfmpeg }, async () => {
+  const dir = scratchDir('critic-');
+  const video = path.join(dir, 'made-up.mp4');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=6', '-pix_fmt', 'yuv420p', video]).status, 0);
+  const fake = path.join(dir, 'model.mjs');
+  fs.writeFileSync(fake, `import fs from 'node:fs';
+const imgs = process.env.OURO_FEEL_CRITIC_IMAGES.split('\\n');
+if (!process.env.OURO_FEEL_CRITIC_IMAGES) { process.stdout.write('[{"id":"sep","findings":[1]}]'); process.exit(0); }
+const id = imgs[1].match(/([^/]+)\\.jpg$/)[1];
+if (imgs.length < 2) process.exit(1);
+process.stdout.write('[{"class":"missing-separator","title":"No divider","frames":["' + id + '"],"observation":"panes share one surface","fix":"add a 1px divider","confidence":0.8}]');
+`);
+  const out = path.join(dir, 'out');
+  const { report, findings } = await critique({ inputs: [video], out, everyMs: 1000, batchSize: 3, cmd: `node ${fake}`, concurrency: 1, expect: [{ id: 'sep', text: 'separator' }] });
+  assert.ok(report.frames.length >= 5);
+  assert.ok(findings.length >= 2);
+  assert.equal(report.recall.recall, 1);
+  assert.equal(report.incomplete, false);
+  const lines = fs.readFileSync(path.join(out, 'critic-findings.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(lines.every((l) => l.check === 'critic' && l.pass === false && fs.existsSync(path.join(out, l.evidence))));
+  assert.ok(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8').includes('Recall'));
+  const bad = await critique({ inputs: [video], out: path.join(dir, 'bad'), everyMs: 1000, cmd: 'exit 1', concurrency: 1 });
+  assert.equal(bad.report.incomplete, true);
+  assert.match(fs.readFileSync(path.join(dir, 'bad/critic-summary.md'), 'utf8'), /not a clean review/);
+});
+
+test('the CLI exits 2 with no input and 3 for an unanswered review', { skip: !haveFfmpeg }, async () => {
+  assert.equal(await main([]), 2);
+  const dir = scratchDir('critic-cli-');
+  const video = path.join(dir, 'v.mp4');
+  spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=5:duration=2', '-pix_fmt', 'yuv420p', video]);
+  assert.equal(await main([video, '--out', path.join(dir, 'o'), '--cmd', 'exit 1']), 3);
+});
