@@ -336,8 +336,8 @@
   },
   "ourostack/gatefold": {
     "OuroButton": {
-      "commit": "5f754154ed8537e74f4ac6863f55d6d1c422113c",
-      "at": "2026-12-03T10:22:01.187Z",
+      "commit": "c51dce5b73bea3858f0675b9e704f531428a62e2",
+      "at": "2026-12-03T11:20:44.040Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -347,8 +347,8 @@
       ]
     },
     "OuroToast": {
-      "commit": "5f754154ed8537e74f4ac6863f55d6d1c422113c",
-      "at": "2026-12-03T10:22:07.401Z",
+      "commit": "c51dce5b73bea3858f0675b9e704f531428a62e2",
+      "at": "2026-12-03T11:22:33.620Z",
       "total": 2,
       "paths": [
         "Gatefold/App/GatefoldApp.swift",
@@ -356,8 +356,8 @@
       ]
     },
     "OuroBanner": {
-      "commit": "5f754154ed8537e74f4ac6863f55d6d1c422113c",
-      "at": "2026-12-03T10:22:13.858Z",
+      "commit": "c51dce5b73bea3858f0675b9e704f531428a62e2",
+      "at": "2026-12-03T11:22:40.174Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -367,8 +367,8 @@
       ]
     },
     "OuroSheet": {
-      "commit": "5f754154ed8537e74f4ac6863f55d6d1c422113c",
-      "at": "2026-12-03T10:22:20.453Z",
+      "commit": "c51dce5b73bea3858f0675b9e704f531428a62e2",
+      "at": "2026-12-03T11:22:46.638Z",
       "total": 2,
       "paths": [
         "Gatefold/Catalogs/CatalogViews.swift",
@@ -376,8 +376,8 @@
       ]
     },
     "OuroEmptyState": {
-      "commit": "5f754154ed8537e74f4ac6863f55d6d1c422113c",
-      "at": "2026-12-03T10:22:26.976Z",
+      "commit": "c51dce5b73bea3858f0675b9e704f531428a62e2",
+      "at": "2026-12-03T11:22:53.209Z",
       "total": 2,
       "paths": [
         "Gatefold/Catalogs/CatalogViews.swift",
@@ -385,8 +385,8 @@
       ]
     },
     "OuroHX": {
-      "commit": "5f754154ed8537e74f4ac6863f55d6d1c422113c",
-      "at": "2026-12-03T10:22:33.473Z",
+      "commit": "c51dce5b73bea3858f0675b9e704f531428a62e2",
+      "at": "2026-12-03T11:22:59.565Z",
       "total": 13,
       "paths": [
         "GatefoldTests/OuroThemeTests.swift",
@@ -405,8 +405,8 @@
       ]
     },
     "\"import OuroAX\"": {
-      "commit": "5f754154ed8537e74f4ac6863f55d6d1c422113c",
-      "at": "2026-12-03T09:24:55.203Z",
+      "commit": "c51dce5b73bea3858f0675b9e704f531428a62e2",
+      "at": "2026-12-03T11:23:06.084Z",
       "total": 0,
       "paths": []
     }
@@ -1068,7 +1068,7 @@
   "ourostack/m365crawl": {
     "defineCommand": {
       "commit": "f26790fb878f66961d315691ba4ad4ed4ca53f10",
-      "at": "2026-12-02T10:27:26.024Z",
+      "at": "2026-12-03T11:24:05.901Z",
       "total": 8,
       "paths": [
         "tools/ouro-ax/ax-command.ts",
