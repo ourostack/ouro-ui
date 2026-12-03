@@ -144,7 +144,7 @@ describe("UpdateSurface", () => {
     expect(warn.mock.calls.flat().join(" ")).toContain('remove "bg-red-500"');
   });
   it("names the real prop for each prop an agent guesses, with the exact fix", async () => {
-    const guesses = { status: "x", downloading: true, onInstall: () => {}, onRetry: () => {}, error: "x" } as never;
+    const guesses = { status: "x", downloading: true, onInstall: () => {}, onRetry: () => {}, error: "x" } as Record<string, unknown>;
     await render(<UpdateSurface {...base} state="current" {...guesses} />);
     const text = warn.mock.calls.flat().join("\n");
     for (const part of [
