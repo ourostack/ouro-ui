@@ -9,13 +9,13 @@ export interface MessageListItemProps {
   tabIndex: -1;
   "data-ouro-control": "message-list";
   "data-ouro-part": "item";
-  /** Where the row sits among the list's messages, counted from 1. */
+  /** The row's place among the list's messages. */
   "aria-posinset": number;
   /** How many messages the list holds. */
   "aria-setsize": number;
 }
 
-/** What a MessageList gives a row of its own that is no `Message`: the props `useMessageListItem` returns. */
+/** What a MessageList gives a row of its own that is not a `Message`: the props `useMessageListItem` returns. */
 export const MessageListItemContext = createContext<MessageListItemProps | null>(null);
 
 /**
