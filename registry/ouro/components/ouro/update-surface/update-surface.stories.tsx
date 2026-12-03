@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ReactNode } from "react";
-import { UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/components/ouro/update-surface/update-surface";
+import { UpdateChit, UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { updateStates } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -76,3 +76,16 @@ function Live() {
 
 /** Press through the whole flow. */
 export const Flow: Story = { render: () => <Live /> };
+
+export const Chit: Story = {
+  parameters: { screenshot: { name: "update-surface-chit", forcedColors: true } },
+  render: () => (
+    <Surface>
+      {updateStates.map((state) => (
+        <div key={state} style={{ minHeight: 28 }}>
+          <UpdateChit state={state} version="1.4.0" onOpen={none} />
+        </div>
+      ))}
+    </Surface>
+  ),
+};

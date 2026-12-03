@@ -8,7 +8,8 @@
       {"part": "relaunch", "role": "button", "portal": false},
       {"part": "go-back", "role": "button", "portal": false},
       {"part": "release-notes", "role": "button", "portal": false},
-      {"part": "dismiss", "role": "button", "portal": false}
+      {"part": "dismiss", "role": "button", "portal": false},
+      {"part": "chit", "role": "button", "portal": false}
     ]
   }
 }

@@ -334,3 +334,59 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     </section>
   );
 }
+
+/** Props for {@link UpdateChit}. */
+export interface UpdateChitProps {
+  /** The update's state, by the names `UpdateSurface` takes. The chit shows for `readyToRelaunch` and `updateAvailable`, and is empty otherwise. */
+  state: UpdateSurfaceProps["state"];
+  /** The version on offer, written into the chit: "Update 1.4 ready". */
+  version?: string | undefined;
+  /** Opens the `UpdateSurface`, in a popover, a sheet or a page. The chit only opens: restarting is the person's, in the surface. */
+  onOpen: () => void;
+  /** Whether the surface it opens is showing, for a chit that opens a popover. */
+  expanded?: boolean | undefined;
+  /** Replaces the chit's words, for translation. */
+  labels?: Partial<Record<"ready" | "available", string>> | undefined;
+  /** Layout only: margins, grid placement. Appearance classes warn in development. */
+  className?: string | undefined;
+  ref?: Ref<HTMLButtonElement & HTMLSpanElement> | undefined;
+}
+
+/**
+ * A compact pill for a header or toolbar that says an update is ready, and opens the `UpdateSurface` where
+ * the person acts. It shows for `readyToRelaunch` and `updateAvailable`, and is empty in other states.
+ * It is a button that opts out of a window's drag region, and pressing it opens the surface, where the person restarts.
+ *
+ * Use `UpdateSurface` instead for the update's whole state, and `Porthole` for a quiet footer spot.
+ *
+ * @group Feedback
+ * @see https://ui.ouroboros.bot/docs/update-surface
+ *
+ * @example
+ * <UpdateChit state="readyToRelaunch" version="1.4" onOpen={() => setOpen(true)} />
+ */
+export function UpdateChit(props: UpdateChitProps): JSX.Element | null {
+  const { state, version, onOpen, expanded, labels, className, ref } = props;
+  if (state !== "readyToRelaunch" && state !== "updateAvailable") return null;
+  const ready = state === "readyToRelaunch";
+  const text = ready ? (labels?.ready ?? (version ? `Update ${version} ready` : "Update ready")) : (labels?.available ?? (version ? `Update ${version} available` : "Update available"));
+  return (
+    <Badge
+      ref={ref}
+      tone="warning"
+      variant="soft"
+      dot
+      onClick={onOpen}
+      aria-expanded={expanded}
+      aria-haspopup={expanded === undefined ? undefined : "dialog"}
+      className={cn("[app-region:no-drag] [-webkit-app-region:no-drag]", className)}
+      data-ouro-update-chit=""
+      data-state={state}
+      data-ax-action="open-update"
+      data-ouro-control="update-surface"
+      data-ouro-part="chit"
+    >
+      {text}
+    </Badge>
+  );
+}
