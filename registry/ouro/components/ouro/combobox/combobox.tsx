@@ -1475,6 +1475,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                             <BaseCombobox.Clear
                               ref={fieldSelectionClearRef}
                               tabIndex={0}
+                              // Stryker disable next-line ArrowFunction,OptionalChaining: Base UI's own clear already refocuses the input, so this call repeats it and no test can tell
                               onClick={() => resetInputRef.current?.focus()}
                               onBlur={(event) => {
                                 // Stryker disable next-line ConditionalExpression: focus returning to the input reopens the list, so closing first is not visible
