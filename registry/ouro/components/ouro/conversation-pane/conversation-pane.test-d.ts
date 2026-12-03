@@ -17,4 +17,4 @@ expectTypeOf<{ label: "Crew"; header: null; composer: null; children: null; mess
 expectTypeOf<{ label: "Crew"; header: null; composer: null; children: null; messageList: { children: null } }>().not.toExtend<ConversationPaneProps>();
 
 // @ts-expect-error heading names the header fix.
-createElement(ConversationPane, { label: "Crew", header: null, composer: null, children: null, heading: "Crew" });
+createElement(ConversationPane, { label: "Crew", header: null, composer: null, heading: "Crew" }, null);

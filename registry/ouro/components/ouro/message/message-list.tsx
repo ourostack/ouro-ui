@@ -3748,7 +3748,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       {(inline || showJump) && (
         <div
           data-ouro-message-list-jump-rail=""
-          className={inline ? "pointer-events-none flex shrink-0 justify-center px-3 py-1.5" : "pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"}
+          className={inline ? "pointer-events-none flex shrink-0 justify-center px-3 py-2" : "pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"}
           // Stryker disable next-line ConditionalExpression,EqualityOperator: forcing this true, or reading 0 as a foot, when footHeight is 0 computes
           // calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
           style={overlayFootHeight > 0 ? { bottom: `calc(0.75rem + ${overlayFootHeight}px)` } : undefined}

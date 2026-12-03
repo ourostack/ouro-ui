@@ -52,12 +52,12 @@ function Meeting({ compact = false, localized = false, growing = false }: { comp
         messageList={{ conversation: "crew", initialAnchor: "crew-0" }}
       >
         {history.map((text, index) => (
-          <Message key={index} id={`crew-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} variant="chat" time="9:00 AM" dateTime="2024-05-01T09:00:00Z">
+          <Message key={index} id={`crew-${index}`} role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Ouro" : "Ana"} time="9:00 AM" dateTime="2024-05-01T09:00:00Z">
             {text}
           </Message>
         ))}
         {sent.map((text, index) => (
-          <Message key={`sent-${index}`} id={`sent-${index}`} role="user" name="Ana" variant="chat">{text}</Message>
+          <Message key={`sent-${index}`} id={`sent-${index}`} role="user" name="Ana">{text}</Message>
         ))}
       </ConversationPane>
     </div>

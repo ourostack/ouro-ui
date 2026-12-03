@@ -140,9 +140,9 @@ export function ConversationPane({
   }, [pinned]);
 
   return (
-    <div {...rest} ref={mergedRef} data-ouro="conversation-pane" className={cn("flex h-full min-h-0 min-w-0 flex-col bg-muted text-foreground", className)}>
+    <div {...rest} ref={mergedRef} data-ouro="conversation-pane" className={cn("flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground", className)}>
       <ScrollArea label={headerLabel} contain data-slot="conversation-pane-header" className="shrink-0" style={{ maxHeight: "min(20%, 160px)" }}>
-        <div ref={headerContent}>
+        <div ref={headerContent} className="p-1">
           {header}
           {pinned && (
             <div data-slot="conversation-pane-pin" className="min-w-0">
