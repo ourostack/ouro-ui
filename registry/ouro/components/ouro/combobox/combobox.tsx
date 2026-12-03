@@ -1013,6 +1013,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     const observer = new ResizeObserver(update);
     update();
     observer.observe(element);
+    // Stryker disable next-line BlockStatement: the observer and the scroll padding go with the unmounted list, so undoing them is unobservable
     return () => {
       observer.disconnect();
       scroller.style.removeProperty("scroll-padding-top");
@@ -1180,6 +1181,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   );
 
   const renderItem = (option: Option) => (
+    // Stryker disable next-line StringLiteral: the ring being dropped is an outline the mutation runner's browser does not hold; the browser tests read the computed outline
     <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" data-ouro-sheet-item={sheet ? "" : undefined} className={cn(itemClass, clearFocused && "data-highlighted:[outline-style:none]")}>
       <BaseCombobox.ItemIndicator className="col-start-1 flex">
         <Icon>
