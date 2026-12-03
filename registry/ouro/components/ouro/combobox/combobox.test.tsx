@@ -848,6 +848,14 @@ describe("Combobox multiple", () => {
     expect(getComputedStyle(highlighted).outlineStyle).toBe("solid");
   });
 
+  it("keeps the input focused when the clear actions are pressed with the mouse", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    const clear = page.getByRole("button", { name: "Clear search" }).element();
+    expect(clear.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))).toBe(false);
+  });
+
   it("returns from selection clear to the next control in page order", async () => {
     const { input } = await render(
       <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} /><button type="button">Next</button></>,

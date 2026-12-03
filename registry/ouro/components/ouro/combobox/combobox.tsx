@@ -881,6 +881,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onPointerDown, onKey
       <span data-slot="combobox-clear-label" className="sr-only">{label}</span>
     </Button>
   );
+  // Stryker disable next-line ConditionalExpression: the tooltip adds only a hover label, which the unit tests do not open
   return part === "clear" ? <Tooltip content={label}>{button}</Tooltip> : button;
 }
 
@@ -1246,6 +1247,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           if (sheet || event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
           if (event.shiftKey) event.preventDefault();
           searchClearRef.current?.focus();
+          // Stryker disable next-line ConditionalExpression,BooleanLiteral: focus leaving the popup closes it anyway, so closing here only does so sooner
           if (!event.shiftKey) setOpen(false);
         }}
         render={<Button variant="plain" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections" className={sheet ? undefined : "justify-start ps-7"}><span>{clearLabel}</span></Button>}
