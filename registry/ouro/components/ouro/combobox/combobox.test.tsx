@@ -606,6 +606,11 @@ describe("Combobox multiple", () => {
     expect(input.value).toBe("");
   });
 
+  it("shows no clear button in the field while nothing is selected", async () => {
+    const { host } = await render(<Combobox label="Herbs" multiple items={herbs} />);
+    expect(host.querySelector('[data-ouro-part="clear"]')).toBeNull();
+  });
+
   it("keeps both multiple-field clear icons inside their controls at compact density", async () => {
     const before = { width: window.innerWidth, height: window.innerHeight };
     onTestFinished(() => page.viewport(before.width, before.height));
