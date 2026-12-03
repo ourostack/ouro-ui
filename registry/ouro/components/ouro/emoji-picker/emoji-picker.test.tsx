@@ -754,6 +754,17 @@ describe("EmojiPicker keyboard", () => {
     expect(focused()).toBe(search());
   });
 
+  it("keeps its columns while the panel has no measurable width", async () => {
+    await open();
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const rowOf = () => cells().filter((element) => element.offsetTop === cells()[0]!.offsetTop).length;
+    const before = rowOf();
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, get: () => 0 });
+    scroller.style.width = `${scroller.getBoundingClientRect().width - 20}px`;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(rowOf()).toBe(before);
+  });
+
   it("keeps the focused emoji focused when the panel narrows and its columns change", async () => {
     await open();
     const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
