@@ -881,6 +881,24 @@ describe("Tabs as links", () => {
     expect(getComputedStyle(all!).fontSize).toBe(getComputedStyle(tabs[0]!).fontSize);
   });
 
+  it("clips a current link's indicator to the same rounded surface in both orientations", async () => {
+    await page.viewport(1024, 768);
+    const { host, rerender } = await render(<Tabs label="Search scope" items={scopes} currentPath="/search?scope=recipes" />);
+    for (const orientation of ["horizontal", "vertical"] as const) {
+      await rerender(<Tabs label="Search scope" items={scopes} currentPath="/search?scope=recipes" orientation={orientation} />);
+      const link = host.querySelector<HTMLElement>('[aria-current="page"]')!;
+      const line = link.querySelector<HTMLElement>("[data-ouro-tabs-indicator]")!;
+      const clip = line.parentElement!;
+      expect(clip).not.toBe(link);
+      expect(clip.getAttribute("data-slot")).toBe("tabs-indicator-clip");
+      expect(getComputedStyle(clip).overflow).toBe("hidden");
+      expect(getComputedStyle(clip).borderTopLeftRadius).toBe(getComputedStyle(link).borderTopLeftRadius);
+      const box = link.getBoundingClientRect();
+      const bounds = clip.getBoundingClientRect();
+      expect([bounds.left, bounds.top, bounds.width, bounds.height]).toEqual([box.left, box.top, box.width, box.height]);
+    }
+  });
+
   it("renders each link through the app's router link", async () => {
     const { host } = await render(
       <OuroProvider linkComponent={StayLink}>
