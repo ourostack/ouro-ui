@@ -230,6 +230,12 @@ describe("Ouro check", () => {
     assert.deepEqual(reports.map((report) => report.pages.length), [1, 0, 0, 0, 0, 0, 0]);
   });
 
+  test("a page's two themes go to different shards, and each shard shots only its theme", async () => {
+    const options = { targets: [fixtures], pages: "axe-fail.html", sizes: [[390, 844]] as [number, number][], themes: ["light", "dark"], axe, chromium, log: quiet };
+    const reports = await Promise.all([1, 2].map((k) => check({ ...options, out: dir("themes"), shard: [k, 2] })));
+    assert.deepEqual(reports.map((report) => [...new Set(report.shots.map((shot) => shot.theme))]), [["light"], ["dark"]]);
+  });
+
   test("steady drops only dropped-frames, which four racing check() runs can read once more or less on either side (#3836)", () => {
     const base = (rule: string, theme = "light"): Finding => ({ site: "fixtures", page: "/jump-fail.html", width: 1440, height: 900, theme, rule, element: 'pressing button "Lobby": the page', detail: "", gated: true });
     const whole = [base("jump"), base("dropped-frames")];

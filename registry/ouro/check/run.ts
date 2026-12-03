@@ -755,15 +755,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // Each page, then each state of it, named after the page and the state.
   const list = opened.flatMap((t) => [t, ...Object.entries(config.states?.[t.page] ?? {}).map(([state, steps]) => ({ ...t, page: `${t.page} (${state})`, name: fileName(`${t.name}-${state}`), steps }))]);
   // The stride, the first number from 7 up that shares no factor with n, sends neighbouring pages (often alike, and as
-  // heavy) to shards far apart, not to the same few; each (page, size) pair still lands in exactly one shard.
-  // --shard k/n: the kth of every n (page, size) pairs, taken along the diagonal so each job gets a share of the pages
-  // at every size and a share of the sizes of every page, whatever the counts.
+  // heavy) to shards far apart, not to the same few; each (page, size, theme) still lands in exactly one shard.
+  // --shard k/n: the kth of every n (page, size, theme) triples, taken along the diagonal so each job gets a share of
+  // the pages at every size and a share of the sizes of every page, whatever the counts.
   const [k, n] = shard;
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
   let stride = 7;
   while (gcd(stride, n) !== 1) stride++;
-  const unit = (size: number, page: number) => (size + page * stride) % n === k - 1;
-  const swept = list.filter((_, p) => sizes.some((_, s) => unit(s, p)));
+  // A page's sizes and themes are each a unit, so the heaviest page's visits fall to as many shards as it has visits.
+  const unit = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
   const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
     await close();
@@ -1289,8 +1290,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }
     }
     for (const [s, [width, height]] of sizes.entries()) {
-      const active = list.filter((_, p) => unit(s, p));
-      for (const theme of themes) {
+      for (const [t, theme] of themes.entries()) {
+        const active = list.filter((_, p) => unit(s, t, p));
         if (!active.length) continue;
         const queue = [...active];
         // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
@@ -1316,7 +1317,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     for (const f of before) {
       const target = list.find((t) => t.site === f.site && t.page === f.page);
       const s = sizes.findIndex(([w, h]) => w === f.width && h === f.height);
-      if (!f.closeUp || !f.box || !target || s < 0 || !themes.includes(f.theme) || !unit(s, list.indexOf(target)) || found.has(spotOf(f))) continue;
+      if (!f.closeUp || !f.box || !target || s < 0 || !themes.includes(f.theme) || !unit(s, themes.indexOf(f.theme), list.indexOf(target)) || found.has(spotOf(f))) continue;
       const i = candidates.length + 1;
       const candidate: Candidate = { ...f, before: `pairs/raw/${i}-before.png`, after: `pairs/raw/${i}-after.png` };
       delete candidate.pair;
