@@ -1270,16 +1270,26 @@ function CommandList({ children, className, after, snap }: { children: (group: G
       if (!snap || !node) return;
       const box = node.parentElement!;
       const fit = () => {
-        let room = box.clientHeight;
+        // A box whose height follows its content is as tall as the list's last cut, so its room comes from its CSS max-height:
+        // otherwise each narrower result list would shrink the room the next one gets. That max-height holds the padding and
+        // border under border-box and neither under content-box; clientHeight holds the padding only.
+        const boxStyle = getComputedStyle(box);
+        // Stryker disable next-line StringLiteral: endsWith("") would pass "none" to parseFloat, which is NaN as well, so the room is the same.
+        const max = boxStyle.maxHeight.endsWith("px") ? parseFloat(boxStyle.maxHeight) : NaN;
+        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
+        const padding = parseFloat(boxStyle.paddingTop) + parseFloat(boxStyle.paddingBottom);
+        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
+        const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
+        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
+        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
         for (const other of box.children) if (other !== node) room -= (other as HTMLElement).offsetHeight;
         let best = 0;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        if (node.scrollHeight > room) {
+        if (room > 0 && node.offsetHeight > 0 && node.scrollHeight > room) {
           // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
           const rect = node.getBoundingClientRect();
           // Rects carry an ancestor's transform (a Dialog entering at scale 0.96) and clientHeight does not: measure in layout space.
-          // The list holds more than its room here, so it is laid out and offsetHeight is not 0.
           const scale = rect.height / node.offsetHeight;
           const end = parseFloat(getComputedStyle(node).paddingBottom);
           for (const edge of node.querySelectorAll("[data-ouro-command-value]")) {
@@ -1290,7 +1300,10 @@ function CommandList({ children, className, after, snap }: { children: (group: G
           }
         }
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        node.style.maxHeight = best > 0 ? `${best}px` : "";
+        // Whole pixels, and no write that changes nothing: a fractional cut under a scaled entrance resizes the box again each frame.
+        const cut = best > 0 ? `${Math.round(best)}px` : "";
+        // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
+        if (node.style.maxHeight !== cut) node.style.maxHeight = cut;
       };
       const watch = new ResizeObserver(fit);
       observer.current = watch;
