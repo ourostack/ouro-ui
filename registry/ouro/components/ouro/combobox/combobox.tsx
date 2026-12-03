@@ -1001,6 +1001,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const searchClearRef = useRef<HTMLButtonElement>(null);
   const selectionClearRef = useRef<HTMLButtonElement>(null);
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
+  // Stryker disable next-line BooleanLiteral: every pointer press on a clear action sets this before the click reads it
   const searchFocusedBeforeClear = useRef(false);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
@@ -1243,6 +1244,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           }
         }}
         onFocus={() => setClearFocused(true)}
+        // Stryker disable next-line ArrowFunction,BooleanLiteral: the popup's other focus handlers reset the ring state as focus moves on
         onBlur={() => setClearFocused(false)}
         onKeyDown={(event) => {
           if (sheet || event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
@@ -1313,6 +1315,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           return;
         }
         if (!sheet && !next && details.reason === "escape-key" &&
+          // Stryker disable next-line ConditionalExpression: Escape from the input leaves focus where it is, so focusing the input again changes nothing
           (document.activeElement === selectionClearRef.current || document.activeElement === fieldSelectionClearRef.current)) {
           // Stryker disable next-line OptionalChaining: outside a sheet the input is mounted, so its ref is never empty
           resetInputRef.current?.focus();
