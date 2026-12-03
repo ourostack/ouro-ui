@@ -449,9 +449,10 @@ function dedupeSquircleCss(css: string): string {
   return out;
 }
 
-// A selector that names another engine's pseudo-element (::-moz-color-swatch), which the other engines cannot parse.
+// A selector that names one engine's pseudo-element or pseudo-class (::-moz-color-swatch, ::-webkit-slider-thumb,
+// :-webkit-autofill), which the other engines cannot parse and so drop the whole list for.
 function vendorOnly(selector: string): boolean {
-  return /::-(moz|ms|o)-/.test(selector);
+  return /(?<!\\):{1,2}-(?:moz|ms|o|webkit)-/.test(selector);
 }
 
 function skipped(rule: Node): boolean {
