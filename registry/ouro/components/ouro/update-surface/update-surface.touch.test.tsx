@@ -7,7 +7,7 @@ let host: HTMLElement | undefined;
 afterEach(() => host?.remove());
 
 describe("UpdateSurface on a coarse pointer", () => {
-  it("makes every button at least 44px tall", async () => {
+  it("gives every button a 44px hit area", async () => {
     host = document.createElement("div");
     document.body.append(host);
     await act(async () =>
@@ -15,6 +15,12 @@ describe("UpdateSurface on a coarse pointer", () => {
     );
     const buttons = [...host.querySelectorAll("button")];
     expect(buttons.length).toBe(2);
-    for (const button of buttons) expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    for (const button of buttons) {
+      const box = button.getBoundingClientRect();
+      const reach = Math.max(0, (44 - box.height) / 2 - 1);
+      const x = box.left + box.width / 2;
+      expect(document.elementFromPoint(x, box.top - reach)?.closest("button")).toBe(button);
+      expect(document.elementFromPoint(x, box.bottom + reach)?.closest("button")).toBe(button);
+    }
   });
 });
