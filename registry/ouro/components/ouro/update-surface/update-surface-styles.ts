@@ -1,5 +1,5 @@
-export { updateStates, stateInfo, root, updateSurfaceAx, allowedUpdateActions, describeUpdate };
-export type { UpdateState, UpdateAction, UpdateSnapshot };
+export { updateStates, stateInfo, root, updateSurfaceAx, allowedUpdateActions, describeUpdate, readUpdateProjection };
+export type { UpdateState, UpdateAction, UpdateSnapshot, UpdateProjection };
 
 import { defineComponentAx } from "@/registry/ouro/ax/component";
 
@@ -95,5 +95,32 @@ function describeUpdate(input: Omit<UpdateSnapshot, "label" | "actions" | "progr
   const { progress, ...rest } = input;
   const snap: UpdateSnapshot = { ...rest, state, label: info.label, actions: allowedUpdateActions(state, input.back !== undefined) };
   if (info.progress) snap.progress = state === "checking" ? null : (progress ?? null);
+  return snap;
+}
+
+/** An app's own projection of its update: top-level fields, and a `surface` naming the state and the actions it offers. */
+interface UpdateProjection {
+  version?: string;
+  current?: string;
+  message?: string;
+  whatsNew?: { version?: string; text: string };
+  back?: { version: string };
+  progress?: number;
+  surface: { state: string; actions: { name: string; by?: "anyone" | "person"; command?: string }[] };
+}
+
+/**
+ * Reads an app's update projection as an `UpdateSnapshot`. The state comes from `surface.state` and the actions
+ * from `surface.actions`, so an app whose updater never reports `checking`, `installing` or `progress`, or offers no
+ * `download`, needs none of them.
+ *
+ * @example
+ * readUpdateProjection({ surface: { state: "current", actions: [{ name: "check", by: "anyone" }] } }).actions; // ["check"]
+ */
+function readUpdateProjection(projection: UpdateProjection): UpdateSnapshot {
+  const { surface, ...rest } = projection;
+  const snap = describeUpdate({ ...rest, state: surface.state as UpdateState });
+  const names: Record<string, UpdateAction> = { check: "check", download: "download", relaunch: "relaunch", goBack: "goBack", "go-back": "goBack" };
+  snap.actions = surface.actions.flatMap((action) => (names[action.name] ? [names[action.name] as UpdateAction] : []));
   return snap;
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { expectAxRendered } from "@/registry/ouro/ax/component";
-import { allowedUpdateActions, describeUpdate, stateInfo, updateStates, updateSurfaceAx } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
+import { allowedUpdateActions, describeUpdate, readUpdateProjection, stateInfo, updateStates, updateSurfaceAx } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -156,5 +156,11 @@ describe("UpdateSurface", () => {
     expect(describeUpdate({ state: "installing", progress: 0.4 }).progress).toBe(0.4);
     expect(describeUpdate({ state: "installing" }).progress).toBeNull();
     expect(describeUpdate({ state: "current" }).progress).toBeUndefined();
+  });
+
+  it("reads an app's projection: state and actions from its surface, the rest from the top level", () => {
+    const snap = readUpdateProjection({ version: "1.4.0", back: { version: "1.2.0" }, surface: { state: "readyToRelaunch", actions: [{ name: "relaunch", by: "person" }, { name: "goBack", by: "person" }] } });
+    expect(snap).toMatchObject({ state: "readyToRelaunch", version: "1.4.0", actions: ["relaunch", "goBack"] });
+    expect(readUpdateProjection({ surface: { state: "current", actions: [{ name: "check", by: "anyone" }] } }).actions).toEqual(["check"]);
   });
 });
