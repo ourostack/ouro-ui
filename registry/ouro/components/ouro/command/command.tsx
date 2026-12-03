@@ -1270,15 +1270,18 @@ function CommandList({ children, className, after, snap }: { children: (group: G
       if (!snap || !node) return;
       const box = node.parentElement!;
       const fit = () => {
-        // A box whose height follows its content is as tall as the list's last cut, so its room is its CSS max-height, less its
-        // padding and, under border-box, its border: otherwise each narrower result list would shrink the room the next one gets.
+        // A box whose height follows its content is as tall as the list's last cut, so its room comes from its CSS max-height:
+        // otherwise each narrower result list would shrink the room the next one gets. That max-height holds the padding and
+        // border under border-box and neither under content-box; clientHeight holds the padding only.
         const boxStyle = getComputedStyle(box);
         // Stryker disable next-line StringLiteral: endsWith("") would pass "none" to parseFloat, which is NaN as well, so the room is the same.
         const max = boxStyle.maxHeight.endsWith("px") ? parseFloat(boxStyle.maxHeight) : NaN;
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        const border = boxStyle.boxSizing === "border-box" ? parseFloat(boxStyle.borderTopWidth) + parseFloat(boxStyle.borderBottomWidth) : 0;
+        const padding = parseFloat(boxStyle.paddingTop) + parseFloat(boxStyle.paddingBottom);
+        // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
+        const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, max - border) : box.clientHeight) - parseFloat(boxStyle.paddingTop) - parseFloat(boxStyle.paddingBottom);
+        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
         for (const other of box.children) if (other !== node) room -= (other as HTMLElement).offsetHeight;
         let best = 0;
