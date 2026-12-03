@@ -1214,13 +1214,19 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       const max = parseFloat(getComputedStyle(sheet).maxHeight);
       const style = getComputedStyle(content);
       const extra = sheet.getBoundingClientRect().height - content.getBoundingClientRect().height;
+      // Stryker disable next-line ArithmeticOperator: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
       setPanelMaxHeight(max - extra - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
     };
+    // Stryker disable next-line CallExpression: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
     measure();
     const observer = new ResizeObserver(measure);
+    // Stryker disable next-line CallExpression: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
     observer.observe(sheet);
+    // Stryker disable next-line CallExpression: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
     observer.observe(content);
+    // Stryker disable next-line ArrowFunction: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
     return () => observer.disconnect();
+  // Stryker disable next-line ArrayDeclaration: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
   }, [asSheet]);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
