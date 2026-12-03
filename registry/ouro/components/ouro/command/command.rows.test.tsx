@@ -154,6 +154,44 @@ describe("Command rows", () => {
     }
   });
 
+  // Under border-box the max-height holds the padding, so the room is 300 - 8; under content-box it holds none of it, so the room is all 300.
+  it.each([
+    ["border-box", 8, 292],
+    ["content-box", 100, 300],
+  ])("keeps a %s auto-height box's room from its CSS max-height as results change, cut to whole pixels", async (sizing, padding, roomy) => {
+    await page.viewport(1280, 900);
+    // An app that lets the palette be as tall as what it holds: the box follows its content up to a max-height.
+    const style = document.createElement("style");
+    style.textContent = `[data-ouro-command-list] { height: auto !important; max-height: 300px; padding-bottom: ${padding}px; box-sizing: ${sizing} !important; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }`;
+    document.head.append(style);
+    const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const tall = document.createElement("style");
+    tall.textContent = "[data-ouro-command-value] { height: 110px !important; }";
+    const showItems = (items: typeof rows) =>
+      act(async () => roots[roots.length - 1]!.render(<Command title="Go to" open onOpenChange={() => {}} items={items} />));
+    try {
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} />);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      const first = parseFloat(box.style.maxHeight);
+      expect(Number.isInteger(first)).toBe(true);
+      expect(first).toBeLessThanOrEqual(roomy);
+      expect(first).toBeGreaterThan(roomy - 60);
+      // Taller rows put the last whole edge higher, so this cut is shorter, and the box shrinks to it.
+      document.head.append(tall);
+      await showItems(rows.map((row) => ({ ...row, label: `Tall ${row.label}` })));
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeLessThan(first);
+      expect(Number.isInteger(parseFloat(box.style.maxHeight))).toBe(true);
+      tall.remove();
+      // The plain rows again get the room the box's max-height allows, not the shorter cut the box last held.
+      await showItems(rows);
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBe(first);
+    } finally {
+      style.remove();
+      tall.remove();
+    }
+  });
+
   it("never ends the list on a group heading with none of its rows, at any height", async () => {
     const items = Array.from({ length: 20 }, (_, index) => ({
       label: `Group ${index}`,
