@@ -287,21 +287,22 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       }}
       aria-label="Update status"
       data-ouro="update-surface"
+      data-slot="update-surface"
       data-state={state}
       data-presentation={presentation}
       className={cn(root[presentation], presentation === "prominent" && info.wash, className)}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div data-slot="update-surface-header" className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Badge tone={info.tone} variant="soft" dot>
           {info.label}
         </Badge>
-        <p data-ouro-update-line="" className="m-0 min-w-0 flex-1 font-medium">
+        <p data-slot="update-surface-line" data-ouro-update-line="" className="m-0 min-w-0 flex-1 font-medium">
           {title}
         </p>
       </div>
-      {confirmation && <p className={cn("m-0", quiet)}>The latest version is now running.</p>}
+      {confirmation && <p data-slot="update-surface-confirmation" className={cn("m-0", quiet)}>The latest version is now running.</p>}
       {text && (
-        <p data-ouro-update-detail="" className={cn("m-0", warning !== undefined ? "text-[color-mix(in_oklab,var(--warning)_75%,var(--foreground))]" : quiet)}>
+        <p data-slot="update-surface-detail" data-ouro-update-detail="" className={cn("m-0", warning !== undefined ? "text-[color-mix(in_oklab,var(--warning)_75%,var(--foreground))]" : quiet)}>
           {text}
         </p>
       )}
@@ -314,23 +315,23 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
         />
       )}
       {facts.length > 0 && (
-        <dl className={cn("m-0 flex flex-wrap gap-x-5 gap-y-1 text-xs", quiet)}>
+        <dl data-slot="update-surface-facts" className={cn("m-0 flex flex-wrap gap-x-5 gap-y-1 text-xs", quiet)}>
           {facts.map(([name, value]) => (
-            <div key={name} className="flex gap-1.5">
-              <dt>{name}</dt>
-              <dd className="m-0 font-medium text-foreground tabular-nums">{value}</dd>
+            <div key={name} data-slot="update-surface-fact" className="flex gap-1.5">
+              <dt data-slot="update-surface-fact-name">{name}</dt>
+              <dd data-slot="update-surface-fact-value" className="m-0 font-medium text-foreground tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
       )}
-      {checkedAt && <p className={cn("m-0 text-xs", quiet)}>{checkedAt}</p>}
+      {checkedAt && <p data-slot="update-surface-checked" className={cn("m-0 text-xs", quiet)}>{checkedAt}</p>}
       {whatsNew && (state === "updateAvailable" || state === "readyToRelaunch" || state === "installed") && (
-        <div data-ouro-whats-new="" className="grid gap-1 border-t border-border pt-3">
-          <p className="m-0 font-medium">{whatsNew.version ? `What's New in ${whatsNew.version}` : "What's New"}</p>
-          <p className={cn("m-0 whitespace-pre-line", quiet)}>{whatsNew.text}</p>
+        <div data-slot="update-surface-whats-new" data-ouro-whats-new="" className="grid gap-1 border-t border-border pt-3">
+          <p data-slot="update-surface-whats-new-title" className="m-0 font-medium">{whatsNew.version ? `What's New in ${whatsNew.version}` : "What's New"}</p>
+          <p data-slot="update-surface-whats-new-text" className={cn("m-0 whitespace-pre-line", quiet)}>{whatsNew.text}</p>
         </div>
       )}
-      {buttons.length > 0 && <div className="flex flex-wrap items-center gap-2">{buttons}</div>}
+      {buttons.length > 0 && <div data-slot="update-surface-actions" className="flex flex-wrap items-center gap-2">{buttons}</div>}
     </section>
   );
 }

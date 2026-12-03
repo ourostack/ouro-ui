@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
-import { allowedUpdateActions, describeUpdate, readUpdateProjection, stateInfo, updateStates, type UpdateState } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
+import { allowedUpdateActions, describeUpdate, readUpdateProjection, stateInfo, updateStates, updateSurfaceAx, type UpdateState } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -204,5 +204,16 @@ describe("UpdateSurface's data", () => {
     });
     expect(snap.actions).toEqual(["check", "download", "relaunch", "goBack", "goBack"]);
     expect(snap).toMatchObject({ state: "readyToRelaunch", version: "1.4", label: "Ready" });
+  });
+
+  it("declares what an agent reads and which actions the person keeps", () => {
+    expect(updateSurfaceAx.reads).toHaveLength(1);
+    expect(updateSurfaceAx.reads[0]).toMatchObject({ id: "update", consent: "none", fields: ["state", "current", "version", "progress", "message", "whatsNew", "back", "actions"] });
+    expect(updateSurfaceAx.reads[0]!.summary).toBe("The app's update state, versions, progress, What's New and which actions are allowed now.");
+    const byId = Object.fromEntries(updateSurfaceAx.actions.map((a) => [a.id, a]));
+    expect(byId.check!.summary).toBe("Check for a new version.");
+    expect(byId.download).toMatchObject({ summary: "Download and install the available update.", personOnly: "You can't install an update for the person; only they can." });
+    expect(byId.relaunch).toMatchObject({ summary: "Restart the app to finish the update.", personOnly: "You can't restart the person's app; only they can." });
+    expect(byId["go-back"]).toMatchObject({ summary: "Go back to the earlier version.", personOnly: "You can't roll the person's app back; only they can." });
   });
 });
