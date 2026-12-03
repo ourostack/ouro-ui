@@ -472,6 +472,12 @@ describe("Combobox multiple", () => {
     expect(arrow.left - clear.right).toBeLessThanOrEqual(8);
   });
 
+  it("wraps the search to its own row before it truncates its placeholder", async () => {
+    const { host, input } = await render(<Combobox label="Herbs" multiple items={herbs} placeholder="Add a herb" defaultValue={["Basil", "Mint"]} />);
+    host.style.maxWidth = "388px";
+    expect(input.getBoundingClientRect().width).toBeGreaterThanOrEqual(96);
+  });
+
   it("keeps a long search and its clear action inside a narrow field", async () => {
     const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     host.style.maxWidth = "260px";
