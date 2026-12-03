@@ -109,6 +109,14 @@ describe("Command recents", () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
+  it("draws a solid focus ring on a chip the keyboard reaches", async () => {
+    await open();
+    await expect.poll(() => document.activeElement === input()).toBe(true);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(chips()[0]);
+    expect(getComputedStyle(chips()[0]!).outlineStyle).toBe("solid");
+  });
+
   it("moves the roving tabIndex when a chip is focused directly, not only when the keyboard walks to it", async () => {
     await open();
     await userEvent.keyboard("{ArrowDown}");
