@@ -19,6 +19,8 @@
 @source not "./**/*.test.ts";
 @source not "./**/*.test.tsx";
 @source not "./**/*.json";
+/* Words that comments and prose spell like utilities (text-wrap, ease-out, ...) but no component or page applies. */
+@source not inline("{text-wrap,lowercase,duration-200,ease-in-out,ease-out,space-y-4,static,transition,z-50,blur,filter,h-32,h-72,h-dvh,w-32,w-40,max-h-96,focus-within:border-ring,bottom-[calc(5rem+max(1rem,env(safe-area-inset-bottom)))]}");
 
 @theme {
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
