@@ -123,6 +123,14 @@ function islandAssets(path: string): string[] {
   return [...css].map((file) => `<link rel="stylesheet" crossorigin href="/${file}" />`);
 }
 
+/** Home and the story link their own island subset; other voyage pages keep the full build. */
+function voyageAssets(path: string): string[] {
+  const source = path === "/" || path === "/nautilus/" ? "src/voyage/start.css" : "src/voyage/voyage-tailwind.css";
+  const sheet = manifest[source];
+  if (!sheet) throw new Error(`The client build has no stylesheet for ${source}`);
+  return [`<link rel="stylesheet" crossorigin href="/${sheet.file}" />`, ...pageAssets("voyage"), ...islandAssets(path)];
+}
+
 /**
  * The standalone compositions need the whole docs build. The index and live demo each have a
  * narrower sheet; every other docs page links the shared shell.
@@ -156,7 +164,7 @@ async function page(route: Route, path: string, canonical: boolean): Promise<str
   const head = headTags(route, canonical, showsMono(html)).join("\n    ");
   const kind = pageKind(path);
   // Each page imports its own stylesheets (the entry has none), Tailwind's first, so a page's theme rules come later and win.
-  const assets = (kind === "docs" ? await docsAssets(path) : [...pageAssets(kind), ...islandAssets(path)]).join("\n    ");
+  const assets = (kind === "docs" ? await docsAssets(path) : voyageAssets(path)).join("\n    ");
   return template
     .replace("<!--head-->", () => head)
     .replace("</head>", () => `  ${assets}\n  </head>`)

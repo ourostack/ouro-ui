@@ -7,6 +7,7 @@ import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/our
 import { colorMixFallbacks } from "./scripts/color-mix-fallbacks.mts";
 import { claimEvidencePlugin } from "./scripts/claim-evidence.mts";
 import { proofPlugin } from "./scripts/proof.mts";
+import { pageKind } from "./src/paths.ts";
 
 // The landing page and docs site, built from the repository's own dependencies (no
 // package of its own). Pages serves it at https://ui.ouroboros.bot/.
@@ -22,6 +23,22 @@ export function siteCssPipeline() {
   return {
     plugins: [tailwindcss(), colorMixFallbacks(), squircleCornersDedupe()] as const,
     css: { postcss: { plugins: [squircleCorners()] }, lightningcss: { exclude: Features.DirSelector } },
+  };
+}
+
+/** The development server has no prerendered head, so it links the voyage stylesheet itself. */
+export function devVoyageStyles(): Plugin {
+  return {
+    name: "dev-voyage-styles",
+    apply: "serve",
+    transformIndexHtml: {
+      order: "pre",
+      handler(_html, { path }) {
+        return pageKind(path) === "voyage"
+          ? [{ tag: "link", attrs: { rel: "stylesheet", href: "/src/voyage/voyage-tailwind.css" }, injectTo: "head-prepend" }]
+          : [];
+      },
+    },
   };
 }
 
@@ -115,7 +132,7 @@ export default defineConfig(({ isSsrBuild }) => {
     root: fileURLToPath(new URL(".", import.meta.url)),
     base: "/",
     // claimEvidencePlugin: a page ships its claims' words, not their sources and checks (scripts/claim-evidence.mts).
-    plugins: [claimEvidencePlugin(), react(), tailwind, colorMix, chunkEvidence(repo), proofPlugin(), dedupe],
+    plugins: [devVoyageStyles(), claimEvidencePlugin(), react(), tailwind, colorMix, chunkEvidence(repo), proofPlugin(), dedupe],
     css,
     // `@/` is the repo root, as in the registry source, so the site imports components the
     // way an app's components.json alias does.
@@ -134,13 +151,15 @@ export default defineConfig(({ isSsrBuild }) => {
       modulePreload: {
         resolveDependencies: (file, deps) => (/(^|\/)(chapter-(one|two|three)|agents)-[\w-]+\.js$/.test(file) ? [] : deps.filter((dep) => !/(^|\/)entry-[\w-]+\.js$/.test(dep))),
       },
-      // The docs' Tailwind sheets are entries of their own, linked from each page's head by the prerender.
+      // The pages' Tailwind sheets are entries of their own, linked from each page's head by the prerender.
       ...(isSsrBuild
         ? {}
         : {
             rollupOptions: {
               input: {
                 index: fileURLToPath(new URL("./index.html", import.meta.url)),
+                "voyage-start": fileURLToPath(new URL("./src/voyage/start.css", import.meta.url)),
+                "voyage-full": fileURLToPath(new URL("./src/voyage/voyage-tailwind.css", import.meta.url)),
                 "docs-shell": fileURLToPath(new URL("./src/docs/shell.css", import.meta.url)),
                 "docs-index": fileURLToPath(new URL("./src/docs/index.css", import.meta.url)),
                 "docs-demo": fileURLToPath(new URL("./src/docs/demo.css", import.meta.url)),

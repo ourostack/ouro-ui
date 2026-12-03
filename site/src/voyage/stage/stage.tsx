@@ -15,7 +15,6 @@ import { GITHUB } from "../../paths";
 import { bandAt, BANDS, describeScene, LOG, MAX_DEPTH, OPENING_LOG, SPEAKER, SPEEDS, STAGE_COPY, TANKS, type LogLine, type Speed } from "./copy";
 import { Scene } from "./scene";
 import { flushSync } from "react-dom";
-import "./stage.css";
 
 interface Entry extends LogLine {
   id: number;

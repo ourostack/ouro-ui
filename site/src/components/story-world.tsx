@@ -3,7 +3,6 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { href } from "../paths";
 import { Container } from "../voyage/layout";
 import { SCENES, STORYBOOK, sceneSources, type SceneName } from "../storybook";
-import "./story-world.css";
 
 const art = (path: string) => href(`${STORYBOOK}${path}`);
 
