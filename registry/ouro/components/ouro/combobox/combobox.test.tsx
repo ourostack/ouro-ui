@@ -2290,6 +2290,42 @@ describe("Combobox keys", () => {
     expect(done).toHaveBeenCalledOnce();
   });
 
+  function SearchForm({ answer, controlled = false, changed }: { answer: boolean; controlled?: boolean; changed: (next: string[]) => void }) {
+    const [value, setValue] = useState<string[]>([]);
+    return (
+      <form>
+        <Combobox label="To" multiple autoHighlight items={answer ? ["Thyme"] : ["Basil"]} resultsFor={answer ? "thy" : null}
+          {...(controlled ? { value, onValueChange: (next: string[]) => { setValue(next); changed(next); } } : { onValueChange: changed })} />
+      </form>
+    );
+  }
+
+  it("resets a selection that a queued search pick made", async () => {
+    const changed = vi.fn();
+    const { input, host, rerender } = await render(<SearchForm answer={false} changed={changed} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "thy");
+    await userEvent.keyboard("{Enter}");
+    await rerender(<SearchForm answer changed={changed} />);
+    await expect.poll(() => changed.mock.calls).toEqual([[["Thyme"]]]);
+    await act(async () => host.querySelector("form")!.reset());
+    await expect.poll(() => changed.mock.calls).toEqual([[["Thyme"]], [[]]]);
+  });
+
+  it("leaves a controlled field's selection alone when its form resets", async () => {
+    const changed = vi.fn();
+    const { input, host } = await render(<SearchForm answer controlled changed={changed} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "thy");
+    await expect.poll(options).toEqual(["Thyme"]);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.poll(() => changed.mock.calls).toEqual([[["Thyme"]]]);
+    changed.mockClear();
+    await act(async () => host.querySelector("form")!.reset());
+    await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("picks the first match on Enter with autoHighlight, and nothing without it", async () => {
     const first = vi.fn();
     const plain = vi.fn();

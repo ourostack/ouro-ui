@@ -319,6 +319,22 @@ describe("Combobox on a phone", () => {
     expect(changed).toHaveBeenLastCalledWith([]);
   });
 
+  it("puts a sheet's cleared selections back when its form resets", async () => {
+    const changed = vi.fn();
+    const host = await render(
+      <form>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    await commands.tap(TRIGGER);
+    await opened();
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }));
+    expect(changed).toHaveBeenLastCalledWith([]);
+    await act(async () => host.querySelector("form")!.reset());
+    await expect.poll(() => changed.mock.calls.at(-1)).toEqual([["Basil", "Mint"]]);
+  });
+
   it("clears a sheet's custom chips by pointer", async () => {
     const changed = vi.fn();
     await render(<Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={["Mint", "Odd"]} onValueChange={changed} />);

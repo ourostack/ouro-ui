@@ -1105,7 +1105,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     sheet ? triggerRef : resetInputRef,
     tokens ? picked : multiple ? selected : value,
     tokens && value === undefined ? () => setTokens((defaultValue as string[] | undefined) ?? [])
-      // Stryker disable next-line LogicalOperator: changedSelection is set on every selection change and read only here, so a controlled or single field never reads it
       : multiple && value === undefined && changedSelection ? () => {
         const initial = (defaultValue as string[] | undefined) ?? [];
         // Stryker disable next-line MethodExpression,ConditionalExpression: with one item every and some agree, and a mutated guard only repeats a reset to values already held
