@@ -336,8 +336,8 @@
   },
   "ourostack/gatefold": {
     "OuroButton": {
-      "commit": "df2e244cc9280f016dfe239672dc6b20af794675",
-      "at": "2026-12-03T03:24:51.046Z",
+      "commit": "d03d8590c6861a30a443508cd6ef1959626c11b9",
+      "at": "2026-12-03T05:28:00.436Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -347,8 +347,8 @@
       ]
     },
     "OuroToast": {
-      "commit": "df2e244cc9280f016dfe239672dc6b20af794675",
-      "at": "2026-12-03T03:26:39.830Z",
+      "commit": "d03d8590c6861a30a443508cd6ef1959626c11b9",
+      "at": "2026-12-03T05:28:06.941Z",
       "total": 2,
       "paths": [
         "Gatefold/App/GatefoldApp.swift",
@@ -356,8 +356,8 @@
       ]
     },
     "OuroBanner": {
-      "commit": "df2e244cc9280f016dfe239672dc6b20af794675",
-      "at": "2026-12-03T03:26:46.416Z",
+      "commit": "d03d8590c6861a30a443508cd6ef1959626c11b9",
+      "at": "2026-12-03T05:28:13.483Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -367,8 +367,8 @@
       ]
     },
     "OuroSheet": {
-      "commit": "df2e244cc9280f016dfe239672dc6b20af794675",
-      "at": "2026-12-03T03:26:52.765Z",
+      "commit": "d03d8590c6861a30a443508cd6ef1959626c11b9",
+      "at": "2026-12-03T05:28:19.982Z",
       "total": 2,
       "paths": [
         "Gatefold/Catalogs/CatalogViews.swift",
@@ -376,8 +376,8 @@
       ]
     },
     "OuroEmptyState": {
-      "commit": "df2e244cc9280f016dfe239672dc6b20af794675",
-      "at": "2026-12-03T03:28:29.527Z",
+      "commit": "d03d8590c6861a30a443508cd6ef1959626c11b9",
+      "at": "2026-12-03T05:28:26.489Z",
       "total": 2,
       "paths": [
         "Gatefold/Catalogs/CatalogViews.swift",
@@ -385,8 +385,8 @@
       ]
     },
     "OuroHX": {
-      "commit": "df2e244cc9280f016dfe239672dc6b20af794675",
-      "at": "2026-12-03T03:28:59.005Z",
+      "commit": "d03d8590c6861a30a443508cd6ef1959626c11b9",
+      "at": "2026-12-03T05:30:09.715Z",
       "total": 13,
       "paths": [
         "GatefoldTests/OuroThemeTests.swift",
@@ -405,8 +405,8 @@
       ]
     },
     "\"import OuroAX\"": {
-      "commit": "df2e244cc9280f016dfe239672dc6b20af794675",
-      "at": "2026-12-03T03:29:05.365Z",
+      "commit": "d03d8590c6861a30a443508cd6ef1959626c11b9",
+      "at": "2026-12-03T05:30:16.155Z",
       "total": 0,
       "paths": []
     }
@@ -475,8 +475,8 @@
   },
   "ourostack/desk": {
     "defineCommand": {
-      "commit": "9f4cc9a6963bcc0591b8af5cdb64967e33f0a963",
-      "at": "2026-12-03T01:34:19.607Z",
+      "commit": "770fab729cbbdf21031dff779b1ad295d701f628",
+      "at": "2026-12-03T05:30:57.898Z",
       "total": 26,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -508,8 +508,8 @@
       ]
     },
     "bindAx": {
-      "commit": "9f4cc9a6963bcc0591b8af5cdb64967e33f0a963",
-      "at": "2026-12-03T01:34:26.124Z",
+      "commit": "770fab729cbbdf21031dff779b1ad295d701f628",
+      "at": "2026-12-03T05:33:05.634Z",
       "total": 5,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -520,8 +520,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "9f4cc9a6963bcc0591b8af5cdb64967e33f0a963",
-      "at": "2026-12-03T01:34:32.528Z",
+      "commit": "770fab729cbbdf21031dff779b1ad295d701f628",
+      "at": "2026-12-03T05:33:12.071Z",
       "total": 3,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
@@ -547,7 +547,7 @@
   "ourostack/ouroboros-website": {
     "components/ouro/": {
       "commit": "8ff077b6f967293af9b258f183819ba10b0fe241",
-      "at": "2026-12-02T05:29:32.367Z",
+      "at": "2026-12-03T05:33:29.270Z",
       "total": 58,
       "paths": [
         "AGENTS.md",
@@ -612,7 +612,7 @@
     },
     "\"ouro-ui-core\"": {
       "commit": "8ff077b6f967293af9b258f183819ba10b0fe241",
-      "at": "2026-12-02T05:29:38.551Z",
+      "at": "2026-12-03T05:33:35.768Z",
       "total": 5,
       "paths": [
         "src/data/scenes.mjs",
