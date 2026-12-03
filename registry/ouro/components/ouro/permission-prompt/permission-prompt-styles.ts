@@ -27,7 +27,7 @@ const riskBadges: Readonly<Record<PermissionRisk, { words: string; tone: "second
  * @internal
  */
 const settledClass =
-  "m-0 flex min-w-0 items-center gap-2 text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+  "m-0 flex min-w-0 items-center gap-2 text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid animate-[ouro-composer-fade-in_var(--ouro-duration-base)_var(--ouro-ease-out)_both] motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_ease_both]";
 
 /**
  * PermissionPrompt's agent side, declared with Ouro AX's `defineComponentAx`. An agent may read what it asked for and
