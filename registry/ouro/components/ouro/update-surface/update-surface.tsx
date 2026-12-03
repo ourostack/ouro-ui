@@ -211,6 +211,17 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
+  // A press that changes the state may remove the button that held focus: keep focus in the surface.
+  const surface = useRef<HTMLElement | null>(null);
+  const held = useRef(false);
+  useEffect(() => {
+    const element = surface.current;
+    if (!held.current || element === null) return;
+    const active = element.ownerDocument.activeElement;
+    if (active !== null && active !== element.ownerDocument.body) return;
+    (element.querySelector<HTMLElement>("button:not([disabled])") ?? element).focus({ preventScroll: true });
+  }, [state]);
+
   const checking = state === "checking";
   const installing = state === "installing";
   const buttons = [
@@ -261,7 +272,19 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
 
   return (
     <section
-      ref={ref}
+      ref={(node) => {
+        surface.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) (ref as { current: HTMLElement | null }).current = node;
+      }}
+      role="group"
+      tabIndex={-1}
+      onFocus={() => {
+        held.current = true;
+      }}
+      onBlur={(event) => {
+        if (event.target.isConnected) held.current = false;
+      }}
       aria-label="Update status"
       data-ouro="update-surface"
       data-state={state}
@@ -269,7 +292,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       className={cn(root[presentation], presentation === "prominent" && info.wash, className)}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Badge tone={info.tone} variant="soft" dot aria-label="Update state">
+        <Badge tone={info.tone} variant="soft" dot>
           {info.label}
         </Badge>
         <p data-ouro-update-line="" className="m-0 min-w-0 flex-1 font-medium">
