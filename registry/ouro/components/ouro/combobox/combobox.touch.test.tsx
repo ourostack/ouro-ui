@@ -372,33 +372,6 @@ describe("Combobox on a phone", () => {
     const label = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!.querySelector<HTMLElement>("span.col-start-2")!;
     expect(label.textContent).toBe("Mint");
     expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
-    const edge = body.parentElement!;
-    expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
-    expect(parseFloat(getComputedStyle(edge).borderBottomWidth)).toBeGreaterThanOrEqual(1);
-  });
-
-  it("keeps the fourth result whole and marks the scroll edge with a keyboard-sized viewport", async () => {
-    await rotate(390, 435);
-    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-    await commands.tap(TRIGGER);
-    const panel = await opened();
-    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
-    const fourth = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!;
-    expect(fourth.textContent).toContain("Mint");
-    expect(fourth.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
-    const edge = body.parentElement!;
-    expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
-    await expect.poll(() => getComputedStyle(edge).borderBottomColor).not.toBe("rgba(0, 0, 0, 0)");
-    await commands.emulateMedia({ forcedColors: "active" });
-    try {
-      expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
-      expect(getComputedStyle(edge).borderBottomColor).not.toBe("rgba(0, 0, 0, 0)");
-    } finally {
-      await commands.emulateMedia({ forcedColors: "none" });
-    }
-    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    await userEvent.type(input, "mi");
-    await expect.poll(() => getComputedStyle(edge).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
   });
 
   it("keeps the wide touch layout's search clear target away from the chevron", async () => {
@@ -415,23 +388,6 @@ describe("Combobox on a phone", () => {
     expect(target.right).toBeLessThanOrEqual(arrow.left);
     await commands.tap("[data-ouro-combobox-icon]");
     expect(input.value).toBe("mi");
-  });
-
-  it("keeps the scrolled options clear of the footer at the theme's gap", async () => {
-    document.body.style.setProperty("--ouro-gap-min", "12px");
-    try {
-      await rotate(390, 445);
-      await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-      await commands.tap(`${TRIGGER} > svg`);
-      const panel = await opened();
-      const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
-      const done = panel.querySelector<HTMLElement>('[data-ouro-part="done"]')!;
-      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-      body.scrollTop = 15;
-      expect(done.getBoundingClientRect().top - body.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(12);
-    } finally {
-      document.body.style.removeProperty("--ouro-gap-min");
-    }
   });
 
   it("clears the sheet's selected chips without discarding its query", async () => {

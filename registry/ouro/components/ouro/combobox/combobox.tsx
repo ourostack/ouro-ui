@@ -1409,10 +1409,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             open={open}
             onOpenChange={changeOpen}
             finalFocus={triggerRef}
-            className={cn(
-              "[&_[data-ouro-sheet-content]]:pt-0",
-              multiple && "[&_[data-slot=sheet-body]]:[border-block-end:1px_solid_transparent] [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-(--ouro-gap-min)",
-            )}
+            className="[&_[data-ouro-sheet-content]]:pt-0"
             footer={
               multiple ? (
                 <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onMouseDown={(event) => event.preventDefault()} onClick={() => changeOpen(false)}>
