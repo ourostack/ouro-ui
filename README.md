@@ -715,6 +715,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-last-input`,
 `lib-mcp-app`,
 `lib-measure-interaction`,
+`lib-message-list-item`,
 `lib-navigation-key`,
 `lib-one-text`,
 `lib-open-mode`,
