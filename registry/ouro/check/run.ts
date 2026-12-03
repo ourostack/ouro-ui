@@ -754,10 +754,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
   // Each page, then each state of it, named after the page and the state.
   const list = opened.flatMap((t) => [t, ...Object.entries(config.states?.[t.page] ?? {}).map(([state, steps]) => ({ ...t, page: `${t.page} (${state})`, name: fileName(`${t.name}-${state}`), steps }))]);
+  // The stride, the first number from 7 up that shares no factor with n, sends neighbouring pages (often alike, and as
+  // heavy) to shards far apart, not to the same few; each (page, size) pair still lands in exactly one shard.
   // --shard k/n: the kth of every n (page, size) pairs, taken along the diagonal so each job gets a share of the pages
   // at every size and a share of the sizes of every page, whatever the counts.
   const [k, n] = shard;
-  const unit = (size: number, page: number) => (size + page) % n === k - 1;
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  let stride = 7;
+  while (gcd(stride, n) !== 1) stride++;
+  const unit = (size: number, page: number) => (size + page * stride) % n === k - 1;
   const swept = list.filter((_, p) => sizes.some((_, s) => unit(s, p)));
   const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
