@@ -1327,6 +1327,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           details.cancel();
           return;
         }
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: the inner check already limits the refocus to a focused clear, and refocusing the input otherwise changes nothing
         if (!sheet && !next && details.reason === "escape-key" &&
           // Stryker disable next-line ConditionalExpression: Escape from the input leaves focus where it is, so focusing the input again changes nothing
           (document.activeElement === selectionClearRef.current || document.activeElement === fieldSelectionClearRef.current)) {
