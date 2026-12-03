@@ -4,8 +4,11 @@ import { expect, it } from "vitest";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { useMessageListItem } from "@/registry/ouro/lib/ouro/message-list-item";
 
+const firstTabIndex: Record<string, unknown> = {};
+
 function Post({ id }: { id: string }) {
   const item = useMessageListItem();
+  firstTabIndex[id] ??= item?.tabIndex;
   return (
     <article {...item} id={id} data-role="user">
       <p data-ouro-message-content="">Post {id}</p>
@@ -39,7 +42,7 @@ it("gives a wrapper row its list attributes in its first render, so nothing writ
   expect(first.getAttribute("data-ouro-control")).toBe("message-list");
   expect(first.getAttribute("data-ouro-part")).toBe("item");
   expect(first.getAttribute("data-ouro-message-list-item")).toBe("");
-  expect(first.getAttribute("tabindex")).toBe("-1");
+  expect(firstTabIndex).toEqual({ a: -1, b: -1, c: -1 });
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   // The newest takes the keyboard's one tab stop; every other attribute stays as first rendered.
   expect(written.filter((name) => !name.endsWith(":tabindex"))).toEqual([]);
