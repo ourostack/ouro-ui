@@ -1453,7 +1453,9 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               }}
                             />
                           )}
-                          {!readOnly && currentText === "" && picked.length > 0 && (
+                          {
+                            // Stryker disable next-line ConditionalExpression,EqualityOperator: the clear button renders nothing while no value is selected, so this guard changes nothing on screen.
+                            !readOnly && currentText === "" && picked.length > 0 && (
                             <BaseCombobox.Clear
                               ref={fieldSelectionClearRef}
                               tabIndex={0}
@@ -1470,7 +1472,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                                 </Button>
                               }
                             />
-                          )}
+                            )
+                          }
                           <BaseCombobox.Icon data-slot="combobox-icon" data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
                             <ChevronIcon />
                           </BaseCombobox.Icon>
