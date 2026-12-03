@@ -1,0 +1,208 @@
+import { createRoot, type Root } from "react-dom/client";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
+import { UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
+import { allowedUpdateActions, describeUpdate, readUpdateProjection, stateInfo, updateStates, type UpdateState } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const roots: Root[] = [];
+const hosts: Element[] = [];
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  return { host, rerender: (next: ReactNode) => act(async () => root.render(next)) };
+}
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  hosts.splice(0).forEach((host) => host.remove());
+});
+
+const base = { appName: "Tandem" } as const;
+const handlers = { onCheck: () => {}, onDownload: () => {}, onRelaunch: () => {}, onGoBack: () => {}, onOpenRelease: () => {}, onDismiss: () => {} };
+const names = (host: Element) => [...host.querySelectorAll("button")].map((button) => button.textContent);
+
+const table: Record<UpdateState, { label: string; tone: "secondary" | "success" | "warning" | "destructive"; wash: string | null; withVersion: string; without: string; buttons: string[] }> = {
+  notChecked: { label: "Not Checked", tone: "secondary", wash: null, withVersion: "Updates have not been checked yet.", without: "Updates have not been checked yet.", buttons: ["Check for Updates...", "Go Back to 1.2", "View Release Notes"] },
+  checking: { label: "Checking", tone: "secondary", wash: null, withVersion: "Checking for updates...", without: "Checking for updates...", buttons: ["Check for Updates...Checking for updates...", "Go Back to 1.2", "View Release Notes"] },
+  current: { label: "Current", tone: "success", wash: null, withVersion: "Tandem is up to date.", without: "Tandem is up to date.", buttons: ["Check for Updates...", "Go Back to 1.2", "View Release Notes"] },
+  updateAvailable: { label: "Available", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is available.", without: "An update is available.", buttons: ["Download Update", "Go Back to 1.2", "View Release Notes"] },
+  installing: { label: "Installing", tone: "secondary", wash: null, withVersion: "Installing update...", without: "Installing update...", buttons: ["View Release Notes"] },
+  readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to Update", "Go Back to 1.2", "View Release Notes"] },
+  installed: { label: "Installed", tone: "success", wash: "--success", withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Go Back to 1.2", "View Release Notes", "Done"] },
+  unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go Back to 1.2", "View Release Notes"] },
+  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Install failed.", without: "Install failed.", buttons: ["Try Again", "Go Back to 1.2", "View Release Notes"] },
+};
+
+describe("UpdateSurface states", () => {
+  it("gives each state its label, badge tone, line, wash and buttons", async () => {
+    for (const state of updateStates) {
+      const row = table[state];
+      const { host } = await render(
+        <>
+          <UpdateSurface {...base} {...handlers} state={state} version="1.4" back={{ version: "1.2" }} presentation="prominent" />
+          <Badge tone={row.tone} variant="soft" dot>
+            {row.label}
+          </Badge>
+          <UpdateSurface {...base} state={state} />
+        </>,
+      );
+      const [surface, bare] = host.querySelectorAll<HTMLElement>('[data-ouro="update-surface"]');
+      const badge = surface!.querySelector("[data-ouro='badge']")!;
+      const reference = host.querySelector("[data-ouro='badge']:not([data-ouro='update-surface'] *)") ?? host.children[1]!;
+      expect(badge.textContent).toBe(row.label);
+      expect(badge.className).toBe((reference as HTMLElement).className);
+      expect(surface!.querySelector("[data-ouro-update-line]")!.textContent).toBe(state === "installed" ? "Tandem 1.4 is installed" : row.withVersion);
+      expect(bare!.querySelector("[data-ouro-update-line]")!.textContent).toBe(row.without);
+      if (row.wash === null) expect(surface!.className).not.toContain("color-mix(in_oklab,var(--");
+      else expect(surface!.className).toContain(`var(${row.wash})_8%`);
+      expect(names(surface!)).toEqual(row.buttons);
+      expect(stateInfo[state].label).toBe(row.label);
+      expect(stateInfo[state].tone).toBe(row.tone);
+    }
+  });
+
+  it("says what an install without a version says", async () => {
+    const { host } = await render(<UpdateSurface {...base} state="installed" presentation="prominent" />);
+    expect(host.querySelector("[data-ouro-update-line]")!.textContent).toBe("Tandem is installed");
+    expect(host.textContent).toContain("The latest version is now running.");
+  });
+
+  it("leaves the confirmation to a prominent installed surface", async () => {
+    const { host } = await render(
+      <>
+        <UpdateSurface {...base} state="installed" version="1.4" />
+        <UpdateSurface {...base} state="current" presentation="prominent" />
+      </>,
+    );
+    expect(host.textContent).not.toContain("The latest version is now running.");
+    expect(host.textContent).not.toContain("is installed");
+  });
+
+  it("shows Done only once installed, and the other buttons only with their callback", async () => {
+    const { host } = await render(<UpdateSurface {...base} state="current" onDismiss={() => {}} />);
+    expect(names(host)).toEqual([]);
+    const only = await render(<UpdateSurface {...base} state="updateAvailable" onCheck={() => {}} onRelaunch={() => {}} />);
+    expect(names(only.host)).toEqual([]);
+  });
+
+  it("writes the warning, then the message, then the detail, in the quiet colour unless it is a warning", async () => {
+    const line = (props: object) => render(<UpdateSurface {...base} state="failed" {...props} />).then(({ host }) => host.querySelector<HTMLElement>("[data-ouro-update-detail]"));
+    const all = await line({ warning: "W", message: "M", detail: "D" });
+    expect(all!.textContent).toBe("W");
+    expect(all!.className).toContain("var(--warning)");
+    const message = await line({ message: "M", detail: "D" });
+    expect(message!.textContent).toBe("M");
+    expect(message!.className).toContain("muted-foreground");
+    expect(message!.className).not.toContain("var(--warning)");
+    expect((await line({ detail: "D" }))!.textContent).toBe("D");
+    expect(await line({})).toBeNull();
+  });
+
+  it("shows the versions, the channel and when it checked, leaving out Latest where nothing is on offer", async () => {
+    const { host } = await render(
+      <>
+        <UpdateSurface {...base} state="updateAvailable" current="1.3" version="1.4" channel="beta" checkedAt="Checked 9:41 AM" />
+        <UpdateSurface {...base} state="current" current="1.3" version="1.3" />
+        <UpdateSurface {...base} state="notChecked" version="1.3" />
+      </>,
+    );
+    const [first, second, third] = [...host.querySelectorAll('[data-ouro="update-surface"]')];
+    const terms = (el: Element) => [...el.querySelectorAll("dt")].map((dt) => `${dt.textContent}=${dt.nextElementSibling!.textContent}`);
+    expect(terms(first!)).toEqual(["Current=1.3", "Latest=1.4", "Channel=beta"]);
+    expect(first!.textContent).toContain("Checked 9:41 AM");
+    expect(terms(second!)).toEqual(["Current=1.3"]);
+    expect(third!.querySelector("dl")).toBeNull();
+  });
+
+  it("shows What's New in the three states with news, with and without a version", async () => {
+    for (const state of updateStates) {
+      const { host } = await render(<UpdateSurface {...base} state={state} whatsNew={{ text: "Faster" }} />);
+      const shown = state === "updateAvailable" || state === "readyToRelaunch" || state === "installed";
+      expect(host.querySelector("[data-ouro-whats-new]") !== null).toBe(shown);
+      if (shown) expect(host.querySelector("[data-ouro-whats-new]")!.firstElementChild!.textContent).toBe("What's New");
+    }
+    const { host } = await render(<UpdateSurface {...base} state="installed" whatsNew={{ version: "1.4", text: "Faster" }} />);
+    expect(host.querySelector("[data-ouro-whats-new]")!.textContent).toBe("What's New in 1.4Faster");
+  });
+
+  it("labels the bar for what it measures, clamps progress and keeps a determinate bar determinate", async () => {
+    const { host, rerender } = await render(<UpdateSurface {...base} state="checking" progress={0.5} />);
+    expect(host.querySelector('[role="progressbar"]')!.hasAttribute("aria-valuenow")).toBe(false);
+    expect(host.querySelector('[role="progressbar"]')!.getAttribute("aria-label") ?? host.textContent).toContain("Checking for updates");
+    await rerender(<UpdateSurface {...base} state="installing" progress={2} />);
+    expect(host.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("100");
+    expect(host.querySelector('[role="progressbar"]')!.getAttribute("aria-label") ?? host.textContent).toContain("Installing update");
+    await rerender(<UpdateSurface {...base} state="installing" progress={-1} />);
+    expect(host.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("0");
+  });
+
+  it("takes translated words for the buttons and falls back to inline for an unknown presentation", async () => {
+    const labels = { check: "A", retry: "B", download: "C", relaunch: "D", goBack: "E", releaseNotes: "F", dismiss: "G" };
+    const { host } = await render(
+      <>
+        <UpdateSurface {...base} {...handlers} state="current" back={{ version: "1" }} labels={labels} presentation={"banner" as never} />
+        <UpdateSurface {...base} {...handlers} state="failed" labels={labels} />
+        <UpdateSurface {...base} {...handlers} state="updateAvailable" labels={labels} />
+        <UpdateSurface {...base} {...handlers} state="readyToRelaunch" labels={labels} />
+        <UpdateSurface {...base} {...handlers} state="installed" labels={labels} />
+      </>,
+    );
+    expect(names(host)).toEqual(["A", "E to 1", "F", "B", "F", "C", "F", "D", "F", "F", "G"]);
+    expect(host.querySelector('[data-ouro="update-surface"]')!.getAttribute("data-presentation")).toBe("inline");
+  });
+
+  it("announces the installed confirmation's sentence when it changes to installed", async () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = await render(<UpdateSurface {...base} state="installing" version="1.4.0" presentation="prominent" />);
+      await rerender(<UpdateSurface {...base} state="installed" version="1.4.0" presentation="prominent" />);
+      await act(async () => void vi.advanceTimersByTime(2000));
+      expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Tandem 1.4.0 is installed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("UpdateSurface's data", () => {
+  it("allows each state's actions, and Go Back whenever there is a version to go back to but a download", () => {
+    const expected: Record<UpdateState, string[]> = {
+      notChecked: ["check"],
+      checking: [],
+      current: ["check"],
+      updateAvailable: ["download"],
+      installing: [],
+      readyToRelaunch: ["relaunch"],
+      installed: [],
+      unavailable: [],
+      failed: ["check"],
+    };
+    for (const state of updateStates) {
+      expect(allowedUpdateActions(state)).toEqual(expected[state]);
+      expect(allowedUpdateActions(state, true)).toEqual(state === "installing" ? [] : [...expected[state], "goBack"]);
+    }
+  });
+
+  it("describes a state with its label, progress only where there is a bar, and an unknown state as notChecked", () => {
+    expect(describeUpdate({ state: "installing", progress: 0.4 })).toMatchObject({ label: "Installing", progress: 0.4, actions: [] });
+    expect(describeUpdate({ state: "installing" }).progress).toBeNull();
+    expect(describeUpdate({ state: "checking", progress: 0.4 }).progress).toBeNull();
+    expect("progress" in describeUpdate({ state: "current", progress: 0.4 })).toBe(false);
+    expect(describeUpdate({ state: "updateAvailable", back: { version: "1" } }).actions).toEqual(["download", "goBack"]);
+    expect(describeUpdate({ state: "nope" as never })).toMatchObject({ state: "notChecked", label: "Not Checked", actions: ["check"] });
+  });
+
+  it("reads a projection's actions by name, either spelling of go back, dropping what it does not know", () => {
+    const snap = readUpdateProjection({
+      version: "1.4",
+      surface: { state: "readyToRelaunch", actions: [{ name: "check" }, { name: "download" }, { name: "relaunch", by: "person" }, { name: "goBack" }, { name: "go-back" }, { name: "dance" }] },
+    });
+    expect(snap.actions).toEqual(["check", "download", "relaunch", "goBack", "goBack"]);
+    expect(snap).toMatchObject({ state: "readyToRelaunch", version: "1.4", label: "Ready" });
+  });
+});
