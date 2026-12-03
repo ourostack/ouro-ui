@@ -223,4 +223,46 @@ describe("UpdateSurface's data", () => {
     await view.rerender(<UpdateSurface {...base} state="current" onCheck={() => {}} />);
     expect(view.host.querySelector('[data-slot="update-surface-actions"]')).not.toBeNull();
   });
+
+  it("hands the ref to a function ref and to an object ref", async () => {
+    const seen: (HTMLElement | null)[] = [];
+    const object = { current: null as HTMLElement | null };
+    await render(<UpdateSurface {...base} state="current" ref={(node) => void seen.push(node)} />);
+    await render(<UpdateSurface {...base} state="current" ref={object} />);
+    expect(seen[0]?.getAttribute("data-ouro")).toBe("update-surface");
+    expect(object.current?.getAttribute("data-ouro")).toBe("update-surface");
+  });
+
+  it("announces once per state change, not for a rerender in the same state", async () => {
+    vi.useFakeTimers();
+    try {
+      const region = () => document.querySelector('[aria-live="polite"]')?.textContent ?? "";
+      const view = await render(<UpdateSurface {...base} state="current" onCheck={() => {}} />);
+      await act(async () => void vi.advanceTimersByTime(2000));
+      const before = region();
+      await view.rerender(<UpdateSurface {...base} state="current" message="Still fine" onCheck={() => {}} />);
+      await act(async () => void vi.advanceTimersByTime(2000));
+      expect(region()).toBe(before);
+      await view.rerender(<UpdateSurface {...base} state="failed" onCheck={() => {}} />);
+      await act(async () => void vi.advanceTimersByTime(2000));
+      expect(region()).not.toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps focus in the surface only while focus was in it, and tints only the prominent form", async () => {
+    const view = await render(<UpdateSurface {...base} state="current" onCheck={() => {}} />);
+    const root = view.host.querySelector<HTMLElement>('[data-ouro="update-surface"]')!;
+    expect(root.className).not.toContain("color-mix");
+    const button = root.querySelector("button")!;
+    await act(async () => button.focus());
+    await act(async () => button.blur());
+    await view.rerender(<UpdateSurface {...base} state="failed" onCheck={() => {}} />);
+    expect(root.contains(document.activeElement)).toBe(false);
+    await act(async () => root.querySelector("button")!.focus());
+    await view.rerender(<UpdateSurface {...base} state="installed" presentation="prominent" />);
+    expect(document.activeElement).toBe(root);
+    expect(root.className).toContain("color-mix");
+  });
 });
