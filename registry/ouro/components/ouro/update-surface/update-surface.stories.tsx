@@ -38,7 +38,7 @@ function Gallery({ presentation }: { presentation: "inline" | "prominent" }) {
 const meta = {
   title: "Feedback/UpdateSurface",
   component: UpdateSurface,
-  parameters: { layout: "padded", screenshot: true },
+  parameters: { layout: "padded" },
   args: { state: "updateAvailable", appName: "Tandem", current: "1.3.0", version: "1.4.0" },
 } satisfies Meta<typeof UpdateSurface>;
 export default meta;
@@ -49,10 +49,10 @@ type Story = StoryObj<typeof meta>;
 export const Playground: Story = { render: (args) => <Surface><UpdateSurface {...args} onDownload={none} onCheck={none} /></Surface> };
 
 /** All nine states, as an About or settings row. */
-export const Inline: Story = { render: () => <Gallery presentation="inline" /> };
+export const Inline: Story = { parameters: { screenshot: { name: "update-surface-inline", forcedColors: true } }, render: () => <Gallery presentation="inline" /> };
 
 /** All nine states, as cards that ask to be seen. */
-export const Prominent: Story = { render: () => <Gallery presentation="prominent" /> };
+export const Prominent: Story = { parameters: { screenshot: { name: "update-surface-prominent", forcedColors: true } }, render: () => <Gallery presentation="prominent" /> };
 
 /** A download whose size is unknown: the bar is indeterminate. */
 export const InstallingIndeterminate: Story = {
@@ -61,6 +61,7 @@ export const InstallingIndeterminate: Story = {
 
 /** The installed confirmation: `installed` as a prominent surface. */
 export const InstalledConfirmation: Story = {
+  parameters: { screenshot: { name: "update-surface-installed" } },
   render: () => <Surface><UpdateSurface {...shared} state="installed" version="1.4.0" presentation="prominent" whatsNew={notes} /></Surface>,
 };
 
