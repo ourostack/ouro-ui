@@ -262,7 +262,9 @@ module.exports = { chromium: { launch: async (options) => {
     assert.equal(badConfig.code, 2);
     // A press setting JSON leaves unchecked: a string would read as its letters, and 0 presses would turn inp off.
     for (const [config, message] of [
-      [{ cornerChecks: false }, /"cornerChecks" takes true to enable the corner checks/],
+      [{ cornerChecks: false }, /"cornerChecks" takes true/],
+      [{ skipPaint: ["/"] }, /"skipPaint" takes pages, each with the reason/],
+      [{ skipPaint: { "/": " " } }, /"skipPaint" takes pages, each with the reason/],
       [{ windowRadius: -1 }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
       [{ windowRadius: "32" }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
       [{ windowBounds: { x: 0, y: -52, width: 390, height: 352 } }, /"windowBounds" also needs "windowRadius"/],

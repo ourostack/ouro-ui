@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, handoff, summary } from "../../registry/ouro/check/run.ts";
+import { check, handoff, summary, type Gate } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -37,7 +37,7 @@ async function scan(name: string, html: string, config: CornerOptions = {}) {
     themes: ["light"],
     axe: false,
     measured: false,
-    config: { cornerChecks: true, ...config },
+    config,
     chromium,
     log: quiet,
   });
@@ -57,30 +57,34 @@ async function transparentClip({ clip = 24, own = 0, clipRound = false, ownRound
   </style><div class="outer"><div class="clip">${empty ? "" : '<div class="tile"></div>'}</div></div>`;
 }
 
-test("corner checks can be enabled without dropping the existing nested-frame corner check", async () => {
-  const folder = site("corner-opt-in", {
+test("corner checks run by default without dropping the nested-frame gate", async () => {
+  const folder = site("corner-default", {
     "legacy.html": page('<div class="outer"><div class="inner"></div></div>', `<style>
       .outer { width:240px; height:180px; border-radius:32px; background:#ddd; padding:4px; }
       .inner { width:120px; height:90px; border:1px solid #333; border-radius:2px; }
     </style>`),
+    "framed.html": readFileSync(join(fixtures, "nested-frame-fail.html"), "utf8"),
     "nested.html": readFileSync(join(fixtures, "corners-nest-fail.html"), "utf8"),
     "paint.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8"),
   });
   const options = { targets: [folder], sizes: [[390, 844]] as [number, number][], themes: ["light"], axe: false as const, measured: false, chromium, log: quiet };
   const normal = await check({ ...options, out: dir("corner-default") });
-  assert.ok(normal.findings.some((finding) => finding.page === "/legacy.html" && finding.rule === "nested-frame" && finding.detail.includes("corner radius")));
-  assert.ok(normal.findings.every((finding) => finding.rule !== "corners-nest" && finding.rule !== "squircle-paint"));
-  assert.match(summary(normal), /corner checks were not run on every visit/i);
-  assert.doesNotMatch(handoff(normal), /corners do not nest|paint outside a squircle/);
+  assert.ok(normal.findings.some((finding) => finding.page === "/framed.html" && finding.rule === "nested-frame"));
+  assert.ok(normal.findings.some((finding) => finding.page === "/legacy.html" && finding.rule === "corners-nest"));
+  assert.ok(normal.findings.some((finding) => finding.page === "/nested.html" && finding.rule === "corners-nest"));
+  assert.ok(normal.findings.some((finding) => finding.page === "/paint.html" && finding.rule === "squircle-paint"));
+  const waived = await check({ ...options, pages: "paint.html", config: { skipPaint: { "/paint.html": "a page of hundreds of squircles" } }, out: dir("corner-skip-paint") });
+  assert.ok(!waived.findings.some((finding) => finding.rule === "squircle-paint"));
+  assert.doesNotMatch(summary(normal), /corner checks were not run on every visit/i);
+  assert.match(handoff(normal), /corners do not nest/);
 
-  const enabled = await check({ ...options, out: dir("corner-enabled"), config: { cornerChecks: true } });
-  assert.ok(enabled.findings.some((finding) => finding.page === "/nested.html" && finding.rule === "corners-nest"));
-  assert.ok(enabled.findings.some((finding) => finding.page === "/paint.html" && finding.rule === "squircle-paint"));
-  assert.doesNotMatch(summary(enabled), /corner checks were not run on every visit/i);
-  assert.match(handoff(enabled), /corners do not nest/);
+  const optIn: Gate = { cornerChecks: true };
+  const continued = await check({ ...options, pages: "nested.html", config: optIn, out: dir("corner-opt-in") });
+  assert.ok(continued.findings.some((finding) => finding.rule === "corners-nest"));
 
-  const window = await check({ ...options, pages: "paint.html", out: dir("corner-window"), config: { windowRadius: 32 } });
-  assert.ok(window.findings.some((finding) => finding.rule === "squircle-paint"));
+  const earlier = { ...normal, cornerChecks: false };
+  assert.match(summary(earlier), /corner checks were not run on every visit/i);
+  assert.doesNotMatch(handoff(earlier), /corners do not nest|paint outside a squircle/);
 });
 
 test("corners-nest checks the marked surface in the nested-frame pass fixture", async () => {

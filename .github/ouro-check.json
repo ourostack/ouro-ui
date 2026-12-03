@@ -49,6 +49,9 @@
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
     }
   },
+  "skipPaint": {
+    "/docs/guardrails/": "About 900 squircles, each scanned by screenshot: the page's scan takes over four minutes a visit and six visits, which a CI shard cannot carry within its budget (#5092). Its corner nesting is still checked; the painted-corner scan returns when it can sample the page's corners in one pass."
+  },
   "states": {
     "/docs/ring-card/": {
       "connecting": [

@@ -18,9 +18,9 @@ import { relevance } from "./ci-relevance.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Pages one shard checks, at the three sizes and both themes (a full run is 29 shards over about 440 pages). */
+/** Pages one shard checks, at the three sizes and both themes (a full run is 58 shards over about 440 pages). */
 export const PAGES_PER_SHARD = 4;
-export const FULL_SHARDS = 29;
+export const FULL_SHARDS = 58;
 
 const CODE = /\.(tsx?|mts|mjs|js)$/;
 const EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".mjs", ".js", ".json", "/index.ts", "/index.tsx"];

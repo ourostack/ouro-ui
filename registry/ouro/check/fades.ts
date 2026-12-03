@@ -114,6 +114,33 @@ function markedAbove(lines: string[], index: number): boolean {
   return false;
 }
 
+// Whether every change between clear and opaque in a gradient mask is a hard edge: the next stop sits where the one
+// before it does, or at 0 (which a gradient clamps to the one before), so nothing fades.
+function hardEdged(value: string): boolean {
+  const inner = value.slice(value.indexOf("(") + 1, value.lastIndexOf(")"));
+  const stops: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i <= inner.length; i++) {
+    const c = inner[i];
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if ((c === "," && depth === 0) || i === inner.length) {
+      stops.push(inner.slice(from, i).replace(/\s+/g, " ").trim());
+      from = i + 1;
+    }
+  }
+  const parsed = stops
+    .map((stop) => /^(.*?)(?:\s+([^\s()]+))?$/.exec(stop)!)
+    .filter((part) => /transparent|#|rgb|hsl|\bvar\(|oklch|[a-z]+$/i.test(part[1]!) && !/^(?:circle|ellipse|to |closest|farthest|\d+deg|at )/.test(part[1]!));
+  return parsed.every((part, i) => {
+    if (i === 0) return true;
+    const before = parsed[i - 1]!;
+    if (CLEAR.test(part[1]!) === CLEAR.test(before[1]!)) return true;
+    return part[2] === "0" || part[2] === "0%" || (part[2] !== undefined && part[2] === before[2]);
+  });
+}
+
 // A gradient that reaches transparent somewhere: a `transparent` stop, a colour with no alpha (`/ 0`, `rgba(…, 0)`,
 // `#0000`), or a Tailwind gradient with a stop left out, which Tailwind draws as transparent.
 const CLEAR = /(?<![a-z-])transparent(?![\w-])|\/\s*0(?:\.0*)?%?\s*\)|(?:rgba|hsla)\([^()]*,\s*0(?:\.0*)?%?\s*\)|#(?:[\da-f]{3}0|[\da-f]{6}00)(?![\da-f])/i;
@@ -200,7 +227,7 @@ function findFades(text: string, file: string): Fade[] {
       if (read !== "utility" && !/gradient\(/i.test(value)) continue;
       masked.push([at, end + value.length]);
       const line = lineOf(at);
-      if (found.has(line) || optedOut(lines, line - 1)) continue;
+      if (found.has(line) || optedOut(lines, line - 1) || (read !== "bracket" && read !== "utility" && hardEdged(value))) continue;
       add(line, "mask", `${match[0]}${value}${read === "bracket" ? "]" : ""}`);
     }
   }
