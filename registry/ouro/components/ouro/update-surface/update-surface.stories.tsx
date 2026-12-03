@@ -10,13 +10,13 @@ function Surface({ children }: { children: ReactNode }) {
 }
 
 const none = () => {};
-const shared = { appName: "Tandem", current: "1.3.0", onCheck: none, onDownload: none, onRelaunch: none, onOpenRelease: none, onDismiss: none } as const;
+const shared = { appName: "Tandem", current: "1.3.0", onCheck: none, onDownload: none, onRelaunch: none, onOpenRelease: none, onDismiss: none, onGoBack: none } as const;
 const notes = { version: "1.4.0", text: "Faster startup.\nA calmer update surface." };
 
 const cases: Record<(typeof updateStates)[number], Partial<UpdateSurfaceProps>> = {
   notChecked: {},
   checking: {},
-  current: { checkedAt: "Checked 9:41 AM", channel: "stable" },
+  current: { checkedAt: "Checked 9:41 AM", channel: "stable", back: { version: "1.2.0" } },
   updateAvailable: { version: "1.4.0", whatsNew: notes },
   installing: { version: "1.4.0", progress: 0.4, message: "Downloading from the update server" },
   readyToRelaunch: { version: "1.4.0", whatsNew: notes },

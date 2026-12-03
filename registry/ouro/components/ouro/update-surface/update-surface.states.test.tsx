@@ -266,6 +266,38 @@ describe("UpdateSurface's data", () => {
     expect(root.className).toContain("color-mix");
   });
 
+  it("leaves focus where it is when nothing in the surface held it, or when it sits on a button that stays", async () => {
+    const view = await render(<UpdateSurface {...base} state="notChecked" onCheck={() => {}} onOpenRelease={() => {}} />);
+    await view.rerender(<UpdateSurface {...base} state="current" onCheck={() => {}} onOpenRelease={() => {}} />);
+    expect(document.activeElement).toBe(document.body);
+    const release = [...view.host.querySelectorAll("button")].find((b) => b.textContent === "View Release Notes")!;
+    await act(async () => release.focus());
+    await view.rerender(<UpdateSurface {...base} state="failed" onCheck={() => {}} onOpenRelease={() => {}} />);
+    expect(document.activeElement).toBe(release);
+  });
+
+  it("draws Try Again solid and the other check buttons as outlines, and labels each bar for its state", async () => {
+    const view = await render(<UpdateSurface {...base} state="failed" onCheck={() => {}} />);
+    expect(view.host.querySelector("button")!.getAttribute("data-variant")).toBe("solid");
+    await view.rerender(<UpdateSurface {...base} state="current" onCheck={() => {}} />);
+    expect(view.host.querySelector("button")!.getAttribute("data-variant")).toBe("outline");
+    await view.rerender(<UpdateSurface {...base} state="checking" />);
+    expect(view.host.querySelector('[role="progressbar"]')!.getAttribute("aria-valuetext")).toBe("Checking for updates");
+    expect(view.host.querySelector('[role="progressbar"]')!.textContent).toContain("Checking for updates");
+    await view.rerender(<UpdateSurface {...base} state="installing" />);
+    expect(view.host.querySelector('[role="progressbar"]')!.getAttribute("aria-valuetext")).toBe("Installing update");
+    expect(view.host.querySelector('[role="progressbar"]')!.textContent).toContain("Installing update");
+    await view.rerender(<UpdateSurface {...base} state="installing" progress={0.5} />);
+    expect(view.host.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("shows the checked line only when there is one", async () => {
+    const view = await render(<UpdateSurface {...base} state="current" />);
+    expect(view.host.querySelector('[data-slot="update-surface-checked"]')).toBeNull();
+    await view.rerender(<UpdateSurface {...base} state="current" checkedAt="Checked 9:41 AM" />);
+    expect(view.host.querySelector('[data-slot="update-surface-checked"]')!.textContent).toBe("Checked 9:41 AM");
+  });
+
   it("gives a bar to checking and installing, and a tinted wash only to states that need a look", () => {
     const bars = updateStates.filter((state) => stateInfo[state].progress);
     expect(bars).toEqual(["checking", "installing"]);

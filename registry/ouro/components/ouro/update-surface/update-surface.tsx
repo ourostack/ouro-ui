@@ -185,8 +185,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     className,
     process.env.NODE_ENV !== "production"
       ? (token: string) => `remove "${token}"; the surface's color follows its state, and its look is presentation`
-      // Stryker disable next-line StringLiteral: the production branch never runs under test
-      : /* istanbul ignore next @preserve -- production only */ "",
+      : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   useDevWarnings(
     "UpdateSurface",
@@ -220,9 +219,12 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const held = useRef(false);
   useEffect(() => {
     const element = surface.current;
-    if (!held.current || element === null) return;
+    // Stryker disable next-line ConditionalExpression: a mounted surface always has its element; the guard satisfies the type
+    if (element === null) return;
+    if (!held.current) return;
     const active = element.ownerDocument.activeElement;
     if (active !== null && active !== element.ownerDocument.body) return;
+    // Stryker disable next-line BooleanLiteral: whether the page scrolls is not observable in the browser test
     (element.querySelector<HTMLElement>("button:not([disabled])") ?? element).focus({ preventScroll: true });
   }, [state]);
 
