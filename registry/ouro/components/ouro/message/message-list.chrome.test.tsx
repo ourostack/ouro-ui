@@ -1,4 +1,5 @@
 import { createRef, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -64,6 +65,19 @@ async function history(scroller: HTMLElement) {
 }
 
 describe("MessageList inline chrome", () => {
+  it("draws an initially owed jump at full opacity", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      flushSync(() => root!.render(<Chat initialAnchor="chrome-message-0" />));
+      const jump = element("[data-ouro-message-list-jump]");
+      expect(jump.inert).toBe(false);
+      expect(jump.classList.contains("invisible")).toBe(false);
+      expect(jump.getAnimations().filter((animation) => animation.playState === "running")).toEqual([]);
+    });
+  });
+
   it("keeps the jump, its coarse target, loading indicator and foot outside the reading viewport", async () => {
     const { scroller } = await render(<Chat hasOlder loadingOlder />);
     await history(scroller);

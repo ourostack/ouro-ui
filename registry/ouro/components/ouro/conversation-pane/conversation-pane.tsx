@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { MessageList, type MessageListProps } from "@/registry/ouro/components/ouro/message/message-list";
 import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
@@ -115,7 +115,7 @@ export function ConversationPane({
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const body = detail.current;
     if (!body) return;
     const measure = () => {
@@ -126,14 +126,17 @@ export function ConversationPane({
       body.hidden = hidden;
       setFits(height <= Math.min(root.current!.clientHeight * 0.2, 160));
     };
-    measure();
     const resize = new ResizeObserver(measure);
-    resize.observe(root.current!);
-    resize.observe(headerContent.current!);
-    resize.observe(body);
     const changes = new MutationObserver(measure);
-    changes.observe(headerContent.current!, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] });
+    const frame = requestAnimationFrame(() => {
+      measure();
+      resize.observe(root.current!);
+      resize.observe(headerContent.current!);
+      resize.observe(body);
+      changes.observe(headerContent.current!, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] });
+    });
     return () => {
+      cancelAnimationFrame(frame);
       resize.disconnect();
       changes.disconnect();
     };
@@ -162,7 +165,7 @@ export function ConversationPane({
                 }}
               >
                 <span className="min-w-0 flex-1 text-start [overflow-wrap:anywhere]">{pinned.title}</span>
-                <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-4 shrink-0">
+                <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-ouro-4 shrink-0">
                   <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} />
                 </svg>
               </Button>

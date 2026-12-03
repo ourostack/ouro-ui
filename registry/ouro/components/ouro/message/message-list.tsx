@@ -1077,7 +1077,7 @@ const jumpClass =
   "bg-background px-3.5 text-base font-medium text-foreground shadow-(--shadow-md) pointer-fine:h-ouro-8 pointer-fine:text-sm whitespace-nowrap " +
   "cursor-pointer touch-manipulation outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "pointer-fine:hover:bg-(--ouro-jump-hover,var(--accent)) pointer-fine:hover:text-accent-foreground motion-safe:active:scale-(--ouro-press-scale) " +
-  "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) starting:opacity-0";
+  "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out)";
 
 interface Spoken {
   id: number;
@@ -1368,7 +1368,24 @@ export function MessageList(props: MessageListProps): JSX.Element {
   );
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);
-  const [showJump, setShowJump] = useState(false);
+  const [showJump, setShowJump] = useState(() => {
+    if (initialAnchor === undefined) return false;
+    const initialItems = Children.toArray(children);
+    const initialKeys = initialItems.map((child, index) => String(keyOf(child) ?? index));
+    const anchorIndex = childNamed(initialItems, initialKeys, initialAnchor);
+    return anchorIndex >= 0 && anchorIndex < initialItems.length - 1;
+  });
+  const jumpAnimationReady = useRef(false);
+  useEffect(
+    () => {
+      const frame = requestAnimationFrame(() => {
+        jumpAnimationReady.current = true;
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+    // Stryker disable next-line ArrayDeclaration: readiness is a one-time transition after the first frame.
+    [],
+  );
   // Whether a message has arrived while scrolled away from the bottom, so the newest drawn row could reach the pill: the
   // list keeps no room for it merely from being scrolled away, since most of what is scrolled past (message-list.windowing.test.tsx)
   // never comes near the pill at all.
@@ -3759,7 +3776,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
           style={overlayFootHeight > 0 ? { bottom: `calc(0.75rem + ${overlayFootHeight}px)` } : undefined}
         >
-          <button ref={showJump ? jumpRef : undefined} inert={!showJump || undefined} aria-hidden={!showJump || undefined} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={jump} className={cn(jumpClass, inline && "h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] pointer-fine:h-auto", !showJump && "invisible")}>
+          <button ref={showJump ? jumpRef : undefined} inert={!showJump || undefined} aria-hidden={!showJump || undefined} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={jump} className={cn(jumpClass, inline && "h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] pointer-fine:h-auto", showJump && jumpAnimationReady.current && "starting:opacity-0", !showJump && "invisible")}>
             <TouchTarget />
             {jumpLabel}
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0">
