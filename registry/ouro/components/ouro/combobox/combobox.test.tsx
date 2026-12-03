@@ -834,6 +834,8 @@ describe("Combobox multiple", () => {
     await pressTab({ shift: true });
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(input);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.querySelector('[role="option"]')).not.toBeNull();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await expect.poll(() => document.querySelector('[role="option"][data-highlighted]')).not.toBeNull();
     const highlighted = document.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
