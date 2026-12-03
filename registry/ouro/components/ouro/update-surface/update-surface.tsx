@@ -185,6 +185,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     className,
     process.env.NODE_ENV !== "production"
       ? (token: string) => `remove "${token}"; the surface's color follows its state, and its look is presentation`
+      // Stryker disable next-line StringLiteral: the production branch never runs under test
       : /* istanbul ignore next @preserve -- production only */ "",
   );
   useDevWarnings(

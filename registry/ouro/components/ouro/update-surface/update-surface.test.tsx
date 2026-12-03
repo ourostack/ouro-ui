@@ -143,6 +143,31 @@ describe("UpdateSurface", () => {
     await render(<UpdateSurface {...base} state="current" className="bg-red-500" />);
     expect(warn.mock.calls.flat().join(" ")).toContain('remove "bg-red-500"');
   });
+  it("names the real prop for each prop an agent guesses, with the exact fix", async () => {
+    const guesses = { status: "x", downloading: true, onInstall: () => {}, onRetry: () => {}, error: "x" } as never;
+    await render(<UpdateSurface {...base} state="current" {...guesses} />);
+    const text = warn.mock.calls.flat().join("\n");
+    for (const part of [
+      "status is not a prop; the state is `state`",
+      '<UpdateSurface state="current" appName="Tandem">',
+      "downloading is not a prop; a download is `installing`",
+      '<UpdateSurface state="installing" progress={0.4} appName="Tandem">',
+      "onInstall is not a prop; use onDownload or onRelaunch",
+      "<UpdateSurface onDownload={download} onRelaunch={relaunch}>",
+      "onRetry is not a prop; a retry is onCheck",
+      '<UpdateSurface state="failed" onCheck={check} appName="Tandem">',
+      "error is not a prop; say why with warning or message",
+      '<UpdateSurface state="failed" warning="No network" appName="Tandem">',
+    ]) expect(text).toContain(part);
+  });
+
+  it("lists every state in the message for an unknown one", async () => {
+    await render(<UpdateSurface {...base} state={"gone" as never} />);
+    const text = warn.mock.calls.flat().join("\n");
+    expect(text).toContain('state="gone" is not a state; use "notChecked", "checking", "current", "updateAvailable", "installing", "readyToRelaunch", "installed", "unavailable", "failed"');
+    expect(text).toContain('<UpdateSurface state="notChecked" appName="Tandem">');
+  });
+
   it("declares check for an agent and download, relaunch and go-back as the person's, each on its button", async () => {
     const view = await render(<UpdateSurface {...base} state="failed" onCheck={() => {}} onDownload={() => {}} onRelaunch={() => {}} onGoBack={() => {}} back={{ version: "1.2" }} />);
     expectAxRendered(updateSurfaceAx, view.host, { ids: ["check", "go-back"] });
