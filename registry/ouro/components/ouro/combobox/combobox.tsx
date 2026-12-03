@@ -1026,7 +1026,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const report = onValueChange as (value: string | string[] | null) => void;
   // The item highlighted in the list, so Enter knows whether to pick it or keep the typed text.
   const [highlighted, setHighlighted] = useState(false);
-  const [clearFocused, setClearFocused] = useState(false);
 
   /**
    * Sets a token input's chips, leaving out a chip whose label is already there ignoring case.
@@ -1187,7 +1186,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
 
   const renderItem = (option: Option) => (
     // Stryker disable next-line StringLiteral: the ring being dropped is an outline the mutation runner's browser does not hold; the browser tests read the computed outline
-    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" data-ouro-sheet-item={sheet ? "" : undefined} className={cn(itemClass, clearFocused && "data-highlighted:[outline-style:none]")}>
+    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" data-ouro-sheet-item={sheet ? "" : undefined} className={itemClass}>
       <BaseCombobox.ItemIndicator className="col-start-1 flex">
         <Icon>
           <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
@@ -1256,9 +1255,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             report([]);
           }
         }}
-        onFocus={() => setClearFocused(true)}
-        // Stryker disable next-line ArrowFunction,BooleanLiteral: the popup's other focus handlers reset the ring state as focus moves on
-        onBlur={() => setClearFocused(false)}
         onKeyDown={(event) => {
           if (sheet || event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
           if (event.shiftKey) event.preventDefault();
@@ -1409,7 +1405,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             open={open}
             onOpenChange={changeOpen}
             finalFocus={triggerRef}
-            className="[&_[data-ouro-sheet-content]]:pt-0"
             footer={
               multiple ? (
                 <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onMouseDown={(event) => event.preventDefault()} onClick={() => changeOpen(false)}>
@@ -1423,7 +1418,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                 {input(inputClass, { "aria-label": label })}
                 {multiple && !readOnly && currentText !== "" && (
                   <span data-slot="combobox-end" className={endSlotClass}>
-                    <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onPointerDown={rememberSearchFocus} onFocus={() => setClearFocused(true)} onBlur={() => setClearFocused(false)} />
+                    <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onPointerDown={rememberSearchFocus} />
                   </span>
                 )}
               </div>
@@ -1459,7 +1454,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               part="clear"
                               onClear={clearSearch}
                               disabled={disabled}
-                              onFocus={() => setClearFocused(true)}
                               onKeyDown={(event) => {
                                 if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && open && canClearSelections() && selectionClearRef.current) {
                                   event.preventDefault();
@@ -1467,7 +1461,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                                 }
                               }}
                               onBlur={(event) => {
-                                setClearFocused(false);
                                 if (event.relatedTarget !== resetInputRef.current && event.relatedTarget !== selectionClearRef.current) setOpen(false);
                               }}
                             />
@@ -1479,9 +1472,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               ref={fieldSelectionClearRef}
                               tabIndex={0}
                               onClick={() => resetInputRef.current?.focus()}
-                              onFocus={() => setClearFocused(true)}
                               onBlur={(event) => {
-                                setClearFocused(false);
                                 if (event.relatedTarget !== resetInputRef.current) setOpen(false);
                               }}
                               render={
