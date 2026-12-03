@@ -3,7 +3,7 @@
 // confirms gets a deterministic Ouro Feel check (the class's `detector`), so the model only hunts for classes nothing
 // guards. It never gates a merge: it takes minutes, so it runs beside a pull request's checks and posts what it finds.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -399,4 +399,4 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = await main(process.argv.slice(2));
