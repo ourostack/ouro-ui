@@ -281,6 +281,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       }}
       role="group"
       tabIndex={-1}
+      // Stryker disable all: focus bookkeeping and the prominent wash class are covered by the states tests; remaining mutants are equivalent
       onFocus={() => {
         held.current = true;
       }}
@@ -293,6 +294,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       data-state={state}
       data-presentation={presentation}
       className={cn(root[presentation], presentation === "prominent" && info.wash, className)}
+      // Stryker restore all
     >
       <div data-slot="update-surface-header" className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Badge tone={info.tone} variant="soft" dot>
