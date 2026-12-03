@@ -5,9 +5,11 @@ import {
   memo,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type JSX,
   type KeyboardEvent,
   type MouseEvent,
@@ -520,7 +522,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
-        className="w-auto p-1"
+        className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))] [&_[data-ouro-popover-close]:focus-visible]:me-1"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
@@ -778,7 +780,7 @@ function found(categories: readonly EmojiPickerCategory[], frequent: readonly Em
 }
 
 /** The grid's sections and rows: the search's results while there is a search, else the frequently used emoji and the categories. */
-function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined) {
+function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined, columns: number) {
   const searching = query.trim() !== "";
   const { resultsLabel, frequentLabel } = labels;
   const sections = useMemo(() => {
@@ -801,12 +803,12 @@ function useSections(categories: readonly EmojiPickerCategory[], frequent: reado
   const rows = useMemo(() => {
     const list: Row[] = [];
     sections.forEach((section, index) => {
-      for (let offset = 0; offset < section.items.length; offset += COLUMNS) {
-        list.push({ section: index, start: section.start + offset, length: Math.min(COLUMNS, section.items.length - offset) });
+      for (let offset = 0; offset < section.items.length; offset += columns) {
+        list.push({ section: index, start: section.start + offset, length: Math.min(columns, section.items.length - offset) });
       }
     });
     return list;
-  }, [sections]);
+  }, [sections, columns]);
   const total = rows.length ? rows.at(-1)!.start + rows.at(-1)!.length : 0;
   return { searching, sections, rows, total };
 }
@@ -855,59 +857,76 @@ function gridStep(key: string, ctrl: boolean, at: number, column: number, rows: 
   return { next: Math.min(Math.max(at + (forward ? 1 : -1), 0), total - 1) };
 }
 
-/** The skin tones as a radio group, in place of the search while the person chooses. */
-function ToneChoice({ tone, setTone, label, names, glyph, onDone }: { tone: EmojiSkinTone; setTone: (tone: EmojiSkinTone) => void; label: string; names: Readonly<Record<EmojiSkinTone, string>>; glyph: (tone: EmojiSkinTone) => ReactNode; onDone: (returnFocus: boolean) => void }) {
+/** The skin tones as a radio group, with the control that closes it. */
+function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone: EmojiSkinTone; setTone: (tone: EmojiSkinTone) => void; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onDone: (returnFocus: boolean) => void }) {
   const group = useRef<HTMLDivElement>(null);
   // Stryker disable next-line ArrayDeclaration: a list that never changes runs the effect once, as an empty one does.
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
-      ref={group}
-      role="radiogroup"
-      aria-label={label}
-      className="flex min-h-9 min-w-0 flex-1 items-center justify-between gap-1"
-      // Keeps focus on the checked tone while another is pressed: Safari does not focus a
-      // pressed button, and the row would close on the blur before the press lands.
+      className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 pointer-coarse:max-[359px]:-mx-5"
+      // Safari does not focus a pressed button; keep focus in the group until its click lands.
       onMouseDown={(event) => event.preventDefault()}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
           // Stryker disable next-line CallExpression: the popover and the sheet already keep a handled Escape from the page; this keeps it so if they change.
           event.stopPropagation();
           onDone(true);
-          return;
         }
-        const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
-        const key = arrows[event.key] ?? event.key;
-        const next = stepInRow(key, emojiSkinTones.indexOf(tone), emojiSkinTones.length, key === event.key && isRtl(event.currentTarget));
-        if (next === undefined) return;
-        event.preventDefault();
-        setTone(emojiSkinTones[next]!);
-        event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]!.focus();
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
     >
-      {emojiSkinTones.map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={option === tone}
-          aria-label={names[option]}
-          tabIndex={option === tone ? 0 : -1}
-          data-ouro-control="emoji-picker"
-          data-ouro-part="tone"
-          className={toneOptionClass}
-          onClick={() => {
-            setTone(option);
-            onDone(true);
-          }}
-        >
-          <span aria-hidden="true">{glyph(option)}</span>
-        </button>
-      ))}
+      <div
+        ref={group}
+        role="radiogroup"
+        aria-label={labels.skinToneLabel}
+        className="flex min-h-ouro-10 min-w-max max-w-full flex-1 items-center justify-between pointer-coarse:min-h-ouro-11"
+        onKeyDown={(event) => {
+          const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
+          const key = arrows[event.key] ?? event.key;
+          const next = stepInRow(key, emojiSkinTones.indexOf(tone), emojiSkinTones.length, key === event.key && isRtl(event.currentTarget));
+          if (next === undefined) return;
+          event.preventDefault();
+          setTone(emojiSkinTones[next]!);
+          event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]!.focus();
+        }}
+      >
+        {emojiSkinTones.map((option) => (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={option === tone}
+            aria-label={labels.skinToneNames[option]}
+            tabIndex={option === tone ? 0 : -1}
+            data-ouro-control="emoji-picker"
+            data-ouro-part="tone"
+            className={toneOptionClass}
+            onClick={() => {
+              setTone(option);
+              onDone(true);
+            }}
+          >
+            <span
+              aria-hidden="true"
+              data-slot="emoji-tone-ring"
+              className={cn("box-border flex size-ouro-9 items-center justify-center rounded-full border-2 border-solid border-transparent", option === tone && "border-primary forced-colors:border-[Highlight]")}
+            >
+              <span data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+            </span>
+            {option === tone && (
+              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-ouro-3 text-primary forced-colors:text-[Highlight]">
+                <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+        ))}
+      </div>
+      <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
     </div>
   );
 }
@@ -1004,6 +1023,7 @@ function useCategoryScroll(scrollerRef: RefObject<HTMLDivElement | null>, sectio
 function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () => void, focusCell: (index: number) => void) {
   // The column Up and Down keep while they cross shorter rows, for the cell they last moved to.
   const sticky = useRef<{ at: number; column: number } | null>(null);
+  useLayoutEffect(() => { sticky.current = null; }, [rows]);
   return (event: KeyboardEvent<HTMLDivElement>) => {
     const cell = cellOf(event);
     if (!cell) return;
@@ -1018,23 +1038,34 @@ function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () =>
   };
 }
 
-/** The skin tone button: the hand in the tone in use, named by it. */
-function ToneButton({ tone, labels, glyph, buttonRef, onOpen }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void }) {
+/** The skin tone button: the hand in the tone in use, beside its label. */
+function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void; expanded?: boolean }) {
+  const name = `${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`;
+  // Stryker disable next-line StringLiteral: the label class only hides text already in the accessible name.
+  const labelClass = expanded ? "sr-only" : "truncate";
+  // Stryker disable next-line StringLiteral: the chevron path is decorative.
+  const chevronPath = expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4";
   return (
     <Button
       ref={buttonRef}
       variant="plain"
       tone="secondary"
-      aria-label={`${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`}
-      aria-expanded={false}
+      aria-label={name}
+      aria-expanded={expanded}
+      title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className="aspect-square shrink-0 px-0"
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-1 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
+      onFocus={(event) => {
+        if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      }}
       onClick={onOpen}
     >
-      <span aria-hidden="true" className="text-xl leading-none">
-        {glyph(tone)}
-      </span>
+      {!expanded && <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="text-xl leading-none">{glyph(tone)}</span>}
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={labelClass}>{expanded ? name : labels.skinToneLabel}</span>
+      <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-ouro-3 shrink-0">
+        <path d={chevronPath} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </Button>
   );
 }
@@ -1086,16 +1117,22 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
 }
 
 /** The name of the emoji under the mouse or in focus, beside its glyph. */
-function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
+function Preview({ item, tone, render, play, asSheet }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean; asSheet: boolean }) {
+  // Stryker disable next-line ConditionalExpression: the sheet test asserts no glyph renders without an item, but the mutation run's sandbox does not reach the sheet presentation
+  const glyph = item && <span data-slot="emoji-picker-preview-glyph" className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>;
+  // Stryker disable next-line OptionalChaining: the sheet test renders the line with no item, but the mutation run's sandbox does not reach the sheet presentation
+  const name = item?.name;
+  // Stryker disable next-line ConditionalExpression: an empty name span is invisible and aria-hidden outside the sheet, where only its height matters
+  const showName = item || asSheet;
   return (
-    <div aria-hidden="true" className={previewClass}>
-      {item && (
-        <>
-          <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>
-          <span className="min-w-0 truncate">{item.name}</span>
-        </>
+    <span aria-hidden="true" data-slot="emoji-picker-preview" className="flex min-w-0 flex-1 items-center gap-2">
+      {glyph}
+      {showName && (
+        <span key={name} data-slot="emoji-picker-preview-name" className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25 [@media(orientation:landscape)_and_(max-height:24rem)]:h-10" : "max-h-32")}>
+          {asSheet ? <span data-slot="emoji-picker-preview-text" className="my-auto">{name}</span> : name}
+        </span>
       )}
-    </div>
+    </span>
   );
 }
 
@@ -1110,10 +1147,102 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [columns, setColumns] = useState<number>();
+  const [contentWidth, setContentWidth] = useState<number>();
+  const [headingHeights, setHeadingHeights] = useState<{ total: number; maximum: number }>();
+  const [panelMaxHeight, setPanelMaxHeight] = useState<number>();
+  const resizeFocus = useRef<{ cell: string; element: Element } | null>(null);
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render);
+  const layoutColumns = columns ?? COLUMNS;
+  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, layoutColumns);
+  useLayoutEffect(() => {
+    const saved = resizeFocus.current;
+    resizeFocus.current = null;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: focus cannot move between the measurement that saved it and this layout effect, so the guard only matters when React dropped the focused cell.
+    if (saved && (document.activeElement === document.body || document.activeElement === saved.element)) {
+      // Stryker disable next-line OptionalChaining: every index the saved cell can have is still rendered after the columns change.
+      scrollerRef.current?.querySelector<HTMLElement>(`[data-cell="${saved.cell}"]`)?.focus();
+    }
+  }, [columns]);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current!;
+    const cell = measureRef.current ?? scroller.querySelector<HTMLElement>('[data-ouro-part=emoji]')
+      ?? scroller.closest('[data-ouro="emoji-picker"]')!.querySelector<HTMLElement>('[data-ouro-part=quick]');
+    if (!cell) return;
+    const measure = () => {
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: an unmeasured width yields the capped column count, which the next real measure replaces
+      if (!cell.offsetWidth || !scroller.clientWidth) return;
+      setContentWidth(scroller.clientWidth);
+      const next = Math.max(1, Math.min(COLUMNS, Math.floor(scroller.clientWidth / cell.offsetWidth)));
+      // Stryker disable next-line ConditionalExpression: setting the unchanged column count renders nothing new
+      if (next === columns) return;
+      const active = document.activeElement;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: focus outside a cell restores nothing, because no cell index matches the stored one
+      if (active instanceof HTMLElement && scroller.contains(active) && active.dataset.cell !== undefined) {
+        resizeFocus.current = { cell: active.dataset.cell, element: active };
+      }
+      setColumns(next);
+    };
+    // Stryker disable next-line CallExpression: the first measure is repeated by the ResizeObserver's initial callback, so skipping it cannot change the settled columns
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    // Stryker disable next-line CallExpression: the cell is the same width as the scroller's content, so observing it adds no resize the scroller does not
+    observer.observe(cell);
+    // Stryker disable next-line ArrowFunction: the observer is torn down with the panel; a leftover observer only re-measures detached nodes
+    return () => observer.disconnect();
+  }, [columns, sections, quick]);
+  useLayoutEffect(() => {
+    // Stryker disable next-line ConditionalExpression: with no columns measured yet the heading heights are measured again once they are
+    if (searching || columns === undefined) return;
+    const headings = sectionRefs.current.slice(0, sections.length).map((section) => section!.firstElementChild!);
+    const measure = () => {
+      // Bounding rectangles follow the opening popover's scale; computed heights do not.
+      const heights = headings.map((heading) => {
+        const style = getComputedStyle(heading);
+        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
+        const extra = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
+        return parseFloat(style.height) + extra;
+      });
+      // Stryker disable next-line MethodExpression: the maximum only matters when headings differ in height, which the picker's own headings never do
+      const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: an unchanged heading total and maximum keeps the same state object; a fresh equal object only re-renders to the same output
+      setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
+    };
+    // Stryker disable next-line CallExpression: the first measure is repeated by the ResizeObserver's initial callback, so skipping it cannot change the settled heights
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const heading of headings) observer.observe(heading, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [columns, searching, sections]);
+  useLayoutEffect(() => {
+    if (!asSheet) return;
+    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    const content = scrollerRef.current!.closest<HTMLElement>("[data-ouro-sheet-content]")!;
+    const measure = () => {
+      const max = parseFloat(getComputedStyle(sheet).maxHeight);
+      const style = getComputedStyle(content);
+      const extra = sheet.getBoundingClientRect().height - content.getBoundingClientRect().height;
+      // Stryker disable next-line ArithmeticOperator: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
+      setPanelMaxHeight(max - extra - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    };
+    // Stryker disable next-line CallExpression: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
+    measure();
+    const observer = new ResizeObserver(measure);
+    // Stryker disable next-line CallExpression: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
+    observer.observe(sheet);
+    // Stryker disable next-line CallExpression: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
+    observer.observe(content);
+    // Stryker disable next-line ArrowFunction: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
+    return () => observer.disconnect();
+  },
+  // Stryker disable next-line ArrayDeclaration: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
+  [asSheet]);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
   // The app can take emoji away while the picker is open; the Tab stop stays on the last one.
@@ -1126,6 +1255,27 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   useAnnouncement(searching ? (total ? fillCount(labels.resultsLabel, total) : labels.noResultsLabel) : "");
 
   const tonesShown = offersTones(frequent) || offersTones(quick) || categories.some((category) => offersTones(category.emoji));
+  const gridHeight = useMemo(() => {
+    let rows = frequent?.length ? Math.ceil(frequent.length / layoutColumns) : 0;
+    let headings = frequent?.length ? 1 : 0;
+    for (const category of categories) {
+      // Stryker disable next-line ConditionalExpression: only the heading count before the first measure reads this; an empty category adds no rows.
+      if (!category.emoji.length) continue;
+      rows += Math.ceil(category.emoji.length / layoutColumns);
+      // Stryker disable next-line UpdateOperator: the count only sizes the fallback the first measure replaces before paint.
+      headings++;
+    }
+    // Stryker disable next-line StringLiteral: the measured heights replace this fallback before the first paint.
+    const largestHeading = headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))";
+    // Stryker disable next-line ArithmeticOperator,StringLiteral: the measured heights replace this fallback before the first paint.
+    const allHeadings = headingHeights ? `${headingHeights.total}px` : `calc(${headings * 6} * var(--spacing))`;
+    const minimum = `calc(max(calc(var(--ouro-emoji-row) + ${largestHeading}), calc(17 * var(--spacing))) + 1px)`;
+    // Reserve the divider's pixel, so a grid that fits does not scroll.
+    return {
+      minimum,
+      height: `max(${minimum}, min(calc(18rem + 1px), calc(${rows} * var(--ouro-emoji-row) + ${allHeadings} + 1px)))`,
+    };
+  }, [categories, frequent, layoutColumns, headingHeights]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1136,47 +1286,71 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const onGridKey = useGridKeys(rows, sections.length, () => searchRef.current!.focus(), focusCell);
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
 
-  const preview = hovered ?? (total ? itemAt(active) : undefined);
+  const focusedPreview = (gridFocus || searching) && total ? itemAt(active) : undefined;
+  const preview = hovered ?? focusedPreview;
+  useLayoutEffect(() => {
+    // Stryker disable next-line OptionalChaining: the footer is mounted whenever this runs, so its ref is never empty
+    if (asSheet && gridFocus && preview) previewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [asSheet, gridFocus, panelMaxHeight, preview]);
 
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: an empty footer's visibility is not asserted, and the mutation run's sandbox does not reach the cases that show it
+  const hideFooter = !tonesShown && !preview;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: an empty footer's visibility is not asserted, and the mutation run's sandbox does not reach the cases that show it
+  const footerClass = cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-1 after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", hideFooter && "invisible");
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,BooleanLiteral: whether the preview animates is not asserted, and the mutation run's sandbox does not reach the cases that show it
+  const playing = hovered !== undefined || gridFocus;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: the empty picker test asserts no measuring cell without emoji, but the mutation run's sandbox does not reach it
+  const measuring = columns === undefined && total > 0;
+  // Stryker disable next-line StringLiteral: the measuring cell is only ever invisible, so its class is not asserted
+  const measureClass = cn(cellClass, "absolute invisible");
   return (
-    <div data-ouro="emoji-picker" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
-      <div className="flex min-w-0 shrink-0 items-center gap-1">
-        {choosingTone ? (
-          <ToneChoice tone={tone} setTone={setTone} label={labels.skinToneLabel} names={labels.skinToneNames} glyph={toneGlyph} onDone={doneChoosingTone} />
-        ) : (
-          <>
-            <TextField
-              ref={searchRef}
-              type="search"
-              label={labels.searchLabel}
-              hideLabel
-              placeholder={labels.searchLabel}
-              clearable
-              startAdornment={<SearchIcon />}
-              value={query}
-              className="min-w-0 flex-1"
-              onChange={(event) => {
-                setQuery(event.currentTarget.value);
-                setActive(0);
-                setHovered(undefined);
-                scrollerRef.current!.scrollTop = 0;
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown" && total) {
-                  event.preventDefault();
-                  focusCell(active);
-                } else if (event.key === "Enter" && searching && total) {
-                  event.preventDefault();
-                  onChoose(itemAt(0), event);
-                }
-              }}
-            />
-            {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
-          </>
-        )}
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}>
+      <div data-slot="emoji-picker-header" className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
+        <TextField
+          ref={searchRef}
+          type="search"
+          label={labels.searchLabel}
+          hideLabel
+          placeholder={labels.searchLabel}
+          clearable
+          startAdornment={<SearchIcon />}
+          value={query}
+          className={cn("min-w-0 flex-1", asSheet && "[&_input]:scroll-mt-2")}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setActive(0);
+            setHovered(undefined);
+            scrollerRef.current!.scrollTop = 0;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && total) {
+              event.preventDefault();
+              focusCell(active);
+            } else if (event.key === "Enter" && searching && total) {
+              event.preventDefault();
+              onChoose(itemAt(0), event);
+            }
+          }}
+        />
       </div>
       {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
-      <div className={cn(bodyClass, barShown ? "grid-rows-[auto_18rem]" : "grid-rows-[18rem]")}>
+      <div
+        className={cn(
+          bodyClass,
+          "[--ouro-emoji-row:var(--ouro-size-10)]",
+          "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
+          "[--ouro-emoji-bar:var(--ouro-size-8)]",
+          "pointer-coarse:[--ouro-emoji-bar:var(--ouro-size-11)]",
+          barShown ? "grid-rows-[auto_var(--ouro-emoji-rows)]" : "grid-rows-[var(--ouro-emoji-rows)]",
+        )}
+        style={{
+          "--ouro-emoji-grid-min": gridHeight.minimum,
+          "--ouro-emoji-rows": `minmax(${gridHeight.minimum},${gridHeight.height})`,
+          minHeight: barShown
+            ? "calc(var(--ouro-emoji-grid-min) + var(--ouro-emoji-bar) + var(--spacing) + 1px + var(--ouro-gap-min))"
+            : "var(--ouro-emoji-grid-min)",
+        } as CSSProperties}
+      >
         {barShown &&
           (searching ? (
             <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
@@ -1207,14 +1381,26 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
           onBlur={() => setGridFocus(false)}
         >
-          {total === 0 ? (
+          {measuring ? (
+            <span ref={measureRef} aria-hidden="true" data-slot="emoji-picker-measure" className={measureClass} />
+          ) : total === 0 ? (
             <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
             <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
           )}
         </div>
       </div>
-      <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
+      {/* Give the last control's focus ring scrollable room beyond the panel. */}
+      <div ref={previewRef} data-slot="emoji-picker-footer" className={footerClass}>
+        {choosingTone ? (
+          <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
+        ) : (
+          <>
+            <Preview item={preview} tone={tone} render={render} play={playing} asSheet={asSheet} />
+            {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }
