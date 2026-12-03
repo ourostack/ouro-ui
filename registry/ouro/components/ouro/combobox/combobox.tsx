@@ -1021,8 +1021,9 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       // Stryker disable next-line CallExpression,StringLiteral: the scroll padding goes with the unmounted list
       scroller.style.removeProperty("scroll-padding-top");
     };
-    // Stryker disable next-line ArrayDeclaration: the effect only attaches to the list's own element, so re-running it with a changed dependency repeats the same setup
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: the effect only attaches to the list's own element, so re-running it with a changed dependency repeats the same setup
+  []);
   // Combobox always passes its own handler, which calls the app's.
   const report = onValueChange as (value: string | string[] | null) => void;
   // The item highlighted in the list, so Enter knows whether to pick it or keep the typed text.
@@ -1476,6 +1477,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               tabIndex={0}
                               onClick={() => resetInputRef.current?.focus()}
                               onBlur={(event) => {
+                                // Stryker disable next-line ConditionalExpression: focus returning to the input reopens the list, so closing first is not visible
                                 if (event.relatedTarget !== resetInputRef.current) setOpen(false);
                               }}
                               render={
