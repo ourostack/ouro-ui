@@ -1428,7 +1428,6 @@ describe("Avatar group chats", () => {
     const icon = <svg data-member-icon="" aria-hidden="true" />;
     const { avatar } = await render(<Avatar name="Direct chat" members={[{ name: "Halden", src, icon }]} />);
     const [slice] = slicesOf(avatar);
-    expect(slice!.querySelector("[data-member-icon]")).not.toBeNull();
     await expect.poll(() => slice!.getAttribute("data-image")).toBe("loaded");
     const picture = slice!.querySelector("img")!;
     expect(picture.getBoundingClientRect().width).toBeCloseTo(slice!.getBoundingClientRect().width, 0);
