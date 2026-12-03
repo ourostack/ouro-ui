@@ -1170,10 +1170,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   }, [columns]);
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
-    const root = scroller.closest('[data-ouro="emoji-picker"]');
-    // Stryker disable next-line OptionalChaining: the picker root always contains the scroller
-    const quickCell = root?.querySelector<HTMLElement>('[data-ouro-part=quick]');
-    const cell = measureRef.current ?? scroller.querySelector<HTMLElement>('[data-ouro-part=emoji]') ?? quickCell;
+    const cell = measureRef.current ?? scroller.querySelector<HTMLElement>('[data-ouro-part=emoji]')
+      ?? scroller.closest('[data-ouro="emoji-picker"]')!.querySelector<HTMLElement>('[data-ouro-part=quick]');
     if (!cell) return;
     const measure = () => {
       // Stryker disable next-line ConditionalExpression,LogicalOperator: an unmeasured width yields the capped column count, which the next real measure replaces
