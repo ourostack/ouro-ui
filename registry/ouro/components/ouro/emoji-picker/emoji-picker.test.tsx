@@ -754,6 +754,18 @@ describe("EmojiPicker keyboard", () => {
     expect(focused()).toBe(search());
   });
 
+  it("keeps the focused emoji focused when the panel narrows and its columns change", async () => {
+    await open();
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const rowOf = () => cells().filter((element) => element.offsetTop === cells()[0]!.offsetTop).length;
+    const before = rowOf();
+    cells()[6]!.focus();
+    scroller.style.width = `${scroller.clientWidth / 2}px`;
+    await expect.poll(rowOf).toBeLessThan(before);
+    await expect.poll(() => focused().getAttribute("data-cell")).toBe("6");
+    expect(focused()).toBe(cells()[6]);
+  });
+
   it("keeps the column with Up and Down, across categories and shorter rows, and stops at the last row", async () => {
     await open();
     // Smileys: 8 then 2 (from 8). People: 6 (from 10). Food: 3 (from 16).
