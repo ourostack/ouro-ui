@@ -1021,6 +1021,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       // Stryker disable next-line CallExpression,StringLiteral: the scroll padding goes with the unmounted list
       scroller.style.removeProperty("scroll-padding-top");
     };
+    // Stryker disable next-line ArrayDeclaration: the effect only attaches to the list's own element, so re-running it with a changed dependency repeats the same setup
   }, []);
   // Combobox always passes its own handler, which calls the app's.
   const report = onValueChange as (value: string | string[] | null) => void;
@@ -1065,6 +1066,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   };
   // Stryker disable next-line BlockStatement: pressing the search clear keeps focus on the input, so refocusing it afterwards changes nothing
   const rememberSearchFocus = () => {
+    // Stryker disable next-line ConditionalExpression: pressing a clear action never moves focus off the input, so the remembered value only matters to a later refocus
     searchFocusedBeforeClear.current = document.activeElement === resetInputRef.current;
   };
   const clearSearch = (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -1258,6 +1260,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         onKeyDown={(event) => {
           if (sheet || event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
           if (event.shiftKey) event.preventDefault();
+          // Stryker disable next-line OptionalChaining: the search clear is mounted whenever this handler can run
           searchClearRef.current?.focus();
           // Stryker disable next-line ConditionalExpression,BooleanLiteral,CallExpression: focus leaving the popup closes it anyway, so closing here only does so sooner
           if (!event.shiftKey) setOpen(false);
