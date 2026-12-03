@@ -1213,7 +1213,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   if (showSelections && selectedLabels.length === 0) setShowSelections(false);
   const selectionAction = multiple && !readOnly && (sheet || currentText !== "") && (
-    <div data-slot="combobox-selections" className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-1.5 pb-1 ps-3" : "border-t border-solid border-border p-2")}>
+    <div data-slot="combobox-selections" className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 py-1 ps-3" : "border-t border-solid border-border p-2")}>
       {sheet && (selectedLabels.length > 0 ? (
         <Button
           variant="plain"
@@ -1452,7 +1452,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   {(picked: Option[]) => (
                     <>
                       {picked.map(renderChip)}
-                      <div data-slot="combobox-input-row" className="flex min-w-44 flex-1 items-center">
+                      <div data-slot="combobox-input-row" className="flex min-w-48 flex-1 items-center">
                         {input(chipsInputClass)}
                         <span data-slot="combobox-end" className={endSlotClass}>
                           {!readOnly && currentText !== "" && (
