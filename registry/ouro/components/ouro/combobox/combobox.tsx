@@ -940,6 +940,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const stale = queryAware && (resultsFor === null || normalized(resultsFor) !== normalized(currentText));
   const [pending, setPending] = useState<string | null>(null);
   const [ownValue, setOwnValue] = useState(defaultValue);
+  // Stryker disable next-line BooleanLiteral: an untouched selection already equals its default, which the reset handler leaves alone.
   const [changedSelection, setChangedSelection] = useState(false);
   const selected = value === undefined ? ownValue : value;
   const selectedValues: string[] = Array.isArray(selected) ? selected : [];
@@ -988,6 +989,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const [showSelections, setShowSelections] = useState(false);
   const changeOpen = (next: boolean) => {
+    // Stryker disable next-line ConditionalExpression: the selection list is already closed whenever the field opens, so clearing it again changes nothing.
     if (!next) setShowSelections(false);
     setOpen(next);
   };
@@ -1192,6 +1194,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     />
   );
 
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: the selection clear is only rendered while it is visible and the field is enabled, so each operand alone gives the same answer.
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   if (showSelections && selectedLabels.length === 0) setShowSelections(false);
@@ -1221,6 +1224,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         ref={selectionClearRef}
         tabIndex={0}
         onPointerDown={() => {
+          // Stryker disable next-line ConditionalExpression: every reader of this flag checks sheet first.
           if (sheet) searchFocusedBeforeClear.current = document.activeElement === resetInputRef.current;
         }}
         onClick={(event) => {
