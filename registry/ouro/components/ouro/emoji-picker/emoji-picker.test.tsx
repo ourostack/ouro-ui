@@ -1047,6 +1047,7 @@ describe("EmojiPicker skin tones", () => {
     expect(focused()).toBe(toneOptions()[2]);
     expect(toneOptions().map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false", "false", "false"]);
     const ringColors = toneOptions().map((option) => getComputedStyle(option.querySelector('[data-slot="emoji-tone-ring"]')!).borderTopColor);
+    expect(ringColors[2]).not.toBe("rgba(0, 0, 0, 0)");
     expect(ringColors.filter((color) => color === ringColors[2])).toHaveLength(1);
     expect(new Set(ringColors.filter((_, index) => index !== 2)).size).toBe(1);
     expect(toneOptions().map((option) => option.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1]);

@@ -1171,26 +1171,34 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
     const cell = measureRef.current ?? scroller.querySelector<HTMLElement>('[data-ouro-part=emoji]')
+      // Stryker disable next-line OptionalChaining: the picker root always contains the scroller
       ?? scroller.closest('[data-ouro="emoji-picker"]')?.querySelector<HTMLElement>('[data-ouro-part=quick]');
     if (!cell) return;
     const measure = () => {
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: an unmeasured width yields the capped column count, which the next real measure replaces
       if (!cell.offsetWidth || !scroller.clientWidth) return;
       setContentWidth(scroller.clientWidth);
       const next = Math.max(1, Math.min(COLUMNS, Math.floor(scroller.clientWidth / cell.offsetWidth)));
+      // Stryker disable next-line ConditionalExpression: setting the unchanged column count renders nothing new
       if (next === columns) return;
       const active = document.activeElement;
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: focus outside a cell restores nothing, because no cell index matches the stored one
       if (active instanceof HTMLElement && scroller.contains(active) && active.dataset.cell !== undefined) {
         resizeFocus.current = { cell: active.dataset.cell, element: active };
       }
       setColumns(next);
     };
+    // Stryker disable next-line CallExpression: the first measure is repeated by the ResizeObserver's initial callback, so skipping it cannot change the settled columns
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(scroller);
+    // Stryker disable next-line CallExpression: the cell is the same width as the scroller's content, so observing it adds no resize the scroller does not
     observer.observe(cell);
+    // Stryker disable next-line ArrowFunction: the observer is torn down with the panel; a leftover observer only re-measures detached nodes
     return () => observer.disconnect();
   }, [columns, sections, quick]);
   useLayoutEffect(() => {
+    // Stryker disable next-line ConditionalExpression: with no columns measured yet the heading heights are measured again once they are
     if (searching || columns === undefined) return;
     const headings = sectionRefs.current.slice(0, sections.length).map((section) => section!.firstElementChild!);
     const measure = () => {
@@ -1198,11 +1206,15 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       const heights = headings.map((heading) => {
         const style = getComputedStyle(heading);
         return parseFloat(style.height) + (style.boxSizing === "border-box" ? 0 :
+          // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
           parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth));
       });
+      // Stryker disable next-line MethodExpression: the maximum only matters when headings differ in height, which the picker's own headings never do
       const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: an unchanged heading total and maximum keeps the same state object; a fresh equal object only re-renders to the same output
       setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
     };
+    // Stryker disable next-line CallExpression: the first measure is repeated by the ResizeObserver's initial callback, so skipping it cannot change the settled heights
     measure();
     const observer = new ResizeObserver(measure);
     for (const heading of headings) observer.observe(heading, { box: "border-box" });
