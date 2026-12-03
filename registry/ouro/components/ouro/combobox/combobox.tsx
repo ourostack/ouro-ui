@@ -889,6 +889,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onPointerDown, onKey
 function useCustomReset(ref: RefObject<HTMLInputElement | HTMLButtonElement | null>, value: unknown, onReset: (() => void) | undefined) {
   const latest = useRef({ value, onReset });
   useLayoutEffect(() => { latest.current = { value, onReset }; });
+  // Stryker disable next-line ConditionalExpression: listening without a handler runs nothing, because the call is optional
   const enabled = onReset !== undefined;
   useEffect(() => {
     const element = ref.current;
