@@ -1,0 +1,1 @@
+- Fixed: [MessageList puts a stray scroll back to the held place through the third frame, then lets later scrolls be](registry/ouro/components/ouro/message/message-list.test.tsx "verify:fileLine(registry/ouro/components/ouro/message/message-list.test.tsx, /holds a stray after %i frames only while the three-frame window is open/)").
