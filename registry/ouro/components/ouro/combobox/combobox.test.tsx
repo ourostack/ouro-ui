@@ -879,6 +879,19 @@ describe("Combobox multiple", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("returns focus to the input when Escape closes the popup's selection clear", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await pressTab();
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
+    expect(popup()!.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(popup).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+
   it("returns from selection clear to the next control with a search present", async () => {
     const { input } = await render(
       <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} /><button type="button">Next</button></>,
