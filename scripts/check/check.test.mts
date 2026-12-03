@@ -224,6 +224,12 @@ describe("Ouro check", () => {
     assert.ok(waived.findings.some((f) => !f.gated && f.rule === "overlap"));
   });
 
+  test("a shard count that shares a factor with the page stride still gives every page and size to one shard", async () => {
+    const options = { targets: [fixtures], pages: "axe-fail.html", sizes: [[390, 844]] as [number, number][], themes: ["light"], axe, chromium, log: quiet };
+    const reports = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((k) => check({ ...options, out: dir("stride"), shard: [k, 7] })));
+    assert.deepEqual(reports.map((report) => report.pages.length), [1, 0, 0, 0, 0, 0, 0]);
+  });
+
   test("steady drops only dropped-frames, which four racing check() runs can read once more or less on either side (#3836)", () => {
     const base = (rule: string, theme = "light"): Finding => ({ site: "fixtures", page: "/jump-fail.html", width: 1440, height: 900, theme, rule, element: 'pressing button "Lobby": the page', detail: "", gated: true });
     const whole = [base("jump"), base("dropped-frames")];
