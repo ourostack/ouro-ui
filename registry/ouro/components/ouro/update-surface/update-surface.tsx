@@ -153,6 +153,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     checkedAt,
     whatsNew,
     back,
+    // Stryker disable next-line StringLiteral: an empty presentation falls back to the same inline layout
     presentation: presentationProp = "inline",
     onCheck,
     onDownload,
@@ -179,6 +180,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const text = warning ?? message ?? detail;
   const word = { check: "Check for Updates...", retry: "Try Again", download: "Download Update", relaunch: "Relaunch to Update", goBack: "Go Back", releaseNotes: "View Release Notes", dismiss: "Done", ...labels };
   useAppearanceClassNameCheck(
+    // Stryker disable next-line StringLiteral: the name only prefixes a development message
     "UpdateSurface",
     className,
     process.env.NODE_ENV !== "production"
