@@ -1,0 +1,313 @@
+"use client";
+
+import { useEffect, useRef, type JSX, type Ref } from "react";
+import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
+import { updateStates, stateInfo, root, type UpdateState } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
+import { announce } from "@/registry/ouro/lib/ouro/announce";
+import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+
+const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+
+/** Props for {@link UpdateSurface}. */
+export interface UpdateSurfaceProps {
+  /**
+   * Where the update is, by the names of Ouro's release-update model (Swift's `ReleaseUpdateStateKind`):
+   * `notChecked`, `checking`, `current`, `updateAvailable`, `installing`, `readyToRelaunch`, `installed`,
+   * `unavailable` and `failed`. An unknown name renders `notChecked`.
+   */
+  state: UpdateState | (string & { 'Use "notChecked", "checking", "current", "updateAvailable", "installing", "readyToRelaunch", "installed", "unavailable" or "failed"': never });
+  /** The app's name, for the sentences: "Tandem 1.4 is installed". */
+  appName: string;
+  /** The version running now. */
+  current?: string | undefined;
+  /** The version on offer: the one available, downloading, ready or just installed. */
+  version?: string | undefined;
+  /** The release channel, shown with the versions. */
+  channel?: string | undefined;
+  /**
+   * How far `installing` has got, as a fraction. Leave it out while unknown: the bar is
+   * indeterminate. `checking` shows an indeterminate bar.
+   */
+  progress?: number | undefined;
+  /** Plain words about the state, under the status line ("Downloading from the update server"). */
+  message?: string | undefined;
+  /** More detail under the status line; `message` wins when both are passed. */
+  detail?: string | undefined;
+  /** A problem to draw attention to, in the warning colour; it wins over `message` and `detail`. */
+  warning?: string | undefined;
+  /** When the last check happened, already written for the reader ("Checked 9:41 AM"). */
+  checkedAt?: string | undefined;
+  /** What is new in the version on offer. */
+  whatsNew?: { version?: string | undefined; text: string } | undefined;
+  /** An earlier version the person can go back to; with `onGoBack` it adds the button. */
+  back?: { version: string } | undefined;
+  /**
+   * `inline` is a row for an About or settings page; `prominent` is a card that asks to be
+   * seen, and in `installed` it is the installed confirmation. Neither takes focus or
+   * blocks the page, so a prominent surface works as a banner.
+   * @default "inline"
+   */
+  presentation?: "inline" | "prominent" | (string & { 'Use "inline" or "prominent"': never }) | undefined;
+  /** Runs Check for Updates; it is also the retry after `failed`. */
+  onCheck?: (() => void) | undefined;
+  /** Runs Download Update, shown while `updateAvailable`. */
+  onDownload?: (() => void) | undefined;
+  /** Runs Relaunch to Update, shown while `readyToRelaunch`. Leave it out where the app cannot restart. */
+  onRelaunch?: (() => void) | undefined;
+  /** Runs Go Back, shown when `back` is given. */
+  onGoBack?: (() => void) | undefined;
+  /** Opens the release notes; adds View Release Notes. */
+  onOpenRelease?: (() => void) | undefined;
+  /** Runs Done on the installed confirmation. */
+  onDismiss?: (() => void) | undefined;
+  /** Replaces the words on the buttons, for translation: `{ check: "Nach Updates suchen" }`. */
+  labels?: Partial<Record<"check" | "retry" | "download" | "relaunch" | "goBack" | "releaseNotes" | "dismiss", string>> | undefined;
+  /** Layout only: margins, width, grid placement. Appearance classes warn in development. */
+  className?: string | undefined;
+  ref?: Ref<HTMLElement> | undefined;
+
+  /** Not a prop. The names go in `state`: `<UpdateSurface state="current">`. */
+  status?: { 'Use <UpdateSurface state="current">': never };
+  /** Not a prop. Downloading is `installing`: `<UpdateSurface state="installing" progress={0.4}>`. */
+  downloading?: { 'Use <UpdateSurface state="installing" progress={0.4}>': never };
+  /** Not a prop. Installing is `onDownload`, relaunching `onRelaunch`: `<UpdateSurface onDownload={download}>`. */
+  onInstall?: { 'Use onDownload={download} or onRelaunch={relaunch}': never };
+  /** Not a prop. Retrying is `onCheck`: `<UpdateSurface state="failed" onCheck={check}>`. */
+  onRetry?: { 'Use onCheck={check}': never };
+  /** Not a prop. The failure's words are `message` or `warning`: `<UpdateSurface state="failed" warning="No network">`. */
+  error?: { 'Use <UpdateSurface state="failed" warning="No network">': never };
+}
+
+/** The sentence for a state, as Swift's `ReleaseUpdateViewState` writes it. */
+function statusLine(state: UpdateState, appName: string, version: string | undefined): string {
+  switch (state) {
+    case "notChecked":
+      return "Updates have not been checked yet.";
+    case "checking":
+      return "Checking for updates...";
+    case "current":
+      return `${appName} is up to date.`;
+    case "updateAvailable":
+      return version ? `Update ${version} is available.` : "An update is available.";
+    case "installing":
+      return "Installing update...";
+    case "readyToRelaunch":
+      return version ? `Update ${version} is downloaded and ready to install.` : "The update is downloaded and ready to install.";
+    case "installed":
+      return version ? `Updated to ${version} on this launch.` : "Updated on this launch.";
+    case "unavailable":
+      return "Updates are unavailable.";
+    case "failed":
+      return "Install failed.";
+  }
+}
+
+/**
+ * Shows where an app's update is, and what the person can do about it. A badge names the state, one line
+ * says it, and the buttons that fit it sit beneath: Check for Updates, Download Update, Relaunch to Update,
+ * and Try Again after a failure. It is calm when the app is current and asks to be seen when an update is
+ * available or ready. Screen readers hear a change of state politely.
+ *
+ * The states and their meanings follow Ouro's native release-update model
+ * (`ReleaseUpdateViewState` in ouro-native-apple-app-shell), name for name:
+ *
+ * | State | Label | Tone | Bar | Meaning |
+ * |---|---|---|---|---|
+ * | `notChecked` | Not Checked | neutral | no | Nothing has been checked yet. |
+ * | `checking` | Checking | neutral | indeterminate | Looking for a newer version. |
+ * | `current` | Current | success | no | Running the latest version. |
+ * | `updateAvailable` | Available | warning | no | A newer version exists; `version` names it. |
+ * | `installing` | Installing | neutral | `progress` or indeterminate | Downloading or installing it. |
+ * | `readyToRelaunch` | Ready | warning | no | Downloaded; a relaunch finishes it. |
+ * | `installed` | Installed | success | no | Updated on this launch; a prominent surface is the installed confirmation. |
+ * | `unavailable` | Unavailable | neutral | no | This build can't update itself. |
+ * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try Again checks again. |
+ *
+ * Both presentations leave focus where it is and block nothing, so a `prominent` surface works as a
+ * non-modal banner. To hide the surface when the app has no updates at all, don't render it.
+ *
+ * Use `Porthole` instead for a quiet status spot that shows only when something needs attention, `Alert`
+ * for a notice that isn't about updates, and `Progress` for a bar on its own.
+ *
+ * @group Feedback
+ * @see https://ui.ouroboros.bot/docs/update-surface
+ *
+ * @example
+ * <UpdateSurface state="updateAvailable" appName="Tandem" current="1.3" version="1.4" onDownload={download} onCheck={check} />
+ */
+export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
+  const {
+    state: stateProp,
+    appName,
+    current,
+    version,
+    channel,
+    progress,
+    message,
+    detail,
+    warning,
+    checkedAt,
+    whatsNew,
+    back,
+    presentation: presentationProp = "inline",
+    onCheck,
+    onDownload,
+    onRelaunch,
+    onGoBack,
+    onOpenRelease,
+    onDismiss,
+    labels,
+    className,
+    ref,
+    // Guard props (hint types), dropped here so they never reach the DOM.
+    status,
+    downloading,
+    onInstall,
+    onRetry,
+    error,
+  } = props;
+  const state: UpdateState = (updateStates as readonly string[]).includes(stateProp) ? (stateProp as UpdateState) : "notChecked";
+  const presentation = presentationProp === "prominent" ? "prominent" : "inline";
+  const info = stateInfo[state];
+  const line = statusLine(state, appName, version);
+  const confirmation = presentation === "prominent" && state === "installed";
+  const title = confirmation ? `${appName}${version ? ` ${version}` : ""} is installed` : line;
+  const text = warning ?? message ?? detail;
+  const word = { check: "Check for Updates...", retry: "Try Again", download: "Download Update", relaunch: "Relaunch to Update", goBack: "Go Back", releaseNotes: "View Release Notes", dismiss: "Done", ...labels };
+  useAppearanceClassNameCheck(
+    "UpdateSurface",
+    className,
+    process.env.NODE_ENV !== "production"
+      ? (token: string) => `remove "${token}"; the surface's color follows its state, and its look is presentation`
+      : /* istanbul ignore next @preserve -- production only */ "",
+  );
+  useDevWarnings(
+    "UpdateSurface",
+    process.env.NODE_ENV !== "production"
+      ? () => [
+          state !== stateProp && [`state="${String(stateProp)}" is not a state; use ${updateStates.map((name) => `"${name}"`).join(", ")}`, '<UpdateSurface state="notChecked" appName="Tandem">'],
+          status !== undefined && ["status is not a prop; the state is `state`", '<UpdateSurface state="current" appName="Tandem">'],
+          downloading !== undefined && ["downloading is not a prop; a download is `installing`", '<UpdateSurface state="installing" progress={0.4} appName="Tandem">'],
+          onInstall !== undefined && ["onInstall is not a prop; use onDownload or onRelaunch", "<UpdateSurface onDownload={download} onRelaunch={relaunch}>"],
+          onRetry !== undefined && ["onRetry is not a prop; a retry is onCheck", '<UpdateSurface state="failed" onCheck={check} appName="Tandem">'],
+          error !== undefined && ["error is not a prop; say why with warning or message", '<UpdateSurface state="failed" warning="No network" appName="Tandem">'],
+        ]
+      : /* istanbul ignore next @preserve -- production only */ undefined,
+  );
+
+  // The change is news; the first render is not.
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    const first = previous.current === null;
+    const changed = previous.current !== state;
+    previous.current = state;
+    if (first || !changed) return;
+    return announce(confirmation ? title : line);
+    // The words follow the state; a new translation alone is not news.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  const checking = state === "checking";
+  const installing = state === "installing";
+  const buttons = [
+    onCheck && (state === "notChecked" || state === "current" || state === "checking" || state === "failed") && (
+      <Button
+        key="check"
+        data-ouro-control="update-surface"
+        data-ouro-part="check" data-ax-action="check"
+        size="sm"
+        variant={state === "failed" ? "solid" : "outline"}
+        disabledReason={checking ? "Checking for updates..." : undefined}
+        onClick={onCheck}
+      >
+        {state === "failed" ? word.retry : word.check}
+      </Button>
+    ),
+    onDownload && state === "updateAvailable" && (
+      <Button key="download" data-ouro-control="update-surface" data-ouro-part="download" data-ax-action="download" size="sm" onClick={onDownload}>
+        {word.download}
+      </Button>
+    ),
+    onRelaunch && state === "readyToRelaunch" && (
+      <Button key="relaunch" data-ouro-control="update-surface" data-ouro-part="relaunch" data-ax-action="relaunch" size="sm" onClick={onRelaunch}>
+        {word.relaunch}
+      </Button>
+    ),
+    onGoBack && back && !installing && (
+      <Button key="back" data-ouro-control="update-surface" data-ouro-part="go-back" data-ax-action="go-back" size="sm" variant="outline" onClick={onGoBack}>
+        {`${word.goBack} to ${back.version}`}
+      </Button>
+    ),
+    onOpenRelease && (
+      <Button key="release" data-ouro-control="update-surface" data-ouro-part="release-notes" size="sm" variant="outline" onClick={onOpenRelease}>
+        {word.releaseNotes}
+      </Button>
+    ),
+    onDismiss && state === "installed" && (
+      <Button key="dismiss" data-ouro-control="update-surface" data-ouro-part="dismiss" size="sm" onClick={onDismiss}>
+        {word.dismiss}
+      </Button>
+    ),
+  ].filter(Boolean);
+  const facts = [
+    current !== undefined && ["Current", current],
+    version !== undefined && state !== "current" && state !== "notChecked" && ["Latest", version],
+    channel !== undefined && ["Channel", channel],
+  ].filter(Boolean) as [string, string][];
+
+  return (
+    <section
+      ref={ref}
+      aria-label="Update status"
+      data-ouro="update-surface"
+      data-state={state}
+      data-presentation={presentation}
+      className={cn(root[presentation], presentation === "prominent" && info.wash, className)}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Badge tone={info.tone} variant="soft" dot aria-label="Update state">
+          {info.label}
+        </Badge>
+        <p data-ouro-update-line="" className="m-0 min-w-0 flex-1 font-medium">
+          {title}
+        </p>
+      </div>
+      {confirmation && <p className={cn("m-0", quiet)}>The latest version is now running.</p>}
+      {text && (
+        <p data-ouro-update-detail="" className={cn("m-0", warning !== undefined ? "text-[color-mix(in_oklab,var(--warning)_75%,var(--foreground))]" : quiet)}>
+          {text}
+        </p>
+      )}
+      {info.progress && (
+        <Progress
+          label={checking ? "Checking for updates" : "Installing update"}
+          hideLabel
+          value={installing && progress !== undefined ? Math.min(Math.max(progress, 0), 1) * 100 : null}
+          indeterminateText={checking ? "Checking for updates" : "Installing update"}
+        />
+      )}
+      {facts.length > 0 && (
+        <dl className={cn("m-0 flex flex-wrap gap-x-5 gap-y-1 text-xs", quiet)}>
+          {facts.map(([name, value]) => (
+            <div key={name} className="flex gap-1.5">
+              <dt>{name}</dt>
+              <dd className="m-0 font-medium text-foreground tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {checkedAt && <p className={cn("m-0 text-xs", quiet)}>{checkedAt}</p>}
+      {whatsNew && (state === "updateAvailable" || state === "readyToRelaunch" || state === "installed") && (
+        <div data-ouro-whats-new="" className="grid gap-1 border-t border-border pt-3">
+          <p className="m-0 font-medium">{whatsNew.version ? `What's New in ${whatsNew.version}` : "What's New"}</p>
+          <p className={cn("m-0 whitespace-pre-line", quiet)}>{whatsNew.text}</p>
+        </div>
+      )}
+      {buttons.length > 0 && <div className="flex flex-wrap items-center gap-2">{buttons}</div>}
+    </section>
+  );
+}

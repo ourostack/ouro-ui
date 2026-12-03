@@ -1,0 +1,77 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState, type ReactNode } from "react";
+import { UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/components/ouro/update-surface/update-surface";
+import { updateStates } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
+
+// Layout here uses inline styles and the theme's CSS variables (shadcn's names).
+
+function Surface({ children }: { children: ReactNode }) {
+  return <div style={{ background: "var(--background)", color: "var(--foreground)", padding: 16, display: "grid", gap: 12, maxWidth: 480 }}>{children}</div>;
+}
+
+const none = () => {};
+const shared = { appName: "Tandem", current: "1.3.0", onCheck: none, onDownload: none, onRelaunch: none, onOpenRelease: none, onDismiss: none } as const;
+const notes = { version: "1.4.0", text: "Faster startup.\nA calmer update surface." };
+
+const cases: Record<(typeof updateStates)[number], Partial<UpdateSurfaceProps>> = {
+  notChecked: {},
+  checking: {},
+  current: { checkedAt: "Checked 9:41 AM", channel: "stable" },
+  updateAvailable: { version: "1.4.0", whatsNew: notes },
+  installing: { version: "1.4.0", progress: 0.4, message: "Downloading from the update server" },
+  readyToRelaunch: { version: "1.4.0", whatsNew: notes },
+  installed: { version: "1.4.0", whatsNew: notes },
+  unavailable: { message: "This build is managed by your organization." },
+  failed: { version: "1.4.0", warning: "No network connection." },
+};
+
+function Gallery({ presentation }: { presentation: "inline" | "prominent" }) {
+  return (
+    <Surface>
+      {updateStates.map((state) => (
+        <UpdateSurface key={state} {...shared} {...cases[state]} state={state} presentation={presentation} />
+      ))}
+    </Surface>
+  );
+}
+
+const meta = {
+  title: "Feedback/UpdateSurface",
+  component: UpdateSurface,
+  parameters: { layout: "padded", screenshot: true },
+  args: { state: "updateAvailable", appName: "Tandem", current: "1.3.0", version: "1.4.0" },
+} satisfies Meta<typeof UpdateSurface>;
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** Try every prop. */
+export const Playground: Story = { render: (args) => <Surface><UpdateSurface {...args} onDownload={none} onCheck={none} /></Surface> };
+
+/** All nine states, as an About or settings row. */
+export const Inline: Story = { render: () => <Gallery presentation="inline" /> };
+
+/** All nine states, as cards that ask to be seen. */
+export const Prominent: Story = { render: () => <Gallery presentation="prominent" /> };
+
+/** A download whose size is unknown: the bar is indeterminate. */
+export const InstallingIndeterminate: Story = {
+  render: () => <Surface><UpdateSurface {...shared} state="installing" version="1.4.0" presentation="prominent" /></Surface>,
+};
+
+/** The installed confirmation: `installed` as a prominent surface. */
+export const InstalledConfirmation: Story = {
+  render: () => <Surface><UpdateSurface {...shared} state="installed" version="1.4.0" presentation="prominent" whatsNew={notes} /></Surface>,
+};
+
+function Live() {
+  const [state, setState] = useState<UpdateSurfaceProps["state"]>("notChecked");
+  return (
+    <Surface>
+      <UpdateSurface {...shared} state={state} version="1.4.0" presentation="prominent" onCheck={() => setState("updateAvailable")} onDownload={() => setState("readyToRelaunch")} onRelaunch={() => setState("installed")} />
+    </Surface>
+  );
+}
+
+/** Press through the whole flow. */
+export const Flow: Story = { render: () => <Live /> };
