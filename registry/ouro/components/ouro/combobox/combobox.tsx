@@ -1245,6 +1245,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           if (!sheet || event.detail === 0 || searchFocusedBeforeClear.current) return;
           event.preventBaseUIHandler();
           const panel = event.currentTarget.closest<HTMLElement>('[data-ouro="sheet"]');
+          // Stryker disable next-line OptionalChaining,ObjectLiteral,BooleanLiteral: the clear sits inside the sheet panel, and keeping the scroll position is not observable in a test
           panel?.focus({ preventScroll: true });
           // Stryker disable next-line BooleanLiteral,CallExpression: with no selections left the render guard above collapses the details anyway
           setShowSelections(false);
