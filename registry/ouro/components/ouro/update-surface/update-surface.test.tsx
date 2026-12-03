@@ -138,6 +138,11 @@ describe("UpdateSurface", () => {
     expect(host.querySelector('[data-ouro="update-surface"]')!.getAttribute("data-state")).toBe("notChecked");
     expect(warn.mock.calls.flat().join(" ")).toContain("[ouro-ui] UpdateSurface:");
   });
+
+  it("names the class to remove when className sets appearance", async () => {
+    await render(<UpdateSurface {...base} state="current" className="bg-red-500" />);
+    expect(warn.mock.calls.flat().join(" ")).toContain('remove "bg-red-500"');
+  });
   it("declares check for an agent and download, relaunch and go-back as the person's, each on its button", async () => {
     const view = await render(<UpdateSurface {...base} state="failed" onCheck={() => {}} onDownload={() => {}} onRelaunch={() => {}} onGoBack={() => {}} back={{ version: "1.2" }} />);
     expectAxRendered(updateSurfaceAx, view.host, { ids: ["check", "go-back"] });
