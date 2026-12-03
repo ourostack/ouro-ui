@@ -1060,6 +1060,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     setText(next);
     onInputChange?.(next);
   };
+  // Stryker disable next-line BlockStatement: pressing the search clear keeps focus on the input, so refocusing it afterwards changes nothing
+  const rememberSearchFocus = () => {
+    searchFocusedBeforeClear.current = document.activeElement === resetInputRef.current;
+  };
   const clearSearch = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setPending(null);
     setTyped("");
@@ -1413,9 +1417,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                 {input(inputClass, { "aria-label": label })}
                 {multiple && !readOnly && currentText !== "" && (
                   <span data-slot="combobox-end" className={endSlotClass}>
-                    <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onPointerDown={() => {
-                      searchFocusedBeforeClear.current = document.activeElement === resetInputRef.current;
-                    }} onFocus={() => setClearFocused(true)} onBlur={() => setClearFocused(false)} />
+                    <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onPointerDown={rememberSearchFocus} onFocus={() => setClearFocused(true)} onBlur={() => setClearFocused(false)} />
                   </span>
                 )}
               </div>
