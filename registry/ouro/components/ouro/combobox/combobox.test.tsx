@@ -672,24 +672,30 @@ describe("Combobox multiple", () => {
     expect(changed).toHaveBeenCalledTimes(3);
   });
 
-  it("resets to no selections without a default, and leaves selections already back at the default", async () => {
+  const resetForm = (changed: (value: string[]) => void, defaultValue?: string[]) => (
+    <form>
+      <Combobox label="Herbs" multiple items={herbs} {...(defaultValue ? { defaultValue } : {})} onValueChange={changed} />
+      <button type="reset">Reset</button>
+    </form>
+  );
+
+  it("resets to no selections without a default", async () => {
     const changed = vi.fn();
-    const form = (defaultValue?: string[]) => (
-      <form>
-        <Combobox label="Herbs" multiple items={herbs} {...(defaultValue ? { defaultValue } : {})} onValueChange={changed} />
-        <button type="reset">Reset</button>
-      </form>
-    );
-    const first = await render(form());
+    const first = await render(resetForm(changed));
+    await userEvent.click(first.input);
     await userEvent.type(first.input, "Bas");
     await userEvent.click(page.getByRole("option", { name: "Basil" }));
     expect(first.host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(1);
     await userEvent.click(first.button("Reset")!);
     await expect.poll(() => first.host.querySelectorAll("[data-ouro-combobox-chip]").length).toBe(0);
     expect(changed).toHaveBeenLastCalledWith([]);
-    changed.mockClear();
-    const second = await render(form(["Basil"]));
+  });
+
+  it("leaves selections already back at the default when the form resets", async () => {
+    const changed = vi.fn();
+    const second = await render(resetForm(changed, ["Basil"]));
     await userEvent.click(second.button("Clear all selections")!);
+    await userEvent.click(second.input);
     await userEvent.type(second.input, "Bas");
     await userEvent.click(page.getByRole("option", { name: "Basil" }));
     changed.mockClear();
