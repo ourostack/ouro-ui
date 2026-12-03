@@ -80,7 +80,7 @@ describe("Ouro check", () => {
     const out = dir("rules");
     // long-lines is checked only against a declared measure, on main's paragraphs; "**" would also declare a measure on every
     // page's prose, which holds narrow-text off everywhere.
-    const result = await check({ targets: [fixtures], out, sizes: two, themes: ["light"], axe, config: { cornerChecks: true, measure: { "main p": "100 chars" } }, chromium, log: quiet });
+    const result = await check({ targets: [fixtures], out, sizes: two, themes: ["light"], axe, config: { measure: { "main p": "100 chars" } }, chromium, log: quiet });
     // http-error and not-ready are about the page, not its content, https about a site on the web, and dark-art compares
     // a light run with a dark one, and decision runs only what the config declares: each has tests of its own.
     // The wrap rules read where a font broke a page's lines, and the system font the other fixtures' words are set in breaks
@@ -191,7 +191,7 @@ describe("Ouro check", () => {
 
   test("a sharded run, merged, finds what one run does, with every shot, and a config gates the merge again", async () => {
     const sizes: [number, number][] = [[320, 640], [390, 844], [1440, 900]];
-    const options = { targets: [fixtures], pages: "*-fail.html", sizes, themes: ["light", "dark"], axe, config: { cornerChecks: true as const, measure: { "**": "100 chars" } }, chromium, log: quiet };
+    const options = { targets: [fixtures], pages: "*-fail.html", sizes, themes: ["light", "dark"], axe, config: { measure: { "**": "100 chars" } }, chromium, log: quiet };
     const shards = [dir("shard"), dir("shard"), dir("shard")];
     // The whole run and the three shards are independent, so they run side by side.
     const [whole, ...parts] = await Promise.all([
@@ -222,6 +222,18 @@ describe("Ouro check", () => {
     const waived = await merge({ dirs: shards, out: dir("merged"), config: { waive: { "axe-*": { "*": "an axe fixture" }, "/overlap-fail.html": { overlap: "an overlap fixture" } } }, chromium, executablePath: browser });
     assert.ok(waived.gated.length > 0 && waived.gated.every((f) => !f.page.startsWith("/axe-") && !(f.page === "/overlap-fail.html" && f.rule === "overlap")));
     assert.ok(waived.findings.some((f) => !f.gated && f.rule === "overlap"));
+  });
+
+  test("a shard count that shares a factor with the page stride still gives every page and size to one shard", async () => {
+    const options = { targets: [fixtures], pages: "axe-fail.html", sizes: [[390, 844]] as [number, number][], themes: ["light"], axe, chromium, log: quiet };
+    const reports = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((k) => check({ ...options, out: dir("stride"), shard: [k, 7] })));
+    assert.deepEqual(reports.map((report) => report.pages.length), [1, 0, 0, 0, 0, 0, 0]);
+  });
+
+  test("a page's two themes go to different shards, and each shard shots only its theme", async () => {
+    const options = { targets: [fixtures], pages: "axe-fail.html", sizes: [[390, 844]] as [number, number][], themes: ["light", "dark"], axe, chromium, log: quiet };
+    const reports = await Promise.all([1, 2].map((k) => check({ ...options, out: dir("themes"), shard: [k, 2] })));
+    assert.deepEqual(reports.map((report) => [...new Set(report.shots.map((shot) => shot.theme))]), [["light"], ["dark"]]);
   });
 
   test("steady drops only dropped-frames, which four racing check() runs can read once more or less on either side (#3836)", () => {

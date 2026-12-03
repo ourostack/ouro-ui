@@ -73,7 +73,8 @@ const cell = (name: string) => cells().find((element) => element.getAttribute("a
 const names = (list: HTMLElement[]) => list.map((element) => element.getAttribute("aria-label"));
 const art = (element: Element) => element.querySelector<HTMLImageElement>('[data-ouro="emoji"]')?.getAttribute("src");
 const headings = () => [...panel().querySelectorAll('[role="grid"]')].map((grid) => document.getElementById(grid.getAttribute("aria-labelledby")!)!.textContent);
-const previewArt = () => art(panel().lastElementChild!);
+const preview = () => panel().querySelector('[data-slot="emoji-picker-preview"]')!;
+const previewArt = () => art(preview());
 const focused = () => document.activeElement as HTMLElement;
 const pictographic = /\p{Extended_Pictographic}/u;
 
@@ -116,6 +117,21 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker with a catalogue", () => {
+  it("keeps a short image catalogue free of a stray scrollbar while choosing a tone", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    onTestFinished(() => commands.emulateMedia({ reducedMotion: "reduce" }));
+    await open({ quick: ["wave", "heart", "party"] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    await userEvent.click(page.getByRole("button", { name: "Skin tone: Default" }));
+    expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
+    for (const grid of scroller.querySelectorAll<HTMLElement>('[role="grid"]')) {
+      const heading = grid.previousElementSibling as HTMLElement;
+      heading.style.boxSizing = "content-box";
+      heading.style.paddingBlock = "12px";
+    }
+    await expect.poll(() => scroller.scrollHeight - scroller.clientHeight).toBeLessThanOrEqual(0);
+  });
+
   it("reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open", async () => {
     let reads = 0;
     const counted: EmojiCatalogue = {
@@ -259,13 +275,13 @@ describe("EmojiPicker with a catalogue", () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     onTestFinished(() => commands.emulateMedia({ reducedMotion: "reduce" }));
     await open();
-    expect(previewArt()).toBe(smile.src);
+    expect(preview().querySelector("img")).toBeNull();
     await userEvent.hover(cell("Party popper"));
     await expect.poll(() => art(cell("Party popper"))).toBe(party.animatedSrc);
     await expect.poll(previewArt).toBe(party.animatedSrc);
     await userEvent.hover(search());
     await expect.poll(() => art(cell("Party popper"))).toBe(party.src);
-    await expect.poll(previewArt).toBe(smile.src);
+    await expect.poll(previewArt).toBeUndefined();
     await userEvent.click(search());
     await userEvent.keyboard("{ArrowDown}");
     expect(focused()).toBe(cell("Smiling face"));
@@ -275,11 +291,11 @@ describe("EmojiPicker with a catalogue", () => {
     await expect.poll(() => art(cell("Smiling face"))).toBe(smile.src);
     await expect.poll(() => art(cell("Waving hand"))).toBe(wave.animatedSrc);
     await expect.poll(previewArt).toBe(wave.animatedSrc);
-    // Focus leaves the grid for the search: the preview stops.
+    // Focus leaves the grid for the search: the preview clears.
     await userEvent.keyboard("{ArrowUp}");
     expect(focused()).toBe(search());
     await expect.poll(() => art(cell("Waving hand"))).toBe(wave.src);
-    await expect.poll(previewArt).toBe(wave.src);
+    await expect.poll(previewArt).toBeUndefined();
   });
 
   it("keeps the preview playing, without a still frame, as focus moves from emoji to emoji", async () => {
@@ -298,7 +314,7 @@ describe("EmojiPicker with a catalogue", () => {
       }
     };
     const observer = new MutationObserver(note);
-    observer.observe(panel().lastElementChild!, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"], attributeOldValue: true });
+    observer.observe(preview(), { subtree: true, childList: true, attributes: true, attributeFilter: ["src"], attributeOldValue: true });
     onTestFinished(() => observer.disconnect());
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(previewArt).toBe(wave.animatedSrc);
@@ -357,8 +373,10 @@ describe("EmojiPicker with a catalogue", () => {
     const picture = (element: Element) => element.querySelector<HTMLImageElement>('[data-ouro="emoji"] > img')!;
     const waiting = image("waiting");
     const toneButton = () => panel().querySelector('[data-ouro-part="skin-tone"]')!;
-    const everywhere = () => [...cells(), ...quickCells(), ...categoryButtons(), toneButton(), panel().lastElementChild!].map(standIn);
+    const everywhere = () => [...cells(), ...quickCells(), ...categoryButtons(), toneButton(), preview()].map(standIn);
     const { rerender } = await open({ quick: ["party"], placeholder: waiting });
+    await userEvent.hover(cell("Smiling face"));
+    await expect.poll(() => standIn(preview())).toBe(waiting);
     expect(everywhere()).toEqual(Array(12).fill(waiting));
     expect(cells().map((element) => picture(element).getAttribute("src"))).toEqual([smile.src, wave.src, heart.src, party.src, fern.src, mug.src]);
     expect(cells().map((element) => picture(element).alt)).toEqual(["Smiling face", "Waving hand", "Red heart", "Party popper", "Fernwood fern", "Team coffee"]);
@@ -369,6 +387,8 @@ describe("EmojiPicker with a catalogue", () => {
     expect([...panel().querySelectorAll('[role="radio"]')].map(standIn)).toEqual(Array(6).fill(waiting));
     await userEvent.keyboard("{Escape}");
     // A new placeholder reaches every emoji, and without one each is its bare image again.
+    await userEvent.hover(cell("Smiling face"));
+    await expect.poll(() => standIn(preview())).toBe(waiting);
     await rerender(picker({ quick: ["party"], placeholder: <svg data-testid="dot" viewBox="0 0 1 1" /> }));
     expect(everywhere()).toEqual(Array(12).fill("dot"));
     await rerender(picker({ quick: ["party"] }));
@@ -404,7 +424,7 @@ describe("EmojiPicker with a catalogue", () => {
     // The skin tone button and its choices show the first emoji with tones, in each tone, and no hand character.
     const toneButton = panel().querySelector<HTMLButtonElement>('[data-ouro-part="skin-tone"]')!;
     expect(art(toneButton)).toBe("thumbs up/medium/-");
-    expect(toneButton.textContent).toBe("");
+    expect(toneButton.textContent).toBe("Skin tone");
     await userEvent.click(toneButton);
     expect([...panel().querySelectorAll('[role="radio"]')].map(art)).toEqual(["default", "light", "medium-light", "medium", "medium-dark", "dark"].map((tone) => `thumbs up/${tone}/-`));
   });

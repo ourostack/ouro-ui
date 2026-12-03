@@ -43,7 +43,7 @@ const skinToneNames: Readonly<Record<EmojiSkinTone, string>> = {
   dark: "Dark",
 };
 
-/** Emoji per row in the grid. @internal */
+/** The maximum emoji per row in the grid. @internal */
 const COLUMNS = 8;
 
 /** The grid's cells fetched first, at high priority: about what the picker shows as it opens. @internal */
@@ -119,7 +119,7 @@ function fillCount(template: string, count: number): string {
 }
 
 /** The panel inside the popover or the sheet. @internal */
-const panelClass = "box-border flex w-full min-w-0 flex-col gap-2 p-1";
+const panelClass = "box-border flex w-full min-w-0 flex-col gap-(--ouro-gap-min) p-1";
 
 /** The category bar: its buttons spread across the panel, or scrolling sideways when they do not fit, over a rule. @internal */
 const barClass =
@@ -127,12 +127,12 @@ const barClass =
   "border-0 border-b border-solid border-border pb-1";
 
 /**
- * The quick row: on the grid's eight columns, so its emoji line up with the grid's, over a rule. @internal
+ * The quick row: on the grid's columns, so its emoji line up with the grid's, over a rule. @internal
  *
- * @claim "on the grid's eight columns" registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts, /"grid shrink-0 grid-cols-\[repeat\(8,minmax\(0,1fr\)\)\]/)
+ * @claim "on the grid's columns" registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts, /grid-cols-\[repeat\(var\(--ouro-emoji-columns\),minmax\(0,1fr\)\)\]/)
  */
 const quickClass =
-  "grid shrink-0 grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center border-0 border-b border-solid border-border pb-1";
+  "grid w-(--ouro-emoji-content-width) max-w-full shrink-0 self-start grid-cols-[repeat(var(--ouro-emoji-columns),minmax(0,1fr))] justify-items-center border-0 border-b border-solid border-border pb-1";
 
 /**
  * An emoji: a 40px square, 44px on touch screens, with the native glyph at 24px. Hover tints
@@ -146,7 +146,7 @@ const quickClass =
 const cellClass =
   "press relative box-border flex size-ouro-10 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
   "pointer-coarse:size-ouro-11 rounded-ouro-md border-0 bg-transparent text-2xl leading-none [-webkit-tap-highlight-color:transparent] " +
-  "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) scroll-mt-6 scroll-mb-1 " +
+  "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) scroll-mt-(--ouro-emoji-heading-height) scroll-mb-1 " +
   "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
@@ -154,8 +154,8 @@ const cellClass =
  * or under a mouse. @internal
  */
 const barButtonClass =
-  "press relative box-border flex size-ouro-8 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
-  "pointer-coarse:size-ouro-11 rounded-ouro-md border-0 bg-transparent text-lg leading-none text-muted-foreground [-webkit-tap-highlight-color:transparent] " +
+  "press relative box-border flex size-(--ouro-emoji-bar) shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
+  "rounded-ouro-md border-0 bg-transparent text-lg leading-none text-muted-foreground [-webkit-tap-highlight-color:transparent] " +
   "[&_svg]:size-ouro-4 pointer-fine:hover:bg-accent pointer-fine:hover:text-accent-foreground motion-safe:active:scale-(--ouro-press-scale) " +
   "aria-current:bg-accent aria-current:text-accent-foreground " +
   "[&:not([aria-current])>*]:grayscale [&:not([aria-current])>*]:opacity-70 pointer-fine:hover:[&>*]:grayscale-0 pointer-fine:hover:[&>*]:opacity-100 " +
@@ -166,33 +166,34 @@ const barButtonClass =
 /** A skin tone choice: the emoji in that tone, ringed while it is the chosen one. @internal */
 const toneOptionClass =
   "press relative box-border flex size-ouro-9 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
-  "pointer-coarse:size-ouro-11 rounded-full border-2 border-solid border-transparent bg-transparent text-xl leading-none [-webkit-tap-highlight-color:transparent] " +
+  "pointer-coarse:size-ouro-11 rounded-full border-0 bg-transparent text-xl leading-none [-webkit-tap-highlight-color:transparent] " +
   "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) " +
-  "aria-checked:border-primary forced-colors:aria-checked:border-[Highlight] " +
-  "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid";
+  "outline-ring -outline-offset-6 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
- * The category bar over the grid, in rows of a fixed height together: while there is a search the grid lies over the
- * bar's row too, which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
+ * The category bar over the grid: while there is a search the grid lies over the bar's row too,
+ * which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
  */
-const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-2";
+const bodyClass = "relative grid flex-1 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
 
 /** The grid's scrolling area, as tall as its rows. @internal */
-const scrollerClass = "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-muted dark:bg-background [scrollbar-gutter:stable]";
+const scrollerClass =
+  "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain border-0 border-b border-solid border-border bg-popover [scrollbar-gutter:stable] " +
+  "[&>*]:max-w-(--ouro-emoji-content-width) [&::-webkit-scrollbar]:w-[8px] [&::-webkit-scrollbar-thumb]:bg-muted-foreground";
 
 /** A category's heading, which stays at the top while its emoji scroll under it. @internal */
-const headingClass = "sticky top-0 z-1 m-0 bg-muted dark:bg-background px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
- * A category's emoji, eight to a row. @internal
+ * A category's emoji, up to eight to a row. @internal
  *
- * @claim "eight to a row" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker on the page > lines its eight columns up across the panel's width)
+ * @claim "up to eight to a row" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker on the page > lines its eight columns up across the panel's width)
  */
-const gridClass = "grid grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center";
+const gridClass = "grid grid-cols-[repeat(var(--ouro-emoji-columns),minmax(0,1fr))] justify-items-center";
 
 /** The name of the emoji in focus, under the grid. @internal */
 const previewClass =
-  "flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
+  "flex min-h-10 min-w-0 shrink-0 items-center gap-(--ouro-gap-min) border-0 border-t border-solid border-transparent pt-2 text-sm leading-5 text-muted-foreground";
 
 /** The emoji in focus, drawn large beside its name. @internal */
 const previewGlyphClass = "text-2xl leading-none";
