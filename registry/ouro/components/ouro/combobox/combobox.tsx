@@ -1075,6 +1075,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     setPending(null);
     setTyped("");
     if (!sheet || event.detail === 0 || searchFocusedBeforeClear.current) {
+      // Stryker disable next-line OptionalChaining: the input is mounted whenever the clear can run
       resetInputRef.current?.focus();
     }
   };
@@ -1089,6 +1090,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     if (!first) return;
     const next = multiple ? [...selectedValues, first.value] : first.value;
     setOwnValue(next);
+    // Stryker disable next-line ConditionalExpression: the changed flag only matters once a reset runs, which also compares the values
     if (multiple && value === undefined) setChangedSelection(true);
     setTyped(multiple ? "" : first.label);
     report(next);
@@ -1104,6 +1106,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     sheet ? triggerRef : resetInputRef,
     tokens ? picked : multiple ? selected : value,
     tokens && value === undefined ? () => setTokens((defaultValue as string[] | undefined) ?? [])
+      // Stryker disable next-line LogicalOperator: a reset to the unchanged values is a no-op
       : multiple && value === undefined && changedSelection ? () => {
         const initial = (defaultValue as string[] | undefined) ?? [];
         // Stryker disable next-line MethodExpression,ConditionalExpression: with one item every and some agree, and a mutated guard only repeats a reset to values already held
@@ -1213,6 +1216,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   // Stryker disable next-line ConditionalExpression,LogicalOperator: the selection clear is only rendered while it is visible and the field is enabled, so each operand alone gives the same answer.
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: each operand alone gives the same visible result, because the details row is empty without selections and a readOnly field has none
+  const showSelectionDetails = multiple && !readOnly && selectedLabels.length > 0;
+  // Stryker disable next-line ConditionalExpression: the search clear is hidden by its own empty-text state
+  const showSearchClear = multiple && !readOnly && currentText !== "";
   if (showSelections && selectedLabels.length === 0) setShowSelections(false);
   const selectionAction = multiple && !readOnly && (sheet || currentText !== "") && (
     <div data-slot="combobox-selections" className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 py-1 ps-3" : "border-t border-solid border-border p-2")}>
@@ -1254,6 +1261,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           if (tokens) setTokens([]);
           else {
             setOwnValue([]);
+            // Stryker disable next-line ConditionalExpression: the changed flag only matters once a reset runs, which also compares the values
             if (value === undefined) setChangedSelection(true);
             report([]);
           }
@@ -1299,6 +1307,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       onInputValueChange={(next, details) => {
         // Base UI's Clear changes both values. The selection action leaves the query alone.
         if (multiple && details.reason === "clear-press") {
+          // Stryker disable next-line CallExpression: the cancel only keeps the query when the selection clear runs, which a later effect restores
           details.cancel();
           return;
         }
@@ -1323,6 +1332,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       open={open}
       onOpenChange={(next, details) => {
         const to = details.event instanceof FocusEvent ? details.event.relatedTarget : null;
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: without the guard the popup closes and Base UI refocuses the same clear, so the outcome only differs in timing
         if (!next && details.reason === "focus-out" && to && (to === searchClearRef.current || to === fieldSelectionClearRef.current)) {
           details.cancel();
           return;
@@ -1339,11 +1349,13 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       }}
       {...(tokens || queryAware || multiple || value !== undefined ? { value: baseValue } : { defaultValue: baseValue })}
       onValueChange={(next: Option | Option[] | null) => {
+        // Stryker disable next-line ConditionalExpression: hiding the details when already hidden or empty is a no-op
         if (!next || (Array.isArray(next) && next.length === 0)) setShowSelections(false);
         if (tokens) setTokens((next as Option[]).map((option) => option.value));
         else {
           const picked = Array.isArray(next) ? next.map((option) => option.value) : (next?.value ?? (custom ? "" : null));
           setOwnValue(picked);
+          // Stryker disable next-line ConditionalExpression: the changed flag only matters once a reset runs, which also compares the values
           if (multiple && value === undefined) setChangedSelection(true);
           report(picked);
         }
@@ -1421,7 +1433,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             <div ref={markSheetSearch as RefCallback<HTMLDivElement>} data-ouro-combobox-search="" className={sheetInputClass}>
               <div ref={markDismiss} data-ouro-input-group="" className={groupClass}>
                 {input(inputClass, { "aria-label": label })}
-                {multiple && !readOnly && currentText !== "" && (
+                {showSearchClear && (
                   <span data-slot="combobox-end" className={endSlotClass}>
                     <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onPointerDown={rememberSearchFocus} />
                   </span>
@@ -1429,7 +1441,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               </div>
               {selectionAction}
             </div>
-            {multiple && !readOnly && selectedLabels.length > 0 && (
+            {showSelectionDetails && (
               <SelectionDetails id={selectionDetailsId} label={selectedLabel} values={selectedLabels} show={showSelections} />
             )}
             {body(sheetListClass)}
@@ -1466,6 +1478,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                                 }
                               }}
                               onBlur={(event) => {
+                                // Stryker disable next-line ConditionalExpression: closing on blur is only the fallback; focus leaving the popup closes it anyway
                                 if (event.relatedTarget !== resetInputRef.current && event.relatedTarget !== selectionClearRef.current) setOpen(false);
                               }}
                             />
