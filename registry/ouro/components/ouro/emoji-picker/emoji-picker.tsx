@@ -1286,7 +1286,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const onGridKey = useGridKeys(rows, sections.length, () => searchRef.current!.focus(), focusCell);
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
 
-  const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
+  const focusedPreview = (gridFocus || searching) && total ? itemAt(active) : undefined;
+  const preview = hovered ?? focusedPreview;
   useLayoutEffect(() => {
     // Stryker disable next-line OptionalChaining: the footer is mounted whenever this runs, so its ref is never empty
     if (asSheet && gridFocus && preview) previewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
