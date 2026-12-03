@@ -92,3 +92,10 @@ test('the CLI exits 2 with no input and 3 for an unanswered review', { skip: !ha
   spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=5:duration=2', '-pix_fmt', 'yuv420p', video]);
   assert.equal(await main([video, '--out', path.join(dir, 'o'), '--cmd', 'exit 1']), 3);
 });
+
+test('a batch size that cannot advance, or a flag with no value, is bad input', async () => {
+  const frames = [1, 2, 3].map((n) => ({ id: `s1-f${n}`, source: 's1' }));
+  assert.throws(() => batchFrames(frames, 1), /at least 2/);
+  assert.equal(await main(['x.mov', '--batch']), 2);
+  assert.equal(await main(['x.mov', '--every', '0']), 2);
+});

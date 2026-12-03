@@ -3,7 +3,7 @@
 // confirms gets a deterministic Ouro Feel check (the class's `detector`), so the model only hunts for classes nothing
 // guards. It never gates a merge: it takes minutes, so it runs beside a pull request's checks and posts what it finds.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -86,6 +86,7 @@ export function principles(guide = GUIDE): string {
 
 /** Frames from each input: a video is sampled every `everyMs`; a folder's images are taken in name order. */
 export function collectFrames(inputs: string[], framesDir: string, { everyMs = 1500, width = 1600, ffmpeg = "ffmpeg" } = {}): Frame[] {
+  rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
   const frames: Frame[] = [];
   inputs.forEach((input, i) => {
@@ -111,6 +112,7 @@ export function collectFrames(inputs: string[], framesDir: string, { everyMs = 1
 
 /** Ordered batches per source; each repeats the last frame of the one before, so a transition on a seam is seen whole. */
 export function batchFrames(frames: Frame[], size = 8): Frame[][] {
+  if (!Number.isInteger(size) || size < 2) throw new Error(`--batch must be a whole number of at least 2, not ${size}`);
   const out: Frame[][] = [];
   for (const source of [...new Set(frames.map((f) => f.source))]) {
     const mine = frames.filter((f) => f.source === source);
@@ -251,7 +253,7 @@ export function recall(findings: Finding[], expectations: Expectation[], answer:
   const used = new Set<number>();
   const results = expectations.map((e) => {
     const said = byId.get(e.id)?.findings;
-    const nums = (Array.isArray(said) ? said : []).filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= findings.length);
+    const nums = (Array.isArray(said) ? said : []).map((n) => (typeof n === "string" && /^\d+$/.test(n) ? Number(n) : n)).filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= findings.length);
     nums.forEach((n) => used.add(n));
     return { id: e.id, text: e.text, found: nums.length > 0, by: nums.map((n) => findings[n - 1]?.step ?? ""), findings: nums, note: byId.get(e.id)?.note };
   });
@@ -273,6 +275,11 @@ export interface CritiqueOptions {
   models?: Model;
 }
 
+/** A batch whose every item was rejected got no usable answer, so it can't read as clean. */
+function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
+  return r.findings.length === 0 && r.rejected > 0 ? { ...r, batch, error: `${r.rejected} items cited no frame shown or no listed class` } : { ...r, batch };
+}
+
 /** Reviews inputs end to end and writes the critic's files to `out`. */
 export async function critique({ inputs, out = "critic", everyMs, batchSize = 8, cmd, model, note, expect, concurrency = 3, flow, models = runModel }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
@@ -291,7 +298,7 @@ export async function critique({ inputs, out = "critic", everyMs, batchSize = 8,
           mkdirSync(join(out, "raw"), { recursive: true });
           writeFileSync(join(out, "raw", `batch-${String(i + 1).padStart(2, "0")}.txt`), text);
           const items = parseItems(text);
-          results[i] = items ? { ...toFindings(items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), batch: i } : { findings: [], rejected: 0, error: "the model did not answer with a JSON array", batch: i };
+          results[i] = items ? answered(toFindings(items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), i) : { findings: [], rejected: 0, error: "the model did not answer with a JSON array", batch: i };
         } catch (e) {
           results[i] = { findings: [], rejected: 0, error: (e as Error).message, batch: i };
         }
@@ -302,7 +309,8 @@ export async function critique({ inputs, out = "critic", everyMs, batchSize = 8,
   const errors: { batch: number | null; frames: string[]; error: string }[] = results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []));
   const rel = (p: string) => relative(out, p);
   let scored: ReturnType<typeof recall> | null = null;
-  if (expect && findings.length) {
+  if (expect && !findings.length) scored = recall([], expect, null);
+  else if (expect) {
     try {
       scored = recall(findings, expect, parseItems(await models({ prompt: matchPrompt(findings, expect), images: [], cmd, model })));
     } catch (e) {
@@ -346,12 +354,25 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
   const inputs: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? "";
-    if (a.startsWith("--")) flags[a.slice(2)] = argv[++i] ?? "";
+    if (a.startsWith("--")) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) {
+        console.error(`--${a.slice(2)} needs a value.\n${USAGE}`);
+        return 2;
+      }
+      flags[a.slice(2)] = v;
+      i++;
+    }
     else inputs.push(a);
   }
   const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note"].includes(f));
   if (!inputs.length || bad.length) {
     console.error(bad.length ? `unknown flag --${bad[0]}.\n${USAGE}` : `Name a recording or a folder of frames to review.\n${USAGE}`);
+    return 2;
+  }
+  const every = flags["every"] === undefined ? 1 : Number(flags["every"]);
+  if (!(every > 0)) {
+    console.error(`--every must be a number of seconds above 0.\n${USAGE}`);
     return 2;
   }
   try {
