@@ -1445,6 +1445,32 @@ describe("EmojiPicker opening and closing", () => {
     expect(panel()!.className).toContain("w-full");
   });
 
+  it("scrolls a sheet's footer into view when a cell takes focus", async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const footer = () => scroll.mock.contexts.filter((element) => (element as HTMLElement).matches('[data-slot="emoji-picker-footer"]'));
+    try {
+      await open({ presentation: "sheet" });
+      await userEvent.hover(cells()[1]!);
+      expect(footer()).toEqual([]);
+      await act(async () => cells()[0]!.focus());
+      expect(footer().length).toBeGreaterThan(0);
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest", behavior: "instant" });
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it("leaves a popover's footer where it is when a cell takes focus", async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    try {
+      await open();
+      await act(async () => cells()[0]!.focus());
+      expect(scroll.mock.contexts.filter((element) => (element as HTMLElement).matches('[data-slot="emoji-picker-footer"]'))).toEqual([]);
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   it("keeps the sheet's preview line, empty, before any emoji is chosen", async () => {
     await open({ presentation: "sheet" });
     const line = panel()!.querySelector('[data-slot="emoji-picker-preview"]')!;

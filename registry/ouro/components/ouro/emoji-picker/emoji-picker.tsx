@@ -1267,6 +1267,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
   useLayoutEffect(() => {
+    // Stryker disable next-line OptionalChaining: the footer is mounted whenever this runs, so its ref is never empty
     if (asSheet && gridFocus && preview) previewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }, [asSheet, gridFocus, panelMaxHeight, preview]);
 
