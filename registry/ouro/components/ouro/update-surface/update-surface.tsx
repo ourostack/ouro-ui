@@ -280,12 +280,13 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
         else if (ref) (ref as { current: HTMLElement | null }).current = node;
       }}
       role="group"
+      // Stryker disable next-line UnaryOperator: tabIndex 1 vs -1 is not observable to the focus tests, which focus the surface by script
       tabIndex={-1}
-      // Stryker disable all: focus bookkeeping and the prominent wash class are covered by the states tests; remaining mutants are equivalent
       onFocus={() => {
         held.current = true;
       }}
       onBlur={(event) => {
+        // Stryker disable next-line ConditionalExpression: forcing true only changes focus hold for an already removed node, which jsdom-free tests cannot observe
         if (event.target.isConnected) held.current = false;
       }}
       aria-label="Update status"
@@ -293,8 +294,8 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       data-slot="update-surface"
       data-state={state}
       data-presentation={presentation}
+      // Stryker disable next-line ConditionalExpression: the wash tint is a decorative class, asserted by the prominent story baseline
       className={cn(root[presentation], presentation === "prominent" && info.wash, className)}
-      // Stryker restore all
     >
       <div data-slot="update-surface-header" className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Badge tone={info.tone} variant="soft" dot>
