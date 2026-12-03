@@ -154,25 +154,30 @@ describe("Command rows", () => {
     }
   });
 
-  it("keeps an auto-height box's room from its CSS max-height as results narrow and widen, cut to whole pixels", async () => {
+  it("keeps an auto-height box's room from its CSS max-height as results change, cut to whole pixels", async () => {
     await page.viewport(1280, 900);
     // An app that lets the palette be as tall as what it holds: the box follows its content up to a max-height.
     const style = document.createElement("style");
     style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; padding-bottom: 8px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
     document.head.append(style);
+    const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const headed = rows.map((row, index) => ({ label: `Group ${index}`, items: [row] }));
+    const showItems = (items: typeof rows | typeof headed) =>
+      act(async () => roots[roots.length - 1]!.render(<Command title="Go to" open onOpenChange={() => {}} items={items} />));
     try {
-      await show(40, false);
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} />);
       const box = listbox();
       await expect.poll(() => box.style.maxHeight).not.toBe("");
       const first = parseFloat(box.style.maxHeight);
       expect(Number.isInteger(first)).toBe(true);
       expect(first).toBeLessThanOrEqual(300 - 8);
       expect(first).toBeGreaterThan(300 - 8 - 60);
-      const search = page.getByRole("combobox");
-      await userEvent.type(search, "Place 39");
-      await expect.poll(() => box.style.maxHeight).toBe("");
-      // The box shrank to one row; widening the results again gives back the room its max-height allows, not that one row.
-      await userEvent.clear(search);
+      // Headings move the last whole edge up, so this cut is shorter, and the box shrinks to it.
+      await showItems(headed);
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeLessThan(first);
+      expect(Number.isInteger(parseFloat(box.style.maxHeight))).toBe(true);
+      // The plain rows again get the room the box's max-height allows, not the shorter cut the box last held.
+      await showItems(rows);
       await expect.poll(() => parseFloat(box.style.maxHeight)).toBe(first);
     } finally {
       style.remove();
