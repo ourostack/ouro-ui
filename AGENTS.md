@@ -6,7 +6,7 @@ Rules for people and coding agents who change this repository. (Consumers read `
 
 Use these names, exactly, on every surface: code comments, docs, the site, pull requests and replies.
 
-- **Ouro UI**: the whole kit, and the parts below are its parts. Don't call it "a React component library", and don't let one part stand for it.
+- **Ouro UI**: the whole kit, and the parts below are its parts. Don't call it "a React component library", and don't let one part stand for it. It means the whole family: `ouro-ui-core`, `ouro-ui` (web), `ouro-ui-apple`, `ouro-ui-windows`, `ouro-ui-android` and `flow-review`, never one repository of it. When an Ouro UI requirement belongs in a different one of these repositories than the one you are in, route it there and ship it there (open the pull request or issue in that repository and link it); never mark it skipped, dropped or out of scope because it doesn't fit here.
 - **Ouro HX** (human experience): components for the screens people use, one kit per platform. Say which: Ouro HX for web (this repository), for Apple, for Windows, for Android. Ouro HX is a part of Ouro UI, not the whole.
 - **Ouro AX** (agent experience): the doors agents use instead of a screen (command lines, APIs, MCP servers, App Intents, AppFunctions, Windows App Actions), a standard of checkable promises for them, and a kit that keeps the promises. Say what a door is where the word first appears on a page.
 - **Actions**: an action declared once becomes the button a person presses and the tool an agent calls. Each is a read, a write, consequential (the person confirms first) or person-only (no agent door offers it).[^a-names-consent]
