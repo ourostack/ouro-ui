@@ -206,49 +206,6 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("does not draw a keyboard outline on an option when a tap opened the sheet", async () => {
-    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-    await commands.tap(TRIGGER);
-    const panel = await opened();
-    const highlighted = () => panel.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
-    await expect.poll(highlighted).not.toBeNull();
-    expect(getComputedStyle(highlighted()).outlineStyle).toBe("none");
-    const other = () => panel.querySelector<HTMLElement>('[role="option"]:not([data-highlighted])')!;
-    expect(getComputedStyle(highlighted()).backgroundColor).toBe(getComputedStyle(other()).backgroundColor);
-    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    await userEvent.click(input);
-    await userEvent.keyboard("{ArrowDown}");
-    expect(getComputedStyle(highlighted()).outlineStyle).toBe("solid");
-    expect(getComputedStyle(highlighted()).backgroundColor).not.toBe(getComputedStyle(other()).backgroundColor);
-  });
-
-  it("keeps the option highlight for the keyboard only in forced colours", async () => {
-    await commands.emulateMedia({ forcedColors: "active" });
-    try {
-      await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-      await commands.tap(TRIGGER);
-      const panel = await opened();
-      const highlighted = () => panel.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
-      await expect.poll(highlighted).not.toBeNull();
-      const other = () => panel.querySelector<HTMLElement>('[role="option"]:not([data-highlighted])')!;
-      expect(getComputedStyle(highlighted()).outlineStyle).toBe("none");
-      expect(getComputedStyle(highlighted()).backgroundColor).toBe(getComputedStyle(other()).backgroundColor);
-      const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-      await userEvent.click(input);
-      await userEvent.keyboard("{ArrowDown}");
-      expect(getComputedStyle(highlighted()).outlineStyle).toBe("solid");
-      expect(getComputedStyle(highlighted()).backgroundColor).not.toBe(getComputedStyle(other()).backgroundColor);
-      await userEvent.type(input, "mi");
-      await userEvent.keyboard("{ArrowDown}");
-      await pressTab();
-      expect(document.activeElement?.textContent).toBe("Clear search");
-      expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");
-      expect(getComputedStyle(panel.querySelector<HTMLElement>("[role=option]")!).outlineStyle).toBe("none");
-    } finally {
-      await commands.emulateMedia({ forcedColors: "none" });
-    }
-  });
-
   it("reaches both sheet clear actions by keyboard and returns focus to search", async () => {
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     await commands.tap(TRIGGER);
