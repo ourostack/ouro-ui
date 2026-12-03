@@ -162,7 +162,7 @@
   "spoonjoy/spoonjoy-apple": {
     "OuroButton": {
       "commit": "be54ff10e05722a530dfaeb23b1317673c344b1e",
-      "at": "2026-12-02T11:28:08.026Z",
+      "at": "2026-12-03T12:28:59.340Z",
       "total": 7,
       "paths": [
         "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift",
@@ -176,13 +176,13 @@
     },
     "OuroToast": {
       "commit": "be54ff10e05722a530dfaeb23b1317673c344b1e",
-      "at": "2026-12-02T11:28:14.384Z",
+      "at": "2026-12-03T12:30:36.089Z",
       "total": 0,
       "paths": []
     },
     "OuroBanner": {
       "commit": "be54ff10e05722a530dfaeb23b1317673c344b1e",
-      "at": "2026-12-02T11:28:37.422Z",
+      "at": "2026-12-03T12:30:42.609Z",
       "total": 1,
       "paths": [
         "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift"
@@ -190,13 +190,13 @@
     },
     "OuroSheet": {
       "commit": "be54ff10e05722a530dfaeb23b1317673c344b1e",
-      "at": "2026-12-02T11:28:50.455Z",
+      "at": "2026-12-03T12:30:49.157Z",
       "total": 0,
       "paths": []
     },
     "OuroEmptyState": {
       "commit": "be54ff10e05722a530dfaeb23b1317673c344b1e",
-      "at": "2026-12-02T11:29:25.200Z",
+      "at": "2026-12-03T12:30:55.621Z",
       "total": 9,
       "paths": [
         "Apps/Spoonjoy/Shared/Views/SearchView.swift",
@@ -212,7 +212,7 @@
     },
     "OuroHX": {
       "commit": "be54ff10e05722a530dfaeb23b1317673c344b1e",
-      "at": "2026-12-02T11:32:11.667Z",
+      "at": "2026-12-03T12:31:02.159Z",
       "total": 43,
       "paths": [
         "Package.swift",
@@ -262,7 +262,7 @@
     },
     "\"import OuroAX\"": {
       "commit": "be54ff10e05722a530dfaeb23b1317673c344b1e",
-      "at": "2026-12-02T11:33:56.035Z",
+      "at": "2026-12-03T12:31:08.615Z",
       "total": 1,
       "paths": [
         "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
@@ -272,7 +272,7 @@
   "ourostack/ouro-md": {
     "OuroButton": {
       "commit": "c9b4aa846c3496dc81c909a22d33f8945fab26d8",
-      "at": "2026-12-02T11:34:05.461Z",
+      "at": "2026-12-03T12:31:18.540Z",
       "total": 1,
       "paths": [
         "Sources/OuroMD/Sidebar.swift"
@@ -709,13 +709,14 @@
   },
   "ourostack/ouro-ui": {
     "registry/ouro/components/ouro path:site": {
-      "commit": "e8f006d2b0801e9eddcb4e8746e835bcfc2bd193",
-      "at": "2026-12-03T08:34:45.675Z",
-      "total": 244,
+      "commit": "ea48ca9addd8667c1190380954e83f7fb157efb0",
+      "at": "2026-12-03T12:32:16.476Z",
+      "total": 239,
       "paths": [
         "site/src/copy.ts",
         "site/src/ax/hero.tsx",
         "site/src/parts/xray.tsx",
+        "site/llms.txt",
         "site/e2e/tabs-surface.ts",
         "site/src/voyage/hero.tsx",
         "site/src/proof/errand.tsx",
@@ -815,8 +816,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "e8f006d2b0801e9eddcb4e8746e835bcfc2bd193",
-      "at": "2026-12-03T08:35:05.836Z",
+      "commit": "ea48ca9addd8667c1190380954e83f7fb157efb0",
+      "at": "2026-12-03T12:32:23.013Z",
       "total": 130,
       "paths": [
         "changes/core-0-18-3.md",
@@ -829,6 +830,7 @@
         "scripts/vendored.mjs",
         "changes/composed-tree-updates.md",
         "site/src/proof/copy.ts",
+        "site/llms.txt",
         "site/src/apple/system.tsx",
         "docs/guides/composed-ui.md",
         "site/src/voyage/why-copy.ts",
@@ -838,12 +840,15 @@
         "site/src/copy.ts",
         "AGENTS.md",
         "docs/platforms/android.md",
+        "README.md",
         "docs/platforms/windows.md",
         "docs/guides/agent-harness.md",
         "scripts/fixtures/agent-types/hero.snippets.tsx",
         "site/src/apple/hx.tsx",
         "feel/README.md",
+        "docs/guides/ax-standalone.md",
         "scripts/adoption/README.md",
+        "docs/guides/ax.md",
         "site/src/hx/hx.tsx",
         "site/src/parts/actions.tsx",
         "site/src/storybook.ts",
@@ -853,12 +858,14 @@
         "scripts/ouro-census/walkers/fixtures/declared-tools/SOURCE.md",
         "site/src/pages/docs.tsx",
         "scripts/current/pins.mjs",
+        "docs/guides/guardrails.md",
         "scripts/current/generate.mjs",
         "scripts/current/local-update.mjs",
         "site/src/platforms/android-start.tsx",
         "site/src/platforms/windows.tsx",
         "site/src/platforms/android.tsx",
         "scripts/model-reviews/METHODOLOGY.md",
+        "plugins/ouro-check/skills/ouro-check/SKILL.md",
         "scripts/agent-benchmark/METHODOLOGY.md",
         "scripts/platform-versions.mjs",
         "site/src/platforms/windows-ax.tsx",
@@ -916,8 +923,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "e8f006d2b0801e9eddcb4e8746e835bcfc2bd193",
-      "at": "2026-12-03T08:35:48.494Z",
+      "commit": "ea48ca9addd8667c1190380954e83f7fb157efb0",
+      "at": "2026-12-03T12:32:29.411Z",
       "total": 39,
       "paths": [
         "registry/ouro/ax/ax-command.ts",
@@ -931,11 +938,15 @@
         "registry/ouro/ax/fixtures/peer-cli.mts",
         "registry/ouro/ax/fixtures/doctor-cli.mts",
         "registry/ouro/ax/fixtures/images-cli.mts",
+        "docs/ax/ax-command.md",
+        "docs/guides/ax.md",
+        "docs/guides/ax-adopt.md",
         "registry/ouro/ax/lint.ts",
         "scripts/adoption/README.md",
         "registry/ouro/images/images.ts",
         "registry/ouro/ax/flows.ts",
         "registry/ouro/ax/xray.ts",
+        "registry/ouro/check/run.ts",
         "scripts/adoption/ledger.mjs",
         "docs/guides/evidence/part-pages/core-actions-guide.txt",
         "scripts/ouro-actions/ouro-actions.mts",
@@ -958,8 +969,8 @@
       ]
     },
     "bindAx": {
-      "commit": "e8f006d2b0801e9eddcb4e8746e835bcfc2bd193",
-      "at": "2026-12-03T08:37:31.675Z",
+      "commit": "ea48ca9addd8667c1190380954e83f7fb157efb0",
+      "at": "2026-12-03T12:34:06.253Z",
       "total": 30,
       "paths": [
         "registry/ouro/ax/component.ts",
@@ -995,8 +1006,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "e8f006d2b0801e9eddcb4e8746e835bcfc2bd193",
-      "at": "2026-12-03T08:38:13.904Z",
+      "commit": "ea48ca9addd8667c1190380954e83f7fb157efb0",
+      "at": "2026-12-03T12:34:12.701Z",
       "total": 23,
       "paths": [
         "docs/ax/ax-mcp.md",
