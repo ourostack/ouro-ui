@@ -1226,8 +1226,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     observer.observe(content);
     // Stryker disable next-line ArrowFunction: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
     return () => observer.disconnect();
-  // Stryker disable next-line ArrayDeclaration: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
+  // Stryker disable ArrayDeclaration: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
   }, [asSheet]);
+  // Stryker restore ArrayDeclaration
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
   // The app can take emoji away while the picker is open; the Tab stop stays on the last one.
