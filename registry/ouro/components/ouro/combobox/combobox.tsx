@@ -1307,6 +1307,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         }
         if (!sheet && !next && details.reason === "escape-key" &&
           (document.activeElement === selectionClearRef.current || document.activeElement === fieldSelectionClearRef.current)) {
+          // Stryker disable next-line OptionalChaining: outside a sheet the input is mounted, so its ref is never empty
           resetInputRef.current?.focus();
         }
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
