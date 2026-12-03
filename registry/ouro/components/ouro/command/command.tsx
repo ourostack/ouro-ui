@@ -1273,6 +1273,7 @@ function CommandList({ children, className, after, snap }: { children: (group: G
         // A box whose height follows its content is as tall as the list's last cut, so its room is its CSS max-height, less its
         // padding and, under border-box, its border: otherwise each narrower result list would shrink the room the next one gets.
         const boxStyle = getComputedStyle(box);
+        // Stryker disable next-line StringLiteral: endsWith("") would pass "none" to parseFloat, which is NaN as well, so the room is the same.
         const max = boxStyle.maxHeight.endsWith("px") ? parseFloat(boxStyle.maxHeight) : NaN;
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
         const border = boxStyle.boxSizing === "border-box" ? parseFloat(boxStyle.borderTopWidth) + parseFloat(boxStyle.borderBottomWidth) : 0;
