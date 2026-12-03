@@ -111,8 +111,7 @@ interface UpdateProjection {
 
 /**
  * Reads an app's update projection as an `UpdateSnapshot`. The state comes from `surface.state` and the actions
- * from `surface.actions`, so an app whose updater never reports `checking`, `installing` or `progress`, or offers no
- * `download`, needs none of them.
+ * from `surface.actions`, so an updater that leaves out `checking`, `installing`, `progress` or `download` can still be read.
  *
  * @example
  * readUpdateProjection({ surface: { state: "current", actions: [{ name: "check", by: "anyone" }] } }).actions; // ["check"]
