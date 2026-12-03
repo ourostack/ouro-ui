@@ -158,6 +158,7 @@ test("the family's products are pages inside a site, each naming that site as it
       ["ouro-md", "Ouro MD", "https://ouroboros.bot/ouro-md/", "ouro"],
       ["desk", "Desk", "https://ouroboros.bot/desk/", "ouro"],
       ["shepherd", "Shepherd", "https://ouroboros.bot/shepherd/", "ouro"],
+      ["flow-review", "Flow review", "https://ouroboros.bot/flow-review/", "ouro"],
       ["apps", "All apps", "https://ouroboros.bot/apps/", "ouro"],
       ["hackamore", "Hackamore", "https://github.com/ourostack/hackamore", "ouro-ui"],
     ],
