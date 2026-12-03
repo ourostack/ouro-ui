@@ -22,6 +22,17 @@ afterEach(async () => {
 });
 
 describe("UpdateChit", () => {
+  it("claims a popup only when the app says whether it is expanded", async () => {
+    const plain = await render(<UpdateChit state="readyToRelaunch" onOpen={() => {}} />);
+    const bare = plain.querySelector("[data-ouro-update-chit]")!;
+    expect(bare.hasAttribute("aria-haspopup")).toBe(false);
+    expect(bare.hasAttribute("aria-expanded")).toBe(false);
+    const open = await render(<UpdateChit state="readyToRelaunch" onOpen={() => {}} expanded />);
+    const popup = open.querySelector("[data-ouro-update-chit]")!;
+    expect(popup.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(popup.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("shows for a ready or available update and for no other state", async () => {
     for (const state of updateStates) {
       const host = await render(<UpdateChit state={state} onOpen={() => {}} />);

@@ -265,4 +265,12 @@ describe("UpdateSurface's data", () => {
     expect(document.activeElement).toBe(root);
     expect(root.className).toContain("color-mix");
   });
+
+  it("gives a bar to checking and installing, and a tinted wash only to states that need a look", () => {
+    const bars = updateStates.filter((state) => stateInfo[state].progress);
+    expect(bars).toEqual(["checking", "installing"]);
+    const washed = updateStates.filter((state) => stateInfo[state].wash !== "");
+    expect(washed).toEqual(["updateAvailable", "readyToRelaunch", "installed", "failed"]);
+    for (const state of washed) expect(stateInfo[state].wash).toMatch(/^bg-\[color-mix/);
+  });
 });

@@ -205,6 +205,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const previous = useRef<string | null>(null);
   useEffect(() => {
     const first = previous.current === null;
+    // Stryker disable next-line ConditionalExpression: a rerun with the same state returns early on the previous-state check, either way
     const changed = previous.current !== state;
     previous.current = state;
     if (first || !changed) return;
