@@ -225,8 +225,9 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     if (element === null) return;
     if (!held.current) return;
     const active = element.ownerDocument.activeElement;
+    // Stryker disable next-line ConditionalExpression: a document's active element is its body when nothing holds focus, never null
     if (active !== null && active !== element.ownerDocument.body) return;
-    // Stryker disable next-line BooleanLiteral: whether the page scrolls is not observable in the browser test
+    // Stryker disable next-line BooleanLiteral,ObjectLiteral: whether the page scrolls is not observable in the browser test
     (element.querySelector<HTMLElement>("button:not([disabled])") ?? element).focus({ preventScroll: true });
   }, [state]);
 
