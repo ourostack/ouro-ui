@@ -161,8 +161,9 @@ describe("Command rows", () => {
     style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; padding-bottom: 8px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
     document.head.append(style);
     const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
-    const headed = rows.map((row, index) => ({ label: `Group ${index}`, items: [row] }));
-    const showItems = (items: typeof rows | typeof headed) =>
+    const tall = document.createElement("style");
+    tall.textContent = "[data-ouro-command-value] { height: 100px !important; }";
+    const showItems = (items: typeof rows) =>
       act(async () => roots[roots.length - 1]!.render(<Command title="Go to" open onOpenChange={() => {}} items={items} />));
     try {
       await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} />);
@@ -172,15 +173,18 @@ describe("Command rows", () => {
       expect(Number.isInteger(first)).toBe(true);
       expect(first).toBeLessThanOrEqual(300 - 8);
       expect(first).toBeGreaterThan(300 - 8 - 60);
-      // Headings move the last whole edge up, so this cut is shorter, and the box shrinks to it.
-      await showItems(headed);
+      // Taller rows put the last whole edge higher, so this cut is shorter, and the box shrinks to it.
+      document.head.append(tall);
+      await showItems(rows.map((row) => ({ ...row, label: `Tall ${row.label}` })));
       await expect.poll(() => parseFloat(box.style.maxHeight)).toBeLessThan(first);
       expect(Number.isInteger(parseFloat(box.style.maxHeight))).toBe(true);
+      tall.remove();
       // The plain rows again get the room the box's max-height allows, not the shorter cut the box last held.
       await showItems(rows);
       await expect.poll(() => parseFloat(box.style.maxHeight)).toBe(first);
     } finally {
       style.remove();
+      tall.remove();
     }
   });
 
