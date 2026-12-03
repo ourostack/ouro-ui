@@ -6,6 +6,8 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 #### What changed, by version
 
+- Next release: use `ConversationPane` to compose a conversation header, pinned context, messages and composer, or opt into `MessageList chrome="inline"` for navigation outside the messages. See [ConversationPane](https://ui.ouroboros.bot/docs/conversation-pane/).
+
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
 - **After v1.3.820 (testing):** Concurrent `audit` calls wait for the preceding scan and its measurements to finish, even when it throws.[^upgrade-audit-serial]

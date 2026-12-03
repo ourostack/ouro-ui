@@ -59,6 +59,14 @@ export interface MessageListOwnProps {
   /** The button that appears once the reader scrolls up, for other languages. @default "Jump to latest" */
   jumpLabel?: string | undefined;
   /**
+   * Where the latest jump, older-loading indicator and optional `foot` sit. `"inline"` keeps them
+   * outside the scrolling messages, with a reserved jump rail even at the latest message.
+   * Use `"floating"` for the existing overlay presentation.
+   * @default "floating"
+   * @claim "outside the scrolling messages" registry/ouro/components/ouro/message/message-list.chrome.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.chrome.test.tsx::MessageList inline chrome > keeps the jump, its coarse target, loading indicator and foot outside the reading viewport)
+   */
+  chrome?: "floating" | "inline" | (string & { 'Use "floating" or "inline"': never }) | undefined;
+  /**
    * The `id` of the message to open at, such as one found by search or a link to it, or the `key` of the child that holds
    * it (the message's own id, where a row component of yours takes no `id`). The list opens
    * with that message in the middle of its view, before it first draws, so the newest is never shown
@@ -280,7 +288,8 @@ export interface MessageListOwnProps {
    * rather than behind it, and keeps that room in view as the reader scrolls or tabs to a message. It
    * floats Jump to latest above it too. A composer that grows as the reader types (a textarea that
    * autosizes) keeps the list at its end while the reader is there, as a new message arriving does.
-   * Leave it out, and put your composer under MessageList instead, for a plain bar across the pane's foot.
+   * With `chrome="inline"`, it sits below the scrolling messages instead of floating over them.
+   * @claim "it sits below the scrolling messages" registry/ouro/components/ouro/message/message-list.chrome.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.chrome.test.tsx::MessageList inline chrome > keeps the jump, its coarse target, loading indicator and foot outside the reading viewport)
    * @claim "The list measures it and keeps that much room" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > reserves room under the last message for the foot's measured height, with scroll-padding-bottom to match)
    * @claim "It floats Jump to latest above it too" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > floats Jump to latest above the foot, not overlapping it)
    * @claim "keeps the list at its end while the reader is there" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > keeps a pinned reader at the list's end as the foot grows taller, covering no message)
@@ -1268,6 +1277,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     label,
     children,
     jumpLabel = "Jump to latest",
+    chrome = "floating",
     initialAnchor,
     conversation,
     loadingOlder = false,
@@ -1295,6 +1305,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     defaultItemHeight,
     ...rest
   } = props;
+  const inline = chrome === "inline";
   const [mounted, setMounted] = useState(false);
   useEffect(
     () => {
@@ -1317,6 +1328,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     process.env.NODE_ENV !== "production"
       ? () => [
           label === undefined && ["label is missing, so the conversation has no name", '<MessageList label="Conversation">'],
+          chrome !== "floating" && chrome !== "inline" && [
+            `chrome is "${chrome}", not "floating" or "inline"; using "floating"`,
+            '<MessageList chrome="floating">',
+          ],
           (autoScroll !== undefined || stickToBottom !== undefined) && [
             `${autoScroll !== undefined ? "autoScroll" : "stickToBottom"} is not a prop; the list follows new messages while the reader is at the bottom`,
             '<MessageList label="Conversation">',
@@ -1366,15 +1381,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [footHeight, setFootHeight] = useState(0);
   const footHeightRef = useRef(0);
   const footRef = useRef<HTMLDivElement | null>(null);
-  footHeightRef.current = footHeight;
+  const overlayFootHeight = inline ? 0 : footHeight;
+  footHeightRef.current = overlayFootHeight;
   useLayoutEffect(() => {
     const node = footRef.current;
-    if (!node) return setFootHeight(0);
+    if (inline || !node) return setFootHeight(0);
     const observer = new ResizeObserver(() => setFootHeight(node.offsetHeight));
     observer.observe(node);
     // Stryker disable next-line ArrowFunction: an observer left on a removed foot reports its height as 0, as the effect's own rerun sets it.
     return () => observer.disconnect();
-  }, [foot]);
+  }, [foot, inline]);
   // A reveal or a find's own scroll can land anywhere in the conversation, unlike the reader's own scrolling, which
   // only ever uncovers history above the end: whatever already sits at the view's bottom edge there may be exactly
   // where the floating pill sits too, with no arrival ahead to earn room for it the usual way. Reserve room at
@@ -1763,7 +1779,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   if (hasOlder && !room) setRoom(true);
   const roomRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    if (hasOlder || !room) return;
+    if (inline || hasOlder || !room) return;
     const scroller = scrollerRef.current!;
     const drop = () => {
       // Stryker disable next-line EqualityOperator: room whose bottom meets the view's top to the pixel is out of view either way.
@@ -1774,7 +1790,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scroller.addEventListener("scroll", drop, { passive: true });
     // Stryker disable next-line all: once the room is gone or wanted again, nothing reads what this listener would change; removing it frees memory only.
     return () => scroller.removeEventListener("scroll", drop);
-  }, [hasOlder, room]);
+  }, [hasOlder, room, inline]);
 
   const keyboardRef = useKeyboardScrollable<HTMLDivElement>(!hasItems);
   const setScroller = useMergedRef<HTMLDivElement | null>(keyboardRef, scrollerRef);
@@ -3631,6 +3647,25 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scrollerRef.current!.focus({ preventScroll: true });
   };
 
+  const olderChrome = (
+    <div
+      data-ouro-message-list-older=""
+      className={inline ? "pointer-events-none flex shrink-0 justify-center px-3 py-1.5" : "pointer-events-none absolute inset-x-0 top-3 flex justify-center"}
+    >
+      <div aria-live="polite" className={inline ? "min-w-0 max-w-full" : undefined}>
+        {(loadingOlder || (inline && hasOlder)) && (
+          <span aria-hidden={!loadingOlder || undefined} className={cn(olderClass, mounted && olderFadeClass, inline && "h-auto min-h-8 max-w-full whitespace-normal [overflow-wrap:anywhere]", !loadingOlder && "invisible")}>
+            <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 shrink-0 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
+              <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+            </svg>
+            {loadingOlderLabel}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
       {track.guardEnabled && (
@@ -3646,6 +3681,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           }}
         />
       )}
+      {inline && (hasOlder || loadingOlder) && olderChrome}
       {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so
@@ -3665,7 +3701,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // While focused, isolate keeps the content's own stacking (a sticky header's z-index) inside the scroller, under the ring.
           className="peer relative min-h-0 flex-1 overflow-y-auto bg-[color:var(--ouro-scroller-surface,var(--muted))] overscroll-contain [overflow-anchor:none] outline-none focus-visible:isolate forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1 [&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]"
           // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
-          style={{ touchAction: "pan-y pinch-zoom", ...(footHeight > 0 ? { scrollPaddingBottom: footHeight } : null) }}
+          style={{ touchAction: "pan-y pinch-zoom", ...(overlayFootHeight > 0 ? { scrollPaddingBottom: overlayFootHeight } : null) }}
         >
           <span ref={startRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           <div
@@ -3675,14 +3711,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
             style={{
               ...(maxWidth === undefined ? null : { maxWidth, marginInline: "auto" }),
               // Keeps the newest message just above the floating foot, as a footless list keeps it above the bottom padding.
-              ...(footHeight > 0 ? { paddingBottom: footHeight } : null),
+              ...(overlayFootHeight > 0 ? { paddingBottom: overlayFootHeight } : null),
             }}
           >
             {/* With the content's own padding, keeps the first message below "Loading older messages", which sits over the list's top. */}
-            {room && <div ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
+            {!inline && room && <div ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
             <RowLayerContext.Provider value={layer as RowLayer<unknown>}>{slots}</RowLayerContext.Provider>
             {/* While "Jump to latest" shows, keeps the newest message clear of its own raised pill at the list's bottom. */}
-            {showJump && jumpRoom && <div ref={jumpRoomRef} aria-hidden="true" data-ouro-message-list-jump-room="" data-slot="message-list-jump-room" className="-mb-4 h-20 shrink-0" />}
+            {!inline && showJump && jumpRoom && <div ref={jumpRoomRef} aria-hidden="true" data-ouro-message-list-jump-room="" data-slot="message-list-jump-room" className="-mb-4 h-20 shrink-0" />}
           </div>
           <span ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           {/* The one bar and menu: portals, so nothing of theirs is here in the page; inside the scroller in React, so a key
@@ -3708,30 +3744,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
         ))}
       </div>
       {/* Over the list, never in it, so it moves no message. Always in the page, so screen readers hear it as it shows; a live region without the status role, so an app's own status stays the page's only one. Marked, so an app can set it lower, below a header of its own over the list. */}
-      <div data-ouro-message-list-older="" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
-        <div aria-live="polite">
-          {loadingOlder && (
-            <span className={cn(olderClass, mounted && olderFadeClass)}>
-              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
-                <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              </svg>
-              {loadingOlderLabel}
-            </span>
-          )}
-        </div>
-      </div>
-      {showJump && (
+      {!inline && olderChrome}
+      {(inline || showJump) && (
         <div
-          className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
+          data-ouro-message-list-jump-rail=""
+          className={inline ? "pointer-events-none flex shrink-0 justify-center px-3 py-1.5" : "pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"}
           // Stryker disable next-line ConditionalExpression,EqualityOperator: forcing this true, or reading 0 as a foot, when footHeight is 0 computes
           // calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
-          style={footHeight > 0 ? { bottom: `calc(0.75rem + ${footHeight}px)` } : undefined}
+          style={overlayFootHeight > 0 ? { bottom: `calc(0.75rem + ${overlayFootHeight}px)` } : undefined}
         >
-          <button ref={jumpRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={jump} className={jumpClass}>
+          <button ref={showJump ? jumpRef : undefined} inert={!showJump || undefined} aria-hidden={!showJump || undefined} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={jump} className={cn(jumpClass, inline && "h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] pointer-fine:h-auto", !showJump && "invisible")}>
             <TouchTarget />
             {jumpLabel}
-            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4">
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0">
               <path d="M8 3v10M4 9l4 4 4-4" />
             </svg>
           </button>
@@ -3740,7 +3765,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       {foot !== undefined && (
         // Floats over the list's own bottom edge, over the scroller, never scrolling with it; measured above to keep
         // the content clear of it and "Jump to latest" floating over it too.
-        <div data-slot="message-list-foot-overlay" className="pointer-events-none absolute inset-x-0 bottom-0">
+        <div data-slot={inline ? "message-list-foot-inline" : "message-list-foot-overlay"} className={inline ? "min-w-0 shrink-0" : "pointer-events-none absolute inset-x-0 bottom-0"}>
           <div ref={footRef} data-ouro-message-list-foot="" data-slot="message-list-foot" className="pointer-events-auto">
             {foot}
           </div>
