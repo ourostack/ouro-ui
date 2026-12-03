@@ -339,6 +339,7 @@ describe("Combobox on a phone", () => {
     await opened();
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }));
     expect(changed).toHaveBeenLastCalledWith([]);
+    await expect.poll(() => page.getByRole("dialog").element().querySelector('[data-slot="combobox-selections-empty"]')?.textContent).toContain(": 0");
   });
 
   it("keeps keyboard-highlighted options below the sticky search while scrolling upward", async () => {
