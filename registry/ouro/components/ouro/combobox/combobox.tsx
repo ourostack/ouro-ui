@@ -919,7 +919,7 @@ function SelectionDetails({ id, label, values, show }: { id: string; label: stri
       data-ouro-part="selected-details"
       data-ouro-combobox-selection-details=""
       hidden={!show}
-      className="m-0 max-h-28 list-none overflow-y-auto overscroll-contain break-words px-3 py-2 text-sm text-foreground outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
+      className="m-0 max-h-32 list-none overflow-y-auto overscroll-contain break-words px-3 py-2 text-sm text-foreground outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
     >
       {values.map((selected, index) => <li key={index}>{selected}</li>)}
     </ul>
@@ -1448,7 +1448,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   {(picked: Option[]) => (
                     <>
                       {picked.map(renderChip)}
-                      <div data-slot="combobox-input-row" className="flex min-w-44 flex-1 items-center">
+                      <div data-slot="combobox-input-row" className="flex min-w-48 flex-1 items-center">
                         {input(chipsInputClass)}
                         <span data-slot="combobox-end" className={endSlotClass}>
                           {!readOnly && currentText !== "" && (
