@@ -17,6 +17,7 @@ import { navigationKey } from "@/registry/ouro/lib/ouro/navigation-key";
 import { springAt, type SpringState } from "@/registry/ouro/lib/ouro/spring";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import type { FindFold } from "@/registry/ouro/lib/ouro/find-text";
+import { MessageListItemContext } from "@/registry/ouro/lib/ouro/message-list-item";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useOuro, type OuroMotion } from "@/registry/ouro/lib/ouro/use-ouro";
@@ -1163,6 +1164,10 @@ interface Spoken {
  * ring (`focus-visible:outline-2`), as `Message` has. Leave `data-ouro="message"` to Ouro's `Message`: it names
  * the element Ouro's Message, and X-ray outlines it as one.
  *
+ * To have your component's root carry the list's attributes (`tabindex`, `aria-posinset`, `aria-setsize` and the
+ * rest) from its first render, spread `useMessageListItem()` (from `lib/ouro/message-list-item`) on it; otherwise the
+ * list writes them after the row mounts.
+ *
  * Use a plain list instead for messages that do not arrive live, such as an inbox.
  *
  * @group Chat
@@ -1586,7 +1591,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
             ...(divider !== null && { continued: false }),
           } as Record<string, unknown>,
         )
-      : child;
+      : (
+          <MessageListItemContext.Provider
+            value={{
+              "data-ouro-message-list-item": "",
+              tabIndex: -1,
+              "data-ouro-control": "message-list",
+              "data-ouro-part": "item",
+              "aria-posinset": before.get(key)! + 1,
+              "aria-setsize": size,
+            }}
+          >
+            {child}
+          </MessageListItemContext.Provider>
+        );
     slots.push(
       <div key={key} {...{ [SLOT]: key }} className="contents">
         {divider}
