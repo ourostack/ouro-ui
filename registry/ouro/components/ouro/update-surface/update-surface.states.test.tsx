@@ -216,4 +216,11 @@ describe("UpdateSurface's data", () => {
     expect(byId.relaunch).toMatchObject({ summary: "Restart the app to finish the update.", personOnly: "You can't restart the person's app; only they can." });
     expect(byId["go-back"]).toMatchObject({ summary: "Go back to the earlier version.", personOnly: "You can't roll the person's app back; only they can." });
   });
+
+  it("draws an actions row only when a button is offered", async () => {
+    const view = await render(<UpdateSurface {...base} state="current" />);
+    expect(view.host.querySelector('[data-slot="update-surface-actions"]')).toBeNull();
+    await view.rerender(<UpdateSurface {...base} state="current" onCheck={() => {}} />);
+    expect(view.host.querySelector('[data-slot="update-surface-actions"]')).not.toBeNull();
+  });
 });
