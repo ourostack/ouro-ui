@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-03T17:54:49.550Z",
+  "generatedAt": "2026-12-03T18:04:26.271Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -50,7 +50,7 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -62,15 +62,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0d60a74",
+          "current": "commit 8052277",
           "latest": "v1.3.830",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 574,
-        "url": "https://github.com/ourostack/apple-distribution-kit/pull/574"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/desk",
@@ -105,20 +102,17 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.829",
+          "current": "v1.3.830",
           "latest": "v1.3.830",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1582,
-        "url": "https://github.com/ourostack/factory/pull/1582"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/flow-review",
@@ -146,7 +140,7 @@
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -158,15 +152,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0d60a74",
+          "current": "commit 8052277",
           "latest": "v1.3.830",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 607,
-        "url": "https://github.com/ourostack/friends/pull/607"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/gatefold",
@@ -198,7 +189,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -210,19 +201,16 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0d60a74",
+          "current": "commit 8052277",
           "latest": "v1.3.830",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 574,
-        "url": "https://github.com/ourostack/hackamore/pull/574"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -234,15 +222,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0d60a74",
+          "current": "commit 8052277",
           "latest": "v1.3.830",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 815,
-        "url": "https://github.com/ourostack/housesitter/pull/815"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
@@ -388,7 +373,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -400,15 +385,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0d60a74",
+          "current": "commit 8052277",
           "latest": "v1.3.830",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 609,
-        "url": "https://github.com/ourostack/shepherd/pull/609"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
