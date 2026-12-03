@@ -1,5 +1,3 @@
-// First, so the page's own rules below come after Tailwind's and win.
-import "../voyage/voyage-tailwind.css";
 import { lazy, Suspense, useEffect, useState, type JSX } from "react";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { AxHero } from "../ax/hero";
@@ -16,8 +14,6 @@ import { StoryOpening } from "../voyage/nautilus";
 import { openXray, setXray, useSpotlight, useXray, useXrayFromAddress } from "../voyage/xray-store";
 import "../themes/presets.generated.css";
 import "../themes/by-preset.css";
-import "../voyage/voyage.css";
-import "../voyage/chapters/chapters.css";
 
 const docsHref = (item: string) => href(`/docs/${item}/`);
 

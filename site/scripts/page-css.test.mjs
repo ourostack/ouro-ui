@@ -4,8 +4,9 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { URL } from "node:url";
+import { createServer } from "vite";
 import config from "../vite.config.ts";
-import { generate, generateDocsDemo, generateDocsFull, generateDocsIndex, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
+import { generate, generateDocsDemo, generateDocsFull, generateDocsIndex, generateDocsShell, generateVoyageStart, globSpecifiers, specifiers } from "./page-css.mts";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -25,6 +26,31 @@ test("the site minifier preserves inherited direction in a FamilyBar fade select
 
 test("the voyage's CSS sources are current: run node site/scripts/page-css.mts when this fails", () => {
   assert.equal(read("site/src/voyage/voyage-sources.generated.css"), generate());
+});
+
+test("the home and story pages keep their islands' CSS but leave out other pages' islands", () => {
+  const css = generateVoyageStart();
+  assert.equal(read("site/src/voyage/start-sources.generated.css"), css);
+  for (const file of ["home-reference.tsx", "home-sections.tsx", "repaint.tsx", "chapters/chapter-one.tsx", "chapters/chapter-two.tsx", "chapters/chapter-three.tsx"]) {
+    assert.ok(!css.includes(`@source not "${file}";`), file);
+  }
+  for (const file of ["../apple", "../platforms", "../adoption", "../current", "../proof"]) {
+    assert.ok(css.includes(`@source not "${file}";`), file);
+  }
+});
+
+test("the development server links voyage CSS in its HTML without changing docs pages", async () => {
+  const options = config({ command: "serve", mode: "development", isSsrBuild: false, isPreview: false });
+  const server = await createServer({ ...options, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  try {
+    const shell = read("site/index.html");
+    const home = await server.transformIndexHtml("/", shell);
+    const docs = await server.transformIndexHtml("/docs/button/", shell);
+    assert.match(home, /href="\/src\/voyage\/voyage-tailwind\.css(?:\?[^"]*)?"/);
+    assert.doesNotMatch(docs, /voyage-tailwind\.css/);
+  } finally {
+    await server.close();
+  }
 });
 
 test("the site's stylesheet scans no file a page never renders: tests, type tests, the test kit or data", () => {
@@ -148,10 +174,10 @@ test("glob imports find a typed loader's single path and an array of paths", () 
 });
 
 test("a scratch folder .gitignore ignores, made inside a component folder, changes no generated list", () => {
-  const before = [generate(), generateDocsShell(), generateDocsIndex(), generateDocsDemo(), generateDocsFull()];
+  const before = [generate(), generateVoyageStart(), generateDocsShell(), generateDocsIndex(), generateDocsDemo(), generateDocsFull()];
   mkdirSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true });
   try {
-    assert.deepEqual([generate(), generateDocsShell(), generateDocsIndex(), generateDocsDemo(), generateDocsFull()], before);
+    assert.deepEqual([generate(), generateVoyageStart(), generateDocsShell(), generateDocsIndex(), generateDocsDemo(), generateDocsFull()], before);
   } finally {
     rmSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true, force: true });
   }
