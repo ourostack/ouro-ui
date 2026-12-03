@@ -38,6 +38,7 @@ it("gives a wrapper row its list attributes in its first render, so nothing writ
   expect(first.getAttribute("aria-setsize")).toBe("3");
   expect(first.getAttribute("data-ouro-control")).toBe("message-list");
   expect(first.getAttribute("data-ouro-part")).toBe("item");
+  expect(first.getAttribute("data-ouro-message-list-item")).toBe("");
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   // The newest takes the keyboard's one tab stop; every other attribute stays as first rendered.
   expect(written.filter((name) => !name.endsWith(":tabindex"))).toEqual([]);
