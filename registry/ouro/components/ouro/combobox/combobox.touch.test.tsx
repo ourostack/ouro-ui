@@ -64,6 +64,17 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector("[data-ouro-combobox-selected]")?.textContent).toContain("Basil");
   });
 
+  it("keeps scrolled options clear of the search as its height changes", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const search = panel.querySelector<HTMLElement>("[data-ouro-combobox-search]")!;
+    const scroller = search.closest<HTMLElement>("[data-ouro-sheet-content]")!;
+    search.style.minHeight = "150px";
+    await expect.poll(() => scroller.style.scrollPaddingTop).toContain(`${search.getBoundingClientRect().height}px`);
+    expect(search.getBoundingClientRect().height).toBeGreaterThanOrEqual(150);
+  });
+
   it("keeps the selection action in place when the query filters the list", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     await commands.tap(TRIGGER);

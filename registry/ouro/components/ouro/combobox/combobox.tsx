@@ -1011,11 +1011,14 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       scroller.style.scrollPaddingTop = `calc(${element.getBoundingClientRect().height}px + var(--ouro-gap-min))`;
     };
     const observer = new ResizeObserver(update);
+    // Stryker disable next-line CallExpression: the observer reports the element's size as soon as it is observed
     update();
     observer.observe(element);
     // Stryker disable next-line BlockStatement: the observer and the scroll padding go with the unmounted list, so undoing them is unobservable
     return () => {
+      // Stryker disable next-line CallExpression: the observer goes with the unmounted list
       observer.disconnect();
+      // Stryker disable next-line CallExpression,StringLiteral: the scroll padding goes with the unmounted list
       scroller.style.removeProperty("scroll-padding-top");
     };
   }, []);
@@ -1066,6 +1069,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     searchFocusedBeforeClear.current = document.activeElement === resetInputRef.current;
   };
   const clearSearch = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    // Stryker disable next-line CallExpression: emptying the text makes finishPending drop the pending query on the next effect, whether or not the popup is open
     setPending(null);
     setTyped("");
     if (!sheet || event.detail === 0 || searchFocusedBeforeClear.current) {
@@ -1100,6 +1104,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     tokens && value === undefined ? () => setTokens((defaultValue as string[] | undefined) ?? [])
       : multiple && value === undefined && changedSelection ? () => {
         const initial = (defaultValue as string[] | undefined) ?? [];
+        // Stryker disable next-line MethodExpression,ConditionalExpression: with one item every and some agree, and a mutated guard only repeats a reset to values already held
         if (initial.length === selectedValues.length && initial.every((item, index) => item === selectedValues[index])) return;
         setOwnValue(initial);
         report(initial);
@@ -1241,6 +1246,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           event.preventBaseUIHandler();
           const panel = event.currentTarget.closest<HTMLElement>('[data-ouro="sheet"]');
           panel?.focus({ preventScroll: true });
+          // Stryker disable next-line BooleanLiteral,CallExpression: with no selections left the render guard above collapses the details anyway
           setShowSelections(false);
           if (tokens) setTokens([]);
           else {

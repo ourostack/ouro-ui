@@ -552,6 +552,25 @@ describe("Combobox multiple", () => {
     reference.remove();
   });
 
+  it("offers the selection action only to a multiple field with a query", async () => {
+    const { input } = await render(
+      <>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
+        <Combobox label="Herb" items={herbs} defaultValue="Basil" />
+      </>,
+    );
+    const [multiple, single] = page.getByRole("combobox").elements() as HTMLInputElement[];
+    expect(input).toBe(multiple);
+    await userEvent.click(multiple!);
+    await expect.poll(popup).not.toBeNull();
+    expect(document.querySelector('[data-slot="combobox-selections"]')).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(single!);
+    await userEvent.keyboard("m");
+    await expect.poll(popup).not.toBeNull();
+    expect(document.querySelector('[data-slot="combobox-selections"]')).toBeNull();
+  });
+
   it("keeps the selection action's focus ring clear of the popup and divider", async () => {
     const { host, input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
     await userEvent.click(input);
