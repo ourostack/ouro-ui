@@ -868,6 +868,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onPointerDown, onKey
       data-ouro-control="combobox"
       data-ouro-part={part === "clear" ? "clear" : "search-clear"}
       disabled={disabled}
+      // Stryker disable next-line ConditionalExpression: the two sizes are layout, which the touch tests measure
       className={part === "clear" ? "size-ouro-8 px-0 sm:pointer-fine:size-ouro-6" : "aspect-square px-0"}
       onPointerDown={onPointerDown}
       onMouseDown={(event) => event.preventDefault()}
