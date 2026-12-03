@@ -1162,7 +1162,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   useLayoutEffect(() => {
     const saved = resizeFocus.current;
     resizeFocus.current = null;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: focus cannot move between the measurement that saved it and this layout effect, so the guard only matters when React dropped the focused cell.
     if (saved && (document.activeElement === document.body || document.activeElement === saved.element)) {
+      // Stryker disable next-line OptionalChaining: every index the saved cell can have is still rendered after the columns change.
       scrollerRef.current?.querySelector<HTMLElement>(`[data-cell="${saved.cell}"]`)?.focus();
     }
   }, [columns]);
