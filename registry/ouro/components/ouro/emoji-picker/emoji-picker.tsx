@@ -1204,9 +1204,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       // Bounding rectangles follow the opening popover's scale; computed heights do not.
       const heights = headings.map((heading) => {
         const style = getComputedStyle(heading);
-        return parseFloat(style.height) + (style.boxSizing === "border-box" ? 0 :
-          // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
-          parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth));
+        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
+        const extra = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
+        return parseFloat(style.height) + extra;
       });
       // Stryker disable next-line MethodExpression: the maximum only matters when headings differ in height, which the picker's own headings never do
       const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
