@@ -502,6 +502,17 @@ describe("Combobox on a phone", () => {
     expect(selections.top).toBeGreaterThanOrEqual(search.bottom);
   });
 
+  it("prompts the sheet's search with 'Search' unless told otherwise, and turns the selections chevron only when they show", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    expect(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!.placeholder).toBe("Search");
+    const icon = panel.querySelector<HTMLElement>('[data-slot="combobox-selections-icon"]')!;
+    expect(icon.classList.contains("rotate-180")).toBe(false);
+    await commands.tap('[data-ouro-part="selected"]');
+    await expect.poll(() => icon.classList.contains("rotate-180")).toBe(true);
+  });
+
   it("identifies the sheet's empty search input, with a translatable prompt", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} searchPlaceholder="Find an herb" />);
     await commands.tap(TRIGGER);

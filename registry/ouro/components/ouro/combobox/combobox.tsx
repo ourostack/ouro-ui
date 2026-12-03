@@ -1299,9 +1299,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       openOnInputClick
       open={open}
       onOpenChange={(next, details) => {
-        if (!next && details.reason === "focus-out" && details.event instanceof FocusEvent &&
-          ((searchClearRef.current && details.event.relatedTarget === searchClearRef.current) ||
-            (fieldSelectionClearRef.current && details.event.relatedTarget === fieldSelectionClearRef.current))) {
+        const to = details.event instanceof FocusEvent ? details.event.relatedTarget : null;
+        if (!next && details.reason === "focus-out" && to && (to === searchClearRef.current || to === fieldSelectionClearRef.current)) {
           details.cancel();
           return;
         }
