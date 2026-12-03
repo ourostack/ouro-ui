@@ -2,20 +2,20 @@
 
 import { createContext, useContext } from "react";
 
-/** What a MessageList writes on each row's root: the first render's attributes, in the form a root takes as props. */
+/** What a MessageList writes on a row's root: the first render's attributes, in the form a root takes as props. */
 export interface MessageListItemProps {
   /** Marks the root as one of the list's messages. */
   "data-ouro-message-list-item": "";
   tabIndex: -1;
   "data-ouro-control": "message-list";
   "data-ouro-part": "item";
-  /** Where the row sits among all the list's messages, counted from 1. */
+  /** Where the row sits among the list's messages, counted from 1. */
   "aria-posinset": number;
   /** How many messages the list holds. */
   "aria-setsize": number;
 }
 
-/** What a MessageList gives each row of its own that is no `Message`: the props `useMessageListItem` returns. */
+/** What a MessageList gives a row of its own that is no `Message`: the props `useMessageListItem` returns. */
 export const MessageListItemContext = createContext<MessageListItemProps | null>(null);
 
 /**
