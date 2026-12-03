@@ -86,6 +86,16 @@ const header = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-slo
 const composer = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-slot="conversation-pane-composer"]')!;
 
 describe("ConversationPane", () => {
+  it("fits the compact header and pin target without a scrollbar", async () => {
+    const { host } = await render(<Chat height={340} />);
+    const viewport = header(host).querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    expect(viewport.scrollHeight).toBe(viewport.clientHeight);
+    expect(pinToggle(host).getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(details(host).hidden).toBe(true);
+    await act(async () => pinToggle(host).focus());
+    expect(getComputedStyle(pinToggle(host)).outlineOffset).toBe("-2px");
+  });
+
   it("bounds the header and compacts a pin on resize and content growth", async () => {
     const { host, rerender } = await render(<Chat />);
     expect(pinToggle(host).getAttribute("aria-expanded")).toBe("true");
@@ -231,7 +241,7 @@ describe("ConversationPane", () => {
     await act(async () => toggle.focus());
     await userEvent.keyboard("{Enter}");
     expect(details(host).hidden).toBe(false);
-    expect(pane.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running")).toEqual([]);
+    await expect.poll(() => pane.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running")).toEqual([]);
   });
 
   it("forwards root attributes and a ref and passes message-list options without a pin", async () => {

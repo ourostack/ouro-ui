@@ -85,7 +85,7 @@ describe("MessageList inline chrome", () => {
       if (box.top >= view.top && box.bottom <= view.bottom) expect(box.bottom).toBeLessThanOrEqual(targetBox.top);
     }
     expect(element("[data-ouro-message-list-content]").style.paddingBottom).toBe("");
-    expect(scroller.style.scrollPaddingBottom).toBe("");
+    expect(scroller.style.scrollPaddingBottom).toBe("4px");
     expect(scroller.querySelector("[data-ouro-message-list-older-room]")).toBeNull();
     expect(scroller.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
   });
@@ -136,7 +136,7 @@ describe("MessageList inline chrome", () => {
     await rerender(<Chat hasOlder loadingOlder footHeight={100} jumpLabel={"Aller au message le plus récent ".repeat(3)} />);
     expect(Math.abs(scroller.scrollTop - top)).toBeLessThanOrEqual(1);
     expect(Math.abs(row.getBoundingClientRect().top - y)).toBeLessThanOrEqual(1);
-    expect(scroller.style.scrollPaddingBottom).toBe("");
+    expect(scroller.style.scrollPaddingBottom).toBe("4px");
     const height = scroller.clientHeight;
     await rerender(<Chat hasOlder footHeight={100} jumpLabel={"Aller au message le plus récent ".repeat(3)} />);
     expect(scroller.clientHeight).toBe(height);
@@ -178,7 +178,7 @@ describe("MessageList inline chrome", () => {
     await expect.poll(() => scroller.style.scrollPaddingBottom).toBe("80px");
     await rerender(<Chat count={2} footHeight={0} />);
     expect(element("[data-ouro-message-list-content]").style.paddingBottom).toBe("");
-    expect(scroller.style.scrollPaddingBottom).toBe("");
+    expect(scroller.style.scrollPaddingBottom).toBe("4px");
     expect(host.querySelector("[data-ouro-message-list-foot]")).toBeNull();
     expect(scroller.scrollHeight).toBe(scroller.clientHeight);
     expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();

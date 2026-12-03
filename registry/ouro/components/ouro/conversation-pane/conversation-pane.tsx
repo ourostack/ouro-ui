@@ -142,7 +142,7 @@ export function ConversationPane({
   return (
     <div {...rest} ref={mergedRef} data-ouro="conversation-pane" className={cn("flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground", className)}>
       <ScrollArea label={headerLabel} contain data-slot="conversation-pane-header" className="shrink-0" style={{ maxHeight: "min(20%, 160px)" }}>
-        <div ref={headerContent} className="p-1">
+        <div ref={headerContent} className="px-1">
           {header}
           {pinned && (
             <div data-slot="conversation-pane-pin" className="min-w-0">
@@ -154,7 +154,7 @@ export function ConversationPane({
                 data-ouro-part="pinned-toggle"
                 aria-expanded={expanded}
                 aria-controls={detailId}
-                className="h-auto min-h-11 w-full justify-start whitespace-normal"
+                className="h-auto min-h-11 w-full justify-start whitespace-normal focus-visible:-outline-offset-2"
                 onClick={() => {
                   if (expanded && detail.current!.contains(document.activeElement)) toggle.current!.focus({ preventScroll: true });
                   setChoice(!expanded);
