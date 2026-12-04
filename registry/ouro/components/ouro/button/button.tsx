@@ -611,12 +611,12 @@ export function Button(props: ButtonProps): JSX.Element {
         data-ouro-label=""
         // The label takes the room a wider button has, aligned as the button aligns it (centred, or the app's
         // justify-start), so an end icon after it sits at the end.
-        className={cn("inline-flex grow items-center gap-[inherit] [justify-content:inherit]", fade)}
+        className={cn("inline-flex min-w-0 grow items-center gap-[inherit] [justify-content:inherit]", fade)}
       >
         {StartIcon && <StartIcon aria-hidden="true" className={cn(iconClass, "-ms-0.5")} />}
         {oneText(children)}
       </span>
-      {EndIcon && <EndIcon aria-hidden="true" className={cn(iconClass, fade, "-me-0.5")} />}
+      {EndIcon && <EndIcon aria-hidden="true" className={cn(iconClass, fade, "shrink-0 -me-0.5")} />}
       {loading && <Spinner fadeIn={!initialLoading} />}
     </>
   );
