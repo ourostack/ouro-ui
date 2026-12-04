@@ -532,7 +532,7 @@ function fileEntry(path: string): RegistryFile {
 
 /**
  * Converts a theme CSS file to shadcn's item format: :root and .dark colors and @theme inline
- * to cssVars; --ouro-* tokens, @utility, @layer base, @supports, @container, @property, @font-face and @keyframes to css.
+ * to cssVars; --ouro-* tokens, @utility, @layer base, @supports, @container, @property and @keyframes to css; @font-face stays out of the item.
  */
 export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
   const cssVars: Required<CssVars> = { light: {}, dark: {}, theme: {} };
@@ -614,7 +614,7 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       });
       css[`@keyframes ${node.params}`] = frames;
     } else if (node.type === "atrule" && node.name === "font-face") {
-      css["@font-face"] = declarations(node, "@font-face", false);
+      // The shadcn CLI cannot add declarations to a bare at-rule (it parses each value as a rule and fails), so the face ships in the plain stylesheets.
     } else if (node.type === "atrule" && node.name === "property") {
       css[`@property ${node.params}`] = declarations(node, `@property ${node.params}`, false);
     } else {

@@ -265,6 +265,7 @@ test("every declaration in ouro-base.css reaches the ouro-base item, under the a
   const visit = (node, wrappers) => {
     for (const child of node.children) {
       const prelude = child.prelude;
+      if (prelude === "@font-face") continue;
       if (prelude.startsWith("@keyframes")) {
         if (!named.has(prelude)) missing.push(prelude);
         continue;
