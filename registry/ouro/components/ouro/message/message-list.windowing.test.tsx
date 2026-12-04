@@ -3206,6 +3206,81 @@ describe("MessageList windowing", () => {
     expect(Math.abs(firstCommit[0]! - mounted)).toBeLessThan(400);
   }, 60_000);
 
+  describe("a switch back to a conversation its heightCache has the heights of", () => {
+    const heightOf = (name: string, id: number) => (name === "b" ? 60 + ((id * 37) % 81) : 30);
+    const list = (name: string, cache: Map<string, number> | undefined, actual = heightOf) => (
+      <MessageList conversation={name} label="Conversation" style={{ height: 400, width: 360 }} heightCache={cache}>
+        {Array.from({ length: 400 }, (_, id) => (
+          <Message key={`${name}${id}`} id={`m${name}${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "Ana"} style={{ height: actual(name, id), boxSizing: "border-box" }}>
+            {`Message ${id}`}
+          </Message>
+        ))}
+      </MessageList>
+    );
+
+    it("commits no more than the view and its widening once the rows draw as the cache had them", async () => {
+      let commits = 0;
+      const profiled = (name: string, cache: Map<string, number>) => (
+        <Profiler id="list" onRender={() => void commits++}>
+          {list(name, cache)}
+        </Profiler>
+      );
+      const cacheA = new Map<string, number>();
+      const cacheB = new Map<string, number>();
+      const { scroller, rerender } = await render(profiled("b", cacheB));
+      await rerender(profiled("a", cacheA));
+      await rerender(profiled("b", cacheB));
+      await rerender(profiled("a", cacheA));
+      commits = 0;
+      await rerender(profiled("b", cacheB));
+      // The app's own commit, the switch, the view's rows and the widening past it; none to learn a row the cache had (7 before).
+      expect(commits).toBeLessThanOrEqual(5);
+      expect(Math.abs(distanceFromBottom(scroller))).toBeLessThanOrEqual(ROUNDING);
+    }, 60_000);
+
+    it("corrects a row the cache had wrong, without moving the reader at the bottom", async () => {
+      const cache = new Map<string, number>();
+      const other = new Map<string, number>();
+      const { scroller, rerender } = await render(list("b", cache));
+      await rerender(list("a", other));
+      // The cache is wrong for the newest rows now: they come back 40px taller.
+      const taller = (name: string, id: number) => heightOf(name, id) + (id >= 380 ? 40 : 0);
+      await rerender(list("b", cache, taller));
+      expect(Math.abs(distanceFromBottom(scroller))).toBeLessThanOrEqual(ROUNDING);
+      const newest = scroller.querySelector<HTMLElement>("#mb399")!;
+      expect(Math.abs(newest.getBoundingClientRect().height - taller("b", 399))).toBeLessThanOrEqual(ROUNDING);
+    }, 60_000);
+
+    it("keeps the rows undrawn the size they have at the width the list has now, not at one it had", async () => {
+      const cache = new Map<string, number>();
+      const other = new Map<string, number>();
+      const { scroller, rerender } = await render(list("b", cache));
+      await rerender(list("a", other));
+      await rerender(
+        <MessageList conversation="b" label="Conversation" style={{ height: 400, width: 440 }} heightCache={cache}>
+          {Array.from({ length: 400 }, (_, id) => (
+            <Message key={`b${id}`} id={`mb${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "Ana"} style={{ height: heightOf("b", id) + 20, boxSizing: "border-box" }}>
+              {`Message ${id}`}
+            </Message>
+          ))}
+        </MessageList>,
+      );
+      expect(Math.abs(distanceFromBottom(scroller))).toBeLessThanOrEqual(ROUNDING);
+      await scrollTo(scroller, 0);
+      const first = scroller.querySelector<HTMLElement>("#mb0")!;
+      expect(Math.abs(first.getBoundingClientRect().height - (heightOf("b", 0) + 20))).toBeLessThanOrEqual(ROUNDING);
+    }, 60_000);
+
+    it("opens the next conversation from its own heights when the list has no heightCache, not from those measured for the one before", async () => {
+      const { scroller, rerender } = await render(list("b", undefined));
+      await rerender(list("a", undefined));
+      expect(scroller.scrollHeight).toBeLessThan(400 * 60);
+      await rerender(list("b", undefined));
+      expect(Math.abs(distanceFromBottom(scroller))).toBeLessThanOrEqual(ROUNDING);
+      expect(Math.abs(scroller.querySelector<HTMLElement>("#mb399")!.getBoundingClientRect().height - heightOf("b", 399))).toBeLessThanOrEqual(ROUNDING);
+    }, 60_000);
+  });
+
   it("moves nothing when a heightCache comes with the same conversation mid-conversation: the heights measured stay, and so does the reader's place", async () => {
     // Rows of 140px from 300 on, of 60 to 78px before: the estimate the list takes is that of the newest rows, far from theirs.
     const heightOf = (id: number) => (id >= 300 ? 140 : 60 + ((id * 7) % 7) * 3);
