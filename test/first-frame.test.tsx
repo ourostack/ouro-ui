@@ -69,11 +69,6 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
   ),
   ...pin(["Celebrate/Playground"], ["span[data-ouro=celebrate][data-ouro-part=message]"], "Designed motion: the burst and its message are the moment itself, and they play only when the moment starts."),
   ...pin(
-    ["QueueDock/InAConversation", "QueueDock/LongMessage", "QueueDock/Playground"],
-    ["li[data-ouro=queue-dock]", "section[data-ouro=queue-dock]"],
-    "Designed motion: a queue dock that appears after the page has loaded rises in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
-  ),
-  ...pin(
     ["PermissionPrompt/Answered", "PlanApproval/Answered"],
     ["p[data-ouro=card]"],
     "Designed motion: a prompt that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
@@ -94,6 +89,11 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     ["div[data-ouro=route-progress][data-ouro-part=bar]"],
     "RouteProgress waits 150ms after `active` before it shows, so a fast navigation shows nothing: the delay is its design, and whether the page has settled past it varies.",
     true,
+  ),
+  ...pin(
+    ["QueueDock/InAConversation", "QueueDock/LongMessage", "QueueDock/Playground"],
+    ["li[data-ouro=queue-dock]", "section[data-ouro=queue-dock]"],
+    "Designed motion: a queue dock that appears after the page has loaded rises in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
 };
 
