@@ -209,7 +209,7 @@ function stacksOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>): Array<Arra
  */
 function foldsOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>, widthRem: number, strip = 2) {
   const minStep = 3;
-  const minWidth = 4.5;
+  const minWidth = 6.5;
   const folds: Array<{ shown: Array<DayPlacement<Key>>; folded: Array<DayPlacement<Key>> }> = [];
   for (const stack of stacksOf(placements)) {
     // A stack is one group of overlapping events, so its events share their column count.

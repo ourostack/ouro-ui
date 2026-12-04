@@ -158,14 +158,14 @@ describe("TimeGrid date and layout math", () => {
       { key: "c", start: 600, end: 660 },
     ]);
     const split = (width: number) => foldsOf(three, width).map((fold) => [fold.shown.map((placed) => placed.key), fold.folded.map((placed) => placed.key), fold.shown.map((placed) => placed.columns)]);
-    expect(split(10.5)).toEqual([]);
-    expect(split(10.49)).toEqual([[["a", "b"], ["c"], [2, 2]]]);
-    expect(split(9.5)).toEqual([[["a", "b"], ["c"], [2, 2]]]);
-    expect(split(9.49)).toEqual([[["a"], ["b", "c"], [1]]]);
-    expect(split(6.5)).toEqual([[["a"], ["b", "c"], [1]]]);
-    expect(split(6.49)).toEqual([[[], ["a", "b", "c"], []]]);
+    expect(split(12.5)).toEqual([]);
+    expect(split(12.49)).toEqual([[["a", "b"], ["c"], [2, 2]]]);
+    expect(split(11.5)).toEqual([[["a", "b"], ["c"], [2, 2]]]);
+    expect(split(11.49)).toEqual([[["a"], ["b", "c"], [1]]]);
+    expect(split(8.5)).toEqual([[["a"], ["b", "c"], [1]]]);
+    expect(split(8.49)).toEqual([[[], ["a", "b", "c"], []]]);
     // A wider chip strip, as a touch screen draws it, leaves a column fewer in the same width.
-    expect(foldsOf(three, 9.5, 2.75).map((fold) => fold.shown.map((placed) => placed.key))).toEqual([["a"]]);
+    expect(foldsOf(three, 11.5, 2.75).map((fold) => fold.shown.map((placed) => placed.key))).toEqual([["a"]]);
     // A lone event is never folded, and an event's span stays inside the columns that show.
     expect(foldsOf(layoutDay([{ key: "x", start: 0, end: 60 }]), 2)).toEqual([]);
     const spread = layoutDay([
@@ -173,7 +173,7 @@ describe("TimeGrid date and layout math", () => {
       { key: "b", start: 60, end: 90 },
       { key: "c", start: 60, end: 90 },
     ]);
-    expect(foldsOf(spread, 9.5)[0]!.shown.map((placed) => [placed.key, placed.span, placed.columns])).toEqual([["a", 1, 2], ["b", 1, 2]]);
+    expect(foldsOf(spread, 11.5)[0]!.shown.map((placed) => [placed.key, placed.span, placed.columns])).toEqual([["a", 1, 2], ["b", 1, 2]]);
   });
 
   it("folds a stack of two where it cannot give both their minimum, and clips a span to the columns that show", () => {
@@ -181,8 +181,8 @@ describe("TimeGrid date and layout math", () => {
       { key: "a", start: 0, end: 60 },
       { key: "b", start: 0, end: 60 },
     ]);
-    expect(foldsOf(two, 7.4).map((fold) => [fold.shown.map((placed) => placed.key), fold.folded.map((placed) => placed.key)])).toEqual([[["a"], ["b"]]]);
-    expect(foldsOf(two, 7.5)).toEqual([]);
+    expect(foldsOf(two, 9.4).map((fold) => [fold.shown.map((placed) => placed.key), fold.folded.map((placed) => placed.key)])).toEqual([[["a"], ["b"]]]);
+    expect(foldsOf(two, 9.5)).toEqual([]);
     const wide = layoutDay([
       { key: "a", start: 0, end: 120 },
       { key: "b", start: 0, end: 60 },
@@ -191,7 +191,7 @@ describe("TimeGrid date and layout math", () => {
     ]);
     const placedD = wide.find((placed) => placed.key === "d")!;
     expect([placedD.column, placedD.span]).toEqual([1, 2]);
-    expect(foldsOf(wide, 9.5)[0]!.shown.find((placed) => placed.key === "d")!.span).toBe(1);
+    expect(foldsOf(wide, 11.5)[0]!.shown.find((placed) => placed.key === "d")!.span).toBe(1);
   });
 
   it("lays overlapping events side by side, spreading each over the columns free beside it", () => {
@@ -549,7 +549,7 @@ describe("TimeGrid", () => {
       { id: "b", title: "Pairing with Jo", start: at(10, "11:30"), end: at(10, "13:00") },
       { id: "c", title: "Venue sync", start: at(10, "11:45"), end: at(10, "12:30") },
     ];
-    const { rerender } = await render({ view: "week", events: stack }, (grid) => <div style={{ width: "700px" }}>{grid}</div>);
+    const { rerender } = await render({ view: "week", events: stack }, (grid) => <div style={{ width: "1200px" }}>{grid}</div>);
     const width = () => titled("Design review").closest("li")!.getBoundingClientRect().width;
     await rerender({ view: "work-week", events: stack });
     let last = -1;
@@ -557,7 +557,7 @@ describe("TimeGrid", () => {
     const switched = width();
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     mounted.pop()!.remove();
-    await render({ view: "work-week", events: stack }, (grid) => <div style={{ width: "700px" }}>{grid}</div>);
+    await render({ view: "work-week", events: stack }, (grid) => <div style={{ width: "1200px" }}>{grid}</div>);
     await expect.poll(() => width()).toBeCloseTo(switched, 0);
   });
 
@@ -570,7 +570,7 @@ describe("TimeGrid", () => {
 
   it("steps overlapping events over one another in a day too narrow to split, so each keeps a readable width", async () => {
     const third = { id: "third", title: "Third", start: at(12, "10:15"), end: at(12, "11:15") };
-    await render({ view: "day", events: [forum, focus, third] }, (grid) => <div style={{ width: "240px" }}>{grid}</div>);
+    await render({ view: "day", events: [forum, focus, third] }, (grid) => <div style={{ width: "272px" }}>{grid}</div>);
     const widths = () => [forum, focus, third].map((event) => titled(event.title).closest("li")!.getBoundingClientRect().width);
     let last: number[] = [];
     await expect
@@ -581,7 +581,7 @@ describe("TimeGrid", () => {
       })
       .toBe(true);
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    for (const width of widths()) expect(width).toBeGreaterThanOrEqual(4.5 * rem - 1);
+    for (const width of widths()) expect(width).toBeGreaterThanOrEqual(6.5 * rem - 1);
     const day = titled(forum.title).closest("ul")!.getBoundingClientRect();
     for (const event of [forum, focus, third]) expect(titled(event.title).closest("li")!.getBoundingClientRect().right).toBeLessThanOrEqual(day.right + 1);
     // An event's words end where the next one steps over it, so they are never drawn beneath it.
@@ -616,11 +616,11 @@ describe("TimeGrid", () => {
 
   it("gives each stepped event a left offset and width from the day's width, in the order of its column", async () => {
     const third = { id: "third", title: "Third", start: at(12, "10:15"), end: at(12, "11:15") };
-    const { boxes, day, rem } = await placedBoxes([forum, third, focus], "240px");
-    const step = Math.max(0.75 * rem, Math.min(day.width / 3, (day.width - 4.5 * rem) / 2));
+    const { boxes, day, rem } = await placedBoxes([forum, third, focus], "272px");
+    const step = Math.max(0.75 * rem, Math.min(day.width / 3, (day.width - 6.5 * rem) / 2));
     boxes.forEach((box, column) => {
       expect(box.left - day.left).toBeCloseTo(step * column, 0);
-      expect(box.width).toBeCloseTo(Math.min(Math.max(day.width / 3, 4.5 * rem), day.width - step * column), 0);
+      expect(box.width).toBeCloseTo(Math.min(Math.max(day.width / 3, 6.5 * rem), day.width - step * column), 0);
     });
   });
 
@@ -654,7 +654,7 @@ describe("TimeGrid", () => {
 
   it("ends the words of a stepped event where the nearest event over it begins", async () => {
     const third = { id: "third", title: "Third", start: at(12, "10:15"), end: at(12, "11:15") };
-    const { boxes, items } = await placedBoxes([forum, third, focus], "240px");
+    const { boxes, items } = await placedBoxes([forum, third, focus], "272px");
     const words = items[0]!.querySelector<HTMLElement>("span.flex-1")!.getBoundingClientRect();
     expect(words.right).toBeLessThanOrEqual(boxes[1]!.left + 1);
     expect(words.right).toBeGreaterThan(boxes[1]!.left - 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize) - 2);
@@ -665,7 +665,7 @@ describe("TimeGrid", () => {
   // The columns between an event and the nearest later-column event that overlaps it in time, or null when none does.
   async function coverSteps(spans: Array<[string, string, string]>) {
     const events = spans.map(([title, from, to]) => ({ id: title, title, start: at(12, from), end: at(12, to) }));
-    const { items } = await placedBoxes(events, "240px");
+    const { items } = await placedBoxes(events, "272px");
     return items.map((item) => {
       const cover = item.style.getPropertyValue("--ouro-time-grid-cover");
       return cover === "" ? null : Number(/\* (\d+) - 0\.875rem/.exec(cover)![1]);
@@ -679,13 +679,13 @@ describe("TimeGrid", () => {
     const shown = () => events().filter((element) => !["more", "stack"].includes(element.getAttribute("data-ouro-part")!)).map((element) => element.getAttribute("aria-label")!.split(",")[0]);
 
     it("draws every event, with no chip, where each keeps about three characters of its title", async () => {
-      await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "240px" }}>{grid}</div>);
+      await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "272px" }}>{grid}</div>);
       await expect.poll(() => shown().length).toBe(3);
       expect([chip(), stack()]).toEqual([null, null]);
     });
 
     it("keeps a width on the one event a narrow day shows beside its chip", async () => {
-      await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "190px", height: "600px" }}>{grid}</div>);
+      await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "222px", height: "600px" }}>{grid}</div>);
       await expect.poll(() => chip()?.getBoundingClientRect().width).toBeGreaterThan(0);
       await expect.poll(shown).toEqual(["Event 0"]);
       const lone = events().find((element) => element.getAttribute("data-ouro-part") !== "more")!.closest("li")!;
@@ -696,7 +696,7 @@ describe("TimeGrid", () => {
     it("lists the folded events in a popup no wider than 20 rem, each title cut short before its time", async () => {
       const long = "A very long meeting title that would otherwise stretch the popup across the whole screen and over its neighbours";
       const events = [0, 1, 2].map((index) => ({ id: `l${index}`, title: `${long} ${index}`, start: at(12, "09:00"), end: at(12, "12:00") }));
-      await render({ view: "day", events }, (grid) => <div style={{ width: "190px", height: "600px" }}>{grid}</div>);
+      await render({ view: "day", events }, (grid) => <div style={{ width: "222px", height: "600px" }}>{grid}</div>);
       await expect.poll(() => chip()?.getBoundingClientRect().width).toBeGreaterThan(0);
       await userEvent.click(chip()!);
       await expect.poll(() => page.getByRole("menuitem").elements().length).toBeGreaterThan(0);
@@ -870,7 +870,7 @@ describe("TimeGrid", () => {
       const before = document.documentElement.style.fontSize;
       document.documentElement.style.fontSize = "32px";
       try {
-        await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "380px" }}>{grid}</div>);
+        await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "444px" }}>{grid}</div>);
         await expect.poll(shown).toEqual(["Event 0"]);
         expect(plain(chip()!.textContent)).toBe("+2");
       } finally {
@@ -901,7 +901,7 @@ describe("TimeGrid", () => {
     });
 
     it("measures the day again when the dates change and replace its column", async () => {
-      const { rerender } = await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
+      const { rerender } = await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "292px" }}>{grid}</div>);
       await expect.poll(() => shown().length).toBe(3);
       await rerender({ view: "week", events: crowd(3) });
       await expect.poll(stack).not.toBeNull();
@@ -910,7 +910,7 @@ describe("TimeGrid", () => {
 
     it("follows the day's width after the date changes and a new column replaces it", async () => {
       const onThirteenth = crowd(3).map((event) => ({ ...event, start: event.start.replace("-12T", "-13T"), end: event.end.replace("-12T", "-13T") }));
-      const { rerender } = await render({ view: "day", events: crowd(3) }, (grid) => <div data-test-harness="" id="narrowing" style={{ width: "260px" }}>{grid}</div>);
+      const { rerender } = await render({ view: "day", events: crowd(3) }, (grid) => <div data-test-harness="" id="narrowing" style={{ width: "292px" }}>{grid}</div>);
       await expect.poll(() => shown().length).toBe(3);
       await rerender({ view: "day", date: "2026-03-13", events: onThirteenth });
       await expect.poll(() => shown().length).toBe(3);
@@ -937,7 +937,7 @@ describe("TimeGrid", () => {
       await render({ view: "day", events: crowd(2) }, (grid) => <div style={{ width: "240px" }}>{grid}</div>);
       await expect.poll(() => shown().length).toBe(2);
       const second = events()[1]!.closest("li") as HTMLElement;
-      expect(second.getAttribute("style")).toMatch(/100% - 4\.5rem/);
+      expect(second.getAttribute("style")).toMatch(/100% - 6\.5rem/);
     });
 
     it("puts the chip over the time of the events it holds, in a strip the shown events stay out of", async () => {
@@ -959,7 +959,7 @@ describe("TimeGrid", () => {
       for (const element of shown().map((_, index) => events()[index]!)) expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(strip - gap + 1);
       // A shown event that another covers keeps its text clear of the cover, within the day less the chip's strip.
       const cover = (events()[0]!.closest("li") as HTMLElement).style.getPropertyValue("--ouro-time-grid-cover");
-      expect(cover).toContain("max(0.75rem, min(0.5 * calc(100cqw - var(--ouro-time-grid-chip)), (calc(100cqw - var(--ouro-time-grid-chip)) - 4.5rem) / 1))");
+      expect(cover).toContain("max(0.75rem, min(0.5 * calc(100cqw - var(--ouro-time-grid-chip)), (calc(100cqw - var(--ouro-time-grid-chip)) - 6.5rem) / 1))");
       // And in the plain day, less the same strip.
       expect(first.style.width).toContain("100% - var(--ouro-time-grid-chip)");
     });
@@ -1031,6 +1031,7 @@ describe("TimeGrid", () => {
 
   it("names each event by the words it shows first, its title and its time, then its day, its status and its description", async () => {
     await render({
+      view: "work-week",
       events: [
         forum,
         focus,
@@ -1370,7 +1371,7 @@ describe("TimeGrid", () => {
 
   it("is one Tab stop, whose arrow keys do not scroll the page as well", async () => {
     notMac();
-    await render({ events: roving });
+    await render({ view: "work-week", events: roving });
     expect(events().filter((element) => element.tabIndex === 0)).toEqual([titled("Standup")]);
     expect(events().filter((element) => element.tabIndex === -1)).toHaveLength(4);
     titled("Standup").focus();
@@ -1381,7 +1382,7 @@ describe("TimeGrid", () => {
 
   it("is one Tab stop: the arrow keys move through events in time order and across days", async () => {
     notMac();
-    await render({ events: roving });
+    await render({ view: "work-week", events: roving });
     titled("Standup").focus();
     await press("{ArrowDown}");
     expect(document.activeElement).toBe(titled("Architecture forum"));
@@ -1396,7 +1397,7 @@ describe("TimeGrid", () => {
 
   it("moves the Tab stop to the first event with Home and the last with End, and no further back than the first", async () => {
     notMac();
-    await render({ events: roving });
+    await render({ view: "work-week", events: roving });
     titled("Office closed").focus();
     await press("{Home}");
     expect(document.activeElement).toBe(titled("Standup"));
@@ -1411,7 +1412,7 @@ describe("TimeGrid", () => {
   it("leaves the arrow keys with a modifier, and other keys, to the browser", async () => {
     notMac();
     const keys = vi.fn();
-    await render({ events: roving, onKeyDown: keys });
+    await render({ view: "work-week", events: roving, onKeyDown: keys });
     titled("Focus time").focus();
     await press("{Alt>}{ArrowDown}{/Alt}");
     await press("{Control>}{ArrowDown}{/Control}");
@@ -1427,7 +1428,7 @@ describe("TimeGrid", () => {
     grid.querySelector<HTMLElement>("[data-ouro-event-key]")!.focus();
     await press("{ArrowDown}");
     expect(document.activeElement).toBe(grid.querySelector("[data-ouro-event-key]"));
-    await render({ events: roving });
+    await render({ view: "work-week", events: roving });
     const second = [...document.querySelectorAll<HTMLElement>('[data-ouro="time-grid"]')][1]!;
     second.querySelector<HTMLElement>("[data-scroll-viewport]")!.focus();
     await press("{ArrowDown}");
@@ -1478,7 +1479,7 @@ describe("TimeGrid", () => {
   it("reads ⌘↑ and ⌘↓ as Home and End on a Mac", async () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
     if ("userAgentData" in navigator) vi.spyOn(navigator as Navigator & { userAgentData: { platform: string } }, "userAgentData", "get").mockReturnValue({ platform: "macOS" } as never);
-    await render({ events: [forum, focus, standup, demo] });
+    await render({ view: "work-week", events: [forum, focus, standup, demo] });
     titled("Architecture forum").focus();
     await press("{Meta>}{ArrowDown}{/Meta}");
     expect(document.activeElement).toBe(titled("Demo day"));
@@ -1566,7 +1567,7 @@ describe("TimeGrid", () => {
   });
 
   it("puts the Tab stop on the selected event, outlines it and marks it current", async () => {
-    const { rerender } = await render({ events: [forum, focus, standup], selectedId: "focus" });
+    const { rerender } = await render({ view: "work-week", events: [forum, focus, standup], selectedId: "focus" });
     expect(events().filter((element) => element.tabIndex === 0)).toEqual([titled("Focus time")]);
     expect(events().map((element) => element.getAttribute("aria-current"))).toEqual([null, null, "true"]);
     await rerender({ events: [forum, focus, standup], selectedId: "gone" });
@@ -2482,7 +2483,7 @@ describe("TimeGrid", () => {
   it("gives the +N menu an edge under forced colours, where its shadow and ring vanish", async () => {
     await commands.emulateMedia({ forcedColors: "active" });
     const crowd = Array.from({ length: 3 }, (_, index) => ({ id: `c${index}`, title: `Event ${index}`, start: at(12, "09:00"), end: at(12, "12:00") }));
-    await render({ view: "day", events: crowd }, (grid) => <div style={{ width: "190px", height: "600px" }}>{grid}</div>);
+    await render({ view: "day", events: crowd }, (grid) => <div style={{ width: "222px", height: "600px" }}>{grid}</div>);
     await expect.poll(() => document.querySelector<HTMLElement>('[data-ouro-part="more"]')?.getBoundingClientRect().width).toBeGreaterThan(0);
     await userEvent.click(document.querySelector<HTMLElement>('[data-ouro-part="more"]')!);
     await expect.poll(() => page.getByRole("menuitem").elements().length).toBeGreaterThan(0);

@@ -1,0 +1,1 @@
+- Fixed: TimeGrid events that overlap in steps are each 6.5rem wide at least, so a title stays readable and the last stepped event ends inside its day. A day folds the rest into the "+N more events" chip unless each shown event has 6.5rem.

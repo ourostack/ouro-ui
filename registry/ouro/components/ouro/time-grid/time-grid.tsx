@@ -371,7 +371,7 @@ const defaultStatusLabels: Record<TimeGridStatus, string> = { busy: "", tentativ
 /** `value` when it is one of `list`, else `fallback`. */
 const oneOf = <Name extends string>(list: readonly Name[], value: string | undefined, fallback: Name): Name => ((list as readonly (string | undefined)[]).includes(value) ? (value as Name) : fallback);
 const defaultWorkingHours = { start: 8, end: 17 };
-const overlapMinWidth = "4.5rem";
+const overlapMinWidth = "6.5rem";
 // The strip includes the chip and a half-spacing gap on each side.
 const chipWidth = "var(--ouro-time-grid-chip)";
 
