@@ -299,12 +299,6 @@
   }
 }
 
-@supports not (hanging-punctuation: first) {
-  input[data-ouro-part="input"]:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]) {
-    padding-bottom: 1px;
-  }
-}
-
 @property --ouro-state {
   syntax: "<percentage>";
   inherits: false;

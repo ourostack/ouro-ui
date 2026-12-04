@@ -52,7 +52,7 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
   }
   for (const name of ["ouro-spin", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe"]) assert.ok(css.includes(`@keyframes ${name} {`), name);
   assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, press, ouro-fade-end, ouro-fade-start, ouro-fade-scroll, ouro-theme-picker-spacing, state-layer, bdw, state-wash, ouro-composer-clip, ouro-inline-context, ouro-rich-gap, ouro-code-gap, ouro-code-surface, ouro-code-copy, ouro-code-text."));
-  assert.equal(split.supports.length, 2);
+  assert.equal(split.supports.length, 1);
   assert.match(split.supports[0], /^@supports \(corner-shape: squircle\) and \(clip-path: shape\(from 0 0, close\)\) \{\n {2}\[data-ouro-bite\] \{/);
   for (const text of [...split.supports, ...split.fontFaces]) assert.ok(css.includes(text), text);
   assert.match(split.fontFaces[0], /^@font-face \{\n {2}font-family: "Ouro Text";/);

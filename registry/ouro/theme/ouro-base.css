@@ -801,7 +801,7 @@
  * box. System fonts carry asymmetric ascent and descent, and the browser rounds them to whole pixels, so 14px
  * text in a 20px line sat 0.57px low in a button or field. An app puts "Ouro Text" first in its --font-sans
  * to use it. WebKit and WebView2 adjust a system font this way; Chromium cannot, so the face falls through
- * to the next font there and a field's text is lifted half a pixel by the padding below.
+ * to the next font there; field text is centred by the trim below instead.
  */
 @font-face {
   font-family: "Ouro Text";
@@ -811,9 +811,9 @@
   line-gap-override: 0%;
 }
 
-/* WebKit is the one engine that supports hanging-punctuation. */
-@supports not (hanging-punctuation: first) {
+/* A field's text is trimmed to its cap height like a button's label, so it sits at the middle of the field in every engine, whether or not the face took effect. */
+@layer base {
   input[data-ouro-part="input"]:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]) {
-    padding-bottom: 1px;
+    text-box: trim-both cap alphabetic;
   }
 }
