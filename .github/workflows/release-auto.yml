@@ -44,7 +44,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: release-app
+        name: Sign in as the Ouro Current app for the release lookup, if installed
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
+          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          permission-contents: read
       - name: Release the newest commit whose runs passed
+        env:
+          RELEASE_API_TOKEN: ${{ steps.release-app.outputs.token }}
         run: |
           [[ "${AFTER:-0}" =~ ^[0-9]+$ ]] || { echo "::error::after must be a run id."; exit 1; }
           if [ "$EVENT" = workflow_run ]; then
@@ -56,7 +66,7 @@ jobs:
           # Fragments stay in changes/ after a release, so a change is new when changes/ at the newest release's tag
           # lacked its line (scripts/changes.mjs). That release's notes hold only its own lines, so counting against
           # them called the release before's lines new again, and released with no new change (#1485).
-          last=$(gh release view --json tagName --jq .tagName)
+          last=$(node scripts/release-api.mjs release view --json tagName --jq .tagName)
           git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$sha"
           if [ -n "$last" ] && ! git rev-parse -q --verify "refs/tags/$last" >/dev/null; then git fetch -q --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"; fi
           # A wait says why, in the notice and the step summary. One that has lasted over an hour (scripts/release-wait.mjs: since

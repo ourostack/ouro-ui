@@ -146,7 +146,7 @@ function runPush(f, extra = {}) {
  * gh that logs its calls to bin/calls.log.
  */
 function runAutoCheck(f, sha, { last = "", bin } = {}) {
-  for (const script of ["scheduled-failure.sh", "release-wait.mjs", "changes.mjs"]) {
+  for (const script of ["scheduled-failure.sh", "release-wait.mjs", "changes.mjs", "release-api.mjs"]) {
     mkdirSync(join(f.work, "scripts"), { recursive: true });
     copyFileSync(join(root, "scripts", script), join(f.work, "scripts", script));
     chmodSync(join(f.work, "scripts", script), 0o755);

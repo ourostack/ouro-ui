@@ -208,7 +208,7 @@ test("it stops watching, with a warning and nothing cancelled, once the API rate
     failed("gh: API rate limit exceeded for installation ID 1. (HTTP 403)"),
     failed("gh: You have exceeded a secondary rate limit. (HTTP 429)"),
     failed("gh: Forbidden (HTTP 403)", "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\n\n{}"),
-    answer({ workflow_runs: [{ id: 7, run_attempt: 1 }] }, RESERVE - 1),
+    answer({ workflow_runs: [{ id: 7, run_attempt: 1 }] }, RESERVE),
   ];
   for (const stop of stops) {
     const { gh, calls } = fakeGh([stop, [open(7, [job("checks", "completed", "failure")])]]);
@@ -223,7 +223,7 @@ test("it stops watching, with a warning and nothing cancelled, once the API rate
   assert.equal(await swept(midway.gh).done, "rate-limited");
   const graphql = fakeGh([[open(7, failed('gh: API rate limit exceeded', '{"errors":[{"type":"RATE_LIMITED"}]}'))]]);
   assert.equal(await swept(graphql.gh).done, "rate-limited");
-  const points = fakeGh([[open(7, [job("checks", "completed", "failure")])]], null, () => 0, RESERVE - 1);
+  const points = fakeGh([[open(7, [job("checks", "completed", "failure")])]], null, () => 0, RESERVE);
   const low = swept(points.gh);
   assert.equal(await low.done, "rate-limited");
   assert.equal(points.calls.filter((call) => call.includes("POST")).length, 0);
