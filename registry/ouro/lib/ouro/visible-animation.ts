@@ -50,7 +50,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       frame = transitions.size && window.requestAnimationFrame(tick);
     };
     const transition = ({ target, type, propertyName }: Event & Partial<TransitionEvent>) => {
-      if (!["opacity", "visibility"].includes(propertyName) || !(target instanceof Element)) return;
+      if (!["opacity", "visibility"].includes(propertyName!) || !(target instanceof Element)) return;
       if (type === "transitionrun") {
         if (![...elements].some((icon) => target.contains(icon))) return;
         transitions.add(target);
