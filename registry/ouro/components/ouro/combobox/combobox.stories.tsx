@@ -72,6 +72,29 @@ export const Tags: Story = {
   ),
 };
 
+/** A search with selected chips: clearing the search leaves the picks in place. */
+export const SearchWithChips: Story = {
+  render: function Render() {
+    const [text, setText] = useState("di");
+    return (
+      <Surface>
+        <Combobox label="Herbs" multiple items={herbs.filter((herb) => herb.toLowerCase().includes(text.toLowerCase()))} defaultValue={["Basil", "Mint"]} inputValue={text} onInputChange={setText} />
+      </Surface>
+    );
+  },
+};
+
+/** A phone's selected values can be expanded even when they are not in the results. */
+export const SelectedDetails: Story = {
+  render: () => <Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={["Lemon thyme from the garden ".repeat(20).trim()]} />,
+  play: async ({ canvasElement }) => {
+    if (!window.matchMedia(pickerSheetQuery).matches) return;
+    (await frameUntil(() => canvasElement.querySelector<HTMLElement>("[data-ouro-combobox-trigger]"))).click();
+    (await frameUntil(() => canvasElement.ownerDocument.querySelector<HTMLElement>('[data-ouro-part="selected"]'))).click();
+    await frameUntil(() => canvasElement.ownerDocument.querySelector<HTMLElement>('[data-ouro-part="selected-details"][tabindex="0"]'));
+  },
+};
+
 /**
  * On a phone's touch screen: each tag is a chip with a Remove button, the chips wrap onto more
  * lines and the field grows, and a tap anywhere else on the field opens the sheet.

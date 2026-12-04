@@ -1818,7 +1818,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const before = readTop(scroller);
     writeTop(scroller, scroller.scrollHeight);
     ownTop.current = readTop(scroller);
-    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own two-frame window (armHeld,
+    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own three-frame window (armHeld,
     // message-list.test.tsx) already puts a hold back on its own, and a loaded runner can spend that window on the click and the scroll it
     // reads here before this line even runs, leaving nothing left for this write to be seen changing.
     held.current = false;
@@ -2311,13 +2311,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     asked("scrollTo");
     asked("scrollBy");
-    // hold()'s write is put back to only until the frame after next: a stray comes in the frame after it, and a scroll later is another's.
+    // hold()'s write is put back to only for three frames: a stray can arrive in the frame after it or the one after that on a loaded
+    // machine, and a scroll later is another's.
     let disarm = 0;
     const armHeld = (applied: number) => {
       held.current = applied !== 0;
-      // Stryker disable next-line CallExpression: hold() writes again within two frames only in the frame it wrote, whose disarm comes in the same frame either way.
+      // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
       cancelAnimationFrame(disarm);
-      disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))));
+      disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
     };
     const hold = () => {
       // A list unmounted before this ran has no scroller left to hold.
@@ -2449,7 +2450,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
-      // its own scroll event, until the frame after next; input, focus and explicit writes always end it first.
+      // its own scroll event, for three frames; input, focus and explicit writes always end it first.
       const stray = readTop(scroller) - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray);
@@ -3127,22 +3128,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
     };
     const redrawn = (message: Element) => viewRef.current.windowed && keysHeard.has(slotKeyOf(message));
-    // Marks a message that just arrived, so its bubble grows in (Message's styles read the mark). The mark comes off two
-    // frames after the arrival ends, not in its animationend: taking it off there drops the finished animation at once,
-    // which reads as a cancel to anything that watches it between frames, and a finished animation draws nothing anyway.
-    const arrive = (message: HTMLElement) => {
-      const done = (event: Event) => {
-        if (!(event as AnimationEvent).animationName.startsWith("ouro-message-")) return;
-        // Stryker disable next-line StringLiteral,CallExpression: a listener left on runs again only to take off a mark already gone.
-        message.removeEventListener("animationend", done);
-        // Stryker disable next-line StringLiteral,CallExpression: a listener left on runs again only to take off a mark already gone.
-        message.removeEventListener("animationcancel", done);
-        requestAnimationFrame(() => requestAnimationFrame(() => message.removeAttribute("data-starting-style")));
-      };
-      message.toggleAttribute("data-starting-style", true);
-      message.addEventListener("animationend", done);
-      message.addEventListener("animationcancel", done);
-    };
     const check = () => {
       const now = messages();
       const before = new Set(known);
@@ -3165,7 +3150,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // the first `||` alone, false never changes the result some test here could observe.
           if (old === undefined || waiting.has(old) || texts.get(old) !== textOf(message)) {
             waiting.add(message);
-            if (!content.closest("[hidden]")) arrive(message);
             // A message new to the conversation's end, not merely redrawn by windowing nor a quiet replacement of the one
             // in its place: the newest drawn row could now reach the pill, so the room it keeps clear of it is owed.
             // Stryker disable next-line ConditionalExpression: while pinned, this same arrival also keeps the view following
