@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [TimeGrid measures once when a Resizable drag around it ends](registry/ouro/components/ouro/time-grid/time-grid.test.tsx "verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid beside a resizing handle > measures once when the drag ends, not on each frame of it)"), not on every frame of it, so a drag no longer re-renders the grid per frame. The size observer it uses, `observeSize`, holds while an ancestor has `data-ouro-resizing`.
+- Changed: [Loading icons are checked once a frame, before paint, so a page that mounts many nodes no longer forces style for every icon on each batch of changes](registry/ouro/lib/ouro/visible-animation.test.ts "verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > checks every icon once a frame however many batches of changes the frame holds)").
