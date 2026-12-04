@@ -126,7 +126,7 @@ describe("visibleAnimation", () => {
   it("ignores its own markers without dropping other changes in the same mutation batch", async () => {
     const [first, second] = render("<svg></svg><svg></svg>");
     await frames();
-    const read = vi.spyOn(second!, "getBoundingClientRect");
+    const read = vi.spyOn(second!, "checkVisibility");
     first!.setAttribute("data-ouro-animation-paused", "");
     await frames();
     expect(read).not.toHaveBeenCalled();
@@ -171,7 +171,7 @@ describe("visibleAnimation", () => {
     ancestor.style.opacity = "1";
     await expect.poll(() => running(icon!)).toBe(true);
     await expect.poll(() => ancestor.getAnimations().length).toBe(0);
-    const read = vi.spyOn(icon!, "getBoundingClientRect");
+    const read = vi.spyOn(icon!, "checkVisibility");
     await frames();
     expect(read).not.toHaveBeenCalled();
   });
@@ -199,7 +199,7 @@ describe("visibleAnimation", () => {
     const [first, second] = render("<svg></svg><svg></svg>");
     const documentEvents = added.mock.calls.slice();
     const windowEvents = windowAdded.mock.calls.slice();
-    const reads = vi.spyOn(second!, "getBoundingClientRect");
+    const reads = vi.spyOn(second!, "checkVisibility");
     cleanups.shift()!();
     expect(unobserve).toHaveBeenCalledWith(first);
     expect(mutations).not.toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe("visibleAnimation", () => {
     expect(cancelled).toHaveBeenCalledWith(queued.mock.results[0]!.value);
     ancestor.remove();
     await frames();
-    const read = vi.spyOn(second!, "getBoundingClientRect");
+    const read = vi.spyOn(second!, "checkVisibility");
     await frames();
     expect(read).not.toHaveBeenCalled();
     second!.parentElement!.dispatchEvent(new TransitionEvent("transitionrun", { propertyName: "opacity", bubbles: true }));
@@ -254,7 +254,7 @@ describe("visibleAnimation", () => {
     cleanups.shift()!();
     first!.parentElement!.remove();
     await frames();
-    const read = vi.spyOn(second!, "getBoundingClientRect");
+    const read = vi.spyOn(second!, "checkVisibility");
     await frames();
     expect(read).toHaveBeenCalled();
     second!.parentElement!.dispatchEvent(new TransitionEvent("transitionend", { propertyName: "opacity", bubbles: true }));
@@ -268,7 +268,7 @@ describe("visibleAnimation", () => {
     const [icon] = render('<div class="other"></div><svg></svg>');
     await frames();
     const other = host.querySelector<HTMLElement>(".other")!;
-    const read = vi.spyOn(icon!, "getBoundingClientRect");
+    const read = vi.spyOn(icon!, "checkVisibility");
     for (const [target, propertyName] of [[other, "opacity"], [host, "width"], [document, "opacity"]] as const) {
       target.dispatchEvent(new TransitionEvent("transitionrun", { propertyName, bubbles: true }));
       await frames();
