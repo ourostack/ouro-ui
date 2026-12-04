@@ -431,7 +431,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   if (expect && !findings.length) scored = recall([], expect, null);
   else if (expect) {
     try {
-      scored = recall(findings, expect, parseItems(await models({ prompt: matchPrompt(findings, expect), images: [], cmd, model })));
+      scored = recall(findings, expect, parseItems(await models({ prompt: matchPrompt(findings, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 })));
     } catch (e) {
       errors.push({ batch: null, frames: [], error: `matching expectations: ${(e as Error).message}` });
     }
