@@ -98,5 +98,6 @@
   "toaster",
   "toggle",
   "toggle-group",
-  "toolbar"
+  "toolbar",
+  "update-surface"
 ]
