@@ -1489,8 +1489,14 @@ export function Composer(props: ComposerProps): JSX.Element {
                   loadingLabel={sendingLabel}
                   onClick={send}
                 >
-                  <SendIcon />
-                  {showSendLabel ? sendLabel : null}
+                  {showSendLabel ? (
+                    <>
+                      <SendIcon />
+                      {sendLabel}
+                    </>
+                  ) : (
+                    <SendIcon />
+                  )}
                 </Button>
               );
               return showSendLabel ? sendButton : <Tooltip content={sendLabel}>{sendButton}</Tooltip>;
