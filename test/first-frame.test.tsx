@@ -105,6 +105,11 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "RouteProgress waits 150ms after `active` before it shows, so a fast navigation shows nothing: the delay is its design, and whether the page has settled past it varies.",
     true,
   ),
+  ...pin(
+    ["QueueDock/InAConversation", "QueueDock/LongMessage", "QueueDock/Playground"],
+    ["li[data-ouro=queue-dock]", "section[data-ouro=queue-dock]"],
+    "Designed motion: a queue dock that appears after the page has loaded rises in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
 };
 
 describe("first frame, every story", () => {
