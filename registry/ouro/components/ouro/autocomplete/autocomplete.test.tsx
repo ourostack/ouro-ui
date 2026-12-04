@@ -531,6 +531,30 @@ describe("Autocomplete", () => {
     expect(list.right).toBeLessThanOrEqual(box.right + 1);
   });
 
+  it("opens above a composer at the foot of the window, inside its width, with room for several rows", async () => {
+    const grins = ["Grinning face with smiling eyes", "Smiling face with sunglasses", "Smiling face with hearts", "Smiling face with halo", "Smiling cat with heart eyes", "Smiling face with tear"].map((label, index) => ({ value: `smile${index}`, label, glyph: "😀", insert: "😀", description: `:${label.toLowerCase().replaceAll(" ", "")}:` }));
+    const wide: AutocompleteTrigger = { char: ":", label: "Emoji", minQueryLength: 2, queryPattern: /^\p{L}/u, items: filter(grins) };
+    const { host, control } = await render(
+      <Autocomplete triggers={[wide]} emptyLabel={null}>
+        <Composer label="Message" onSend={() => {}} />
+      </Autocomplete>,
+    );
+    Object.assign(host.style, { position: "fixed", bottom: "0", left: "300px", width: "320px", padding: "0" });
+    await type(control, "look :smi");
+    await expect.poll(() => options().length).toBeGreaterThanOrEqual(5);
+    const box = control.closest<HTMLElement>("[data-ouro-composer-frame]")!.getBoundingClientRect();
+    await expect.poll(() => listbox()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.top);
+    const list = listbox()!.getBoundingClientRect();
+    expect(list.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(list.right).toBeLessThanOrEqual(box.right + 1);
+    const seen = options().filter((option) => {
+      const row = option.getBoundingClientRect();
+      return row.top >= list.top && row.bottom <= list.bottom + 1;
+    });
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(options()[0]!.querySelector<HTMLElement>(".truncate")!.scrollWidth).toBeLessThanOrEqual(options()[0]!.querySelector<HTMLElement>(".truncate")!.clientWidth + 120);
+  });
+
   it("follows the pointer and picks on click, keeping focus in the text", async () => {
     const { control } = await render(
       <Autocomplete triggers={[peopleTrigger]}>

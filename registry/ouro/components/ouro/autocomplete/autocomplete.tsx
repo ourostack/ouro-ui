@@ -250,7 +250,12 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
   }, [open]);
   const anchor = useMemo(
     () => ({
-      getBoundingClientRect: () => caretRect(controlRef.current!, anchorAt),
+      getBoundingClientRect: () => {
+        const caret = caretRect(controlRef.current!, anchorAt);
+        const frame = controlRef.current!.closest<HTMLElement>("[data-ouro-composer-frame]")?.getBoundingClientRect();
+        // In a composer the list sits beside the whole box, at the caret's column, so it never covers the box's own controls.
+        return frame ? new DOMRect(caret.left, frame.top, caret.width, frame.height) : caret;
+      },
       get contextElement() {
         return controlRef.current!;
       },
@@ -273,7 +278,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
       <SuggestionList
         open={open || empty}
         emptyLabel={empty ? (emptyLabel ?? undefined) : undefined}
-        boundary={open || empty ? controlRef.current?.closest<HTMLElement>('[data-ouro-composer-frame]') : null}
+        boundary={open || empty ? composerSpan(controlRef.current) : null}
         listId={listId}
         label={trigger?.label}
         query={match?.query}
@@ -483,8 +488,8 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
 interface SuggestionListProps {
   open: boolean;
   emptyLabel: string | undefined;
-  /** What the list must stay inside, such as the composer around the text. */
-  boundary: Element | null | undefined;
+  /** The span the list must stay inside sideways, such as the composer's width; it opens above the text, which has room where a composer sits at the foot of a pane. */
+  boundary: { x: number; y: number; width: number; height: number } | null | undefined;
   listId: string;
   label: string | undefined;
   query: string | undefined;
@@ -495,6 +500,14 @@ interface SuggestionListProps {
   onPick: (item: AutocompleteItem) => void;
 }
 
+// The composer's left and right edges with the whole window's height, so the list is held to the composer's width and still flips on the window.
+function composerSpan(control: Element | null): { x: number; y: number; width: number; height: number } | null {
+  const frame = control?.closest<HTMLElement>("[data-ouro-composer-frame]");
+  if (!frame) return null;
+  const { left, width } = frame.getBoundingClientRect();
+  return { x: left, y: 0, width, height: window.innerHeight };
+}
+
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
 function SuggestionList({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
@@ -502,7 +515,7 @@ function SuggestionList({ open, emptyLabel, boundary, listId, label, query, item
     <BasePopover.Root open={open}>
       <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
-          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side="bottom" align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
+          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side={boundary ? "top" : "bottom"} align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
             <BasePopover.Popup initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
               {emptyLabel !== undefined && (
                 <div role="option" aria-disabled="true" aria-selected="false" data-slot="autocomplete-empty" className={cn(optionClass, "text-muted-foreground")}>
@@ -550,7 +563,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
           {item.glyph}
         </span>
       ) : null}
-      <span className="min-w-0 flex-1 truncate">
+      <span className="min-w-0 flex-[2] truncate">
         {at < 0 ? (
           item.label
         ) : (
@@ -564,7 +577,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
         )}
       </span>
       {item.description && (
-        <span className="ms-2 shrink-0 text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
+        <span className="ms-2 min-w-0 flex-1 truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
       )}
     </>
   );
