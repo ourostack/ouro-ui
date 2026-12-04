@@ -63,16 +63,16 @@ const pin = (ids: string[], elements: string[], reason: string, sometimes?: true
  */
 export const firstFrameFindings: Record<string, FirstFrameFinding> = {
   ...pin(
+    ["PaneHeader/InContext", "PaneHeader/Playground", "PaneHeader/TitleOnly"],
+    ["header[data-ouro=pane-header]"],
+    "Designed motion: a pane header that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
     ["Hero/Column", "Hero/Decorative", "Hero/FullWidth", "Hero/InContext", "Hero/LiveMedia", "Hero/LongLede", "Hero/Playground", "Hero/SmallPicture", "Hero/Stage", "Hero/TrailAndStatus"],
     ["div[data-ouro=hero][data-ouro-part=media]"],
     "Designed motion: the picture's page-load rise is documented and claim-tested, and the picture is not text a person needs at once. motion=\"none\" opts out.",
   ),
   ...pin(["Celebrate/Playground"], ["span[data-ouro=celebrate][data-ouro-part=message]"], "Designed motion: the burst and its message are the moment itself, and they play only when the moment starts."),
-  ...pin(
-    ["PaneHeader/InContext", "PaneHeader/Playground", "PaneHeader/TitleOnly"],
-    ["header[data-ouro=pane-header]"],
-    "Designed motion: a pane header that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
-  ),
   ...pin(
     ["PermissionPrompt/Answered", "PlanApproval/Answered"],
     ["p[data-ouro=card]"],
