@@ -70,7 +70,14 @@
  * and screenshots have always used; the components inherit it.
  */
 @theme {
-  --font-sans: "Ouro Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* WebKit sends "loading" for this face each time text is laid out with it, and Toolbar measures again on each, so its buttons are replaced under a click; the stories leave the face to the other engines. */
+@supports not (hanging-punctuation: first) {
+  :root {
+    --font-sans: "Ouro Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
 }
 
 @layer base {
