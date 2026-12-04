@@ -52,32 +52,11 @@
 }
 
 /*
- * "Ouro Text": the platform's own UI font with its vertical metrics set so the cap height centres in the line
- * box. System fonts carry asymmetric ascent and descent, and the browser rounds them to whole pixels, so 14px
- * text in a 20px line sat 0.57px low in a button or field. An app declares this face itself, since a shadcn
- * item cannot carry @font-face, and puts "Ouro Text" first in its font stack.
- */
-@font-face {
-  font-family: "Ouro Text";
-  src: local("system-ui"), local("-apple-system"), local("Segoe UI");
-  ascent-override: 85.25%;
-  descent-override: 14.75%;
-  line-gap-override: 0%;
-}
-
-/*
  * The app's font, as any app sets its own. This is the system stack Ouro UI's stories
  * and screenshots have always used; the components inherit it.
  */
 @theme {
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-
-/* WebKit sends "loading" for this face each time text is laid out with it, and Toolbar measures again on each, so its buttons are replaced under a click; the stories leave the face to the other engines. */
-@supports not (hanging-punctuation: first) {
-  :root {
-    --font-sans: "Ouro Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  }
+  --font-sans: "Ouro Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 @layer base {

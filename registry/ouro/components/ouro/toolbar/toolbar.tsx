@@ -521,6 +521,15 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
   return fits;
 }
 
+/** The width of each label in the font a control is set in, as one string; it differs once a font loads that sets the labels wider or narrower, shown or not. */
+function labelWidths(root: HTMLElement, labels: readonly string[]): string {
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return "";
+  const style = getComputedStyle(root.querySelector("button, [role=button]") ?? root);
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return labels.map((label) => context.measureText(label).width).join(",");
+}
+
 /**
  * Whether every entry fits in the root with no More.
  *
@@ -568,6 +577,11 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const measuring = !deferred && (structural || epochChanged);
   const probe = !measuring && layout.probe === true;
   const entries = useRef<ResizeObserver | null>(null);
+  // The labels as the font effect last saw them, shown or in More.
+  const labels = useRef<readonly string[]>([]);
+  // The labels' widths when the row was last measured, so a font that changes none of them measures nothing; null until the first measure.
+  const known = useRef<string | null>(null);
+  labels.current = controlsOf(items).map((entry) => entry.label);
   const refocus = useRef(false);
   // A measure held back while the menu was open runs in the commit that closes it, which draws the row without More
   // just as the menu hands focus back to it, so focus would fall to the page. The row gives it back once it has settled.
@@ -592,6 +606,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // Whether every entry fits; when not, More is drawn next to read its width.
     const plan = (): boolean => {
       pending.current = false;
+      known.current = labelWidths(root, labels.current);
       widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map((element) => element.getBoundingClientRect().width);
       return rowFits(root, widths.current);
     };
@@ -637,9 +652,18 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     entries.current = stale;
     // A font that loads changes the labels' widths, and maybe nothing the observers see, so the entries are measured
     // again once the fonts are ready. (WebKit sends no loadingdone for a face it finds at once, only loading.)
+    // Only a face that changes how wide the labels are asks for it: WebKit sends "loading" each time text is laid
+    // out with a face it already has, and a measure draws every entry and takes More away, so the button a person
+    // is pressing would be replaced under the click.
     const fonts = root.ownerDocument.fonts;
-    // Stryker disable next-line ArithmeticOperator: equivalent; the epoch is only compared for difference, so count - 1 forces a measure just as count + 1 does.
-    const loading = () => void fonts.ready.then(() => setEpoch((count) => count + 1));
+    const loading = () =>
+      void fonts.ready.then(() => {
+        const now = labelWidths(root, labels.current);
+        if (now === known.current) return;
+        known.current = now;
+        // Stryker disable next-line ArithmeticOperator: equivalent; the epoch is only compared for difference, so count - 1 forces a measure just as count + 1 does.
+        setEpoch((count) => count + 1);
+      });
     fonts.addEventListener("loading", loading);
     return () => {
       stale.disconnect();

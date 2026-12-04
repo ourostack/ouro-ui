@@ -734,15 +734,21 @@ describe("Toolbar overflow", () => {
     }
   };
 
-  it("measures its entries again when a font starts loading, even when no entry changes size", async () => {
+  it("does not measure again, nor replace its More button, when a font starts loading that changes no label's width", async () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
-    await render(<Toolbar label="Formatting" size="sm" items={items} />, 560);
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 260);
     await frames();
-    const measured = await measuredWhile(() => act(async () => {
-      document.fonts.dispatchEvent(new Event("loading"));
-      await document.fonts.ready;
-    }));
-    expect(measured).toBeGreaterThan(0);
+    const more = view.more;
+    expect(more).not.toBeNull();
+    // WebKit reports a font loading again and again; each report used to unmount the More button, so a click on it was lost.
+    for (let load = 0; load < 3; load++) {
+      const measured = await measuredWhile(() => act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      }));
+      expect(measured).toBe(0);
+      expect(view.more).toBe(more);
+    }
   });
 
   it("waits for its first measure when a font starts loading before the first frame", async () => {
@@ -960,19 +966,6 @@ describe("Toolbar overflow", () => {
       await expect.poll(() => view.more).not.toBeNull();
     } finally {
       document.documentElement.style.fontSize = "";
-    }
-  });
-
-  it("measures its entries again for every font that starts loading, not only the first", async () => {
-    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
-    await render(<Toolbar label="Formatting" size="sm" items={items} />, 560);
-    await frames();
-    for (let load = 0; load < 2; load++) {
-      const measured = await measuredWhile(() => act(async () => {
-        document.fonts.dispatchEvent(new Event("loading"));
-        await document.fonts.ready;
-      }));
-      expect(measured).toBeGreaterThan(0);
     }
   });
 
