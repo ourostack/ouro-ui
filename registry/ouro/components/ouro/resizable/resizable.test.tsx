@@ -1567,15 +1567,53 @@ describe("Resizable slide", () => {
 });
 
 describe("Resizable holdFirst", () => {
-  it("keeps the first panel's width when the group narrows past its maxSize and comes back", async () => {
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+
+  it("keeps the first panel's width when the group narrows, and the second takes the change", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
-    const wide = widths(screen.panels)[0]!;
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    await settle();
+    const [first, second] = widths(screen.panels) as [number, number];
+    screen.host.style.width = "600px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBe(first);
+    expect(widths(screen.panels)[1]).toBe(second - 300);
+    await screen.unmount();
+  });
+
+  it("keeps the first panel's width across a narrowing past its maxSize and back", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    const first = widths(screen.panels)[0]!;
     screen.host.style.width = "400px";
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(240, -1);
     screen.host.style.width = "900px";
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
-    expect(widths(screen.panels)[0]).toBe(wide);
+    await settle();
+    expect(widths(screen.panels)[0]).toBe(first);
+    await screen.unmount();
+  });
+
+  it("scales the panels with the group when there are three", async () => {
+    const screen = await render(
+      <Resizable holdFirst>
+        <ResizablePanel label="One" defaultSize={30}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>,
+      { width: 900 },
+    );
+    await settle();
+    screen.host.style.width = "600px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(180, -1);
+    await screen.unmount();
+  });
+
+  it("leaves no focus on the handle after a pointer release", async () => {
+    const screen = await render(<Editor />, { width: 900 });
+    screen.handles[0]!.focus();
+    await dragHandle(screen.handles[0]!, 40, 0);
+    await expect.poll(() => document.activeElement === screen.handles[0]).toBe(false);
     await screen.unmount();
   });
 });
