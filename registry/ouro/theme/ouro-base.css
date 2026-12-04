@@ -672,6 +672,23 @@
     opacity: 0;
   }
 }
+@layer base {
+  .ouro-arrive {
+    animation: ouro-composer-fade-in var(--ouro-duration-base) var(--ouro-ease-out) both;
+  }
+  .ouro-arrive-rise {
+    animation-name: ouro-queue-rise;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ouro-arrive {
+      animation-duration: var(--ouro-duration-fast);
+      animation-timing-function: ease;
+    }
+    .ouro-arrive-rise {
+      animation-name: ouro-composer-fade-in;
+    }
+  }
+}
 /* Explicit hidden states pause before an observer runs, including reduced-motion pulses.
    The summary of closed details remains shown. Computed opacity and no-box states are marked
    by visibleAnimation only while an icon is active. */

@@ -1,0 +1,1 @@
+- New: `ouro-arrive` in ouro-base is the one class an arriving surface uses to fade in (and `ouro-arrive-rise` to rise as it does), over `--ouro-duration-base`, and over `--ouro-duration-fast` with reduced motion; no component uses it yet.
