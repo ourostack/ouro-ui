@@ -73,6 +73,11 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     ["div[data-ouro=alert]"],
     "Designed motion: an alert that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
+  ...pin(
+    ["AttentionCard/Actions", "AttentionCard/Opening", "AttentionCard/Playground", "AttentionCard/Reasons"],
+    ["article[data-ouro=attention-card]"],
+    "Designed motion: a card that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
   ...pin(["Emoji/Placeholder"], ["img[data-ouro=emoji]"], "Designed motion: the picture is not ready at mount, since it decodes first, and fades in over its placeholder once it has."),
   ...pin(
     ["RouteProgress/Playground"],
