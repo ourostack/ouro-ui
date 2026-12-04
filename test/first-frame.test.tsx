@@ -69,11 +69,6 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
   ),
   ...pin(["Celebrate/Playground"], ["span[data-ouro=celebrate][data-ouro-part=message]"], "Designed motion: the burst and its message are the moment itself, and they play only when the moment starts."),
   ...pin(
-    ["A2uiSurface/Invalid", "Alert/Playground", "Alert/Tones", "Alert/WithAction"],
-    ["div[data-ouro=alert]"],
-    "Designed motion: an alert that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
-  ),
-  ...pin(
     ["PermissionPrompt/Answered", "PlanApproval/Answered"],
     ["p[data-ouro=card]"],
     "Designed motion: a prompt that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
@@ -87,6 +82,11 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     ["AttentionCard/Actions", "AttentionCard/Opening", "AttentionCard/Playground", "AttentionCard/Reasons"],
     ["article[data-ouro=attention-card]"],
     "Designed motion: a card that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
+    ["A2uiSurface/Invalid", "Alert/Playground", "Alert/Tones", "Alert/WithAction"],
+    ["div[data-ouro=alert]"],
+    "Designed motion: an alert that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
   ...pin(["Emoji/Placeholder"], ["img[data-ouro=emoji]"], "Designed motion: the picture is not ready at mount, since it decodes first, and fades in over its placeholder once it has."),
   ...pin(
