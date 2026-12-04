@@ -69,14 +69,14 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
   ),
   ...pin(["Celebrate/Playground"], ["span[data-ouro=celebrate][data-ouro-part=message]"], "Designed motion: the burst and its message are the moment itself, and they play only when the moment starts."),
   ...pin(
-    ["PreviewBar/InContext", "PreviewBar/Playground", "PreviewBar/WithCountdown"],
-    ["div[data-ouro=preview-bar]"],
-    "Designed motion: a preview bar that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
-  ),
-  ...pin(
     ["PermissionPrompt/Answered", "PlanApproval/Answered"],
     ["p[data-ouro=card]"],
     "Designed motion: a prompt that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
+    ["PreviewBar/InContext", "PreviewBar/Playground", "PreviewBar/WithCountdown"],
+    ["div[data-ouro=preview-bar]"],
+    "Designed motion: a preview bar that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
   ...pin(
     ["ConversationFind/LongConversation", "ConversationFind/NoMatches", "ConversationFind/WithMessageList"],
