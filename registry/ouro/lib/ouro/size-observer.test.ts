@@ -128,4 +128,16 @@ describe("observeSize", () => {
     next.group.removeAttribute("data-ouro-resizing");
     await expect.poll(() => later.mock.calls.length).toBe(1);
   });
+
+  it("stops watching the page for drags once the last observer stops", () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const { box } = mount(false);
+    const one = observeSize(box, () => {});
+    const two = observeSize(box, () => {});
+    one();
+    expect(disconnect).not.toHaveBeenCalled();
+    two();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    disconnect.mockRestore();
+  });
 });
