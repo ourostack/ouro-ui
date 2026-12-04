@@ -1376,7 +1376,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           data-ouro-composer-body=""
           className={cn(
             "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
-            actions && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
+            (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
