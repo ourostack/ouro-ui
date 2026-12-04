@@ -16,6 +16,8 @@ import { latestRelease } from "../../latest-release";
 import { allStageText, bandAt, describeScene, LOG, OPENING_LOG, SPEAKER, STAGE_CONTROLS, STAGE_COPY, TANKS } from "./copy";
 import { art, parseArt, partsOf } from "./art";
 
+vi.mock("./copy", { spy: true });
+
 // Every state the stage hands the picture, recorded by a stand-in that draws the real one.
 const shown = vi.hoisted(() => [] as unknown[]);
 vi.mock("./scene", async (importOriginal) => {
@@ -356,6 +358,26 @@ describe("the stage's controls", () => {
     for (const name of TANK_NAMES) await expect.element(page.getByRole("switch", { name })).not.toBeChecked();
   });
 
+  it.each(["press", "verdict"])("does not render the stage again for a press after pacing finishes by %s", async (finish) => {
+    if (finish === "verdict") await commands.emulateMedia({ reducedMotion: "no-preference" });
+    await renderPage("/");
+    const stage = document.querySelector<HTMLElement>("[data-stage]")!;
+    if (finish === "verdict") {
+      stage.scrollIntoView({ block: "center", behavior: "instant" });
+      await expect.poll(() => stage.hasAttribute("data-paced")).toBe(true);
+    }
+    for (const name of TANK_NAMES) await userEvent.click(page.getByRole("switch", { name }));
+    expect(stage.hasAttribute("data-paced")).toBe(true);
+    await expect.element(page.getByRole("button", { name: STAGE_COPY.dive, exact: true })).toBeEnabled();
+    vi.mocked(bandAt).mockClear();
+    await act(() => stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    expect(bandAt).not.toHaveBeenCalled();
+    await userEvent.click(page.getByRole("switch", { name: STAGE_COPY.lights }));
+    vi.mocked(bandAt).mockClear();
+    await act(() => stage.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })));
+    expect(bandAt).not.toHaveBeenCalled();
+  });
+
   it("lights the deep with the floodlights, where the hidden creatures are", async () => {
     await renderPage("/");
     const hidden = () => Number(getComputedStyle(document.querySelector(".stage-hidden")!).opacity);
@@ -630,4 +652,3 @@ describe("the stage's pacing judge, once it is off the real screen", () => {
     }
   });
 });
-
