@@ -2099,7 +2099,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!opened || !laidOut(scroller)) return;
       pinned.current = false;
       placed = scroller.scrollTop;
-      keepAnchor();
     };
     reopen.current = () => {
       // Stryker disable next-line BooleanLiteral: a switch adds messages, so the observer holds in the microtask after the commit, before any frame or event, and a hold with the list at its end pins it again.
