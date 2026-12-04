@@ -23,19 +23,16 @@ function visibleAnimation(element: SVGSVGElement): () => void {
   if (!register) {
     const elements = new Set<SVGSVGElement>();
     const shown = new WeakMap<Element, number>();
+    // The frame's changes are read together in one pass before paint; a selector such as :has() can reach any icon, so every icon is checked.
+    let settling = 0;
     const update = () => {
+      settling = 0;
       const icons = [...elements];
       const hidden = icons.map((icon) => !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon));
       icons.forEach((icon, i) => icon.toggleAttribute(paused, hidden[i]));
     };
-    // The frame's changes are read together in one pass before paint; a selector such as :has() can reach any icon, so every icon is checked.
-    let settling = 0;
-    const settle = () => {
-      settling = 0;
-      update();
-    };
     const mutations = new MutationObserver((records) => {
-      if (!settling && records.some(({ attributeName }) => attributeName !== paused)) settling = window.requestAnimationFrame(settle);
+      if (!settling && records.some(({ attributeName }) => attributeName !== paused)) settling = window.requestAnimationFrame(update);
     });
     mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
@@ -84,7 +81,6 @@ function visibleAnimation(element: SVGSVGElement): () => void {
         icon.removeAttribute(paused);
         if (!elements.size) {
           mutations.disconnect();
-          window.cancelAnimationFrame(settling);
           resize.disconnect();
           for (const event of events) document.removeEventListener(event, update, true);
           for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.removeEventListener(event, transition, true);
