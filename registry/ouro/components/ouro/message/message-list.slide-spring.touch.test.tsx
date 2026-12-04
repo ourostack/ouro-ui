@@ -71,7 +71,7 @@ async function render(dir?: "rtl") {
   );
   await import("@/registry/ouro/components/ouro/message/message-parts");
   await act(async () => {});
-  const bubble = [...host.querySelectorAll<HTMLElement>('[data-ouro-part="bubble"]')].at(-1)!.getBoundingClientRect();
+  const bubble = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")].at(-1)!.getBoundingClientRect();
   const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
   return [Math.round(bubble.left + bubble.width / 2), Math.round(bubble.top + bubble.height / 2), content] as const;
 }
