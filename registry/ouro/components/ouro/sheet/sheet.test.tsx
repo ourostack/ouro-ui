@@ -149,6 +149,71 @@ async function openUncontrolled(props: Partial<SheetProps> = {}) {
   return popup()!;
 }
 
+describe("header actions", () => {
+  it("renders a description beside header actions only when supplied", async () => {
+    const sheet = await openUncontrolled({ description: "Choose a cookbook.", actions: <Button>Share</Button> });
+    const heading = sheet.querySelector<HTMLElement>('[data-slot="sheet-heading"]')!;
+    expect(heading.querySelector('[data-slot="sheet-description"]')?.textContent).toBe("Choose a cookbook.");
+    const titleStyle = getComputedStyle(heading.querySelector<HTMLElement>("h2")!);
+    expect(titleStyle.overflow).toBe("hidden");
+    expect(titleStyle.textOverflow).toBe("ellipsis");
+    expect(titleStyle.whiteSpace).toBe("nowrap");
+    expect(sheet.querySelector('[data-slot="sheet-actions"]')?.textContent).toContain("Share");
+  });
+
+  it("does not render a description when none is supplied", async () => {
+    const sheet = await openUncontrolled();
+    expect(sheet.querySelector('[data-slot="sheet-description"]')).toBeNull();
+  });
+
+  it("keeps the title and description directly in the header when no actions are supplied", async () => {
+    const sheet = await openUncontrolled({ description: "Choose a cookbook." });
+    const header = sheet.querySelector<HTMLElement>('[data-slot="sheet-header"]')!;
+    expect(header.querySelector('[data-slot="sheet-actions"]')).toBeNull();
+    expect(header.querySelector('[data-slot="sheet-heading"]')).toBeNull();
+    expect(header.querySelector('[data-slot="sheet-title"]')?.parentElement).toBe(header);
+    expect(getComputedStyle(header.querySelector<HTMLElement>('[data-slot="sheet-title"]')!).textOverflow).not.toBe("ellipsis");
+    expect(header.querySelector('[data-slot="sheet-description"]')?.parentElement).toBe(header);
+    expect(header.textContent).toContain("Choose a cookbook.");
+  });
+
+  it("shows actions with a hidden title, separately from the footer", async () => {
+    const action = vi.fn();
+    const sheet = await openUncontrolled({
+      hideTitle: true,
+      actions: <Button onClick={action}>Share</Button>,
+      footer: <Button>Done</Button>,
+    });
+    expect(sheet.querySelector('[data-slot="sheet-header"]')?.textContent).toContain("Share");
+    expect(sheet.querySelector('[data-slot="sheet-description"]')).toBeNull();
+    expect(sheet.querySelector("[data-ouro-footer]")?.textContent).toContain("Done");
+    await userEvent.click(page.getByRole("button", { name: "Share" }));
+    expect(action).toHaveBeenCalledOnce();
+    await expect.element(page.getByRole("dialog", { name: "Save to cookbook" })).toBeVisible();
+  });
+
+  it.each(["bottom", "top", "left", "right"] as const)("keeps actions clear of close with doubled text on the %s side", async (side) => {
+    document.documentElement.style.fontSize = "32px";
+    try {
+      const sheet = await openUncontrolled({
+        side,
+        title: "A long title for the sheet",
+        actions: <><Button>Share</Button><Button>More options</Button></>,
+      });
+      const close = sheet.querySelector<HTMLElement>("[data-ouro-sheet-close]")!.getBoundingClientRect();
+      const actions = sheet.querySelectorAll<HTMLElement>('[data-slot="sheet-actions"] button');
+      expect(actions).toHaveLength(2);
+      for (const action of actions) {
+        const rect = action.getBoundingClientRect();
+        expect(rect.right).toBeLessThanOrEqual(close.left + 0.5);
+        expect(rect.left).toBeGreaterThanOrEqual(sheet.getBoundingClientRect().left - 0.5);
+      }
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+});
+
 /**
  * Flicks the sheet by its handle area with exact event timestamps (CDP), so the
  * page measures the velocity the test asks for even on a loaded CI runner.
