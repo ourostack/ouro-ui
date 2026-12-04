@@ -937,6 +937,8 @@ describe("NavigationRail labels", () => {
     const [natural, small] = [0.6875 * rem, 0.625 * rem];
     const squeezed = words.filter((word) => widthAt(word, `${natural}px`, "500") > room && widthAt(word, `${small}px`, "500") < room - 1);
     expect(squeezed.length).toBeGreaterThan(0);
+    // The rail sizes its words again when a face settles; a slow page (a mutation run) gets time to do it.
+    await expect.poll(() => labels.every((label) => label.scrollWidth <= label.clientWidth)).toBe(true);
     for (const [index, label] of labels.entries()) {
       const word = label.textContent;
       // Nothing runs past the label's edge, where it would be cut off mid-letter; a word too wide even a size smaller breaks within itself, and the label's pixel of side padding holds the last line's side bearing.
