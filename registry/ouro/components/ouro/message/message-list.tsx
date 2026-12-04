@@ -354,10 +354,9 @@ export interface MessageListActions {
    */
   holdPlace(): void;
   /**
-   * Stops following new messages and holds the list where it is until it is scrolled, as a list opened at a message before the
-   * newest is held. For a host that opened the list at a message whose followers are still coming: at its end, the list would
-   * otherwise follow them as they came.
-   * @claim "Stays where it is at its end until the reader scrolls" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > stays where it is at its end, not following new messages, until the reader scrolls)
+   * Stops following new messages and holds the list where it is until it is scrolled, for a host that opened the list at a
+   * message whose followers are still coming: at its end, the list would otherwise follow them as they came.
+   * @claim "holds the list where it is until it is scrolled" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > stays where it is at its end, not following new messages, until the reader scrolls)
    */
   stay(): void;
 }
