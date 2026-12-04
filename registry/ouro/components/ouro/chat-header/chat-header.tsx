@@ -43,8 +43,10 @@ export interface ChatHeaderOwnProps {
    * presence dot, and what the dot says under the title. Two or more make a group chat: the group's avatar drawn
    * from its members (Avatar's `members`), "Captain Nemo and 3 others" under the title, and a button with the
    * count that opens the member list, each with their face, name, note and presence.
+   * A one-to-one member's icon and color are passed to their avatar.
    * @claim "One member makes a one-to-one chat" registry/ouro/components/ouro/chat-header/chat-header.test.tsx verify:testExists(registry/ouro/components/ouro/chat-header/chat-header.test.tsx::ChatHeader > shows a one-to-one chat as the person, with their presence under the title and no member list)
    * @claim "Two or more make a group chat" registry/ouro/components/ouro/chat-header/chat-header.test.tsx verify:testExists(registry/ouro/components/ouro/chat-header/chat-header.test.tsx::ChatHeader > shows a group chat as its members, says who is in it, and opens the member list from the count)
+   * @claim "A one-to-one member's icon and color are passed to their avatar" registry/ouro/components/ouro/chat-header/chat-header.test.tsx verify:testExists(registry/ouro/components/ouro/chat-header/chat-header.test.tsx::ChatHeader > uses a one-to-one member's icon and color without changing group slices)
    */
   members: readonly ChatMember[];
   /** The group's own picture, in place of its members' faces once it loads. Read only for a group chat. */
@@ -181,6 +183,8 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
         src={group ? avatar : person?.src}
         idForColor={person?.idForColor}
         initials={person?.initials}
+        icon={person?.icon}
+        color={person?.color}
         members={group ? members : undefined}
         alt=""
         aria-hidden={quiet || undefined}

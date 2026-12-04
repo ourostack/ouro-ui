@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ChatHeader, type ChatMember } from "@/registry/ouro/components/ouro/chat-header/chat-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -73,6 +74,21 @@ describe("ChatHeader", () => {
     expect(subtitleOf(plain)).toBeNull();
     expect(plain.querySelector('[data-ouro="avatar"]')!.hasAttribute("data-presence")).toBe(false);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("uses a one-to-one member's icon and color without changing group slices", async () => {
+    const member: ChatMember = { name: "Halden", icon: <svg data-member-icon="" aria-hidden="true" />, color: "brand" };
+    const { header } = await render(<ChatHeader title="Halden" members={[member]} />);
+    const avatar = header.querySelector<HTMLElement>('[data-ouro="avatar"]')!;
+    const surface = avatar.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
+    expect(surface.querySelector("[data-member-icon]")).not.toBeNull();
+    expect(surface.hasAttribute("data-ouro-avatar-initials")).toBe(false);
+    const { host } = await render(<Avatar name="Halden" color="brand" />);
+    const reference = host.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
+    expect(getComputedStyle(surface).backgroundColor).toBe(getComputedStyle(reference).backgroundColor);
+    const group = (await render(<ChatHeader title="Crew" members={[member, { name: "Ana Lind" }]} />)).header;
+    expect(group.querySelector("[data-member-icon]")).toBeNull();
+    expect(group.querySelectorAll("[data-ouro-avatar-slice]")).toHaveLength(2);
   });
 
   it("speaks the person's presence on the avatar when an app's own line takes its place", async () => {

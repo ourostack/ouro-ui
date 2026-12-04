@@ -52,6 +52,22 @@ export interface AvatarMember {
   idForColor?: string | undefined;
   /** The letters to take their initial from, when it should not come from `name`. */
   initials?: string | undefined;
+  /**
+   * A decorative icon to show instead of the member's initials, as Avatar's `icon` does.
+   * A one-to-one chat shows it until the member's picture loads; multi-member slices ignore it.
+   * @claim "A decorative icon to show instead of the member's initials" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > uses a one-to-one member's icon and color, retaining the group name)
+   * @claim "A one-to-one chat shows it until the member's picture loads" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > uses a one-to-one member's picture before its icon)
+   * @claim "multi-member slices ignore it" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > ignores member icons and colors in group slices)
+   */
+  icon?: ReactNode | undefined;
+  /**
+   * The member's color mode. In a one-to-one chat it overrides Avatar's `color`; multi-member
+   * slices ignore it. The colorful mode picks from `idForColor` or their name.
+   * @claim "In a one-to-one chat it overrides Avatar's `color`" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > uses a one-to-one member's icon and color, retaining the group name)
+   * @claim "multi-member slices ignore it" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > ignores member icons and colors in group slices)
+   * @claim "The colorful mode picks from `idForColor` or their name" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > picks a one-to-one member's colorful hue from idForColor)
+   */
+  color?: AvatarColor | (string & { 'Use "colorful", "brand" or "neutral"': never }) | undefined;
 }
 
 /** The props Avatar adds to the `<span>` attributes it passes through. */
@@ -112,11 +128,15 @@ export interface AvatarOwnProps {
    * Screen readers hear the group's name and who is in it: "The whole crew, group chat with
    * Captain Nemo, Professor Aronnax and 2 others" (`membersLabel` for other languages). Pass
    * `src` for a picture the group set for itself, which shows in place of the slices once it
-   * loads.
+   * loads. When there is one member, their optional icon stands in for their initial and their
+   * optional color sets its hue; multi-member slices ignore both.
    * @claim "Below 40px it shows the first two" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > cuts the avatar into two slices below 40px and three from 40px, at every size)
    * @claim "with a gap between them that lets" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > leaves a gap between the slices that shows what lies behind)
    * @claim "Each slice is the member's picture" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > shows each member's picture, or their initial in their own hue until it loads)
    * @claim "One member fills the whole avatar" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > fills the whole avatar with one member)
+   * @claim "their optional icon stands in for their initial" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > uses a one-to-one member's icon and color, retaining the group name)
+   * @claim "optional color sets its hue" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > uses a one-to-one member's icon and color, retaining the group name)
+   * @claim "multi-member slices ignore both" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > ignores member icons and colors in group slices)
    * @claim "A group draws no presence dot" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > draws no presence and takes no shape, and names the fix)
    * @claim "Screen readers hear the group's name" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > says the group's name and who is in it)
    * @claim "which shows in place of the slices" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar group chats > shows the group's own picture in place of the slices once it loads)
@@ -427,10 +447,21 @@ function initialsOf(name: string): string {
  * One member's slice of a group's avatar: their picture once it loads, else their initial (one
  * letter, which a slice has room for) in their hue. A quarter's letter is smaller than a half's.
  */
-function GroupSlice({ member, tint, quarter }: { member: AvatarMember; tint: Tint | undefined; quarter: boolean }): JSX.Element {
+function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMember; tint: Tint | undefined; quarter: boolean; singleMember: boolean }): JSX.Element {
   const image = useImageStatus(member.src);
-  const [fill, ink] = tint ?? hueOf(member.idForColor ?? member.name);
   const loaded = image === "loaded";
+  const icon = singleMember && member.icon !== null ? member.icon : undefined;
+  const iconShown = !loaded && icon !== undefined;
+  const memberColor = singleMember && member.color !== undefined ? oneOf(colors, member.color) ?? "colorful" : undefined;
+  const memberTint =
+    memberColor === "neutral"
+      ? neutral
+      : memberColor === "brand"
+        ? brand
+        : memberColor === "colorful"
+          ? hueOf(member.idForColor ?? member.name)
+          : undefined;
+  const [fill, ink] = memberTint ?? tint ?? hueOf(member.idForColor ?? member.name);
   return (
     <span
       data-ouro-avatar-slice=""
@@ -438,18 +469,19 @@ function GroupSlice({ member, tint, quarter }: { member: AvatarMember; tint: Tin
       data-ouro-allow-why="The slices are one avatar cut apart by a hairline hole, so they sit closer than a gap by design."
       data-image={image}
       // Its initial is drawn from this element's own attribute, so an unloaded slice is one element, not two.
-      data-ouro-avatar-initials={loaded ? undefined : Array.from(member.initials ?? initialsOf(member.name))[0]}
+      data-ouro-avatar-initials={loaded || iconShown ? undefined : Array.from(member.initials ?? initialsOf(member.name))[0]}
       className={cn(
         "relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden",
         fill,
         ink,
         quarter ? "text-[0.75em]" : "row-span-2",
+        iconShown && "*:size-[55%]",
         // Forced colours paint every fill as the page, so each slice keeps an edge of its own (in CanvasText, as forced colours draw every border).
         "forced-colors:border",
-        !loaded && "before:block before:whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
+        !loaded && !iconShown && "before:block before:whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
       )}
     >
-      {loaded && <img src={member.src} alt="" className="size-full object-cover" />}
+      {loaded ? <img src={member.src} alt="" className="size-full object-cover" /> : iconShown ? icon : null}
     </span>
   );
 }
@@ -685,6 +717,13 @@ export function Avatar(props: AvatarProps): JSX.Element {
             presenceProp !== undefined && ["a team shows no presence, so a square draws no dot", `<Avatar name="${name}" shape="square" />`],
           colorProp !== undefined &&
             !oneOf(colors, colorProp) && [`color="${String(colorProp)}" is not a color; use "colorful", "brand", "neutral"`, '<Avatar color="colorful">'],
+          group &&
+            members!.length === 1 &&
+            members![0]!.color !== undefined &&
+            !oneOf(colors, members![0]!.color) && [
+              `members[0].color="${String(members![0]!.color)}" is not a color; use "colorful", "brand", "neutral"`,
+              `<Avatar name="${name}" members={[{ name: "${members![0]!.name}", color: "colorful" }]} />`,
+            ],
           presenceProp !== undefined &&
             shape !== "square" &&
             !presence && [
@@ -770,7 +809,13 @@ export function Avatar(props: AvatarProps): JSX.Element {
           <img src={src} alt="" className="row-span-2 size-full object-cover" />
         ) : group ? (
           slices.map((member, index) => (
-            <GroupSlice key={index} member={member} tint={color === "neutral" ? neutral : color === "brand" ? brand : undefined} quarter={index > 0 && slices.length > 2} />
+            <GroupSlice
+              key={index}
+              member={member}
+              tint={color === "neutral" ? neutral : color === "brand" ? brand : undefined}
+              quarter={index > 0 && slices.length > 2}
+              singleMember={members!.length === 1}
+            />
           ))
         ) : nameLoading ? (
           // The avatar's own box and corners, so it is the avatar's exact shape; the presence dot stays whole outside it.
