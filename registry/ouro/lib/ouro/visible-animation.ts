@@ -33,7 +33,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     });
     mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
-      for (const { target, borderBoxSize } of entries) shown.set(target, borderBoxSize[0]!.inlineSize * borderBoxSize[0]!.blockSize);
+      for (const { target, contentRect } of entries) shown.set(target, contentRect.width * contentRect.height);
       update();
     });
     // During a fade the mutation sees its starting opacity, not the value on later frames.
@@ -51,10 +51,9 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       frame = window.requestAnimationFrame(tick);
     };
     const transition = (event: Event) => {
-      const change = event as TransitionEvent;
-      const target = change.target;
-      if (!["opacity", "visibility"].includes(change.propertyName) || !(target instanceof Element)) return;
-      if (change.type === "transitionrun") {
+      const { target, type, propertyName } = event as TransitionEvent;
+      if (!["opacity", "visibility"].includes(propertyName) || !(target instanceof Element)) return;
+      if (type === "transitionrun") {
         if (![...elements].some((icon) => target.contains(icon))) return;
         transitions.add(target);
         if (!frame) frame = window.requestAnimationFrame(tick);
