@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { batchFrames, parseItems, toFindings, recall, settle, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -138,6 +138,16 @@ test('findings with nearly the same title in one recording are one finding even 
   const { kept, merged } = settle([f('Header buttons shift while the window loads', ['001']), f('Header buttons shift as window loads', ['040']), f('Header buttons shift while the window loads', ['040'], 's2'), f('Sidebar has no avatars', ['090'])]);
   assert.equal(merged, 1);
   assert.equal(kept.length, 3);
+});
+
+test('findings a model groups as one defect are merged into the most confident, and a bad answer merges nothing', () => {
+  const f = (title, conf, n) => ({ class: 'a', title, frames: [`s1-f00${n}`], frame: n, confidence: conf });
+  const list = [f('x', 0.6, 1), f('y', 0.9, 2), f('z', 0.8, 3)];
+  const { kept, merged } = mergeGroups(list, [[0, 1], [1, 2], 'junk', [9, 10]]);
+  assert.equal(merged, 1);
+  assert.deepEqual(kept.map((k) => k.title), ['y', 'z']);
+  assert.deepEqual(kept[0].frames, ['s1-f002', 's1-f001']);
+  assert.equal(mergeGroups(list, null).merged, 0);
 });
 
 test('frames are judged per Place against that Place\'s own picture', () => {
