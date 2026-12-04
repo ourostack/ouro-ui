@@ -743,6 +743,14 @@
   }
 }
 
+/* A queued message's dock and rows arrive: the dock rises 8px while it fades in, a row only fades; reduced motion only fades. */
+@keyframes ouro-queue-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
 /* A moment's art arrives: it fades in, rising 10px and growing from 96% (Moment's motion-safe arrival class). */
 @keyframes ouro-moment-arrive {
   from {
