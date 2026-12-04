@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Changed: [Loading icons decide whether to animate from the sizes their resize observer reports, so a style change anywhere on the page no longer forces layout for every icon](registry/ouro/lib/ouro/visible-animation.test.ts "verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > reads no layout on later updates, taking sizes from the resize observer)").
+- Added: the Feel critic asks a model to group findings that report the same defect across classes and frames, and merges each group into its most confident finding, so one defect is one finding ([test](scripts/feel-critic.test.mjs "verify:testExists(scripts/feel-critic.test.mjs::findings a model groups as one defect are merged into the most confident, and a bad answer merges nothing)")).
