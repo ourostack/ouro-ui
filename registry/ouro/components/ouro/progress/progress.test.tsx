@@ -158,6 +158,11 @@ describe("Progress", () => {
     await expect.poll(() => getComputedStyle(indicator).transitionProperty).toBe("none");
   });
 
+  it("takes no translate transition while indeterminate, so its keyframes slide it without a restarting transition", async () => {
+    const { indicator } = await render(<Progress label="Syncing" />);
+    expect(getComputedStyle(indicator).transitionProperty).toBe("none");
+  });
+
   it("fills with the tone's color, primary by default, on a quiet track", async () => {
     const color = async (tone?: ProgressProps["tone"]) =>
       getComputedStyle((await render(<Progress label="Tone" value={50} tone={tone} />)).indicator).backgroundColor;
