@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { batchFrames, parseItems, toFindings, recall, critique, principles, promptFor, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { batchFrames, parseItems, toFindings, recall, settle, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -69,7 +69,7 @@ const imgs = process.env.OURO_FEEL_CRITIC_IMAGES.split('\\n');
 if (!process.env.OURO_FEEL_CRITIC_IMAGES) { process.stdout.write('[{"id":"sep","findings":[1]}]'); process.exit(0); }
 const id = imgs[1].match(/([^/]+)\\.jpg$/)[1];
 if (imgs.length < 2) process.exit(1);
-process.stdout.write('[{"class":"missing-separator","title":"No divider","frames":["' + id + '"],"observation":"panes share one surface","fix":"add a 1px divider","confidence":0.8}]');
+process.stdout.write('[{"class":"missing-separator","title":"No divider at ' + id + '","frames":["' + id + '"],"observation":"panes share one surface","fix":"add a 1px divider","confidence":0.8}]');
 `);
   const out = path.join(dir, 'out');
   const { report, findings } = await critique({ inputs: [video], out, everyMs: 1000, batchSize: 3, cmd: `node ${fake}`, concurrency: 1, expect: [{ id: 'sep', text: 'separator' }] });
@@ -98,4 +98,84 @@ test('a batch size that cannot advance, or a flag with no value, is bad input', 
   assert.throws(() => batchFrames(frames, 1), /at least 2/);
   assert.equal(await main(['x.mov', '--batch']), 2);
   assert.equal(await main(['x.mov', '--every', '0']), 2);
+});
+
+test('approved pictures and the team rules are attached ahead of the frames, and never cited as frames', () => {
+  const p = promptFor([{ id: 's1-f001', source: 's1', atMs: null }], { reference: { images: ['/x/place-mail.png'], rules: 'No presence dot on agents' } });
+  assert.match(p, /R1 place-mail\.png/);
+  assert.match(p, /No presence dot on agents/);
+  assert.match(p, /never cite R images/);
+});
+
+test('a batch the model fails once is tried again instead of dropped', { skip: !haveFfmpeg }, async () => {
+  const dir = scratchDir('critic-retry-');
+  const video = path.join(dir, 'v.mp4');
+  spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=5:duration=2', '-pix_fmt', 'yuv420p', video]);
+  let calls = 0;
+  const models = async ({ images }) => {
+    calls++;
+    if (calls === 1) throw new Error('the model took over 240 s');
+    const id = images[0].match(/([^/]+)\.jpg$/)[1];
+    return `[{"class":"missing-separator","title":"No divider","frames":["${id}"],"observation":"x","confidence":0.8}]`;
+  };
+  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, concurrency: 1, attempts: 2, models });
+  assert.equal(report.incomplete, false);
+  assert.equal(findings.length, 1);
+  assert.ok(calls >= 2);
+});
+
+test('the same defect on neighbouring frames is one finding, and unsure findings are set aside', () => {
+  const f = (cls, frames, confidence) => ({ class: cls, frames, frame: Number(frames[0].split('-f')[1]), confidence });
+  const { kept, merged, lowConfidence } = settle([f('a', ['s1-f001'], 0.9), f('a', ['s1-f002'], 0.7), f('a', ['s1-f009'], 0.8), f('b', ['s1-f001'], 0.8), f('a', ['s2-f001'], 0.8), f('c', ['s1-f005'], 0.2)]);
+  assert.equal(merged, 1);
+  assert.equal(lowConfidence, 1);
+  assert.equal(kept.length, 4);
+  assert.deepEqual(kept.find((k) => k.class === 'a' && k.frames.includes('s1-f001')).frames, ['s1-f001', 's1-f002']);
+});
+
+test('findings with nearly the same title in one recording are one finding even when their frames are far apart', () => {
+  const f = (title, frames, source = 's1') => ({ class: 'a', title, frames: frames.map((n) => `${source}-f${n}`), frame: frames[0], confidence: 0.8 });
+  const { kept, merged } = settle([f('Header buttons shift while the window loads', ['001']), f('Header buttons shift as window loads', ['040']), f('Header buttons shift while the window loads', ['040'], 's2'), f('Sidebar has no avatars', ['090'])]);
+  assert.equal(merged, 1);
+  assert.equal(kept.length, 3);
+});
+
+test('frames are judged per Place against that Place\'s own picture', () => {
+  const { general, places } = splitReference({ images: ['ref/place-chat.png', 'ref/place-mail.png', 'ref/motion-pane.png'], rules: 'r' });
+  assert.deepEqual([...places.keys()], ['chat', 'mail']);
+  assert.deepEqual(general.images, ['ref/motion-pane.png']);
+  const frames = [frame('s1-f001'), frame('s1-f002'), frame('s1-f003')];
+  const groups = groupByPlace(frames, [{ frame: 's1-f001', place: 'Mail' }, { frame: 's1-f002', place: 'chat' }, { frame: 's1-f003', place: 'nowhere' }], ['chat', 'mail']);
+  assert.deepEqual([...groups].map(([p, g]) => [p, g.map((f) => f.id)]), [['mail', ['s1-f001']], ['chat', ['s1-f002']], ['other', ['s1-f003']]]);
+  assert.match(promptFor(frames, { reference: { images: ['ref/place-mail.png'] }, place: 'mail' }), /shows the mail Place/);
+});
+
+test('a run with Place pictures tags frames, judges each Place against its own picture, and flags frames left unplaced', async () => {
+  const dir = scratchDir('critic-places');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames, { recursive: true });
+  for (const n of ['a', 'b', 'c']) fs.writeFileSync(path.join(frames, `${n}.png`), 'x');
+  const ref = path.join(dir, 'ref');
+  fs.mkdirSync(ref);
+  for (const n of ['place-mail.png', 'place-chat.png']) fs.writeFileSync(path.join(ref, n), 'x');
+  const calls = [];
+  const models = async ({ prompt, images }) => {
+    calls.push({ prompt, images });
+    if (prompt.includes('Say which Place')) return JSON.stringify([{ frame: 's1-f001', place: 'mail' }, { frame: 's1-f002', place: 'chat' }]);
+    return '[]';
+  };
+  const rulesRef = { images: [path.join(ref, 'place-mail.png'), path.join(ref, 'place-chat.png')], rules: 'Never a dot.' };
+  const { report } = await critique({ inputs: [frames], out: path.join(dir, 'out'), reference: rulesRef, models });
+  const judged = calls.filter((c) => !c.prompt.includes('Say which Place'));
+  assert.ok(judged.some((c) => c.images[0].endsWith('place-mail.png') && c.images.length === 2 && /shows the mail Place/.test(c.prompt) && /Never a dot/.test(c.prompt)));
+  assert.ok(judged.some((c) => c.images[0].endsWith('place-chat.png')));
+  assert.ok(judged.some((c) => /Never a dot/.test(c.prompt) && !/shows the/.test(c.prompt)), 'unplaced frames keep the rules');
+  assert.equal(report.incomplete, true);
+  assert.ok(report.errors.some((e) => /named no Place/.test(e.error)));
+});
+
+test('a worker count of 0, or a confidence that is not a number, is bad input', async () => {
+  assert.equal(await main(['frames', '--workers', '0']), 2);
+  assert.equal(await main(['frames', '--min-confidence', 'abc']), 2);
+  assert.equal(await main(['frames', '--rules', 'r.txt']), 2);
 });
