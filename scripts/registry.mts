@@ -358,9 +358,9 @@ const kits = [
   {
     name: "ouro-feel-probe",
     title: "Ouro Feel probe",
-    description: `Optional: Ouro Feel's probe, ${claim("one plain script, built from feel/probe/probe.ts, that a page runs first to measure how its list feels: jumps, blank frames, late frames, input to motion and layout reads.", {
-      source: { test: "scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is" },
-      verify: { testExists: "scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is" },
+    description: `Optional: Ouro Feel's probe, ${claim("one plain script that measures list behavior and six chrome checks, with element-level device-pixel evidence.", {
+      source: { test: "scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules" },
+      verify: { testExists: "scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules" },
     })} It installs scripts/ouro/feel/ouro-feel-probe.js.`,
     docs: `Ouro Feel's probe is scripts/ouro/feel/ouro-feel-probe.js. Put it first in the page you measure, before the page's own scripts (inject it into your web view, or serve it with data-ouro-feel-bridge), and call window.ouroFeel.watch from your cases. Docs: ${DOCS_URL}/guardrails.md`,
   },
@@ -407,10 +407,20 @@ const testingDir = "registry/ouro/lib/ouro/testing/";
 const e2eDir = "registry/ouro/e2e/ouro/";
 const themeDir = "registry/ouro/theme/";
 const censusDir = "registry/ouro/census/";
-/** Ouro Feel's probe, built from feel/probe/probe.ts by feelProbeScript. */
+/** Ouro Feel's probe, built from its source modules by feelProbeScript. */
 const feelDir = "registry/ouro/feel/";
 const FEEL_PROBE = `${feelDir}ouro-feel-probe.js`;
-const FEEL_SOURCE = "feel/probe/probe.ts";
+const FEEL_SOURCES = [
+  "feel/probe/chrome/common.ts",
+  "feel/probe/chrome/agent-presence.ts",
+  "feel/probe/chrome/elevation-mismatch.ts",
+  "feel/probe/chrome/label-grouping.ts",
+  "feel/probe/chrome/nested-surface.ts",
+  "feel/probe/chrome/pane-edge-mismatch.ts",
+  "feel/probe/chrome/text-off-center.ts",
+  "feel/probe/chrome/index.ts",
+  "feel/probe/probe.ts",
+];
 const sourceRulesDir = "registry/ouro/source-rules/";
 // A page pattern: a whole page built from the components, which an app installs into its own components folder and
 // changes, as shadcn's blocks are. One folder each: registry/ouro/patterns/<name>/<name>.tsx.
@@ -522,7 +532,7 @@ function fileEntry(path: string): RegistryFile {
 
 /**
  * Converts a theme CSS file to shadcn's item format: :root and .dark colors and @theme inline
- * to cssVars; --ouro-* tokens, @utility, @layer base, @supports, @container, @property and @keyframes to css.
+ * to cssVars; --ouro-* tokens, @utility, @layer base, @supports, @container, @property, @font-face and @keyframes to css.
  */
 export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
   const cssVars: Required<CssVars> = { light: {}, dark: {}, theme: {} };
@@ -603,11 +613,13 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
         if (frame.type === "rule") frames[frame.selector] = declarations(frame, `@keyframes ${node.params}`, false);
       });
       css[`@keyframes ${node.params}`] = frames;
+    } else if (node.type === "atrule" && node.name === "font-face") {
+      css["@font-face"] = declarations(node, "@font-face", false);
     } else if (node.type === "atrule" && node.name === "property") {
       css[`@property ${node.params}`] = declarations(node, `@property ${node.params}`, false);
     } else {
       const name = node.type === "atrule" ? `@${node.name}` : node.type === "rule" ? node.selector : node.type;
-      throw new Error(`Unsupported CSS in a theme file: ${name}. shadcn items carry :root, .dark, @theme inline, @utility, @layer base, @supports, @container, @property and @keyframes.`);
+      throw new Error(`Unsupported CSS in a theme file: ${name}. shadcn items carry :root, .dark, @theme inline, @utility, @layer base, @supports, @container, @property, @font-face and @keyframes.`);
     }
   });
   const vars = Object.fromEntries(Object.entries(cssVars).filter(([, values]) => Object.keys(values).length > 0)) as CssVars;
@@ -639,7 +651,7 @@ function listFiles(root: string): string[] {
     .filter((file) => ![".DS_Store", MANIFEST].includes(basename(file)))
     .map((file) => `registry/${file}`);
   // Ouro Feel's built probe, listed before a run has built it, as in a fresh checkout.
-  return existsSync(join(root, FEEL_SOURCE)) ? [...new Set([...files, FEEL_PROBE])] : files;
+  return FEEL_SOURCES.every((path) => existsSync(join(root, path))) ? [...new Set([...files, FEEL_PROBE])] : files;
 }
 
 /** A doc page's first sentence (its catalog line). */
@@ -1011,14 +1023,17 @@ export function withLlmsItems(llms: string, registry: Registry): string {
 }
 
 /**
- * Ouro Feel's probe as one plain script any host can put first in a page: feel/probe/probe.ts with its types stripped, in a
- * function of its own so its names stay out of the page's. This script writes it, and --check fails when it differs.
+ * Ouro Feel's probe as one plain script any host can put first in a page: its source modules with types and imports stripped,
+ * in a function of its own so its names stay out of the page's. This script writes it, and --check fails when it differs.
  */
 export function feelProbeScript(root: string): string {
-  const source = readFileSync(join(root, FEEL_SOURCE), "utf8");
+  const source = FEEL_SOURCES.map((path) => readFileSync(join(root, path), "utf8"))
+    .join("\n")
+    .replace(/^import .*;\s*$/gm, "")
+    .replace(/^export\s+/gm, "");
   const outputText = ts.transpile(source, { removeComments: false });
   const body = outputText.replace(/^export \{\};\n?/m, "").trimEnd();
-  return `(() => {\n// Generated by scripts/registry.mts from feel/probe/probe.ts. Edit that file and run pnpm registry.\n${body}\n})();\n`;
+  return `(() => {\n// Generated by scripts/registry.mts from feel/probe/. Edit those files and run pnpm registry.\n${body}\n})();\n`;
 }
 
 /**
@@ -1085,7 +1100,7 @@ function main(argv: string[]): number {
   const llmsText = own ? withLlmsItems(readFileSync(join(root, llmsSource), "utf8"), buildRegistry(root)) : undefined;
   const censusPath = join(root, "registry/ouro/census/census-axe-version.mjs");
   const census = own ? censusAxeVersion(root) : undefined;
-  // Ouro Feel's built probe, which main does not commit either, so no change to feel/probe/probe.ts can leave a stale copy: it is
+  // Ouro Feel's built probe, which main does not commit either, so no source change can leave a stale copy: it is
   // built on every run, as the files the run reads, unless git tracks it (a release commit's), which --check compares.
   const feelFile = FEEL_PROBE;
   const feelPath = join(root, feelFile);
@@ -1132,7 +1147,7 @@ function main(argv: string[]): number {
       return 1;
     }
     if (feelTracked && feel !== readText(feelPath)) {
-      process.stderr.write(`${feelFile} differs from feel/probe/probe.ts. Run pnpm registry and commit the result.\n`);
+      process.stderr.write(`${feelFile} differs from feel/probe source modules. Run pnpm registry and commit the result.\n`);
       return 1;
     }
     process.stdout.write(own && !outTracked ? "registry.json and site/public/llms.txt are written, and git does not track them.\n" : "registry.json is up to date.\n");

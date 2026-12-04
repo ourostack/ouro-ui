@@ -789,7 +789,7 @@ describe("Avatar shapes and icons", () => {
       <>
         <Avatar name="Design reviews" shape="square" size="lg" />
         <Avatar name="Design reviews" shape="square" size="lg" src={photo} />
-        <Avatar name="Halden" shape="agent" size="lg" presence="busy" presenceLabel="Busy" />
+        <Avatar name="Halden" shape="agent" size="lg" />
         <Avatar name="Ana Lind" size="lg" presence="busy" presenceLabel="Busy" />
       </>,
     );
@@ -851,19 +851,19 @@ describe("Avatar shapes and icons", () => {
     expect(warn).toHaveBeenCalledWith('[ouro-ui] Avatar: a team shows no presence, so a square draws no dot. Fix: <Avatar name="Design reviews" shape="square" />.');
   });
 
-  it("gives an agent a presence dot, like a person", async () => {
+  it("does not give an agent a human presence indicator, and names the fix", async () => {
     const { avatar } = await render(<Avatar name="Halden" shape="agent" presence="busy" presenceLabel="Busy" />);
-    expect(avatar.querySelector("[data-ouro-avatar-presence]")).not.toBeNull();
-    expect(avatar.getAttribute("aria-label")).toBe("Halden, Busy");
-    expect(warn).not.toHaveBeenCalled();
+    expect(avatar.querySelector("[data-ouro-avatar-presence]")).toBeNull();
+    expect(avatar.getAttribute("aria-label")).toBe("Halden");
+    expect(warn).toHaveBeenCalledWith('[ouro-ui] Avatar: an agent has no human presence indicator. Fix: <Avatar name="Halden" shape="agent" />.');
   });
 
-  it("asks nothing of a square without presence, or of an agent or a circle with it", async () => {
+  it("asks nothing of a square or agent without presence, or a circle with it", async () => {
     await render(
       <>
         <Avatar name="Design reviews" shape="square" />
         <Avatar name="Ana Lind" presence="busy" presenceLabel="Busy" />
-        <Avatar name="Halden" shape="agent" presence="away" presenceLabel="Away" />
+        <Avatar name="Halden" shape="agent" />
       </>,
     );
     expect(warn).not.toHaveBeenCalled();
@@ -1094,7 +1094,7 @@ describe("Avatar presence", () => {
             <Avatar key={size} name="Ana Lind" size={size} presence="away" presenceLabel="Away" />
           ))}
           {sizes.map((size) => (
-            <Avatar key={`a${size}`} name="Halden" shape="agent" size={size} presence="busy" presenceLabel="Busy" />
+            <Avatar key={`a${size}`} name="Halden" shape="agent" size={size} />
           ))}
         </div>,
       );
@@ -1235,11 +1235,11 @@ describe("Avatar presence", () => {
     expect(getComputedStyle(busy!).fill).toBe(token("destructive"));
   });
 
-  it("renders the dot in server HTML", () => {
-    const html = renderToString(<Avatar name="Ana Lind" presence="do-not-disturb" presenceLabel="Do not disturb" shape="agent" />);
-    expect(html).toContain('aria-label="Ana Lind, Do not disturb"');
-    expect(html).toContain('data-presence="do-not-disturb"');
-    expect(html).toContain("data-ouro-avatar-presence");
+  it("refuses a human presence indicator on an agent in server HTML", () => {
+    const html = renderToString(<Avatar name="Halden" presence="do-not-disturb" presenceLabel="Do not disturb" shape="agent" />);
+    expect(html).toContain('aria-label="Halden"');
+    expect(html).not.toContain('data-presence="do-not-disturb"');
+    expect(html).not.toContain("data-ouro-avatar-presence");
   });
 });
 

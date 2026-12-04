@@ -780,3 +780,10 @@
     content: "Not designed yet: " attr(data-ouro-veil);
   }
 }
+
+/* Where "Ouro Text" could not load (last-input.ts marks <html>), an input's text sits 0.57px low in its line: pull it up with the bottom padding, which centres the line box a half pixel higher. */
+@layer base {
+  :root[data-ouro-text-face="fallback"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]) {
+    padding-bottom: 1px;
+  }
+}

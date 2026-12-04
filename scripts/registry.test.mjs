@@ -951,9 +951,9 @@ test("every registry file an item imports is installed with it: in its own files
   assert.deepEqual(missing, [], "an item imports a registry file that neither it nor any item it depends on installs");
 });
 
-test("ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is", async () => {
-  // Built from probe.ts by pnpm i and pnpm registry, and committed only by a release commit, so no change to probe.ts can leave
-  // main with a stale copy: --check builds it again, stale or missing.
+test("ouro-feel-probe ships one plain script with the chrome measures, built from its source modules", async () => {
+  // Built from the probe modules by pnpm i and pnpm registry, and committed only by a release commit, so no source change can
+  // leave main with a stale copy: --check builds it again, stale or missing.
   const path = "registry/ouro/feel/ouro-feel-probe.js";
   // A release commit's tracked copy is compared instead, so --check fails on a stale one.
   assert.ok(uncommitted.includes(path), "main commits no copy of the built probe");
@@ -974,15 +974,19 @@ test("ouro-feel-probe ships the probe built as one plain script, kept the same a
     const page = await browser.newPage();
     await page.setContent(`<div id="list" style="height:200px;overflow:auto">${'<div class="row" style="height:48px"></div>'.repeat(10)}</div>`);
     await page.addScriptTag({ content: shipped });
-    const measures = await page.evaluate(async () => {
+    const result = await page.evaluate(async () => {
       const { ouroFeel } = globalThis;
       ouroFeel.watch({ case: "shipped", scroller: "#list", rows: ".row" });
       await ouroFeel.painted();
-      return { version: ouroFeel.version, ...ouroFeel.stop(true).measures, leaked: "JUMP_PX" in globalThis };
+      return { version: ouroFeel.version, result: ouroFeel.stop(true), leaked: "JUMP_PX" in globalThis };
     });
-    assert.equal(measures.version, 1);
-    assert.ok(measures.frames >= 1);
-    assert.equal(measures.leaked, false, "the probe's names stay out of the page's");
+    assert.equal(result.version, 1);
+    assert.ok(result.result.measures.frames >= 1);
+    for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]) {
+      assert.equal(result.result.measures[name], 0);
+    }
+    assert.deepEqual(Object.keys(result.result.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.equal(result.leaked, false, "the probe's names stay out of the page's");
   } finally {
     await browser.close();
   }

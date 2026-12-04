@@ -1,0 +1,140 @@
+import "../../app.css";
+import { createElement, type CSSProperties, type ReactNode } from "react";
+
+const surface: CSSProperties = {
+  background: "var(--card)",
+  border: "1px solid var(--border)",
+  borderRadius: "var(--radius-ouro-sm)",
+};
+
+const pane = (style: CSSProperties = {}) => (
+  <div style={{ ...surface, width: 120, height: 96, ...style }} />
+);
+
+const fixtures: Record<string, ReactNode> = {
+  "pane-edge-high": <div style={{ display: "flex", gap: 8 }}>{pane()}{pane({ height: 104 })}</div>,
+  "pane-corner-square": <div style={{ display: "flex", gap: 8 }}>{pane({ borderTopRightRadius: 0, borderBottomRightRadius: 0 })}{pane()}</div>,
+  "pane-allowed": (
+    <div style={{ display: "flex", gap: 8 }}>
+      <div data-ouro-allow="near-miss" data-ouro-allow-why="two slices of one avatar" style={{ display: "flex", gap: 8 }}>{pane({ borderTopRightRadius: 0, borderBottomRightRadius: 0 })}{pane()}</div>
+    </div>
+  ),
+  "pane-unexplained-allow": <div style={{ display: "flex", gap: 8 }}><div data-ouro-allow="near-miss" style={{ display: "flex", gap: 8 }}>{pane({ borderTopRightRadius: 0, borderBottomRightRadius: 0 })}{pane()}</div></div>,
+  "pane-grid-corner": (
+    <div style={{ display: "grid", gridTemplateColumns: "56px 120px", gridTemplateRows: "32px 200px", gap: 0 }}>
+      <div style={{ ...surface, borderTopRightRadius: 0, borderBottomRightRadius: 0 }} />
+      <div style={{ ...surface }} />
+    </div>
+  ),
+  "pane-table-cells": (
+    <table style={{ borderCollapse: "separate", borderSpacing: 0 }}><tbody><tr>
+      <td style={{ ...surface, borderTopRightRadius: 0, width: 80, height: 40 }}>a</td><td style={{ ...surface, width: 80, height: 40 }}>b</td>
+    </tr></tbody></table>
+  ),
+  "pane-clean": <div style={{ display: "flex", gap: 8 }}>{pane()}{pane()}</div>,
+  "nested-card": <div style={{ ...surface, display: "inline-flex", padding: "calc(var(--ouro-size-2) - 1px)" }}><div style={{ ...surface, width: 120, height: 72 }} /></div>,
+  "nested-filled": (
+    <div style={{ background: "var(--card)", borderRadius: "var(--radius-ouro-sm)", display: "inline-flex", padding: "var(--ouro-size-2)" }}>
+      <div style={{ background: "var(--muted)", borderRadius: "var(--radius-ouro-sm)", width: 120, height: 72 }} />
+    </div>
+  ),
+  "nested-divider": <div><p>Content</p><hr /></div>,
+  "nested-band": <div><p>Content</p><div style={{ height: 24, background: "var(--muted)" }} /></div>,
+  "nested-clean": pane(),
+  "label-next-to-icon": (
+    <div style={{ position: "relative", width: 420, height: 80 }}>
+      <button aria-label="Toolbar action" style={{ position: "absolute", left: 8, top: 8, width: 36, height: 36 }}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
+      </button>
+      <label htmlFor="far-control" style={{ position: "absolute", left: 8, top: 52 }}>Workspace</label>
+      <input id="far-control" style={{ position: "absolute", right: 8, top: 48 }} />
+    </div>
+  ),
+  "label-selected-icon-pair": (
+    <div style={{ position: "relative", width: 420, height: 80 }}>
+      <button role="tab" aria-selected="true" aria-labelledby="selected-item" style={{ position: "absolute", left: 8, top: 8, height: 36 }}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
+        <span id="selected-item">Overview</span>
+      </button>
+      <input aria-labelledby="selected-item" style={{ position: "absolute", right: 8, top: 48 }} />
+    </div>
+  ),
+  "elevation-sibling-flat": (
+    <div style={{ display: "flex", gap: 16 }}>
+      <div style={{ ...surface, width: 120, height: 72, boxShadow: "var(--shadow-sm)" }} />
+      <div style={{ ...surface, width: 120, height: 72 }} />
+    </div>
+  ),
+  "elevation-nested": (
+    <div style={{ ...surface, width: 180, height: 120, boxShadow: "var(--shadow-sm)", padding: "var(--ouro-size-2)" }}>
+      <div style={{ ...surface, width: 120, height: 72, boxShadow: "var(--shadow-xs)" }} />
+    </div>
+  ),
+  "elevation-clean": (
+    <div style={{ display: "flex", gap: 16 }}>
+      <div style={{ ...surface, width: 120, height: 72, boxShadow: "var(--shadow-sm)" }} />
+      <div style={{ ...surface, width: 120, height: 72, boxShadow: "var(--shadow-sm)" }} />
+    </div>
+  ),
+  "text-high": <button style={{ height: 48, display: "flex", alignItems: "flex-start", padding: 2 }}>Continue</button>,
+  "text-low": <button style={{ height: 48, display: "flex", alignItems: "flex-end", padding: 2 }}>Continue</button>,
+  "text-clean": (
+    <button style={{ height: 48, display: "flex", alignItems: "center", padding: "0 8px" }}>
+      <span style={{ textBox: "trim-both cap alphabetic" } as CSSProperties}>Continue</span>
+    </button>
+  ),
+  "label-outside-active-item": (
+    <div style={{ position: "relative", width: 300, height: 80 }}>
+      <button role="tab" aria-selected="true" aria-labelledby="place-name" style={{ position: "absolute", left: 8, top: 8, width: 36, height: 36 }}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
+      </button>
+      <span id="place-name" style={{ position: "absolute", left: 56, top: 16 }}>Overview</span>
+    </div>
+  ),
+  "label-inside-active-item": (
+    <div style={{ position: "relative", width: 300, height: 80 }}>
+      <button role="tab" aria-selected="true" aria-labelledby="place-name" style={{ position: "absolute", left: 8, top: 8, height: 36, padding: "0 8px" }}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
+        <span id="place-name">Overview</span>
+      </button>
+    </div>
+  ),
+  "agent-heavy-backing": (
+    <div style={{ display: "flex", gap: 8 }}>
+      <span data-ouro="avatar" data-shape="agent" style={{ width: 32, height: 32, display: "inline-grid", placeItems: "center" }}>
+        <span style={{ width: 28, height: 28, borderRadius: 8, background: "var(--muted)", display: "grid", placeItems: "center" }}><svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg></span>
+      </span>
+      <span data-ouro="avatar" data-shape="agent" style={{ width: 32, height: 32, display: "inline-grid", placeItems: "center" }}>
+        <svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
+      </span>
+    </div>
+  ),
+  "agent-with-presence": <span data-ouro="avatar" data-shape="agent" data-presence="busy"><span data-ouro-presence-shape /></span>,
+  "agent-clean": <span data-ouro="avatar" data-shape="agent"><span data-ouro-avatar-surface /></span>,
+  "label-same-component-other-icon": (
+    <div data-ouro="toolbar" style={{ position: "relative", width: 420, height: 80 }}>
+      <button data-ouro-control="toolbar" aria-label="Toolbar action" style={{ position: "absolute", left: 8, top: 8, width: 36, height: 36 }}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
+      </button>
+      <label htmlFor="far-toolbar-control" style={{ position: "absolute", left: 8, top: 52 }}>Workspace</label>
+      <input id="far-toolbar-control" data-ouro-control="toolbar" style={{ position: "absolute", right: 8, top: 48 }} />
+    </div>
+  ),
+};
+
+export function ChromeFixture({ name }: { name: string }) {
+  return <section data-chrome-fixture={name}>{fixtures[name] ?? null}</section>;
+}
+
+export function ChromeFixturePage() {
+  return (
+    <main>
+      {Object.keys(fixtures).map((name) => (
+        <section key={name}>
+          <h2>{name}</h2>
+          {createElement(ChromeFixture, { name })}
+        </section>
+      ))}
+    </main>
+  );
+}
