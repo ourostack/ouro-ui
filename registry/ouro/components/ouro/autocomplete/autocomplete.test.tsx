@@ -505,6 +505,32 @@ describe("Autocomplete", () => {
     await expect.poll(() => options().map((option) => option.textContent)).toEqual(["No matches"]);
   });
 
+  it("opens no emoji list for an emoticon: a query pattern asks for a letter first, and a null emptyLabel closes the list when nothing matches", async () => {
+    const letters: AutocompleteTrigger = { ...emojiTrigger, queryPattern: /^\p{L}/u };
+    const { control } = await render(
+      <Autocomplete triggers={[letters]} emptyLabel={null}>
+        <Composer label="Message" onSend={() => {}} />
+      </Autocomplete>,
+    );
+    for (const text of ["hello :))", "sad :(", "grin :D)", "wink :-)"]) {
+      await userEvent.clear(control);
+      await type(control, text);
+      await new Promise((done) => setTimeout(done, 100));
+      expect(listbox()).toBeNull();
+    }
+    await userEvent.clear(control);
+    await type(control, "go :zzqx");
+    await new Promise((done) => setTimeout(done, 100));
+    expect(listbox()).toBeNull();
+    await userEvent.clear(control);
+    await type(control, "go :ta");
+    await expect.poll(labels).toEqual(["Party popper", "Taco"]);
+    const box = control.closest<HTMLElement>('[data-ouro-composer-frame]')!.getBoundingClientRect();
+    const list = listbox()!.getBoundingClientRect();
+    expect(list.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(list.right).toBeLessThanOrEqual(box.right + 1);
+  });
+
   it("follows the pointer and picks on click, keeping focus in the text", async () => {
     const { control } = await render(
       <Autocomplete triggers={[peopleTrigger]}>
@@ -962,6 +988,8 @@ describe("Autocomplete text helpers", () => {
     expect(findMatch("@a\nb", 4, triggers)).toBeNull();
     expect(findMatch("@a b", 4, triggers)).toBeNull();
     expect(findMatch(":t", 2, triggers)).toBeNull();
+    expect(findMatch(":))", 3, [{ char: ":", minQueryLength: 2, queryPattern: /^\p{L}/u }])).toBeNull();
+    expect(findMatch(":sm", 3, [{ char: ":", minQueryLength: 2, queryPattern: /^\p{L}/u }])).toEqual({ trigger: 0, start: 0, query: "sm" });
     expect(findMatch("# x", 3, triggers)).toBeNull();
     expect(findMatch("plain", 5, triggers)).toBeNull();
     expect(findMatch("", 0, triggers)).toBeNull();

@@ -96,6 +96,11 @@ export interface AutocompleteTrigger {
   onPick?: ((item: AutocompleteItem, query: string) => void) | undefined;
   /** How many characters must follow the trigger before the list opens: a couple for emoji shortcodes, so a colon in a time stays quiet. @default 0 */
   minQueryLength?: number | undefined;
+  /**
+   * What the text after the trigger must start with for the list to open: `queryPattern: /^\p{L}/u` keeps an emoticon, such as `:)` or `:-(`, from opening an emoji list, since a shortcode starts with a letter.
+   * @default any text
+   */
+  queryPattern?: RegExp | undefined;
   /** Keeps the list open across spaces, for names with a first and last name. A line break still closes it. */
   allowSpaces?: boolean | undefined;
 }
@@ -115,10 +120,10 @@ export interface AutocompleteProps {
    */
   resultsLabel?: ((count: number, trigger: AutocompleteTrigger) => string) | undefined;
   /**
-   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing.
+   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing. `null` shows no row: the list closes when nothing matches, as a message box wants.
    * @default "No matches"
    */
-  emptyLabel?: string | undefined;
+  emptyLabel?: string | null | undefined;
 
   /** Not a prop. Ouro UI takes a list: `<Autocomplete triggers={[{ char: "@", label: "People", items }]}>`. */
   trigger?: { 'Use triggers={[{ char: "@", label: "People", items }]}': never };
@@ -205,7 +210,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
   const setRef = useMergedRef(control.props.ref, controlRef);
   const listId = useId();
   const state = useSuggestions(triggers);
-  const { match, trigger, items, open, empty, current } = state;
+  const { match, trigger, items, open, current } = state;
+  const empty = state.empty && emptyLabel !== null;
 
   const pick = (item: AutocompleteItem, element: HTMLTextAreaElement | HTMLInputElement) => {
     state.setPicked({ start: match!.start, query: insertPick(element, match!, trigger!, item) });
@@ -266,7 +272,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
       } as ControlProps & Record<string, unknown>)}
       <SuggestionList
         open={open || empty}
-        emptyLabel={empty ? emptyLabel : undefined}
+        emptyLabel={empty ? (emptyLabel ?? undefined) : undefined}
+        boundary={open || empty ? controlRef.current?.closest<HTMLElement>('[data-ouro-composer-frame]') : null}
         listId={listId}
         label={trigger?.label}
         query={match?.query}
@@ -476,6 +483,8 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
 interface SuggestionListProps {
   open: boolean;
   emptyLabel: string | undefined;
+  /** What the list must stay inside, such as the composer around the text. */
+  boundary: Element | null | undefined;
   listId: string;
   label: string | undefined;
   query: string | undefined;
@@ -487,13 +496,13 @@ interface SuggestionListProps {
 }
 
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
-function SuggestionList({ open, emptyLabel, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
+function SuggestionList({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
   return (
     <BasePopover.Root open={open}>
       <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
-          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side="bottom" align="start" sideOffset={4} collisionPadding={8} data-ouro="autocomplete-positioner">
+          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side="bottom" align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
             <BasePopover.Popup initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
               {emptyLabel !== undefined && (
                 <div role="option" aria-disabled="true" aria-selected="false" data-slot="autocomplete-empty" className={cn(optionClass, "text-muted-foreground")}>
