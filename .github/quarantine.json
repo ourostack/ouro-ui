@@ -56,14 +56,6 @@
     "expiry": "2026-11-29T00:00:00Z"
   },
   {
-    "project": "site-latency",
-    "file": "site/e2e/stage.latency.spec.ts",
-    "title": "interaction latency \u203a dive answers within 100 ms (p95 of 20 or 40, median within 128 ms) on a 4\u00d7 slower CPU",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5159",
-    "owner": "cloud-5134",
-    "expiry": "2026-12-05T01:00:00Z"
-  },
-  {
     "project": "site-latency-webkit",
     "file": "site/e2e/stage-switch.latency.spec.ts",
     "title": "the switch to still water draws no long frame",
@@ -77,14 +69,6 @@
     "title": "the stage's controls > fades the picture in for a jump of the depth lever, a crossing into other water or a change that comes with another, and not for a step",
     "issue": "https://github.com/ourostack/ouro-ui/issues/3267",
     "owner": "cloud-5136",
-    "expiry": "2026-12-05T01:00:00Z"
-  },
-  {
-    "project": "conformance",
-    "file": "test/conformance/interactions.test.tsx",
-    "title": "actions at 390 px > ReactionBar/OptimisticPress keeps focus in the page and announces each message once after every action",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5160",
-    "owner": "cloud-5146",
     "expiry": "2026-12-05T01:00:00Z"
   }
 ]
