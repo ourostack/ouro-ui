@@ -563,7 +563,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
           {item.glyph}
         </span>
       ) : null}
-      <span className="min-w-0 flex-[2] truncate">
+      <span className="min-w-0 flex-auto truncate">
         {at < 0 ? (
           item.label
         ) : (
@@ -577,7 +577,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
         )}
       </span>
       {item.description && (
-        <span className="ms-2 min-w-0 flex-1 truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
+        <span className="ms-2 min-w-0 shrink-[6] truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
       )}
     </>
   );
