@@ -24,9 +24,8 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     const elements = new Set<SVGSVGElement>();
     const shown = new WeakMap<Element, number>();
     const update = () => {
-      const icons = [...elements];
-      const hidden = icons.map((icon) => !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon));
-      icons.forEach((icon, i) => icon.toggleAttribute(paused, hidden[i]));
+      const states = [...elements].map((icon) => [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon)] as const);
+      states.forEach(([icon, hidden]) => icon.toggleAttribute(paused, hidden));
     };
     const mutations = new MutationObserver((records) => {
       if (records.some((record) => record.attributeName !== paused)) frame ||= window.requestAnimationFrame(tick);
@@ -50,8 +49,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       update();
       frame = transitions.size && window.requestAnimationFrame(tick);
     };
-    const transition = (event: Event) => {
-      const { target, type, propertyName } = event as TransitionEvent;
+    const transition = ({ target, type, propertyName }: Event & Partial<TransitionEvent>) => {
       if (!["opacity", "visibility"].includes(propertyName) || !(target instanceof Element)) return;
       if (type === "transitionrun") {
         if (![...elements].some((icon) => target.contains(icon))) return;
