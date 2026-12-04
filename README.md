@@ -639,7 +639,8 @@ Components:
 `toolbar`,
 `tooltip`,
 `typing-indicator`,
-`unread-dot`.
+`unread-dot`,
+`update-surface`.
 
 Each component has an optional `<name>-tests` item (`button-tests`) with its Vitest browser tests, type tests, stories and Playwright spec; it also installs the tests of everything the component installs. `ouro-tests` adds every component with all of its tests, and `ouro-testing` is the test kit the `-tests` items bring.
 
@@ -906,6 +907,8 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **TimerTray** — The timers that are running, paused or finished, in one strip, so a person who leaves a timer's screen can still see it count down, hear it at zero, and stop it. [Docs](docs/TimerTray.md)
 - **toast** — Shows a toast: a short message that appears at the bottom of the screen, is read to screen readers once, and dismisses itself. [Docs](docs/toast.md)
 - **Toaster** — Shows the toasts you send with `toast("Saved")` from `@/lib/ouro/toast`: render it once, at the root of your app, inside `OuroProvider` if you use one, or alone. [Docs](docs/Toaster.md)
+- **UpdateChit** — A compact pill for a header or toolbar that says an update is ready, and opens the `UpdateSurface` where the person acts. [Docs](docs/UpdateChit.md)
+- **UpdateSurface** — Shows where an app's update is, and what the person can do about it. [Docs](docs/UpdateSurface.md)
 - **useInstallPrompt** — Whether the browser offers to install this web app, and the means to offer it at a good moment rather than when the browser chooses: `install()` opens the browser's own install dialog, `dismiss()` puts the offer away for two weeks. [Docs](docs/useInstallPrompt.md)
 - **useLoadingVisible** — Whether a loading placeholder should show: not until the load has run for `delay`, and, once shown, for at least `minVisible`. [Docs](docs/useLoadingVisible.md)
 - **useOptimisticAction** — Shows a change the moment it is made, undoes it and says why if the server refuses it, and tells the page what is still pending. [Docs](docs/useOptimisticAction.md)
