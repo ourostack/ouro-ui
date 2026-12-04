@@ -491,6 +491,7 @@ describe("Composer", () => {
     await render(<Composer label="Message" defaultValue="Hi" sendLabel="Send" showSendLabel onSend={onSend} />);
     const send = page.getByRole("button", { name: "Send" });
     await expect.element(send).toHaveTextContent("Send");
+    expect(send.element().getAttribute("data-variant")).toBe("solid");
     await send.click();
     expect(onSend).toHaveBeenCalledWith("Hi", expect.anything());
     expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
