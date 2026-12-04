@@ -1170,6 +1170,42 @@ describe("MessageList", () => {
     await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
 
+  it("ignores stay() before it has opened, following the newest once its messages come", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items }: { items: Item[] }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item) => <Message key={item.id} role={item.role} name="Ana">{item.text}</Message>)}
+      </MessageList>
+    );
+    const { scroller, rerender } = await render(<List items={[]} />);
+    await act(async () => actions.current!.stay());
+    const items = history(20);
+    await rerender(<List items={items} />);
+    await settle(scroller);
+    await rerender(<List items={[...items, ...history(8, 20)]} />);
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
+  it("ignores stay() while hidden, following the newest once shown again", async () => {
+    const actions = createRef<MessageListActions>();
+    const Wrap = ({ items, hidden }: { items: Item[]; hidden: boolean }) => (
+      <div style={{ display: hidden ? "none" : "block" }}>
+        <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+          {items.map((item) => <Message key={item.id} role={item.role} name="Ana">{item.text}</Message>)}
+        </MessageList>
+      </div>
+    );
+    const items = history(20);
+    const { scroller, rerender } = await render(<Wrap items={items} hidden={false} />);
+    await settle(scroller);
+    await rerender(<Wrap items={items} hidden={true} />);
+    await act(async () => actions.current!.stay());
+    await rerender(<Wrap items={items} hidden={false} />);
+    await settle(scroller);
+    await rerender(<Wrap items={[...items, ...history(8, 20)]} hidden={false} />);
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
   it("keeps the message it opened at in place when older messages load before the browser reports the scroll", async () => {
     const items = history(30, 10);
     const { scroller } = await render(<Found windowing={false} items={[]} />);

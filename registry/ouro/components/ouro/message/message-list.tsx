@@ -2095,8 +2095,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     open();
     // The window keeps the reader's place this way too, before it reads where the view is.
     holdRef.current = () => hold();
+    // Unopened or hidden, a call changes nothing: open() and the scroll that showing it brings read the pin again.
     stayRef.current = () => {
-      if (!opened || !laidOut(scroller)) return;
       pinned.current = false;
       placed = scroller.scrollTop;
     };
