@@ -4,6 +4,7 @@ import { App, loadPage } from "./app";
 import { hydratingServerHtml } from "./hydrate";
 import { pathFromLocation } from "./paths";
 import { followSystemScheme } from "./themes/prepaint";
+import "./text-face";
 
 warmNumberFormatting();
 

@@ -715,11 +715,11 @@ export function Avatar(props: AvatarProps): JSX.Element {
             ],
           misnamedMembers !== undefined && [`${misnamedMembers} is not a prop; a group chat's people are members`, '<Avatar name="Crew" members={[{ name: "Ana Lind", src: ana }]} />'],
           !group &&
-            shape === "square" &&
-            presenceProp !== undefined && ["a team shows no presence, so a square draws no dot", `<Avatar name="${name}" shape="square" />`],
-          !group &&
-            shape === "agent" &&
-            presenceProp !== undefined && ["an agent has no human presence indicator", `<Avatar name="${name}" shape="agent" />`],
+            (shape === "square" || shape === "agent") &&
+            presenceProp !== undefined && [
+              shape === "square" ? "a team shows no presence, so a square draws no dot" : "an agent has no human presence indicator",
+              `<Avatar name="${name}" shape="${shape}" />`,
+            ],
           colorProp !== undefined &&
             !oneOf(colors, colorProp) && [`color="${String(colorProp)}" is not a color; use "colorful", "brand", "neutral"`, '<Avatar color="colorful">'],
           group &&

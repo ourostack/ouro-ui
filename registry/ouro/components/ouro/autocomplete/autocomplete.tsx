@@ -1,7 +1,6 @@
 "use client";
 
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import "@/registry/ouro/lib/ouro/last-input";
 import {
   cloneElement,
   isValidElement,

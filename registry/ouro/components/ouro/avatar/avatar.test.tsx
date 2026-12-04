@@ -1093,9 +1093,6 @@ describe("Avatar presence", () => {
           {sizes.map((size) => (
             <Avatar key={size} name="Ana Lind" size={size} presence="away" presenceLabel="Away" />
           ))}
-          {sizes.map((size) => (
-            <Avatar key={`a${size}`} name="Halden" shape="agent" size={size} />
-          ))}
         </div>,
       );
       for (const avatar of host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')) {

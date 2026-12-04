@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type JSX, type MouseEvent, type ReactNode, type Ref } from "react";
-import "@/registry/ouro/lib/ouro/last-input";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Calendar } from "@/registry/ouro/components/ouro/calendar/calendar";
 import { isIsoDate, isoWarning } from "@/registry/ouro/components/ouro/calendar/calendar-styles";

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode, type Ref } from "react";
-import "@/registry/ouro/lib/ouro/last-input";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";

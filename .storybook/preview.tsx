@@ -1,6 +1,7 @@
 import type { Preview } from "@storybook/react-vite";
 import { withThemeByClassName } from "@storybook/addon-themes";
 import "../app.css";
+import "../site/src/text-face";
 import { withPreviewFrame } from "./preview-frame";
 
 const preview: Preview = {
