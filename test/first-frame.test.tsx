@@ -74,6 +74,11 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "Designed motion: a queue dock that appears after the page has loaded rises in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
   ...pin(
+    ["ConversationFind/LongConversation", "ConversationFind/NoMatches", "ConversationFind/WithMessageList"],
+    ["div[data-ouro=conversation-find]"],
+    "Designed motion: a find bar that opens after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just opened. Reduced motion shortens the fade.",
+  ),
+  ...pin(
     ["AttentionCard/Actions", "AttentionCard/Opening", "AttentionCard/Playground", "AttentionCard/Reasons"],
     ["article[data-ouro=attention-card]"],
     "Designed motion: a card that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
