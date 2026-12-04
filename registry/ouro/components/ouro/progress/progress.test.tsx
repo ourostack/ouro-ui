@@ -159,7 +159,7 @@ describe("Progress", () => {
   });
 
   it("takes no translate transition while indeterminate, so its keyframes slide it without a restarting transition", async () => {
-    const { indicator } = await render(<Progress label="Syncing" />);
+    const { indicator } = await render(<Progress label="Syncing" value={null} />);
     expect(getComputedStyle(indicator).transitionProperty).toBe("none");
   });
 
