@@ -1,9 +1,34 @@
 import { commonTokens, declareClassPlugin, declareValuePlugin, PluginKind } from "@stryker-mutator/api/plugin";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative as pathRelative, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { createVitest } from "vitest/node";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** Stryker survivor diagnostics are appended synchronously so cancellation preserves completed mutants. */
+export class SurvivorReporter {
+  constructor(file = process.env["OURO_MUTATION_SURVIVORS"] ?? join(root, ".tmp/stryker-survivors.jsonl")) {
+    this.file = file;
+  }
+
+  onMutantTested(mutant) {
+    if (mutant.status !== "Survived" && mutant.status !== "NoCoverage") return;
+    mkdirSync(dirname(this.file), { recursive: true });
+    const fileName = pathRelative(root, resolve(root, mutant.fileName)).split("\\").join("/");
+    const record = {
+      id: mutant.id,
+      fileName,
+      location: mutant.location,
+      mutatorName: mutant.mutatorName,
+      replacement: mutant.replacement,
+      status: mutant.status,
+    };
+    appendFileSync(this.file, `${JSON.stringify(record)}\n`);
+  }
+}
 
 // The Stryker plugins `pnpm mutation` (scripts/mutation.mjs) runs with. Stryker's own Vitest runner
 // does not support browser mode, and every test here runs in a browser, so:
@@ -263,8 +288,30 @@ function excludedLines() {
   return parsedExclusions.get(value);
 }
 
+const parsedNodeExclusions = new Map();
+function excludedNodes() {
+  const value = process.env["OURO_MUTATION_EXCLUDED_NODES"] ?? "{}";
+  if (!parsedNodeExclusions.has(value)) parsedNodeExclusions.set(value, JSON.parse(value));
+  return parsedNodeExclusions.get(value);
+}
+
+function inAnotherNodeUnit(path) {
+  const filename = path.hub?.file?.opts?.filename;
+  const loc = path.node?.loc;
+  if (!filename || !loc) return false;
+  const file = pathRelative(root, resolve(root, filename)).split("\\").join("/");
+  return (excludedNodes()[file] ?? []).some(
+    (excluded) =>
+      loc.start.line === excluded.start.line &&
+      loc.start.column === excluded.start.column &&
+      loc.end.line === excluded.end.line &&
+      loc.end.column === excluded.end.column,
+  );
+}
+
 /** Why Stryker leaves a node's mutants out, or undefined to mutate it. */
 export function ignoreReason(path) {
+  if (inAnotherNodeUnit(path)) return "another shard's node";
   if (inOtherShard(path)) return "another shard's part of this range";
   const literal = path.isStringLiteral() && isClassList(path.node.value);
   const quasis = path.isTemplateLiteral() ? path.node.quasis.map((quasi) => quasi.value.cooked ?? "").filter((text) => text.trim() !== "") : [];
@@ -273,4 +320,8 @@ export function ignoreReason(path) {
   return undefined;
 }
 
-export const strykerPlugins = [declareClassPlugin(PluginKind.TestRunner, "vitest-browser", VitestBrowserRunner), declareValuePlugin(PluginKind.Ignore, "ouro-classes", { shouldIgnore: ignoreReason })];
+export const strykerPlugins = [
+  declareClassPlugin(PluginKind.TestRunner, "vitest-browser", VitestBrowserRunner),
+  declareClassPlugin(PluginKind.Reporter, "ouro-survivors", SurvivorReporter),
+  declareValuePlugin(PluginKind.Ignore, "ouro-classes", { shouldIgnore: ignoreReason }),
+];

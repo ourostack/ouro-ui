@@ -54,6 +54,37 @@ describe("visibleAnimation", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("checks every icon once a frame however many batches of changes the frame holds", async () => {
+    const icons = render("<div><svg></svg></div>".repeat(40));
+    await frames();
+    const check = vi.spyOn(Element.prototype, "checkVisibility");
+    for (let i = 0; i < 5; i++) {
+      const p = document.createElement("p");
+      document.body.append(p);
+      p.remove();
+      await Promise.resolve();
+    }
+    await frames();
+    expect(check).toHaveBeenCalledTimes(icons.length);
+  });
+
+  it("follows an icon that a :has() rule shows and hides from a change elsewhere", async () => {
+    const style = document.createElement("style");
+    style.textContent = ".pane:has([data-open]) .far { opacity: 0 }";
+    document.head.append(style);
+    cleanups.push(() => style.remove());
+    const [icon] = render('<div class="pane"><div class="far"><svg></svg></div><div id="trigger"></div></div>');
+    const trigger = host.querySelector<HTMLElement>("#trigger")!;
+    await frames();
+    expect(running(icon!)).toBe(true);
+    trigger.setAttribute("data-open", "");
+    await frames();
+    expect(running(icon!)).toBe(false);
+    trigger.removeAttribute("data-open");
+    await frames();
+    expect(running(icon!)).toBe(true);
+  });
+
   it("keeps closed details still, except their shown summary, and resumes on open", async () => {
     const [summary, content, direct] = render("<details><summary><svg></svg>More</summary><div><svg></svg></div><svg></svg></details>");
     await frames();
