@@ -101,7 +101,7 @@ export interface ResizableGroupProps {
    * @claim "Each handle's accessible name; `{panel}` is" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable layout > shares the space left over between panels without a defaultSize)
    */
   handleLabel?: string | undefined;
-  /** With two panels: when the group itself grows or shrinks (a window or neighbouring pane opening or closing), the first panel keeps its width in px and the second takes the change, up to the first's maxSize; a wider group never raises it to minSize. A drag still sets the percent. @default false */
+  /** With a pair of panels: when the group itself grows or shrinks (a window or neighbouring pane opening or closing), the first panel keeps its width in px and the second takes the change, up to the first's maxSize; a wider group does not raise it to minSize. A drag still sets the percent. @default false */
   holdFirst?: boolean | undefined;
   /** Layout only: the group fills its container; give it a size (`h-96`) or margins. Appearance classes warn in development. */
   className?: string | undefined;
