@@ -73,7 +73,7 @@ describe("visibleAnimation", () => {
     style.textContent = ".pane:has([data-open]) .far { opacity: 0 }";
     document.head.append(style);
     cleanups.push(() => style.remove());
-    const [icon] = render('<div class="pane"><div id="trigger"></div><div class="far"><svg></svg></div></div>');
+    const [icon] = render('<div class="pane"><div class="far"><svg></svg></div><div id="trigger"></div></div>');
     const trigger = host.querySelector<HTMLElement>("#trigger")!;
     await frames();
     expect(running(icon!)).toBe(true);
