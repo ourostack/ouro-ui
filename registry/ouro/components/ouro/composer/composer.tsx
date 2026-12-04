@@ -153,6 +153,8 @@ export interface ComposerOwnProps {
   sendOn?: "enter" | "mod-enter" | (string & { 'Use "enter" (Shift+Enter is a new line) or "mod-enter"': never }) | undefined;
   /** The send button's name, which its tooltip shows too. @default "Send" */
   sendLabel?: string | undefined;
+  /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
+  showSendLabel?: boolean | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
@@ -905,6 +907,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     placeholder,
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
+    showSendLabel = false,
     sending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
@@ -1373,7 +1376,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           data-ouro-composer-body=""
           className={cn(
             "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
-            actions && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
+            (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
@@ -1472,22 +1475,32 @@ export function Composer(props: ComposerProps): JSX.Element {
               </Tooltip>
             )}
             {actions}
-            <Tooltip content={sendLabel}>
-              <Button
-                data-ouro-control="composer"
-                data-ouro-part="send"
-                size={actions ? "md" : "sm"}
-                variant="plain"
-                aria-label={sendLabel}
-                aria-describedby={notes[0]}
-                disabled={!ready && !sending}
-                loading={sending}
-                loadingLabel={sendingLabel}
-                onClick={send}
-              >
-                <SendIcon />
-              </Button>
-            </Tooltip>
+            {(() => {
+              const sendButton = (
+                <Button
+                  data-ouro-control="composer"
+                  data-ouro-part="send"
+                  size={actions || showSendLabel ? "md" : "sm"}
+                  variant={showSendLabel ? undefined : "plain"}
+                  aria-label={sendLabel}
+                  aria-describedby={notes[0]}
+                  disabled={!ready && !sending}
+                  loading={sending}
+                  loadingLabel={sendingLabel}
+                  onClick={send}
+                >
+                  {showSendLabel ? (
+                    <>
+                      <SendIcon />
+                      {sendLabel}
+                    </>
+                  ) : (
+                    <SendIcon />
+                  )}
+                </Button>
+              );
+              return showSendLabel ? sendButton : <Tooltip content={sendLabel}>{sendButton}</Tooltip>;
+            })()}
           </div>
         </div>
         {hasAttachments && (
