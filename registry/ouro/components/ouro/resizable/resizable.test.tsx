@@ -1394,12 +1394,13 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
-  it("slides a hidden panel in the row's second half out toward the row's end, and back from there", async () => {
+  // 60 starts the panel before the row's middle with its centre past it: the centre, not the start edge, picks the way.
+  it.each([25, 60])("slides a hidden panel in the row's second half out toward the row's end, and back from there, at %i percent of the row", async (size) => {
     const side = (hidden: boolean) => (
       <div style={{ width: "100%", height: "100%" }}>
         <Resizable>
           <ResizablePanel label="Main">Main</ResizablePanel>
-          <ResizablePanel label="Side" defaultSize={25} hidden={hidden}>
+          <ResizablePanel label="Side" defaultSize={size} hidden={hidden}>
             Side
           </ResizablePanel>
         </Resizable>
