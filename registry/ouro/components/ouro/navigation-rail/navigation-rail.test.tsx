@@ -916,6 +916,8 @@ describe("NavigationRail labels", () => {
   it("sets a word too wide for the rail a size smaller, whole and centred when it fits there, and never clips it mid-letter", async () => {
     // Words a little wider than the label at its own size; which ones depends on the font, so the test measures.
     const words = ["Customers", "Workspaces", "Developers", "Approvals", "Assistants", "Downloads", "Favourites", "Documents"];
+    // A face loads on first use; have it before the rail sizes its words, as the first test in a fresh page would otherwise size them in the fallback.
+    await document.fonts.load('10px "Ouro Text"').catch(() => []);
     const { items: links } = await render(
       <div lang="zxx" style={{ display: "flex" }}>
         <NavigationRail label="Main" items={[...words, "Supercalifragilistic", "Supercalifragilistic and more"].map((word) => ({ label: word, href: `/${word}`, icon: icon(word) }))} />
@@ -923,8 +925,6 @@ describe("NavigationRail labels", () => {
       900,
     );
     const labels = links.map((link) => link.querySelector<HTMLElement>("[data-ouro-navigation-rail-label]")!);
-    // A face loads on first use; measure once it has, as the first test in a fresh page would otherwise see the fallback.
-    await document.fonts.load(`10px ${getComputedStyle(labels[0]!).fontFamily}`).catch(() => []);
     await document.fonts.ready;
     const room = labels[0]!.clientWidth;
     const widthAt = (word: string, size: string, weight: string) => {

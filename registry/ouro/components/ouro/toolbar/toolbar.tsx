@@ -521,7 +521,7 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
   return fits;
 }
 
-/** The width of each label in the font a control is set in, as one string; it differs once a font loads that sets the labels wider or narrower, shown or not. */
+/** The widths of the labels in the font a control is set in, as one string; it changes when a font loads that sets the labels wider or narrower. */
 function labelWidths(root: HTMLElement, labels: readonly string[]): string {
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return "";
