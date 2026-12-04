@@ -68,6 +68,11 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "Designed motion: the picture's page-load rise is documented and claim-tested, and the picture is not text a person needs at once. motion=\"none\" opts out.",
   ),
   ...pin(["Celebrate/Playground"], ["span[data-ouro=celebrate][data-ouro-part=message]"], "Designed motion: the burst and its message are the moment itself, and they play only when the moment starts."),
+  ...pin(
+    ["QueueDock/InAConversation", "QueueDock/LongMessage", "QueueDock/Playground"],
+    ["li[data-ouro=queue-dock]", "section[data-ouro=queue-dock]"],
+    "Designed motion: a queue dock that appears after the page has loaded rises in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
   ...pin(["Emoji/Placeholder"], ["img[data-ouro=emoji]"], "Designed motion: the picture is not ready at mount, since it decodes first, and fades in over its placeholder once it has."),
   ...pin(
     ["RouteProgress/Playground"],
