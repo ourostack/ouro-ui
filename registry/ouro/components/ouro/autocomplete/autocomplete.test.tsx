@@ -583,8 +583,8 @@ describe("Autocomplete", () => {
     await expect.poll(listbox).toBeNull();
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(listbox).not.toBeNull();
-    // A press in the text only moves the caret.
-    await userEvent.click(control);
+    // A press in the part of the text outside the list only moves the caret.
+    await userEvent.click(control, { position: { x: control.clientWidth - 8, y: control.clientHeight / 2 } });
     await expect.poll(listbox).not.toBeNull();
     await userEvent.click(host.querySelector("button")!);
     await expect.poll(listbox).toBeNull();
@@ -943,6 +943,66 @@ describe("Autocomplete", () => {
   });
 });
 
+describe("Autocomplete positioning", () => {
+  it.each([
+    { layout: "a tall layout", top: 260 },
+    { layout: "a near-bottom layout", top: 620 },
+  ])("$layout anchors to the container edges while keeping the caret's horizontal alignment", async ({ top }) => {
+    const anchor = createRef<HTMLDivElement>();
+    const { control, host } = await render(
+      <div
+        ref={anchor}
+        data-autocomplete-anchor=""
+        style={{ position: "fixed", top, left: 64, width: 440, display: "grid", gap: 8, padding: 12, border: "1px solid currentColor" }}
+      >
+        <div>Sending…</div>
+        <Autocomplete triggers={[peopleTrigger]} anchor={anchor} side="top">
+          <TextArea label="Reply" autoGrow rows={2} maxRows={6} />
+        </Autocomplete>
+      </div>,
+    );
+    await type(control, "@");
+    await expect.poll(listbox).not.toBeNull();
+    await settledBox(drawn(() => document.querySelector<HTMLElement>('[data-ouro="autocomplete-positioner"]')));
+
+    const box = host.querySelector<HTMLElement>("[data-autocomplete-anchor]")!.getBoundingClientRect();
+    const popup = listbox()!.getBoundingClientRect();
+    const caret = caretRect(control as HTMLTextAreaElement, 0);
+    expect(popup.bottom).toBeLessThanOrEqual(box.top);
+    expect(Math.abs(popup.left - caret.left)).toBeLessThan(2);
+    expect(control.getAttribute("aria-controls")).toBe(listbox()!.id);
+    expect(activeLabel(control)).toBe("Avery Kim");
+
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.poll(() => control.value).toBe("@Jordan Lee ");
+    expect(control.hasAttribute("aria-controls")).toBe(false);
+    expect(control.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("flips below the whole container when there is no room above it", async () => {
+    const anchor = createRef<HTMLDivElement>();
+    const { control, host } = await render(
+      <div
+        ref={anchor}
+        data-autocomplete-anchor=""
+        style={{ position: "fixed", top: 16, left: 64, width: 440, display: "grid", gap: 8, padding: 12, border: "1px solid currentColor" }}
+      >
+        <div>Sending…</div>
+        <Autocomplete triggers={[peopleTrigger]} anchor={anchor} side="top">
+          <TextArea label="Reply" autoGrow rows={2} maxRows={6} />
+        </Autocomplete>
+      </div>,
+    );
+    await type(control, "@");
+    await expect.poll(listbox).not.toBeNull();
+    await settledBox(drawn(() => document.querySelector<HTMLElement>('[data-ouro="autocomplete-positioner"]')));
+
+    const box = host.querySelector<HTMLElement>("[data-autocomplete-anchor]")!.getBoundingClientRect();
+    const popup = listbox()!.getBoundingClientRect();
+    expect(popup.top).toBeGreaterThanOrEqual(box.bottom + 3);
+  });
+});
+
 describe("Autocomplete text helpers", () => {
   const triggers = [{ char: "@" }, { char: ":", minQueryLength: 2 }, { char: "#", allowSpaces: true }];
 
@@ -1077,6 +1137,8 @@ describe("Autocomplete development messages", () => {
     ["trigger", { trigger: "@" }, '[ouro-ui] Autocomplete: trigger is not a prop; Autocomplete takes a list. Fix: <Autocomplete triggers={[{ char: "@", label: "People", items }]}>.'],
     ["suggestions", { suggestions: [] }, '[ouro-ui] Autocomplete: suggestions is not a prop; a trigger\'s items holds them. Fix: { char: "@", label: "People", items: (query) => […] }.'],
     ["onSelect", { onSelect: () => {} }, '[ouro-ui] Autocomplete: onSelect is not a prop; a trigger takes onPick. Fix: { char: "@", label: "People", items, onPick: (item) => … }.'],
+    ["anchor", { anchor: "container" }, '[ouro-ui] Autocomplete: anchor is not "caret", "field" or an element/ref. Fix: <Autocomplete anchor="caret">.'],
+    ["side", { side: "above" }, '[ouro-ui] Autocomplete: side="above" is not a side; use "top", "bottom", "left", "right". Fix: <Autocomplete side="bottom">.'],
   ])("names the fix for %s", async (_case, extra, message) => {
     await render(<Autocomplete {...({ triggers: [peopleTrigger], children: <TextArea label="Message" />, ...extra } as AutocompleteProps)} />);
     expect(messages()).toContain(message);

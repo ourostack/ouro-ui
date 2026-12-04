@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Autocomplete, type AutocompleteItem, type AutocompleteTrigger } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
+import { Composer as ComposerComponent } from "@/registry/ouro/components/ouro/composer/composer";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 
@@ -101,6 +102,29 @@ export const Open: Story = {
       </Autocomplete>
     </Surface>
   ),
+  play: async ({ canvasElement }) => {
+    const textarea = canvasElement.querySelector("textarea")!;
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    document.execCommand("insertText", false, "@");
+  },
+};
+
+/** A chat reply: the mention list opens above the whole box, leaving its status line clear. */
+export const ComposerMentions: Story = {
+  render: function Render() {
+    const frame = useRef<HTMLDivElement>(null);
+    return (
+      <Surface>
+        <div ref={frame} style={{ display: "grid", gap: 8, padding: 12, border: "1px solid var(--border)", borderRadius: 12 }}>
+          <div style={{ color: "var(--muted-foreground)", fontSize: 13 }}>Sending…</div>
+          <Autocomplete triggers={[peopleTrigger]} anchor={frame} side="top">
+            <ComposerComponent label="Reply to the team" format="plain" rows={2} maxRows={6} placeholder="Write a reply or type @" onSend={() => {}} />
+          </Autocomplete>
+        </div>
+      </Surface>
+    );
+  },
   play: async ({ canvasElement }) => {
     const textarea = canvasElement.querySelector("textarea")!;
     textarea.focus();

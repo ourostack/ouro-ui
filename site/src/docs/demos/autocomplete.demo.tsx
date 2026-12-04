@@ -1,6 +1,6 @@
-import { useState, type JSX } from "react";
+import { useRef, type JSX } from "react";
 import { Autocomplete, type AutocompleteItem } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
-import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 
 // The live demo at the top of docs/autocomplete/: the component as an app would use it, with its props, nothing else.
 
@@ -19,17 +19,15 @@ const emoji: AutocompleteItem[] = [
 ];
 
 export default function AutocompleteDemo(): JSX.Element {
-  const [text, setText] = useState("");
+  const frame = useRef<HTMLDivElement>(null);
   return (
     <div className="w-full max-w-md">
-      <Autocomplete
-        triggers={[
-          { char: "@", label: "People", allowSpaces: true, items: people },
-          { char: ":", label: "Emoji", minQueryLength: 2, items: emoji },
-        ]}
-      >
-        <TextArea label="Message" placeholder="Type @ to mention someone, or :ro for 🚀" autoGrow rows={2} maxRows={6} value={text} onValueChange={setText} />
-      </Autocomplete>
+      <div ref={frame} className="grid gap-2 rounded-ouro-xl border border-border p-3">
+        <div className="text-sm text-muted-foreground">Sending…</div>
+        <Autocomplete anchor={frame} side="top" triggers={[{ char: "@", label: "People", allowSpaces: true, items: people }, { char: ":", label: "Emoji", minQueryLength: 2, items: emoji }]}>
+          <Composer label="Reply to the team" format="plain" rows={2} maxRows={6} placeholder="Write a reply or type @" onSend={() => {}} />
+        </Autocomplete>
+      </div>
     </div>
   );
 }

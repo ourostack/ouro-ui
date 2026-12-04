@@ -1,0 +1,1 @@
+- New: `Autocomplete` can place suggestions above or below the text control or its surrounding container, keeping a composer's status and message box clear while leaving caret anchoring as the default.
