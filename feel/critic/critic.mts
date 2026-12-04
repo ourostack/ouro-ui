@@ -372,6 +372,34 @@ export function settle(findings: Finding[], minConfidence = 0.5): { kept: Findin
   return { kept: kept.sort((a, b) => a.frame - b.frame), merged, lowConfidence };
 }
 
+/** Asks for groups of findings that report the same defect, whatever their class or frames, and merges each group into its most confident member. A bad answer merges nothing. */
+export function mergeGroups(findings: Finding[], answer: unknown[] | null): { kept: Finding[]; merged: number } {
+  const taken = new Set<number>();
+  const groups: number[][] = [];
+  for (const g of answer ?? []) {
+    const ids = Array.isArray(g) ? g : (g as { ids?: unknown })?.ids;
+    if (!Array.isArray(ids)) continue;
+    const ok = [...new Set(ids.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < findings.length && !taken.has(i)))];
+    if (ok.length < 2) continue;
+    ok.forEach((i) => taken.add(i));
+    groups.push(ok);
+  }
+  const drop = new Set<number>();
+  for (const g of groups) {
+    const best = g.reduce((a, b) => ((findings[b]?.confidence ?? 1) > (findings[a]?.confidence ?? 1) ? b : a));
+    const keep = findings[best] as Finding;
+    for (const i of g) if (i !== best) {
+      keep.frames = [...new Set([...keep.frames, ...((findings[i] as Finding).frames)])];
+      drop.add(i);
+    }
+  }
+  return { kept: findings.filter((_, i) => !drop.has(i)), merged: drop.size };
+}
+
+export function dedupePrompt(findings: Finding[]): string {
+  return `Below are numbered findings from a UI critic. Group the ones that report the same defect (the same thing wrong in the same place), even if worded differently, on different frames or filed under different classes. Do not group findings that are merely related. Answer only with a JSON array of groups, each an array of numbers, for example [[0,4],[2,7,9]]. Leave out findings that have no duplicate.\n\n${findings.map((f, i) => `${i}. [${f.class}] ${f.title}`).join("\n")}`;
+}
+
 /** Reviews inputs end to end and writes the critic's files to `out`. */
 export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
@@ -440,7 +468,16 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     }),
   );
   const settled = settle(results.flatMap((r) => r.findings), minConfidence);
-  const findings = settled.kept;
+  let findings = settled.kept;
+  if (findings.length > 1) {
+    try {
+      const grouped = mergeGroups(findings, parseItems(await models({ prompt: dedupePrompt(findings), images: [], cmd, model, timeoutMs: timeoutS * 1000 })));
+      findings = grouped.kept;
+      settled.merged += grouped.merged;
+    } catch {
+      // The model pass is a refinement; without it the settled findings stand.
+    }
+  }
   const errors: { batch: number | null; frames: string[]; error: string }[] = [...placeErrors, ...results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []))];
   const rel = (p: string) => relative(out, p);
   let scored: ReturnType<typeof recall> | null = null;
