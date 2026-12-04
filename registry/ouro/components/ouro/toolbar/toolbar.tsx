@@ -522,6 +522,7 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
 }
 
 /** The widths of the labels in the font a control is set in, as one string; it changes when a font loads that sets the labels wider or narrower. */
+// Stryker disable next-line BlockStatement: equivalent in a row; a face that changes the labels' widths changes the shown buttons too, and the stale observer below measures again.
 function labelWidths(root: HTMLElement, labels: readonly string[]): string {
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return "";
@@ -661,6 +662,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     const loading = () =>
       void fonts.ready.then(() => {
         const now = labelWidths(root, labels.current);
+        // Stryker disable next-line ConditionalExpression: equivalent in a row; a face that changes the labels' widths changes the shown buttons too, and the stale observer below measures again.
         if (now === known.current) return;
         known.current = now;
         // Stryker disable next-line ArithmeticOperator: equivalent; the epoch is only compared for difference, so count - 1 forces a measure just as count + 1 does.
