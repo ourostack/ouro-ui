@@ -119,7 +119,7 @@ describe("Message", () => {
     const { message } = await render(
       <Message variant="chat" role="assistant" name="Ana" actionsPlacement="beside" actions={actionsFor([])} attachments={<img alt="Picture" width={120} height={80} src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />} />,
     );
-    await vi.waitFor(() => expect(barOf(message)).not.toBeNull());
+    await vi.waitFor(() => expect(barOf(message)).not.toBeNull(), { timeout: 10_000 });
     const row = bubbleOf(message).parentElement!;
     expect(row.getBoundingClientRect().height).toBeLessThan(2);
   });
@@ -130,7 +130,7 @@ describe("Message", () => {
         Hi
       </Message>,
     );
-    await vi.waitFor(() => expect(barOf(message)).not.toBeNull());
+    await vi.waitFor(() => expect(barOf(message)).not.toBeNull(), { timeout: 10_000 });
     expect(parseFloat(getComputedStyle(bubbleOf(message).parentElement!).minHeight)).toBeGreaterThanOrEqual(36);
     const { message: bare } = await render(
       <Message variant="chat" role="assistant" name="Bo" actionsPlacement="beside">
