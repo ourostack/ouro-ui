@@ -71,7 +71,7 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   return (
-    <header data-slot="pane-header" {...rest} data-ouro="pane-header" className={cn("flex min-w-0 items-center gap-2 animate-[ouro-composer-fade-in_var(--ouro-duration-base)_var(--ouro-ease-out)_both] motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_ease_both]", className)}>
+    <header data-slot="pane-header" {...rest} data-ouro="pane-header" className={cn("flex min-w-0 items-center gap-2 ouro-arrive", className)}>
       {title}
       {controls}
       {children}
