@@ -1,10 +1,11 @@
 import axe from "axe-core";
-import { createRef, type ReactNode } from "react";
+import { createRef, Profiler, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { Resizable, ResizableHandle, ResizablePanel } from "@/registry/ouro/components/ouro/resizable/resizable";
 import { TimeGrid, type TimeGridEvent, type TimeGridProps } from "@/registry/ouro/components/ouro/time-grid/time-grid";
 import { TimeGridNav } from "@/registry/ouro/components/ouro/time-grid/time-grid-parts";
 import {
@@ -3668,5 +3669,42 @@ describe("TimeGridNav", () => {
     // Layout classes only: an appearance class says so in development.
     await act(async () => root.render(<TimeGridNav date="2026-03-12" onDateChange={onDateChange} className="bg-red-500" />));
     expect(warnings().join(" ")).toContain('[ouro-ui] TimeGridNav: "bg-red-500" sets appearance, and className is for layout only. Fix: remove "bg-red-500"; TimeGridNav draws Ouro\'s own buttons.');
+  });
+});
+
+describe("TimeGrid beside a resizing handle", () => {
+  it("measures once when the drag ends, not on each frame of it", async () => {
+    let commits = 0;
+    await render({ view: "week", events: [{ id: "a", title: "Standup", start: at(12, "09:00"), end: at(12, "10:00") }], className: "h-[24rem]" }, (grid) => (
+      <div style={{ height: "384px" }}>
+        <Resizable>
+          <ResizablePanel label="Notes" defaultSize={20} minSize={10} maxSize={60}>
+            Notes
+          </ResizablePanel>
+          <ResizableHandle />
+          <ResizablePanel label="Week">
+            <Profiler id="grid" onRender={() => commits++}>
+              {grid}
+            </Profiler>
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    ));
+    const handle = document.querySelector<HTMLElement>('[role="separator"]')!;
+    const dayWidth = () => document.querySelector<HTMLElement>("[data-ouro-time-grid-day]")!.getBoundingClientRect().width;
+    const before = dayWidth();
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const during: number[] = [];
+    const watch = new MutationObserver(() => during.push(commits));
+    watch.observe(handle.closest("[data-ouro=resizable]")!, { attributes: true, attributeFilter: ["data-ouro-resizing"] });
+    await commands.drag({ from: [x, y], to: [x + 200, y], steps: 12, durationMs: 400 });
+    watch.disconnect();
+    await expect.poll(() => dayWidth()).toBeLessThan(before);
+    // The drag's own frames re-render the grid for nothing it shows; what its size settles at is read once at the end.
+    expect(during).toHaveLength(2);
+    expect(during[1]! - during[0]!).toBe(0);
+    expect(commits - during[1]!).toBeLessThanOrEqual(3);
   });
 });
