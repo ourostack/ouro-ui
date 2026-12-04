@@ -400,7 +400,7 @@ export async function get(url, token, { raw = false, fetch = globalThis.fetch, s
     let response;
     try {
       // One deadline for the whole try: the request, any redirect and the body. A stall counts as a failed connection.
-      const signal = AbortSignal.timeout(timeoutSeconds * 1000);
+      const signal = globalThis.AbortSignal.timeout(timeoutSeconds * 1000);
       // An artifact's download answers with a redirect to storage, which takes no GitHub token.
       response = await fetch(url, {
         headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
