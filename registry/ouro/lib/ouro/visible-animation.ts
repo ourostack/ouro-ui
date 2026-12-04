@@ -23,43 +23,19 @@ function visibleAnimation(element: SVGSVGElement): () => void {
   if (!register) {
     const elements = new Set<SVGSVGElement>();
     const shown = new WeakMap<Element, number>();
-    const update = (only?: ReadonlySet<Node>) => {
-      const icons = [...elements].filter((icon) => {
-        if (!only) return true;
-        for (let node: Node | null = icon; node; node = node.parentNode) if (only.has(node)) return true;
-        return false;
-      });
+    const update = () => {
+      const icons = [...elements];
       const hidden = icons.map((icon) => !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon));
       icons.forEach((icon, i) => icon.toggleAttribute(paused, hidden[i]));
     };
-    const updateAll = () => update();
-    // A change reaches only the icons beneath what it changed, and the frame's changes are read together before paint.
-    let changed = new Set<Node>();
-    let sheets = false;
-    let changes = 0;
+    // The frame's changes are read together in one pass before paint; a selector such as :has() can reach any icon, so every icon is checked.
+    let settling = 0;
     const settle = () => {
-      changes = 0;
-      const only = changed;
-      const all = sheets;
-      changed = new Set();
-      sheets = false;
-      if (all) update();
-      else update(only);
-    };
-    // A change reaches the icons under the node, and under the siblings after it, which a selector may name; a stylesheet's, anywhere.
-    const touch = (node: Node) => {
-      const element = node instanceof Element ? node : node.parentElement;
-      if (element && element.matches("style, link")) sheets = true;
-      changed.add(node);
-      for (let next = node.nextSibling; next; next = next.nextSibling) changed.add(next);
+      settling = 0;
+      update();
     };
     const mutations = new MutationObserver((records) => {
-      for (const { attributeName, target, addedNodes } of records) {
-        if (attributeName === paused) continue;
-        touch(target);
-        addedNodes.forEach(touch);
-      }
-      if (changed.size && !changes) changes = window.requestAnimationFrame(settle);
+      if (!settling && records.some(({ attributeName }) => attributeName !== paused)) settling = window.requestAnimationFrame(settle);
     });
     mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
@@ -94,9 +70,9 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       }
     };
     const events = ["toggle", "focusin", "focusout", "pointerover", "pointerout", "input", "change", "animationend", "animationcancel"];
-    for (const event of events) document.addEventListener(event, updateAll, true);
+    for (const event of events) document.addEventListener(event, update, true);
     for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.addEventListener(event, transition, true);
-    window.addEventListener("resize", updateAll);
+    window.addEventListener("resize", update);
     register = (icon) => {
       elements.add(icon);
       icon.toggleAttribute(paused, true);
@@ -108,11 +84,11 @@ function visibleAnimation(element: SVGSVGElement): () => void {
         icon.removeAttribute(paused);
         if (!elements.size) {
           mutations.disconnect();
-          window.cancelAnimationFrame(changes);
+          window.cancelAnimationFrame(settling);
           resize.disconnect();
-          for (const event of events) document.removeEventListener(event, updateAll, true);
+          for (const event of events) document.removeEventListener(event, update, true);
           for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.removeEventListener(event, transition, true);
-          window.removeEventListener("resize", updateAll);
+          window.removeEventListener("resize", update);
           documents.delete(document);
         }
       };
