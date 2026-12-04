@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { collectControls, controlRole } from "../controls.ts";
 import { accessibleName, cleanupStories, isVisible, openPopup, renderStory, settle, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
@@ -117,6 +119,16 @@ async function announcerWritten(): Promise<void> {
   }
 }
 
+async function actionSettled(control?: HTMLElement): Promise<void> {
+  // An optimistic press stays usable while its answer is pending. Keep that answer
+  // under this watch, not the next press's (whose click clears the previous refusal).
+  // The pending marker distinguishes an action from a story's static loading state.
+  const pending = control?.closest('[data-ouro-pending][aria-busy="true"]');
+  if (pending) await expect.poll(() => pending.isConnected && pending.getAttribute("aria-busy") === "true").toBe(false);
+  await settle();
+  await announcerWritten();
+}
+
 /** What the check finds for one story: each action after which focus was lost or a message was heard twice. */
 async function actionProblems({ Story, parameters }: StoryEntry): Promise<string[]> {
   const declared: ConformanceParameters = parameters.conformance ?? {};
@@ -145,8 +157,7 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
       } else {
         await userEvent.keyboard("{Escape}");
       }
-      await settle();
-      await announcerWritten();
+      await actionSettled(control);
       const lost = lostFocus();
       const exit = control ? exitKey(control, name) : "";
       if (lost && control && declared.focusExit?.[exit]) exited.add(exit);
@@ -168,6 +179,36 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
   }
   return problems;
 }
+
+it("keeps a pending reaction's refusal inside its own action's announcement watch", async () => {
+  let refuse: (error: Error) => void = () => {};
+  const reason = "The server refused that reaction";
+  const host = await renderStory(() => (
+    <ReactionBar
+      reactions={[]}
+      quick={[{ key: "wow", emoji: "😮", label: "Surprised" }]}
+      optimistic
+      onReact={() => new Promise<void>((_resolve, reject) => { refuse = reject; })}
+    />
+  ));
+  const button = host.querySelector("button")!;
+  for (let press = 0; press < 2; press++) {
+    const heard = watchAnnouncements();
+    try {
+      await userEvent.click(button);
+      const finished = actionSettled(button).then(() => heard.stop());
+      // Let the visual settle finish before the server answers, as an action's late
+      // refusal otherwise arrives under the next action's watcher.
+      await settle();
+      await act(async () => refuse(new Error(reason)));
+      await finished;
+      expect(heard.count(reason)).toBe(1);
+      expect(button.getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      heard.stop();
+    }
+  }
+});
 
 describe.each([
   { width: 390, height: 844 },
