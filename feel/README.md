@@ -86,7 +86,26 @@ It writes `settled-report.json` and `settled-report.md` to `.tmp/feel/settled/`.
 
 The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the modals a story offers and reads the body as a person sees it: text or a control with a size, the title and close button left out. It faults a body that is empty, or one that shows a loading word, skeleton, spinner, busy region or alert, unless the story says so in `parameters.conformance.placeholderBody`.[^modal-body] A finding that stays for now goes in [`checks/modal-body-known.ts`](checks/modal-body-known.ts) with its reason and an open issue.
 
+[^critic-principles]: test:scripts/feel-critic.test.mjs::the critic reads its principles from Ouro's design craft, and the prompt carries them verify:testExists(scripts/feel-critic.test.mjs::the critic reads its principles from Ouro's design craft, and the prompt carries them)
+[^critic-classes]: test:scripts/feel-critic.test.mjs::every rubric class has an id, a title and a question verify:testExists(scripts/feel-critic.test.mjs::every rubric class has an id, a title and a question)
+[^critic-drops]: test:scripts/feel-critic.test.mjs::findings that cite a frame not shown, or an unknown class, are dropped and counted verify:testExists(scripts/feel-critic.test.mjs::findings that cite a frame not shown, or an unknown class, are dropped and counted)
+[^critic-incomplete]: test:scripts/feel-critic.test.mjs::a recording is reviewed end to end by a model command, and a failed batch is incomplete, never clean verify:testExists(scripts/feel-critic.test.mjs::a recording is reviewed end to end by a model command, and a failed batch is incomplete, never clean)
+[^critic-recall]: test:scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed verify:testExists(scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed)
 [^modal-body]: test:test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control) verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > lets a declared placeholder through, but never an empty body)
+
+## The critic
+
+The measures and checks above judge what a probe can count. The critic ([`critic/critic.mts`](critic/critic.mts)) judges what only a person's eyes caught so far: a vision model reviews a screen recording, or a folder of frames, against Ouro's own principles for [judging a screen](../docs/guides/design-craft.md#judge-a-screen), and writes each defect as a finding that cites the frames it saw.[^critic-principles] Ouro Feel keeps one rubric: the critic reads those principles from the design-craft guide each run, and adds only the defect classes in [`critic/classes.json`](critic/classes.json), so a gap in the principles is fixed in the guide.[^critic-principles]
+
+- **It stays off the merge path.** A review takes minutes, so it runs beside a pull request's checks and posts what it finds; only the deterministic checks gate. A class the critic confirms gets a check: each class lists its `detector`, and `null` means nothing guards it yet.[^critic-classes]
+- **It drops what it can't back.** A finding that cites a frame the model was not shown, or a class `classes.json` does not list, is dropped and counted.[^critic-drops] A batch the model left unanswered makes the run incomplete (exit 3), never clean.[^critic-incomplete]
+- **It scores itself.** Given `--expect`, a file of `{ "id", "text" }` expectations, it asks the model which findings describe each one and reports recall, so a change to the rubric is measured, not hoped for.[^critic-recall]
+
+```sh
+node feel/critic/critic.mts recording.mov --every 2 --out critic --note "what the app is" --expect expect.json
+```
+
+It frames a video with `ffmpeg`, and asks the model through the Copilot CLI, or through `--cmd`, a shell command that reads the prompt on stdin and the image paths from `OURO_FEEL_CRITIC_IMAGES`. A recording may show real data, so keep its output out of any repository: use made-up data for what you commit. The exit code says what happened: clean, findings, bad input or incomplete.
 
 ## Running it
 
