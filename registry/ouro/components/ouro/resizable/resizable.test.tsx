@@ -1394,6 +1394,37 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("slides a hidden panel in the row's second half out toward the row's end, and back from there", async () => {
+    const side = (hidden: boolean) => (
+      <div style={{ width: "100%", height: "100%" }}>
+        <Resizable>
+          <ResizablePanel label="Main">Main</ResizablePanel>
+          <ResizablePanel label="Side" defaultSize={25} hidden={hidden}>
+            Side
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(side(false));
+    await settle();
+    const [, aside] = screen.panels as [HTMLElement, HTMLElement];
+    const row = screen.group;
+    const rowBox = row.getBoundingClientRect();
+    const was = aside.getBoundingClientRect();
+    await screen.rerender(side(true));
+    const [none, away] = slideOf(aside);
+    expect(none).toBe("none");
+    expect(away).toBeCloseTo(row.clientWidth - (was.left - rowBox.left), 2);
+    expect(away as number).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(getComputedStyle(aside).display).toBe("none"), { timeout: 10_000 });
+    await settle();
+    await screen.rerender(side(false));
+    const [from, to] = slideOf(aside);
+    expect(from).toBeCloseTo(row.clientWidth - (was.left - rowBox.left), 2);
+    expect(to).toBe("none");
+    await screen.unmount();
+  });
+
   it("slides the others back in from where the hide left them, even before a frame has passed since it", async () => {
     const screen = await render(tree(false));
     await settle();
