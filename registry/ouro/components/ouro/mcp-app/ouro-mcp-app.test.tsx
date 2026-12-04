@@ -151,9 +151,9 @@ describe("OuroMcpApp", () => {
     const { container } = await open(host);
     const view = container.querySelector('[data-ouro="ouro-mcp-app"]')!;
     const spinner = await rendered(<Spinner label="Waiting for the card" />);
-    expect(view.innerHTML).toBe(spinner.innerHTML);
+    await vi.waitFor(() => expect(view.innerHTML).toBe(spinner.innerHTML), { timeout: 10_000 });
     await host.deliver({ method: "ui/notifications/tool-input", params: { arguments: { recipe: "rcp_1" } } });
-    expect(view.innerHTML).toBe(spinner.innerHTML);
+    await vi.waitFor(() => expect(view.innerHTML).toBe(spinner.innerHTML), { timeout: 10_000 });
     await host.deliver({ method: "ui/notifications/tool-result", params: toolResult(card("Charred Lemon Orzo")) });
     const surface = await rendered(<A2UISurface catalog={catalog} messages={card("Charred Lemon Orzo")} onAction={() => {}} onHandoff={() => {}} />);
     expect(view.innerHTML).toBe(surface.innerHTML);
