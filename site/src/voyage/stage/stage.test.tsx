@@ -273,7 +273,8 @@ describe("the stage's controls", () => {
     // A jump fades, and so does a step into the next water, which would cut the band's fade short.
     await userEvent.keyboard("{End}");
     await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("1.000");
-    expect(stepping()).toBe(false);
+    // The marker of the step before is cleared in a later commit than the depth is set, so wait for it.
+    await expect.poll(stepping).toBe(false);
     await settle();
     await userEvent.keyboard("{ArrowLeft}");
     await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.983");
