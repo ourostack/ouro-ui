@@ -1,0 +1,1 @@
+- New: [AgentPane](registry/ouro/components/ouro/agent-pane/agent-pane.test.tsx "verify:testExists(registry/ouro/components/ouro/agent-pane/agent-pane.test.tsx::AgentPane threads > switches the active message and restores each thread's Composer draft)") brings an agent's thread picker, conversation and reply composer together in a resizable pane.
