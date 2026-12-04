@@ -581,7 +581,9 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const labels = useRef<readonly string[]>([]);
   // The labels' widths when the row was last measured, so a font that changes none of them measures nothing; null until the first measure.
   const known = useRef<string | null>(null);
-  labels.current = controlsOf(items).map((entry) => entry.label);
+  useLayoutEffect(() => {
+    labels.current = controlsOf(items).map((entry) => entry.label);
+  });
   const refocus = useRef(false);
   // A measure held back while the menu was open runs in the commit that closes it, which draws the row without More
   // just as the menu hands focus back to it, so focus would fall to the page. The row gives it back once it has settled.
