@@ -26,7 +26,8 @@ expectTypeOf<{
   categories: typeof categories;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  anchor: RefObject<HTMLButtonElement | null>;
+  anchor: RefObject<HTMLDivElement | null>;
+  finalFocus: RefObject<HTMLButtonElement | null>;
   onSelect: typeof onSelect;
   frequent: readonly EmojiPickerEmoji[];
   quick: readonly EmojiPickerEmoji[];

@@ -1,0 +1,1 @@
+- Fixed: [EmojiPicker's popover keeps its anchor clear](registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx "verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > keeps a message anchor visible across window sizes and positions)"), and Popover's `avoidAnchorOverlap` option lets other surfaces do the same.

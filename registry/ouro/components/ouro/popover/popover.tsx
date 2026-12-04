@@ -75,6 +75,12 @@ export interface PopoverBaseProps {
   /** How the popover lines up with the trigger along that side. @default "center" */
   align?: FloatingAlign | (string & { 'Use "start", "center" or "end": left is "start", right is "end"': never }) | undefined;
   /**
+   * Keep the popover outside its anchor, even when it must overflow the screen.
+   * Applies to the popover presentation, not a sheet.
+   * @claim "Keep the popover outside its anchor" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover parts > keeps the anchor clear when sticky positioning would shift the surface over it (offset %s))
+   */
+  avoidAnchorOverlap?: boolean | undefined;
+  /**
    * `popover` stays beside the trigger at every width. `auto` is a popover from the `sm`
    * breakpoint (640px) up and a bottom sheet below it, for a popover with controls that
    * would be fiddly on a phone. `sheet` is always a bottom sheet. The server renders the
@@ -218,6 +224,7 @@ export function Popover(props: PopoverProps): JSX.Element {
     closeLabel = "Close",
     side: sideProp,
     align: alignProp,
+    avoidAnchorOverlap,
     presentation: presentationProp = "popover",
     modal = true,
     children,
@@ -321,7 +328,7 @@ export function Popover(props: PopoverProps): JSX.Element {
           setOpen(false);
         }}
       >
-        <PopoverPositionerUnchecked side={side} align={align} {...(anchor ? { anchor } : {})}>
+        <PopoverPositionerUnchecked side={side} align={align} avoidAnchorOverlap={avoidAnchorOverlap} {...(anchor ? { anchor } : {})}>
           <PopoverPopupUnchecked
             ref={popupRef}
             className={cn(

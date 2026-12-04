@@ -114,6 +114,13 @@ export function PopoverPortal(props: Omit<BasePopover.Portal.Props, "className">
 /** Props for {@link PopoverPositioner}. */
 export type PopoverPositionerProps = Omit<BasePopover.Positioner.Props, "className" | "side" | "align" | "positionMethod"> & {
   /**
+   * Keep the positioner outside its anchor, even when it must overflow the screen. Flips
+   * to another side and shifts along it; overrides `sticky` and `collisionAvoidance`, and
+   * keeps `sideOffset` at least 8px.
+   * @claim "Keep the positioner outside its anchor" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover parts > keeps the anchor clear when sticky positioning would shift the surface over it (offset %s))
+   */
+  avoidAnchorOverlap?: boolean | undefined;
+  /**
    * The side of the trigger the popover sits on; it flips when there is no room. @default "bottom"
    *
    * @claim "it flips when there is no room" https://base-ui.com/react/components/popover verify:urlOk(https://base-ui.com/react/components/popover)
@@ -146,10 +153,24 @@ export function PopoverPositioner({ side: sideProp, align: alignProp, ...props }
  * @internal
  */
 export function PopoverPositionerUnchecked(
-  props: Omit<BasePopover.Positioner.Props, "className" | "side" | "align" | "positionMethod"> & { side: FloatingSide; align: FloatingAlign },
+  { avoidAnchorOverlap, ...props }: Omit<PopoverPositionerProps, "side" | "align"> & { side: FloatingSide; align: FloatingAlign },
 ): JSX.Element {
   usePopoverPart("PopoverPositioner", "…");
-  return <BasePopover.Positioner sideOffset={8} collisionPadding={8} {...props} positionMethod={floatingPositionMethod} data-ouro="popover-positioner" />;
+  const offset = props.sideOffset ?? 8;
+  return (
+    <BasePopover.Positioner
+      sideOffset={8}
+      collisionPadding={8}
+      {...props}
+      {...(avoidAnchorOverlap ? {
+        sideOffset: typeof offset === "function" ? (data) => Math.max(8, offset(data)) : Math.max(8, offset),
+        sticky: false,
+        collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "end" },
+      } : {})}
+      positionMethod={floatingPositionMethod}
+      data-ouro="popover-positioner"
+    />
+  );
 }
 
 /** Props for {@link PopoverPopup}. `className` is for layout only (width, padding). */
