@@ -10,45 +10,48 @@
  * @example
  * useLayoutEffect(() => observeSize([viewport, head], fill), []);
  */
-export function observeSize(targets: Element | Element[], callback: () => void): () => void {
+export function observeSize(targets: Element | Element[], callback: (entries: ResizeObserverEntry[]) => void): () => void {
   const list = Array.isArray(targets) ? targets : [targets];
   const resizing = () => list.some((target) => target.closest("[data-ouro-resizing]") !== null);
-  let pending = false;
+  // What the observer last reported, so a held notification reaches the callback whole when the drag ends.
+  let held: ResizeObserverEntry[] | null = null;
   const entry = {
     flush: () => {
-      if (!pending || resizing()) return;
-      pending = false;
-      callback();
+      if (!held || resizing()) return;
+      const entries = held;
+      held = null;
+      callback(entries);
     },
   };
-  const observer = new ResizeObserver(() => {
+  const observer = new ResizeObserver((entries) => {
     if (resizing()) {
-      pending = true;
+      // Each target keeps its latest entry.
+      held = [...(held ?? []).filter((old) => !entries.some((entry) => entry.target === old.target)), ...entries];
       return;
     }
-    pending = false;
-    callback();
+    held = null;
+    callback(entries);
   });
   for (const target of list) observer.observe(target);
-  held.add(entry);
+  waiting.add(entry);
   watchDrags();
   return () => {
     observer.disconnect();
-    held.delete(entry);
-    if (held.size === 0) {
+    waiting.delete(entry);
+    if (waiting.size === 0) {
       drags?.disconnect();
       drags = null;
     }
   };
 }
 
-const held = new Set<{ flush: () => void }>();
+const waiting = new Set<{ flush: () => void }>();
 let drags: MutationObserver | null = null;
 
 function watchDrags() {
   // One observer for the page: the drag ends when the attribute leaves the group.
   drags ??= new MutationObserver(() => {
-    for (const entry of [...held]) entry.flush();
+    for (const entry of [...waiting]) entry.flush();
   });
   drags.observe(document, { attributes: true, attributeFilter: ["data-ouro-resizing"], subtree: true });
 }

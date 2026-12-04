@@ -16,7 +16,7 @@ function mount(resizing: boolean) {
 }
 
 const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-const watch = (targets: Element | Element[], callback: () => void) => {
+const watch = (targets: Element | Element[], callback: (entries: ResizeObserverEntry[]) => void) => {
   const stop = observeSize(targets, callback);
   stops.push(stop);
   return stop;
@@ -52,6 +52,23 @@ describe("observeSize", () => {
     await expect.poll(() => callback.mock.calls.length).toBe(1);
     await frame();
     expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the callback the latest entry of each target it held", async () => {
+    const { group, box } = mount(true);
+    const second = document.createElement("div");
+    second.style.cssText = "width:60px;height:20px";
+    group.append(second);
+    const sizes: number[][] = [];
+    watch([box, second], (entries) => void sizes.push(entries.map((entry) => Math.round(entry.contentRect.width)).sort((a, b) => a - b)));
+    await frame();
+    box.style.width = "110px";
+    await frame();
+    box.style.width = "140px";
+    await frame();
+    group.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => sizes.length).toBe(1);
+    expect(sizes[0]).toEqual([60, 140]);
   });
 
   it("holds when any of several targets sits in a drag", async () => {
