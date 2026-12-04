@@ -52,7 +52,7 @@ const fixtures: Record<string, ReactNode> = {
   ),
   "label-selected-icon-pair": (
     <div style={{ position: "relative", width: 420, height: 80 }}>
-      <button role="tab" aria-selected="true" aria-labelledby="selected-item" style={{ position: "absolute", left: 8, top: 8, height: 36 }}>
+      <button role="tab" aria-selected="true" aria-labelledby="selected-item" style={{ position: "absolute", left: 8, top: 8, height: 36, display: "flex", alignItems: "center", gap: 4 }}>
         <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
         <span id="selected-item">Overview</span>
       </button>
@@ -93,7 +93,7 @@ const fixtures: Record<string, ReactNode> = {
   ),
   "label-inside-active-item": (
     <div style={{ position: "relative", width: 300, height: 80 }}>
-      <button role="tab" aria-selected="true" aria-labelledby="place-name" style={{ position: "absolute", left: 8, top: 8, height: 36, padding: "0 8px" }}>
+      <button role="tab" aria-selected="true" aria-labelledby="place-name" style={{ position: "absolute", left: 8, top: 8, height: 36, padding: "0 8px", display: "flex", alignItems: "center", gap: 4 }}>
         <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" /></svg>
         <span id="place-name">Overview</span>
       </button>
