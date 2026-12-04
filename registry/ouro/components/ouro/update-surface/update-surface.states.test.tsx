@@ -33,7 +33,7 @@ const table: Record<UpdateState, { label: string; tone: "secondary" | "success" 
   updateAvailable: { label: "Available", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is available.", without: "An update is available.", buttons: ["Download Update", "Go Back to 1.2", "View Release Notes"] },
   installing: { label: "Installing", tone: "secondary", wash: null, withVersion: "Installing update...", without: "Installing update...", buttons: ["View Release Notes"] },
   readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to Update", "Go Back to 1.2", "View Release Notes"] },
-  installed: { label: "Installed", tone: "success", wash: "--success", withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Go Back to 1.2", "View Release Notes", "Done"] },
+  installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Go Back to 1.2", "View Release Notes"] },
   unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go Back to 1.2", "View Release Notes"] },
   failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Install failed.", without: "Install failed.", buttons: ["Try Again", "Go Back to 1.2", "View Release Notes"] },
 };
@@ -44,7 +44,7 @@ describe("UpdateSurface states", () => {
       const row = table[state];
       const { host } = await render(
         <>
-          <UpdateSurface {...base} {...handlers} state={state} version="1.4" back={{ version: "1.2" }} presentation="prominent" />
+          <UpdateSurface {...base} {...handlers} state={state} version="1.4" back={{ version: "1.2" }} presentation={state === "installed" ? "inline" : "prominent"} />
           <Badge tone={row.tone} variant="soft" dot>
             {row.label}
           </Badge>
@@ -56,7 +56,7 @@ describe("UpdateSurface states", () => {
       const reference = host.querySelector("[data-ouro='badge']:not([data-ouro='update-surface'] *)") ?? host.children[1]!;
       expect(badge.textContent).toBe(row.label);
       expect(badge.className).toBe((reference as HTMLElement).className);
-      expect(surface!.querySelector("[data-ouro-update-line]")!.textContent).toBe(state === "installed" ? "Tandem 1.4 is installed" : row.withVersion);
+      expect(surface!.querySelector("[data-ouro-update-line]")!.textContent).toBe(row.withVersion);
       expect(bare!.querySelector("[data-ouro-update-line]")!.textContent).toBe(row.without);
       if (row.wash === null) expect(surface!.className).not.toContain("color-mix(in_oklab,var(--");
       else expect(surface!.className).toContain(`var(${row.wash})_8%`);
@@ -67,12 +67,12 @@ describe("UpdateSurface states", () => {
   });
 
   it("says what an install without a version says", async () => {
-    const { host } = await render(<UpdateSurface {...base} state="installed" presentation="prominent" />);
-    expect(host.querySelector("[data-ouro-update-line]")!.textContent).toBe("Tandem is installed");
-    expect(host.textContent).toContain("The latest version is now running.");
+    const { host } = await render(<UpdateSurface {...base} state="installed" />);
+    expect(host.querySelector("[data-ouro-update-line]")!.textContent).toBe("Updated on this launch.");
+    expect(host.textContent).not.toContain("The latest version is now running.");
   });
 
-  it("leaves the confirmation to a prominent installed surface", async () => {
+  it("keeps installed information inline without a confirmation", async () => {
     const { host } = await render(
       <>
         <UpdateSurface {...base} state="installed" version="1.4" />
@@ -83,7 +83,7 @@ describe("UpdateSurface states", () => {
     expect(host.textContent).not.toContain("is installed");
   });
 
-  it("shows Done only once installed, and the other buttons only with their callback", async () => {
+  it("omits acknowledgement and offers the other buttons only with their callback", async () => {
     const { host } = await render(<UpdateSurface {...base} state="current" onDismiss={() => {}} />);
     expect(names(host)).toEqual([]);
     const only = await render(<UpdateSurface {...base} state="updateAvailable" onCheck={() => {}} onRelaunch={() => {}} />);
@@ -152,17 +152,17 @@ describe("UpdateSurface states", () => {
         <UpdateSurface {...base} {...handlers} state="installed" labels={labels} />
       </>,
     );
-    expect(names(host)).toEqual(["A", "E to 1", "F", "B", "F", "C", "F", "D", "F", "F", "G"]);
+    expect(names(host)).toEqual(["A", "E to 1", "F", "B", "F", "C", "F", "D", "F", "F"]);
     expect(host.querySelector('[data-ouro="update-surface"]')!.getAttribute("data-presentation")).toBe("inline");
   });
 
-  it("announces the installed confirmation's sentence when it changes to installed", async () => {
+  it("announces the inline installed status when it changes to installed", async () => {
     vi.useFakeTimers();
     try {
       const { rerender } = await render(<UpdateSurface {...base} state="installing" version="1.4.0" presentation="prominent" />);
-      await rerender(<UpdateSurface {...base} state="installed" version="1.4.0" presentation="prominent" />);
+      await rerender(<UpdateSurface {...base} state="installed" version="1.4.0" />);
       await act(async () => void vi.advanceTimersByTime(2000));
-      expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Tandem 1.4.0 is installed");
+      expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Updated to 1.4.0 on this launch.");
     } finally {
       vi.useRealTimers();
     }
@@ -261,9 +261,9 @@ describe("UpdateSurface's data", () => {
     await view.rerender(<UpdateSurface {...base} state="failed" onCheck={() => {}} />);
     expect(root.contains(document.activeElement)).toBe(false);
     await act(async () => root.querySelector("button")!.focus());
-    await view.rerender(<UpdateSurface {...base} state="installed" presentation="prominent" />);
+    await view.rerender(<UpdateSurface {...base} state="installed" />);
     expect(document.activeElement).toBe(root);
-    expect(root.className).toContain("color-mix");
+    expect(root.className).not.toContain("color-mix");
   });
 
   it("leaves focus where it is when nothing in the surface held it, or when it sits on a button that stays", async () => {

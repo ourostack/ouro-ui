@@ -1,0 +1,86 @@
+import { createRoot, type Root } from "react-dom/client";
+import { type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { AlertDialogRoot, DialogPopup, DialogPortal, DialogTitle, DialogViewport } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
+import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { UpdateChit, UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+let root: Root;
+let host: HTMLElement;
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+  vi.restoreAllMocks();
+});
+async function render(node: ReactNode) {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root.render(node));
+}
+const none = () => {};
+const wrappers: Record<string, (children: ReactNode) => ReactNode> = {
+  "aria-modal": (children) => <div role="dialog" aria-modal="true">{children}</div>,
+  "native modal dialog": (children) => <dialog ref={(node) => { node?.showModal(); }}>{children}</dialog>,
+  Dialog: (children) => <Dialog title="Updates" open onOpenChange={none} presentation="dialog">{children}</Dialog>,
+  AlertDialog: (children) => <AlertDialogRoot open onOpenChange={none}><DialogPortal><DialogViewport><DialogPopup><DialogTitle>Updates</DialogTitle>{children}</DialogPopup></DialogViewport></DialogPortal></AlertDialogRoot>,
+  "modal Sheet": (children) => <Sheet title="Updates" open onOpenChange={none}>{children}</Sheet>,
+};
+const controls = {
+  UpdateSurface: <UpdateSurface state="current" appName="Tandem" />,
+  UpdateChit: <UpdateChit state="readyToRelaunch" onOpen={none} />,
+};
+
+describe("Update placement", () => {
+  for (const [component, child] of Object.entries(controls)) {
+    for (const [kind, wrap] of Object.entries(wrappers)) {
+      it(`names the non-blocking fix for ${component} inside ${kind}`, async () => {
+        await render(wrap(child));
+        await expect.poll(() => warn.mock.calls.flat().join("\n")).toContain(`[ouro-ui] ${component}: an update must not block`);
+        const messages = warn.mock.calls.filter(([text]: unknown[]) => String(text).startsWith(`[ouro-ui] ${component}:`));
+        expect(messages).toHaveLength(1);
+        expect(messages[0]![0]).toContain("Fix: move the update to the page or a non-modal popover or Sheet");
+        expect(messages[0]![0]).toContain("announceUpdated({ appName, version })");
+      });
+    }
+
+    it(`leaves ${component} on a page or non-modal Sheet without a placement message`, async () => {
+      await render(<>{child}<Sheet title="Updates" modal={false} open onOpenChange={none}>{child}</Sheet></>);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it(`detects a native dialog opened after ${component} mounts, once per instance`, async () => {
+      await render(<dialog>{child}</dialog>);
+      expect(warn).not.toHaveBeenCalled();
+      const dialog = host.querySelector("dialog")!;
+      await act(async () => dialog.showModal());
+      await expect.poll(() => warn.mock.calls.length).toBe(1);
+      await act(async () => { dialog.close(); dialog.showModal(); });
+      expect(warn).toHaveBeenCalledOnce();
+    });
+  }
+
+  it("checks a chit that becomes visible after mounting and preserves its ref", async () => {
+    const ref = { current: null as (HTMLButtonElement & HTMLSpanElement) | null };
+    await render(<div aria-modal="true"><UpdateChit state="current" onOpen={none} ref={ref} /></div>);
+    expect(warn).not.toHaveBeenCalled();
+    await act(async () => root.render(<div aria-modal="true"><UpdateChit state="readyToRelaunch" onOpen={none} ref={ref} /></div>));
+    expect(warn).toHaveBeenCalledOnce();
+    expect(ref.current?.textContent).toBe("Update ready");
+    await act(async () => root.render(<div aria-modal="true"><UpdateChit state="updateAvailable" onOpen={none} ref={ref} /></div>));
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("detects an ancestor that becomes modal after rendering", async () => {
+    await render(<div role="dialog" aria-modal="false">{controls.UpdateSurface}</div>);
+    expect(warn).not.toHaveBeenCalled();
+    await act(async () => host.firstElementChild!.setAttribute("aria-modal", "true"));
+    expect(warn).toHaveBeenCalledOnce();
+  });
+});

@@ -10,7 +10,6 @@
 @source not "../../../registry/ouro/components/ouro/tab-bar";
 @source not "../../../registry/ouro/components/ouro/time-grid/time-grid-parts.tsx";
 @source not "../../../registry/ouro/components/ouro/timer";
-@source not "../../../registry/ouro/components/ouro/toast";
 @source not "../../../registry/ouro/ax/ax-claims.ts";
 @source not "../../../registry/ouro/ax/ax-command.ts";
 @source not "../../../registry/ouro/ax/ax-moved.d.ts";
@@ -51,8 +50,6 @@
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
-@source not "../../../registry/ouro/lib/ouro/keep-clear.ts";
-@source not "../../../registry/ouro/lib/ouro/keep-focus-clear.ts";
 @source not "../../../registry/ouro/lib/ouro/measure-interaction.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-info.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-node.d.ts";
@@ -61,7 +58,6 @@
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
-@source not "../../../registry/ouro/lib/ouro/toast.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
 @source not "../../../registry/ouro/lib/ouro/use-fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/use-install-prompt.ts";
