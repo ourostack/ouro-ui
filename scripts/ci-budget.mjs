@@ -379,7 +379,9 @@ const minutes = (value) => `${(value / 60).toFixed(1)} min`;
 /** GitHub would not answer: a 5xx or 429 on every try, or no answer at all. */
 export class ApiUnavailable extends Error {}
 
-export const retry = { tries: 6, baseSeconds: 10, maxSeconds: 60 };
+// requestSeconds bounds one try, its body included: without it a stalled connection waits for undici's
+// 300 s timeouts, and 6 tries of that run past the job's 15 minutes before ApiUnavailable can warn (#5156).
+export const retry = { tries: 6, baseSeconds: 10, maxSeconds: 60, requestSeconds: 30 };
 
 /** Seconds to wait before try `tries + 1`: the Retry-After header when GitHub sent one, else 10 s doubling to a 60 s cap. */
 export function backoffSeconds(tries, retryAfter, { baseSeconds, maxSeconds } = retry) {
@@ -393,16 +395,19 @@ export function backoffSeconds(tries, retryAfter, { baseSeconds, maxSeconds } = 
  * retried with a growing wait; when GitHub still does not answer it throws ApiUnavailable. Any other
  * status, a 4xx, throws at once.
  */
-export async function get(url, token, { raw = false, fetch = globalThis.fetch, sleep = (seconds) => delay(seconds * 1000) } = {}) {
+export async function get(url, token, { raw = false, fetch = globalThis.fetch, sleep = (seconds) => delay(seconds * 1000), timeoutSeconds = retry.requestSeconds } = {}) {
   for (let tries = 1; ; tries += 1) {
     let response;
     try {
+      // One deadline for the whole try: the request, any redirect and the body. A stall counts as a failed connection.
+      const signal = globalThis.AbortSignal.timeout(timeoutSeconds * 1000);
       // An artifact's download answers with a redirect to storage, which takes no GitHub token.
       response = await fetch(url, {
         headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
         redirect: raw ? "manual" : "follow",
+        signal,
       });
-      if (raw && response.status >= 300 && response.status < 400) response = await fetch(response.headers.get("location"));
+      if (raw && response.status >= 300 && response.status < 400) response = await fetch(response.headers.get("location"), { signal });
       // The body is read here too: GitHub can close the connection while it sends it ("terminated", #1356).
       if (response.ok) return raw ? Buffer.from(await response.arrayBuffer()) : await response.json();
     } catch (error) {

@@ -54,5 +54,21 @@
     "issue": "https://github.com/ourostack/ouro-ui/issues/3736",
     "owner": "shipper",
     "expiry": "2026-11-29T00:00:00Z"
+  },
+  {
+    "project": "site-latency-webkit",
+    "file": "site/e2e/stage-switch.latency.spec.ts",
+    "title": "the switch to still water draws no long frame",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5159",
+    "owner": "cloud-5134",
+    "expiry": "2026-12-05T01:00:00Z"
+  },
+  {
+    "project": "site",
+    "file": "site/src/voyage/stage/stage.test.tsx",
+    "title": "the stage's controls > fades the picture in for a jump of the depth lever, a crossing into other water or a change that comes with another, and not for a step",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/3267",
+    "owner": "cloud-5136",
+    "expiry": "2026-12-05T01:00:00Z"
   }
 ]

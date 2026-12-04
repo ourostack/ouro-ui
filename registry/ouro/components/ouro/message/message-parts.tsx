@@ -629,7 +629,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       // Only the messages in view: a long, windowed conversation lays out what the reader can see.
       for (const message of element.querySelectorAll<HTMLElement>(':scope > [data-ouro-message-list-slot] > [data-ouro="message"]')) {
         // A message of pictures or files alone hides its empty bubble: its time sits by the message.
-        const bubble = (message.querySelector<HTMLElement>("[data-ouro-part=bubble]:not([hidden])") ?? message).getBoundingClientRect();
+        const bubble = (message.querySelector<HTMLElement>("[data-ouro-message-content]:not([hidden])") ?? message).getBoundingClientRect();
         const text = message.querySelector("[data-ouro-message-header] time")?.textContent;
         // Stryker disable next-line EqualityOperator: a bubble that only touches the view's edge has its time centred beside it, wholly outside the view, where the scroller clips it.
         if (!text || bubble.bottom < view.top || bubble.top > view.bottom) continue;
@@ -720,7 +720,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       press(event) {
         const target = event.target as Element;
         if (target.closest('[data-ouro="swipe-actions"]')) return;
-        if (event.pointerType === "mouse" && target.closest('[data-ouro-part=bubble], a, button, input, select, textarea, [contenteditable]')) return;
+        if (event.pointerType === "mouse" && target.closest('[data-ouro-message-content], a, button, input, select, textarea, [contenteditable]')) return;
         // A finger's moves are the drag's once it has begun, so the browser makes no fling of them: that listener joins at the first press.
         if (!slide.held()) {
           slide.held(true);
