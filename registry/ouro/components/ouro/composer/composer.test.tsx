@@ -486,6 +486,21 @@ describe("Composer", () => {
     await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Post");
   });
 
+  it("draws sendLabel on the send button with showSendLabel, and sends from it", async () => {
+    const onSend = vi.fn();
+    await render(<Composer label="Message" defaultValue="Hi" sendLabel="Send" showSendLabel onSend={onSend} />);
+    const send = page.getByRole("button", { name: "Send" });
+    await expect.element(send).toHaveTextContent("Send");
+    await send.click();
+    expect(onSend).toHaveBeenCalledWith("Hi", expect.anything());
+    expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
+  });
+
+  it("keeps the send button icon-only without showSendLabel", async () => {
+    await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");
+  });
+
   it("is controlled with value and onValueChange, and leaves clearing to the app", async () => {
     const onSend = vi.fn();
     function Controlled() {

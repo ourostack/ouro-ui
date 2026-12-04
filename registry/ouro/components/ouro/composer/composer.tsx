@@ -153,6 +153,8 @@ export interface ComposerOwnProps {
   sendOn?: "enter" | "mod-enter" | (string & { 'Use "enter" (Shift+Enter is a new line) or "mod-enter"': never }) | undefined;
   /** The send button's name, which its tooltip shows too. @default "Send" */
   sendLabel?: string | undefined;
+  /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
+  showSendLabel?: boolean | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
@@ -905,6 +907,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     placeholder,
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
+    showSendLabel = false,
     sending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
@@ -1472,22 +1475,26 @@ export function Composer(props: ComposerProps): JSX.Element {
               </Tooltip>
             )}
             {actions}
-            <Tooltip content={sendLabel}>
-              <Button
-                data-ouro-control="composer"
-                data-ouro-part="send"
-                size={actions ? "md" : "sm"}
-                variant="plain"
-                aria-label={sendLabel}
-                aria-describedby={notes[0]}
-                disabled={!ready && !sending}
-                loading={sending}
-                loadingLabel={sendingLabel}
-                onClick={send}
-              >
-                <SendIcon />
-              </Button>
-            </Tooltip>
+            {(() => {
+              const sendButton = (
+                <Button
+                  data-ouro-control="composer"
+                  data-ouro-part="send"
+                  size={actions || showSendLabel ? "md" : "sm"}
+                  variant={showSendLabel ? "solid" : "plain"}
+                  aria-label={sendLabel}
+                  aria-describedby={notes[0]}
+                  disabled={!ready && !sending}
+                  loading={sending}
+                  loadingLabel={sendingLabel}
+                  onClick={send}
+                >
+                  <SendIcon />
+                  {showSendLabel ? sendLabel : null}
+                </Button>
+              );
+              return showSendLabel ? sendButton : <Tooltip content={sendLabel}>{sendButton}</Tooltip>;
+            })()}
           </div>
         </div>
         {hasAttachments && (
