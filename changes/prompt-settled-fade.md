@@ -1,0 +1,1 @@
+- Changed: PermissionPrompt and PlanApproval fade in their answer line when a decision is made, instead of swapping it in at once (reduced motion uses a shorter fade).

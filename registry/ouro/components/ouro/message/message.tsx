@@ -1097,17 +1097,11 @@ export function Message(props: MessageProps): JSX.Element {
   const contentBox = (
     <div
       data-ouro-message-content=""
-      data-ouro-part="bubble"
       hidden={!worded}
       style={surfaceColors}
       className={cn(
         "relative box-border max-w-full min-w-0 leading-relaxed [overflow-wrap:anywhere]",
         richBlockGap,
-        // MessageList marks a message that just arrived; its bubble grows from the corner at its tail, on the bounce tokens.
-        end
-          ? "[transform-origin:100%_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:[animation:ouro-message-sent_var(--ouro-duration-bounce)_var(--ouro-ease-bounce)] rtl:[transform-origin:0_100%]"
-          : "[transform-origin:0_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:[animation:ouro-message-received_var(--ouro-duration-bounce)_var(--ouro-ease-bounce)] rtl:[transform-origin:100%_100%]",
-        "[[data-ouro=message][data-starting-style]_&]:motion-reduce:[animation:ouro-message-fade_var(--ouro-duration-fast)_ease]",
         surface,
         marked ? "pb-6" : "has-[>[data-ouro=code-block]:last-child]:pb-3",
       )}
@@ -1214,7 +1208,7 @@ export function Message(props: MessageProps): JSX.Element {
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
               // (36px, 40px below the button's sm: breakpoint) would let it overflow past the row's own bottom edge,
               // eating into the gap below: reserve the bar's height so a short bubble's row is never shorter than it (#3617).
-              !post && room && beside !== undefined && "min-h-10 sm:min-h-9",
+              room && worded && beside !== undefined && "min-h-10 sm:min-h-9",
             )}
           >
             {contentBox}

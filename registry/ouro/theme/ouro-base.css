@@ -391,7 +391,8 @@
 @supports selector(:focus-visible) {
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-focus]:focus-visible,
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
-  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible) {
+  :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
+  [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
     outline-style: none;
   }
   .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
@@ -672,6 +673,23 @@
     opacity: 0;
   }
 }
+@layer base {
+  .ouro-arrive {
+    animation: ouro-composer-fade-in var(--ouro-duration-base) var(--ouro-ease-out) backwards;
+  }
+  .ouro-arrive-rise {
+    animation-name: ouro-queue-rise;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ouro-arrive {
+      animation-duration: var(--ouro-duration-fast);
+      animation-timing-function: ease;
+    }
+    .ouro-arrive-rise {
+      animation-name: ouro-composer-fade-in;
+    }
+  }
+}
 /* Explicit hidden states pause before an observer runs, including reduced-motion pulses.
    The summary of closed details remains shown. Computed opacity and no-box states are marked
    by visibleAnimation only while an icon is active. */
@@ -725,6 +743,14 @@
   }
 }
 
+/* A queued message's dock and rows arrive: the dock rises 8px while it fades in, a row only fades; reduced motion only fades. */
+@keyframes ouro-queue-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
 /* A moment's art arrives: it fades in, rising 10px and growing from 96% (Moment's motion-safe arrival class). */
 @keyframes ouro-moment-arrive {
   from {
@@ -734,27 +760,6 @@
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-  }
-}
-
-/* A new message's bubble in MessageList: a sent one grows from its tail's corner, another's grows from its sender's side
-   while it fades in. Both scale only, never translate, so the list's scrollable overflow does not grow; reduced motion
-   only fades. */
-@keyframes ouro-message-sent {
-  from {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-}
-@keyframes ouro-message-received {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-}
-@keyframes ouro-message-fade {
-  from {
-    opacity: 0;
   }
 }
 

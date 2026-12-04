@@ -143,6 +143,13 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
   assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-moz-color-swatch\{--sq-clip:/);
 });
 
+test("squircle corners: a WebKit-only pseudo-element or pseudo-class also gets a rule of its own", async () => {
+  const out = await run(".a{border-radius:8px}.b::-webkit-slider-thumb{border-radius:8px}.c:-webkit-autofill{border-radius:8px}");
+  const layer = out.slice(out.indexOf("@layer squircle-corners{"));
+  assert.match(layer, /\.a\{corner-shape:squircle\}\.b::-webkit-slider-thumb\{corner-shape:squircle\}\.c:-webkit-autofill\{corner-shape:squircle\}/);
+  assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-webkit-slider-thumb\{--sq-clip:/);
+});
+
 test("squircle corners: every outline and border declaration also sets the copy the fallback's layers read", async () => {
   const out = await run(".x{outline:2px solid blue;outline-offset:-1px}.y{border-width:2px 3px}.v{border-inline-start:4px solid red}.l{border-left:none}.w{outline-style:none}");
   assert.match(out, /\.x\{outline:2px solid blue;--sq-oc:blue;--sq-on:1;--sq-ow:2px;outline-offset:-1px;--sq-oi:1;--sq-oo:-1px\}/);
@@ -210,4 +217,14 @@ test("squircle corners: the border layer's overlap with the padding box is --sq-
   assert.match(out, /::before\{[^}]*clip-path:shape\(evenodd [^}]*var\(--sq-seam, 1px\)/);
   const base = readFileSync(new URL("../registry/ouro/theme/ouro-base.css", import.meta.url), "utf8");
   assert.match(base, /@utility state-wash \{[^}]*--sq-bc: var\(--sq-w, var\(--ouro-bd\)\);/);
+});
+
+test("squircleCornersDedupe: a bracket or paren inside a quoted attribute value does not hide the comma after it", async () => {
+  for (const value of ['"]"', '"("', "')'"]) {
+    const a = await run(`@layer utilities{.a[x=${value}],.b{border-radius:8px}}`);
+    const b = await run("@layer utilities{.b{border-radius:8px}}");
+    const out = dedupe(a + b);
+    const hosts = out.match(/@supports \(corner-shape: squircle\)\{([^{]*)\{corner-shape/)[1];
+    assert.equal(hosts.split(".b").length - 1, 1, `${value}: ${hosts}`);
+  }
 });

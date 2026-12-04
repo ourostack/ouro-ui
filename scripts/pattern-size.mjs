@@ -62,9 +62,12 @@ const prefix = "ourostack/ouro-ui/";
 // dashboard-page's JavaScript ceiling set to its measurement (87,462) for the page scroll hold's load listeners.
 // list-detail-page's JavaScript ceiling set to its measurement (87,657, 13 over 87,644) for the glass SegmentedControl's
 // fallback corners held closer to a circle (squircle-corners.ts), measured by CI over that pull request's tree (scripts 3/3).
+// dashboard-page's and list-detail-page's JavaScript ceilings set to their measurements (87,468 and 87,661, 6 and 4 over)
+// for Button's label wrapper and end icon that let a shrinking button truncate its label, measured by CI over that pull
+// request's tree (scripts 3/3); main sat within 6 bytes of both ceilings.
 export const CEILINGS = {
-  "dashboard-page": { js: 87_462, css: 11_127 + 256 },
-  "list-detail-page": { js: 87_657, css: 10_405 + 512 },
+  "dashboard-page": { js: 87_468, css: 11_127 + 256 },
+  "list-detail-page": { js: 87_661, css: 10_405 + 512 },
   "settings-page": { js: 106_403, css: 14_586 + 256 },
 };
 

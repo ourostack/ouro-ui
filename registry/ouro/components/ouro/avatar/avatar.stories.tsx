@@ -115,7 +115,12 @@ export const GroupChats: Story = {
         </div>
       ))}
       <div style={row}>
-        <Avatar name="Just us" members={[people[2]!]} size="lg" />
+        <Avatar name="Just us" members={[{ name: "Halden", icon: <Icon d={bot} />, color: "brand" }]} size="lg" />
+        <Avatar
+          name="Agent team"
+          members={[{ name: "Halden", icon: <Icon d={bot} />, color: "brand" }, { name: "Ana Lind", color: "neutral" }]}
+          size="lg"
+        />
         <Avatar name="Supper club" members={people} src={portrait("#fecaca", "#c68642")} size="lg" />
         <Avatar name="Cooks" members={people} size="lg" color="neutral" />
       </div>

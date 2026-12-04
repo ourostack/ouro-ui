@@ -115,6 +115,31 @@ describe("Message", () => {
     }
   });
 
+  it("reserves no bubble-high row above attachments when the message has no words", async () => {
+    const { message } = await render(
+      <Message variant="chat" role="assistant" name="Ana" actionsPlacement="beside" actions={actionsFor([])} attachments={<img alt="Picture" width={120} height={80} src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />} />,
+    );
+    await vi.waitFor(() => expect(barOf(message)).not.toBeNull(), { timeout: 10_000 });
+    const row = bubbleOf(message).parentElement!;
+    expect(row.getBoundingClientRect().height).toBeLessThan(2);
+  });
+
+  it("keeps a worded message's row as tall as the bar beside it, and only while it has a bar", async () => {
+    const { message } = await render(
+      <Message variant="chat" role="assistant" name="Ana" actionsPlacement="beside" actions={actionsFor([])}>
+        Hi
+      </Message>,
+    );
+    await vi.waitFor(() => expect(barOf(message)).not.toBeNull(), { timeout: 10_000 });
+    expect(parseFloat(getComputedStyle(bubbleOf(message).parentElement!).minHeight)).toBeGreaterThanOrEqual(36);
+    const { message: bare } = await render(
+      <Message variant="chat" role="assistant" name="Bo" actionsPlacement="beside">
+        Hi
+      </Message>,
+    );
+    expect(parseFloat(getComputedStyle(bubbleOf(bare).parentElement!).minHeight) || 0).toBe(0);
+  });
+
   it("is an article that says who wrote it, then what they wrote", async () => {
     const { message } = await render(
       <Message role="assistant" name="Ouro">

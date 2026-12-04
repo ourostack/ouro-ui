@@ -779,7 +779,7 @@ describe("MessageList", () => {
 
   /** Arms the held place, as a message above the reader moving to the end does, and reads where it holds once the mutation
    * observer that applies the hold has run. That observer's own callback is real and load-sensitive, so a real poll (not a fixed
-   * number of frames) waits for it, however long a loaded runner takes to reach it. But hold()'s own two-frame put-back window
+   * number of frames) waits for it, however long a loaded runner takes to reach it. But hold()'s own three-frame put-back window
    * (armHeld, message-list.tsx) runs on requestAnimationFrame, and freezing that here, before the write, is what keeps the window
    * open for as long as the real poll above takes: without it, a loaded runner's own real frames could spend the window before
    * the poll even notices the write, as they did once in CI (#3204). The caller re-arms real frames once its own assertions
@@ -825,6 +825,24 @@ describe("MessageList", () => {
     // Correcting a stray lets the hold go, as any other move does: a second one so close after is the reader's or the browser's,
     // and stays where it left the list.
     expect(scroller.scrollTop).toBe(heldAt - 4);
+  });
+
+  chromiumOnly.each([
+    [2, true],
+    [3, false],
+  ])("holds a stray after %i frames only while the three-frame window is open", async (frames, held) => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const heldAt = await armHeld(scroller, items, rerender);
+    await act(async () => {
+      for (let frame = 0; frame < frames; frame++) vi.advanceTimersToNextFrame();
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 4);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(scroller.scrollTop).toBe(held ? heldAt : heldAt - 4);
   });
 
   it.each([2, 50])("lets an explicit scrollTop write of %i px end the hold, so a native move right after stays where it left the list", async (distance) => {
@@ -1127,6 +1145,65 @@ describe("MessageList", () => {
       actions.current!.holdPlace();
       expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
     });
+  });
+
+  it("stays where it is at its end, not following new messages, until the reader scrolls", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items }: { items: Item[] }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item) => <Message key={item.id} role={item.role} name="Ana">{item.text}</Message>)}
+      </MessageList>
+    );
+    const items = history(20);
+    const { scroller, rerender } = await render(<List items={items} />);
+    await settle(scroller);
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    await act(async () => actions.current!.stay());
+    const top = scroller.scrollTop;
+    await rerender(<List items={[...items, ...history(8, 20)]} />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBe(top);
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(100);
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    await rerender(<List items={[...items, ...history(12, 20)]} />);
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
+  it("ignores stay() before it has opened, following the newest once its messages come", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items }: { items: Item[] }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item) => <Message key={item.id} role={item.role} name="Ana">{item.text}</Message>)}
+      </MessageList>
+    );
+    const { scroller, rerender } = await render(<List items={[]} />);
+    await act(async () => actions.current!.stay());
+    const items = history(20);
+    await rerender(<List items={items} />);
+    await settle(scroller);
+    await rerender(<List items={[...items, ...history(8, 20)]} />);
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
+  it("ignores stay() while hidden, following the newest once shown again", async () => {
+    const actions = createRef<MessageListActions>();
+    const Wrap = ({ items, hidden }: { items: Item[]; hidden: boolean }) => (
+      <div style={{ display: hidden ? "none" : "block" }}>
+        <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+          {items.map((item) => <Message key={item.id} role={item.role} name="Ana">{item.text}</Message>)}
+        </MessageList>
+      </div>
+    );
+    const items = history(20);
+    const { scroller, rerender } = await render(<Wrap items={items} hidden={false} />);
+    await settle(scroller);
+    await rerender(<Wrap items={items} hidden={true} />);
+    await act(async () => actions.current!.stay());
+    await rerender(<Wrap items={items} hidden={false} />);
+    await settle(scroller);
+    await rerender(<Wrap items={[...items, ...history(8, 20)]} hidden={false} />);
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
 
   it("keeps the message it opened at in place when older messages load before the browser reports the scroll", async () => {
@@ -3535,6 +3612,12 @@ describe("MessageList keyboard", () => {
     expect(scroller.scrollTop).toBe(top);
     await pressTab();
     await pressTab();
+    const jump = scroller.closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>("[data-ouro-message-list-jump]");
+    if (jump) {
+      expect(document.activeElement).toBe(jump);
+      expect(scroller.scrollTop).toBe(top);
+      await pressTab();
+    }
     expect(document.activeElement).toBe(button("After"));
     expect(scroller.scrollTop).toBe(top);
   });

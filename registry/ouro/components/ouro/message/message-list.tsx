@@ -353,6 +353,12 @@ export interface MessageListActions {
    * @claim "Holds the reader's place after the host changes the list's surroundings" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > holds the reader's place synchronously when its host changes the room below)
    */
   holdPlace(): void;
+  /**
+   * Stops following new messages and holds the list where it is until it is scrolled, for a host that opened the list at a
+   * message whose followers are still coming: at its end, the list would otherwise follow them as they came.
+   * @claim "holds the list where it is until it is scrolled" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > stays where it is at its end, not following new messages, until the reader scrolls)
+   */
+  stay(): void;
 }
 
 /**
@@ -1801,6 +1807,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   // Keeps the reader's place after messages came, went, moved or changed size: set by the effect below.
   const holdRef = useRef<() => void>(undefined);
+  // Stops the list following its end and holds it where it is: set by the effect below.
+  const stayRef = useRef<() => void>(undefined);
   // The message open() centred on, while its height above was still an estimate. Re-centred once (by hold(), below).
   const openTargetRef = useRef<HTMLElement | null>(null);
   // How far the content is drawn up (a `translate`) to hold the reader's place while the wheel turns: what the scroll position
@@ -1818,7 +1826,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const before = readTop(scroller);
     writeTop(scroller, scroller.scrollHeight);
     ownTop.current = readTop(scroller);
-    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own two-frame window (armHeld,
+    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own three-frame window (armHeld,
     // message-list.test.tsx) already puts a hold back on its own, and a loaded runner can spend that window on the click and the scroll it
     // reads here before this line even runs, leaving nothing left for this write to be seen changing.
     held.current = false;
@@ -2087,6 +2095,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     open();
     // The window keeps the reader's place this way too, before it reads where the view is.
     holdRef.current = () => hold();
+    // Unopened or hidden, a call changes nothing: open() and the scroll that showing it brings read the pin again.
+    stayRef.current = () => {
+      pinned.current = false;
+      placed = scroller.scrollTop;
+    };
     reopen.current = () => {
       // Stryker disable next-line BooleanLiteral: a switch adds messages, so the observer holds in the microtask after the commit, before any frame or event, and a hold with the list at its end pins it again.
       pinned.current = true;
@@ -2311,13 +2324,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     asked("scrollTo");
     asked("scrollBy");
-    // hold()'s write is put back to only until the frame after next: a stray comes in the frame after it, and a scroll later is another's.
+    // hold()'s write is put back to only for three frames: a stray can arrive in the frame after it or the one after that on a loaded
+    // machine, and a scroll later is another's.
     let disarm = 0;
     const armHeld = (applied: number) => {
       held.current = applied !== 0;
-      // Stryker disable next-line CallExpression: hold() writes again within two frames only in the frame it wrote, whose disarm comes in the same frame either way.
+      // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
       cancelAnimationFrame(disarm);
-      disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))));
+      disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
     };
     const hold = () => {
       // A list unmounted before this ran has no scroller left to hold.
@@ -2449,7 +2463,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
-      // its own scroll event, until the frame after next; input, focus and explicit writes always end it first.
+      // its own scroll event, for three frames; input, focus and explicit writes always end it first.
       const stray = readTop(scroller) - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray);
@@ -2710,8 +2724,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           if (fresh) {
             const { top, size } = extentOf(slot);
             if (size > 0) found.set(key, { top: top - contentTop, size });
+            // The size the list drew the row with: the one measured, else the one the app's cache kept for this width.
+            // Stryker disable next-line ConditionalExpression: a row with no height measured (so only the cache can have drawn it) at a bucket the heights were not measured for reads the cache's size for this width either way: `sizeOf` falls back to that same cache entry, so whether this row is recorded as moved or left to it changes no size read, and a row with a height measured takes it first here regardless of the bucket.
+            const used = measured.heights.get(key) ?? (measured.bucket === bucket ? cacheRef.current.get(`${key}\0${bucket}`) : undefined);
             cacheRef.current.set(`${key}\0${bucket}`, size);
-            if (measured.heights.get(key) !== size) moved.set(key, size);
+            if (used !== size) moved.set(key, size);
             dirtySlots.current.delete(key);
           }
           // Stryker disable next-line BlockStatement,ConditionalExpression: not fresh, so nothing a resize observer caught or regrouped since the last fresh read: the cached size still holds, the one `sizeOf`'s own cache fallback already reads for this key, and the one real top `tops.current`'s first entry ever needs only ever comes from a fresh read, never from this branch. Forcing the test false skips the block exactly as forcing its body empty does, for the same reason.
@@ -2738,6 +2755,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
             dirtySlots.current.delete(key);
           }
         }
+        // Rows that measure as the cache had them move nothing: the estimate the cache kept for them is the one in use.
+        if (moved.size === 0 && !bucketMoved && cacheRef.current.has(CACHED_ESTIMATE)) estimated.current = true;
         if (bucketMoved || moved.size > 0) {
           // The heights of children gone are forgotten.
           const present = new Set(keys);
@@ -3082,6 +3101,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       },
       jumpToNewest: toNewest,
       holdPlace: () => holdRef.current!(),
+      stay: () => stayRef.current!(),
     }),
   );
 
@@ -3127,22 +3147,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
     };
     const redrawn = (message: Element) => viewRef.current.windowed && keysHeard.has(slotKeyOf(message));
-    // Marks a message that just arrived, so its bubble grows in (Message's styles read the mark). The mark comes off two
-    // frames after the arrival ends, not in its animationend: taking it off there drops the finished animation at once,
-    // which reads as a cancel to anything that watches it between frames, and a finished animation draws nothing anyway.
-    const arrive = (message: HTMLElement) => {
-      const done = (event: Event) => {
-        if (!(event as AnimationEvent).animationName.startsWith("ouro-message-")) return;
-        // Stryker disable next-line StringLiteral,CallExpression: a listener left on runs again only to take off a mark already gone.
-        message.removeEventListener("animationend", done);
-        // Stryker disable next-line StringLiteral,CallExpression: a listener left on runs again only to take off a mark already gone.
-        message.removeEventListener("animationcancel", done);
-        requestAnimationFrame(() => requestAnimationFrame(() => message.removeAttribute("data-starting-style")));
-      };
-      message.toggleAttribute("data-starting-style", true);
-      message.addEventListener("animationend", done);
-      message.addEventListener("animationcancel", done);
-    };
     const check = () => {
       const now = messages();
       const before = new Set(known);
@@ -3165,7 +3169,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // the first `||` alone, false never changes the result some test here could observe.
           if (old === undefined || waiting.has(old) || texts.get(old) !== textOf(message)) {
             waiting.add(message);
-            if (!content.closest("[hidden]")) arrive(message);
             // A message new to the conversation's end, not merely redrawn by windowing nor a quiet replacement of the one
             // in its place: the newest drawn row could now reach the pill, so the room it keeps clear of it is owed.
             // Stryker disable next-line ConditionalExpression: while pinned, this same arrival also keeps the view following
