@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { beachBall, boot } from '../feel/critic/video-checks.mts';
+import { beachBall, boot, main } from '../feel/critic/video-checks.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -44,6 +44,23 @@ test('the beach ball is found as a run of frames with its duration, and a still 
   assert.ok(spun.runs[0].durationMs > 1200 && spun.runs[0].durationMs < 1700, `lasts about 1.5 s, was ${spun.runs[0].durationMs}`);
   const still = await beachBall(video(dir, 'still.mp4', Array.from({ length: 60 }, () => (b) => { ui(b); pinwheel(b, 300, 180, 0.3); })));
   assert.deepEqual(still.runs, []);
+});
+
+test('a still decoy earlier in the frame does not hide the ball, and scrolling colour is not a ball', { skip: !haveFfmpeg }, async () => {
+  const dir = scratchDir('feel-video-');
+  const ui = (b) => { fill(b, 235); pinwheel(b, 60, 60, 0.2); };
+  const hidden = await beachBall(video(dir, 'decoy.mp4', Array.from({ length: 90 }, (_, n) => (b) => { ui(b); if (n >= 20 && n < 60) pinwheel(b, 400, 250, (n * 0.07) % 1); })));
+  assert.equal(hidden.runs.length, 1);
+  const strip = (b, n) => { fill(b, 235); for (let k = 0; k < 40; k++) rect(b, ((k * 30 - n * 9) % 1200 + 1200) % 1200 - 100, 100, 26, 26, hsv((k * 0.13) % 1)); };
+  const scrolled = await beachBall(video(dir, 'scroll.mp4', Array.from({ length: 90 }, (_, n) => (b) => strip(b, n))));
+  assert.deepEqual(scrolled.runs, []);
+});
+
+test('an unreadable recording exits 3, and a recording that starts on content says so', { skip: !haveFfmpeg }, async () => {
+  const dir = scratchDir('feel-video-');
+  assert.equal(await main(['beach-ball', path.join(dir, 'missing.mp4')]), 3);
+  const r = await boot(video(dir, 'mid.mp4', Array.from({ length: 40 }, () => (b) => { fill(b, 20); rect(b, 0, 0, W, 36, [240, 240, 240]); for (let k = 0; k < 6; k++) rect(b, 20, 60 + k * 40, 500, 26, [90, 140, 230]); })), { windowS: 1 });
+  assert.equal(r.startedWithContent, true);
 });
 
 test('boot is read as blank, then a skeleton, then the layout, then a re-layout', { skip: !haveFfmpeg }, async () => {
