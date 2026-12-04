@@ -1208,7 +1208,7 @@ export function Message(props: MessageProps): JSX.Element {
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
               // (36px, 40px below the button's sm: breakpoint) would let it overflow past the row's own bottom edge,
               // eating into the gap below: reserve the bar's height so a short bubble's row is never shorter than it (#3617).
-              !post && room && beside !== undefined && "min-h-10 sm:min-h-9",
+              !post && room && worded && beside !== undefined && "min-h-10 sm:min-h-9",
             )}
           >
             {contentBox}

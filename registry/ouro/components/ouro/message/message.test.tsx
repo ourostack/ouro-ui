@@ -115,6 +115,14 @@ describe("Message", () => {
     }
   });
 
+  it("reserves no bubble-high row above attachments when the message has no words", async () => {
+    const { message } = await render(
+      <Message variant="chat" role="assistant" name="Ana" actions={actionsFor([])} attachments={<img alt="Picture" width={120} height={80} src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />} />,
+    );
+    const row = bubbleOf(message).parentElement!;
+    expect(row.getBoundingClientRect().height).toBeLessThan(2);
+  });
+
   it("is an article that says who wrote it, then what they wrote", async () => {
     const { message } = await render(
       <Message role="assistant" name="Ouro">
