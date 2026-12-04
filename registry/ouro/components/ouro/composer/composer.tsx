@@ -1481,7 +1481,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                   data-ouro-control="composer"
                   data-ouro-part="send"
                   size={actions || showSendLabel ? "md" : "sm"}
-                  variant={showSendLabel ? "solid" : "plain"}
+                  variant={showSendLabel ? undefined : "plain"}
                   aria-label={sendLabel}
                   aria-describedby={notes[0]}
                   disabled={!ready && !sending}
