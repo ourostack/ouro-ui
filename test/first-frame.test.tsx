@@ -69,7 +69,7 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
   ),
   ...pin(["Celebrate/Playground"], ["span[data-ouro=celebrate][data-ouro-part=message]"], "Designed motion: the burst and its message are the moment itself, and they play only when the moment starts."),
   ...pin(
-    ["Alert/Playground", "Alert/Tones", "Alert/WithAction"],
+    ["A2uiSurface/Invalid", "Alert/Playground", "Alert/Tones", "Alert/WithAction"],
     ["div[data-ouro=alert]"],
     "Designed motion: an alert that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
