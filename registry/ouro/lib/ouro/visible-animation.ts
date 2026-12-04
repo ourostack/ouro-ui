@@ -1,6 +1,7 @@
 export { visibleAnimation };
 
 type RegisterAnimation = (element: SVGSVGElement) => () => void;
+const paused = "data-ouro-animation-paused";
 const documents = new WeakMap<Document, RegisterAnimation>();
 
 /**
@@ -23,17 +24,16 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     const elements = new Set<SVGSVGElement>();
     const shown = new WeakMap<Element, number>();
     const update = () => {
-      const readings = [...elements].map((icon) => {
-        return [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon)] as const;
-      });
-      for (const [icon, paused] of readings) icon.toggleAttribute("data-ouro-animation-paused", paused);
+      const icons = [...elements];
+      const hidden = icons.map((icon) => !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon));
+      icons.forEach((icon, i) => icon.toggleAttribute(paused, hidden[i]));
     };
     const mutations = new MutationObserver((records) => {
-      if (records.some(({ attributeName }) => attributeName !== "data-ouro-animation-paused")) update();
+      if (records.some(({ attributeName }) => attributeName !== paused)) update();
     });
     mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
-      for (const { target, contentRect } of entries) shown.set(target, contentRect.width * contentRect.height);
+      entries.forEach(({ target, contentRect: r }) => shown.set(target, r.width * r.height));
       update();
     });
     // During a fade the mutation sees its starting opacity, not the value on later frames.
@@ -69,13 +69,13 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     window.addEventListener("resize", update);
     register = (icon) => {
       elements.add(icon);
-      icon.toggleAttribute("data-ouro-animation-paused", true);
+      icon.toggleAttribute(paused, true);
       resize.observe(icon);
       return () => {
         elements.delete(icon);
         prune();
         resize.unobserve(icon);
-        icon.removeAttribute("data-ouro-animation-paused");
+        icon.removeAttribute(paused);
         if (!elements.size) {
           mutations.disconnect();
           resize.disconnect();
