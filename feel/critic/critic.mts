@@ -134,10 +134,47 @@ export interface Reference {
   rules?: string | undefined;
 }
 
-export function promptFor(batch: Frame[], { note, craft = principles(), reference }: { note?: string | undefined; craft?: string; reference?: Reference | undefined } = {}): string {
+const PLACE_PICTURE = /^place-(.+)\.(?:png|jpe?g|webp)$/i;
+
+/** Approved pictures named place-<name>.png belong to that Place; the rest apply everywhere. */
+export function splitReference(reference: Reference | undefined): { general: Reference | undefined; places: Map<string, string> } {
+  const places = new Map<string, string>();
+  const general: string[] = [];
+  for (const f of reference?.images ?? []) {
+    const m = PLACE_PICTURE.exec(basename(f));
+    if (m?.[1]) places.set(m[1].toLowerCase(), f);
+    else general.push(f);
+  }
+  return { general: reference ? { ...reference, images: general } : undefined, places };
+}
+
+export function placePrompt(batch: Frame[], places: string[]): string {
+  const list = batch.map((f, i) => `${i + 1}. ${f.id}`).join("\n");
+  return `Each attached image is a frame from a screen recording of one app. Say which Place of the app it shows. Places: ${places.join(", ")}. Use "other" when it is none of these (boot, sign-in, a dialog over nothing, a blank screen).
+${list}
+Answer with only a JSON array, no prose: [{"frame": "<frame id>", "place": "<one of the places or other>"}]`;
+}
+
+/** Frames grouped by the Place the model named for them; a frame it did not place goes to "other". */
+export function groupByPlace(frames: Frame[], items: unknown[], places: string[]): Map<string, Frame[]> {
+  const said = new Map<string, string>();
+  for (const it of items) {
+    const o = it as { frame?: unknown; place?: unknown };
+    if (typeof o?.frame === "string" && typeof o.place === "string") said.set(o.frame, o.place.toLowerCase().trim());
+  }
+  const out = new Map<string, Frame[]>();
+  for (const f of frames) {
+    const p = said.get(f.id);
+    const place = p && places.includes(p) ? p : "other";
+    out.set(place, [...(out.get(place) ?? []), f]);
+  }
+  return out;
+}
+
+export function promptFor(batch: Frame[], { note, craft = principles(), reference, place }: { note?: string | undefined; craft?: string; reference?: Reference | undefined; place?: string | undefined } = {}): string {
   const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}`).join("\n");
   const refs = reference?.images.length
-    ? `\nThe first ${reference.images.length} attached images (${reference.images.map((f, i) => `R${i + 1} ${basename(f)}`).join(", ")}) are the approved design, not frames to review. A frame that departs from them is a defect; never cite R images as frames.${reference.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : ""}`
+    ? `\nThe first ${reference.images.length} attached images (${reference.images.map((f, i) => `R${i + 1} ${basename(f)}`).join(", ")}) are the approved design, not frames to review. A frame that departs from them is a defect; never cite R images as frames.${place ? `\nEvery frame below shows the ${place} Place. Set each frame beside the approved picture of it and say what differs: what is where, what is missing, what takes the space, how things are grouped and labelled.` : ""}${reference.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : ""}`
     : "";
   const list = batch.map((f, i) => `${i + 1}. ${f.id}${f.atMs === null ? "" : ` (${(f.atMs / 1000).toFixed(1)} s)`}`).join("\n");
   return `You are a design critic reviewing ordered frames from a screen recording of an app, as a person who made the Mac and the iPhone would. Look at every attached image, in order:
@@ -328,39 +365,67 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   mkdirSync(out, { recursive: true });
   const frames = collectFrames(inputs, join(out, "frames"), { ...(everyMs === undefined ? {} : { everyMs }), ...(scene === undefined ? {} : { scene }) });
   const craft = principles();
-  const batches = batchFrames(frames, batchSize);
+  const split = splitReference(reference);
+  const placeNames = [...split.places.keys()];
+  const call = async (prompt: string, images: string[], file: string) => {
+    let last = "the model did not answer with a JSON array";
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        const text = await models({ prompt, images, cmd, model, timeoutMs: timeoutS * 1000 });
+        mkdirSync(join(out, "raw"), { recursive: true });
+        writeFileSync(join(out, "raw", file), text);
+        const items = parseItems(text);
+        if (items) return { items };
+      } catch (e) {
+        last = (e as Error).message;
+      }
+    }
+    return { error: `${last} (after ${attempts} tries)` };
+  };
+  const placeErrors: { batch: number | null; frames: string[]; error: string }[] = [];
+  let jobs: { batch: Frame[]; reference: Reference | undefined; place?: string | undefined }[];
+  if (placeNames.length) {
+    const tagBatches: Frame[][] = [];
+    for (let at = 0; at < frames.length; at += 12) tagBatches.push(frames.slice(at, at + 12));
+    const tagged: unknown[] = [];
+    let t = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(concurrency, tagBatches.length) }, async () => {
+        while (t < tagBatches.length) {
+          const i = t++;
+          const b = tagBatches[i] ?? [];
+          const r = await call(placePrompt(b, placeNames), b.map((f) => resolve(f.file)), `places-${String(i + 1).padStart(2, "0")}.txt`);
+          if ("items" in r) tagged.push(...r.items);
+          else placeErrors.push({ batch: null, frames: b.map((f) => f.id), error: `placing frames: ${r.error}` });
+        }
+      }),
+    );
+    jobs = [...groupByPlace(frames, tagged, placeNames)].flatMap(([place, group]) =>
+      batchFrames(group, batchSize).map((batch) => {
+        const picture = split.places.get(place);
+        return { batch, place: picture ? place : undefined, reference: split.general && picture ? { ...split.general, images: [...split.general.images, picture] } : picture ? { images: [picture] } : split.general };
+      }),
+    );
+  } else jobs = batchFrames(frames, batchSize).map((batch) => ({ batch, reference }));
+  const batches = jobs.map((j) => j.batch);
   const results: { findings: Finding[]; rejected: number; error?: string; batch: number }[] = [];
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(concurrency, batches.length) }, async () => {
       while (next < batches.length) {
         const i = next++;
-        const batch = batches[i] ?? [];
-        const prompt = promptFor(batch, { note, craft, reference });
-        const images = [...(reference?.images ?? []).map((f) => resolve(f)), ...batch.map((f) => resolve(f.file))];
-        try {
-          let items: unknown[] | null = null;
-          let last = "the model did not answer with a JSON array";
-          for (let attempt = 1; attempt <= attempts && !items; attempt++) {
-            try {
-              const text = await models({ prompt, images, cmd, model, timeoutMs: timeoutS * 1000 });
-              mkdirSync(join(out, "raw"), { recursive: true });
-              writeFileSync(join(out, "raw", `batch-${String(i + 1).padStart(2, "0")}.txt`), text);
-              items = parseItems(text);
-            } catch (e) {
-              last = (e as Error).message;
-            }
-          }
-          results[i] = items ? answered(toFindings(items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), i) : { findings: [], rejected: 0, error: `${last} (after ${attempts} tries)`, batch: i };
-        } catch (e) {
-          results[i] = { findings: [], rejected: 0, error: (e as Error).message, batch: i };
-        }
+        const job = jobs[i];
+        const batch = job?.batch ?? [];
+        const prompt = promptFor(batch, { note, craft, reference: job?.reference, place: job?.place });
+        const images = [...(job?.reference?.images ?? []).map((f) => resolve(f)), ...batch.map((f) => resolve(f.file))];
+        const r = await call(prompt, images, `batch-${String(i + 1).padStart(2, "0")}.txt`);
+        results[i] = "items" in r ? answered(toFindings(r.items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), i) : { findings: [], rejected: 0, error: r.error, batch: i };
       }
     }),
   );
   const settled = settle(results.flatMap((r) => r.findings), minConfidence);
   const findings = settled.kept;
-  const errors: { batch: number | null; frames: string[]; error: string }[] = results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []));
+  const errors: { batch: number | null; frames: string[]; error: string }[] = [...placeErrors, ...results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []))];
   const rel = (p: string) => relative(out, p);
   let scored: ReturnType<typeof recall> | null = null;
   if (expect && !findings.length) scored = recall([], expect, null);

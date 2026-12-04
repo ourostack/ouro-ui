@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { batchFrames, parseItems, toFindings, recall, settle, critique, principles, promptFor, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { batchFrames, parseItems, toFindings, recall, settle, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -131,4 +131,14 @@ test('the same defect on neighbouring frames is one finding, and unsure findings
   assert.equal(lowConfidence, 1);
   assert.equal(kept.length, 4);
   assert.deepEqual(kept.find((k) => k.class === 'a' && k.frames.includes('s1-f001')).frames, ['s1-f001', 's1-f002']);
+});
+
+test('frames are judged per Place against that Place\'s own picture', () => {
+  const { general, places } = splitReference({ images: ['ref/place-chat.png', 'ref/place-mail.png', 'ref/motion-pane.png'], rules: 'r' });
+  assert.deepEqual([...places.keys()], ['chat', 'mail']);
+  assert.deepEqual(general.images, ['ref/motion-pane.png']);
+  const frames = [frame('s1-f001'), frame('s1-f002'), frame('s1-f003')];
+  const groups = groupByPlace(frames, [{ frame: 's1-f001', place: 'Mail' }, { frame: 's1-f002', place: 'chat' }, { frame: 's1-f003', place: 'nowhere' }], ['chat', 'mail']);
+  assert.deepEqual([...groups].map(([p, g]) => [p, g.map((f) => f.id)]), [['mail', ['s1-f001']], ['chat', ['s1-f002']], ['other', ['s1-f003']]]);
+  assert.match(promptFor(frames, { reference: { images: ['ref/place-mail.png'] }, place: 'mail' }), /shows the mail Place/);
 });
