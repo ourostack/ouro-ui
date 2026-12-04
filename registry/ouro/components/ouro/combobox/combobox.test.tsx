@@ -832,6 +832,8 @@ describe("Combobox multiple", () => {
     expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
     await pressTab();
     expect(document.activeElement?.textContent).toBe("Clear all selections");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.querySelector('[role="option"]')).not.toBeNull();
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
     await pressTab();
