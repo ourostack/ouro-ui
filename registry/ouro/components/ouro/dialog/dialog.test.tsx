@@ -92,6 +92,74 @@ async function openUncontrolled(props: Partial<DialogProps> = {}) {
   return popup()!;
 }
 
+describe("header actions", () => {
+  it("keeps the centered header simple when actions are absent", async () => {
+    const element = await openUncontrolled({ presentation: "dialog" });
+    const header = element.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
+    expect(header.querySelector('[data-slot="dialog-actions"]')).toBeNull();
+    expect(header.querySelector('[data-slot="dialog-heading"]')).toBeNull();
+    expect(header.querySelector('[data-slot="dialog-title"]')?.parentElement).toBe(header);
+  });
+
+  it.each(["dialog", "sheet"] as const)("shows the title and description beside actions in %s presentation", async (presentation) => {
+    const element = await openUncontrolled({
+      presentation,
+      description: "Share this recipe.",
+      actions: <Button>Share</Button>,
+    });
+    const heading = element.querySelector<HTMLElement>(`[data-slot="${presentation}-heading"]`)!;
+    expect(heading.textContent).toContain("Edit recipe");
+    expect(heading.textContent).toContain("Share this recipe.");
+    const titleStyle = getComputedStyle(heading.querySelector<HTMLElement>("h2")!);
+    expect(titleStyle.overflow).toBe("hidden");
+    expect(titleStyle.textOverflow).toBe("ellipsis");
+    expect(titleStyle.whiteSpace).toBe("nowrap");
+    expect(element.querySelector(`[data-slot="${presentation}-actions"]`)?.textContent).toContain("Share");
+    const descriptionId = element.getAttribute("aria-describedby");
+    expect(descriptionId).toBeTruthy();
+    expect(heading.querySelector(`#${CSS.escape(descriptionId!)}`)?.textContent).toBe("Share this recipe.");
+    await expect.element(page.getByRole("dialog", { name: "Edit recipe" })).toBeVisible();
+  });
+
+  it.each(["dialog", "sheet"] as const)("shows actions with a hidden title and a separate footer in %s presentation", async (presentation) => {
+    const action = vi.fn();
+    const element = await openUncontrolled({
+      presentation,
+      hideTitle: true,
+      actions: <Button onClick={action}>Share</Button>,
+      footer: <Button>Done</Button>,
+    });
+    expect(element.querySelector(`[data-slot="${presentation}-header"]`)?.textContent).toContain("Share");
+    expect(element.querySelector(`[data-slot="${presentation}-description"]`)).toBeNull();
+    expect(element.querySelector("[data-ouro-footer]")?.textContent).toContain("Done");
+    await userEvent.click(page.getByRole("button", { name: "Share" }));
+    expect(action).toHaveBeenCalledOnce();
+    await expect.element(page.getByRole("dialog", { name: "Edit recipe" })).toBeVisible();
+  });
+
+  it.each(["dialog", "sheet"] as const)("keeps actions clear of close with doubled text in %s presentation", async (presentation) => {
+    await page.viewport(390, 844);
+    document.documentElement.style.fontSize = "32px";
+    try {
+      const element = await openUncontrolled({
+        presentation,
+        title: "A long title for the dialog",
+        actions: <><Button>Share</Button><Button>More options</Button></>,
+      });
+      const close = element.querySelector<HTMLElement>("[data-ouro-dialog-close], [data-ouro-sheet-close]")!.getBoundingClientRect();
+      const actions = element.querySelectorAll<HTMLElement>(`[data-slot="${presentation}-actions"] button`);
+      expect(actions).toHaveLength(2);
+      for (const action of actions) {
+        const rect = action.getBoundingClientRect();
+        expect(rect.right).toBeLessThanOrEqual(close.left + 0.5);
+        expect(rect.left).toBeGreaterThanOrEqual(element.getBoundingClientRect().left - 0.5);
+      }
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+});
+
 /**
  * The compiled app CSS with its iOS-only rules (`@supports (-webkit-touch-callout: none)`)
  * switched on. Desktop test browsers never match that query, so the test swaps it for one

@@ -3334,7 +3334,9 @@ describe("MessageList windowing", () => {
     await act(async () => actions.current!.jumpToNewest());
     await settle(scroller);
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
-    expect(inView(scroller, "m999")).toBe(true);
+    const newest = document.getElementById("m999")!.getBoundingClientRect();
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    expect(newest.bottom).toBeCloseTo(scroller.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom), 0);
     expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
     items = [...items, { id: 1000, text: "Message 1000" }];
     await rerender(<Chat items={items} actionsRef={actions} />);
