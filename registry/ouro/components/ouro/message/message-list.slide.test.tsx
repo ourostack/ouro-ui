@@ -41,7 +41,7 @@ async function render(node: ReactNode, created?: () => void) {
 }
 
 const times = (host: Element) => [...host.querySelectorAll<HTMLElement>('[data-slot="message-list-time"]')];
-const bubbles = (host: Element) => [...host.querySelectorAll<HTMLElement>('[data-ouro-part="bubble"]')];
+const bubbles = (host: Element) => [...host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")];
 // How far the content is slid along x, from its computed transform.
 const slid = (content: HTMLElement) => new DOMMatrix(getComputedStyle(content).transform === "none" ? undefined : getComputedStyle(content).transform).m41;
 
@@ -214,7 +214,7 @@ describe("MessageList slide to see times", () => {
     const expected = () => {
       const view = scroller.getBoundingClientRect();
       return [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')].flatMap((message) => {
-        const box = message.querySelector('[data-ouro-part="bubble"]')!.getBoundingClientRect();
+        const box = message.querySelector("[data-ouro-message-content]")!.getBoundingClientRect();
         const time = message.querySelector("[data-ouro-message-header] time");
         return time && box.bottom > view.top && box.top < view.bottom ? [time.textContent] : [];
       });
