@@ -69,7 +69,7 @@ const imgs = process.env.OURO_FEEL_CRITIC_IMAGES.split('\\n');
 if (!process.env.OURO_FEEL_CRITIC_IMAGES) { process.stdout.write('[{"id":"sep","findings":[1]}]'); process.exit(0); }
 const id = imgs[1].match(/([^/]+)\\.jpg$/)[1];
 if (imgs.length < 2) process.exit(1);
-process.stdout.write('[{"class":"missing-separator","title":"No divider","frames":["' + id + '"],"observation":"panes share one surface","fix":"add a 1px divider","confidence":0.8}]');
+process.stdout.write('[{"class":"missing-separator","title":"No divider at ' + id + '","frames":["' + id + '"],"observation":"panes share one surface","fix":"add a 1px divider","confidence":0.8}]');
 `);
   const out = path.join(dir, 'out');
   const { report, findings } = await critique({ inputs: [video], out, everyMs: 1000, batchSize: 3, cmd: `node ${fake}`, concurrency: 1, expect: [{ id: 'sep', text: 'separator' }] });
@@ -131,6 +131,13 @@ test('the same defect on neighbouring frames is one finding, and unsure findings
   assert.equal(lowConfidence, 1);
   assert.equal(kept.length, 4);
   assert.deepEqual(kept.find((k) => k.class === 'a' && k.frames.includes('s1-f001')).frames, ['s1-f001', 's1-f002']);
+});
+
+test('findings with nearly the same title in one recording are one finding even when their frames are far apart', () => {
+  const f = (title, frames, source = 's1') => ({ class: 'a', title, frames: frames.map((n) => `${source}-f${n}`), frame: frames[0], confidence: 0.8 });
+  const { kept, merged } = settle([f('Header buttons shift while the window loads', ['001']), f('Header buttons shift as window loads', ['040']), f('Header buttons shift while the window loads', ['040'], 's2'), f('Sidebar has no avatars', ['090'])]);
+  assert.equal(merged, 1);
+  assert.equal(kept.length, 3);
 });
 
 test('frames are judged per Place against that Place\'s own picture', () => {
