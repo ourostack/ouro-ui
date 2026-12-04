@@ -233,6 +233,7 @@ export function ResizableGroupFrame({
         const was = hold.length;
         hold.length = next;
         setLength(next);
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a zero length leaves the same sizes and anchor either way, and a change under half a pixel rescales to the same width from the anchor's px, so neither guard shows.
         if (hold.on && was && next > 0 && Math.abs(was - next) >= 0.5) {
           const first = hold.panels[0]!;
           // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow

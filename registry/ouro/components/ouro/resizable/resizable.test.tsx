@@ -1609,6 +1609,39 @@ describe("Resizable holdFirst", () => {
     await screen.unmount();
   });
 
+  it("scales a dragged three-panel group with its length", async () => {
+    const screen = await render(
+      <Resizable holdFirst>
+        <ResizablePanel label="One" defaultSize={30}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>,
+      { width: 900 },
+    );
+    await settle();
+    await dragHandle(screen.handles[0]!, 60, 0);
+    await settle();
+    const dragged = widths(screen.panels)[0]!;
+    screen.host.style.width = "600px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo((dragged * 600) / 900, 0);
+    await screen.unmount();
+  });
+
+  it("holds the width a person dragged the first panel to, not the one it had before", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    screen.host.style.width = "800px";
+    await settle();
+    await dragHandle(screen.handles[0]!, 50, 0);
+    await settle();
+    const dragged = widths(screen.panels)[0]!;
+    screen.host.style.width = "700px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(dragged, 0);
+    await screen.unmount();
+  });
+
   it("leaves no focus on the handle after a pointer release", async () => {
     const screen = await render(<Editor />, { width: 900 });
     screen.handles[0]!.focus();
