@@ -262,10 +262,10 @@ describe("the stage's controls", () => {
     // The first press down also starts the first stream of bubbles, so it is no plain step, and what it fades in is let finish.
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.017");
-    expect(stepping()).toBe(false);
+    await expect.poll(stepping).toBe(false);
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.033");
-    expect(stepping()).toBe(false);
+    await expect.poll(stepping).toBe(false);
     await settle();
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.050");
