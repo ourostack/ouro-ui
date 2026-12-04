@@ -99,3 +99,10 @@ test('a batch size that cannot advance, or a flag with no value, is bad input', 
   assert.equal(await main(['x.mov', '--batch']), 2);
   assert.equal(await main(['x.mov', '--every', '0']), 2);
 });
+
+test('approved pictures and the team rules are attached ahead of the frames, and never cited as frames', () => {
+  const p = promptFor([{ id: 's1-f001', source: 's1', atMs: null }], { reference: { images: ['/x/place-mail.png'], rules: 'No presence dot on agents' } });
+  assert.match(p, /R1 place-mail\.png/);
+  assert.match(p, /No presence dot on agents/);
+  assert.match(p, /never cite R images/);
+});

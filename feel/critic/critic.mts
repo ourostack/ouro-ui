@@ -124,12 +124,22 @@ export function batchFrames(frames: Frame[], size = 8): Frame[][] {
   return out;
 }
 
-export function promptFor(batch: Frame[], { note, craft = principles() }: { note?: string | undefined; craft?: string } = {}): string {
+export interface Reference {
+  /** Approved pictures of how the app should look, attached before the frames. */
+  images: string[];
+  /** The team's decided rules, in words. */
+  rules?: string | undefined;
+}
+
+export function promptFor(batch: Frame[], { note, craft = principles(), reference }: { note?: string | undefined; craft?: string; reference?: Reference | undefined } = {}): string {
   const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}`).join("\n");
+  const refs = reference?.images.length
+    ? `\nThe first ${reference.images.length} attached images (${reference.images.map((f, i) => `R${i + 1} ${basename(f)}`).join(", ")}) are the approved design, not frames to review. A frame that departs from them is a defect; never cite R images as frames.${reference.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : ""}`
+    : "";
   const list = batch.map((f, i) => `${i + 1}. ${f.id}${f.atMs === null ? "" : ` (${(f.atMs / 1000).toFixed(1)} s)`}`).join("\n");
   return `You are a design critic reviewing ordered frames from a screen recording of an app, as a person who made the Mac and the iPhone would. Look at every attached image, in order:
 ${list}
-${note ? `\nContext: ${note}\n` : ""}
+${note ? `\nContext: ${note}\n` : ""}${refs}
 Judge by Ouro's design craft:
 
 ${craft}
@@ -269,6 +279,7 @@ export interface CritiqueOptions {
   cmd?: string | undefined;
   model?: string | undefined;
   note?: string | undefined;
+  reference?: Reference | undefined;
   expect?: Expectation[] | undefined;
   concurrency?: number;
   flow?: string | undefined;
@@ -281,7 +292,7 @@ function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
 }
 
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, batchSize = 8, cmd, model, note, expect, concurrency = 3, flow, models = runModel }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, batchSize = 8, cmd, model, note, reference, expect, concurrency = 3, flow, models = runModel }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
   const frames = collectFrames(inputs, join(out, "frames"), everyMs === undefined ? {} : { everyMs });
   const craft = principles();
@@ -294,7 +305,7 @@ export async function critique({ inputs, out = "critic", everyMs, batchSize = 8,
         const i = next++;
         const batch = batches[i] ?? [];
         try {
-          const text = await models({ prompt: promptFor(batch, { note, craft }), images: batch.map((f) => resolve(f.file)), cmd, model });
+          const text = await models({ prompt: promptFor(batch, { note, craft, reference }), images: [...(reference?.images ?? []).map((f) => resolve(f)), ...batch.map((f) => resolve(f.file))], cmd, model });
           mkdirSync(join(out, "raw"), { recursive: true });
           writeFileSync(join(out, "raw", `batch-${String(i + 1).padStart(2, "0")}.txt`), text);
           const items = parseItems(text);
@@ -345,7 +356,7 @@ function summary(report: { findings: number; frames: unknown[]; incomplete: bool
   return `${lines.join("\n")}\n`;
 }
 
-const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text]
+const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--reference folder] [--rules file]
 exit: 0 nothing found, 1 findings, 2 bad input, 3 a batch got no usable answer`;
 
 /** The command line: `node feel/critic/critic.mts`. Returns the exit code. */
@@ -365,7 +376,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
     }
     else inputs.push(a);
   }
-  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note"].includes(f));
+  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "reference", "rules"].includes(f));
   if (!inputs.length || bad.length) {
     console.error(bad.length ? `unknown flag --${bad[0]}.\n${USAGE}` : `Name a recording or a folder of frames to review.\n${USAGE}`);
     return 2;
@@ -384,6 +395,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       model: flags["model"],
       cmd: flags["cmd"],
       note: flags["note"],
+      reference: flags["reference"] ? { images: readdirSync(flags["reference"]).filter((f) => IMAGE.test(f)).sort().map((f) => join(flags["reference"] ?? "", f)), rules: flags["rules"] ? readFileSync(flags["rules"], "utf8") : undefined } : undefined,
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
       models,
     });
