@@ -600,6 +600,18 @@ npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.846
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
 
+For what a probe can't count, the critic has a vision model watch a screen recording, or a folder of frames, against [Ouro's principles for judging a screen](design-craft.md#judge-a-screen), and cite the frames behind each defect it finds.[^feel-critic] It runs beside a pull request's checks and posts what it finds; it never gates.[^feel-critic] Given a file of expected defects, it also reports how many it caught.[^feel-critic-recall] On frames from flow-review's made-up Lantern Bakery demo, one of its findings read:
+
+```text
+layout-jump, s1-f005,s1-f006: Pickup line jumps again after everything has settled.
+'Collect at the blue door on Wick Lane.' drops from about y=530 to about y=564,
+with no visible cause. Fix: settle the layout once.
+```
+
+```sh
+node feel/critic/critic.mts recording.mov --every 2 --out critic --note "what the app is"
+```
+
 ## The first-run harness
 
 Ouro check reads pages. A first run also needs a scripted session against the installed app, from a fresh machine, where the person dismisses the dialogs, presses controls early, quits, goes offline and signs out, and the app must still end signed in and synced, or offer one obvious way forward.[^first-run-detours] Ouro check ships that harness for a Mac app beside the check, in `scripts/ouro/check/first-run.ts`.[^first-run-session] It reads what a person reads, so the shipped build needs no test hooks: the system's accessibility tree, through `first-run-ax-tree.swift` (built with `swiftc` on the run's Mac), and the screen's pixels.[^first-run-eyes]
@@ -862,6 +874,8 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^first-run-windows-firewall]: test:scripts/check/first-run-windows.test.mts::first-run harness on Windows > holds the network with Windows Firewall's outbound rules, turns the firewall on for the hold, and puts it back verify:testExists(scripts/check/first-run-windows.test.mts::first-run harness on Windows > holds the network with Windows Firewall's outbound rules, turns the firewall on for the hold, and puts it back)
 [^first-run-windows-login]: test:scripts/check/first-run-windows.test.mts::first-run harness on Windows > lists the Run keys and the Startup folder as login items, which leftovers reads verify:testExists(scripts/check/first-run-windows.test.mts::first-run harness on Windows > lists the Run keys and the Startup folder as login items, which leftovers reads)
 [^first-run-windows-proof]: .github/workflows/first-run-windows.yml; scripts/check/first-run-windows/proof.mts verify:fileLine(.github/workflows/first-run-windows.yml, /^    runs-on: windows-latest$/) verify:fileLine(scripts/check/first-run-windows/proof.mts, /expect\("blank after dismiss", !blank\.ok && caught\?\.ok === false/)
+[^feel-critic]: feel/README.md verify:fileLine(feel/README.md, /a vision model reviews a screen recording, or a folder of frames/) verify:fileLine(feel/README.md, /It stays off the merge path\./) verify:fileLine(feel/README.md, /only the deterministic checks gate/)
+[^feel-critic-recall]: feel/README.md verify:fileLine(feel/README.md, /reports recall/) verify:testExists(scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed)
 [^feel-probe]: test:scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is verify:testExists(scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is)
 [^first-run-sso-stand-in]: test:scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > the stand-in holds the silent sign-in unanswered, passes the sign-in page, and leaves a client with no ALPN alone verify:testExists(scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > the stand-in holds the silent sign-in unanswered, passes the sign-in page, and leaves a client with no ALPN alone)
 [^first-run-sso-lift]: test:scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > on a made-up Mac > plays the extension until lifted: trusted, pointed at, read through, then all put back and its keys gone verify:testExists(scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > on a made-up Mac > plays the extension until lifted: trusted, pointed at, read through, then all put back and its keys gone)
