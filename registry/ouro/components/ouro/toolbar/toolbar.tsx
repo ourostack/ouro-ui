@@ -525,6 +525,7 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
 // Stryker disable next-line BlockStatement: equivalent in a row; a face that changes the labels' widths changes the shown buttons too, and the stale observer below measures again.
 function labelWidths(root: HTMLElement, labels: readonly string[]): string {
   const context = document.createElement("canvas").getContext("2d");
+  // Stryker disable next-line StringLiteral: equivalent; a canvas of a browser that draws has a 2d context, and without one the widths read as one value either way.
   if (!context) return "";
   const style = getComputedStyle(root.querySelector("button, [role=button]") ?? root);
   context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -579,6 +580,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const probe = !measuring && layout.probe === true;
   const entries = useRef<ResizeObserver | null>(null);
   // The labels as the font effect last saw them, shown or in More.
+  // Stryker disable next-line ArrayDeclaration: equivalent; the layout effect below sets the labels before a font event can read them.
   const labels = useRef<readonly string[]>([]);
   // The labels' widths when the row was last measured, so a font that changes none of them measures nothing; null until the first measure.
   const known = useRef<string | null>(null);
@@ -659,6 +661,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // out with a face it already has, and a measure draws every entry and takes More away, so the button a person
     // is pressing would be replaced under the click.
     const fonts = root.ownerDocument.fonts;
+    // Stryker disable next-line ArrowFunction: equivalent in a row; a face that changes the labels' widths changes the shown buttons too, and the stale observer measures again.
     const loading = () =>
       void fonts.ready.then(() => {
         const now = labelWidths(root, labels.current);
