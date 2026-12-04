@@ -262,8 +262,11 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // widths once, and the site's plain rounded classes use their Ouro twins, so each list of rounded selectors loses entries.
 // Lowered again to what the next CSS diet's build measures (voyage 62,859, docs 63,900, docs shell 32,567, merged with main): words in comments and
 // examples that spell a utility (lowercase, bg-red-500) no longer make the build emit it.
-// Raised to 64,200 for the update surface's demo (the docs demo CSS measures 64,175 gzip bytes, 80 over its base).
-const CSS_CEILINGS = { voyage: 63200, docs: 64200, docsPage: 43900, docsShell: 32700 } as const;
+// Raised to 64,304 with the update surface's demo (80 gzip bytes over main's 64,224).
+// Raised docs by exactly the measured remainder, 64,100 to 64,224 gzip bytes (docs demo page; main measured 64,098): the eight components'
+// arrival fades (QueueDock, PermissionPrompt, PlanApproval, Alert, AttentionCard, ConversationFind, PreviewBar, PaneHeader) are part of the
+// experience, and all share one ouro-arrive class in ouro-base, which already saved 94 bytes of the 318 the separate strings cost.
+const CSS_CEILINGS = { voyage: 63200, docs: 64304, docsPage: 43900, docsShell: 32700 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
