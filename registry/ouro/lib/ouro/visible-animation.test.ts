@@ -54,6 +54,31 @@ describe("visibleAnimation", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("checks only the icons under what changed, once a frame however many batches of changes the frame holds", async () => {
+    const icons = render(`${"<div><svg></svg></div>".repeat(39)}<div id="a"><svg></svg></div>`);
+    const elsewhere = document.createElement("div");
+    document.body.append(elsewhere);
+    cleanups.push(() => elsewhere.remove());
+    await frames();
+    const check = vi.spyOn(Element.prototype, "checkVisibility");
+        for (let i = 0; i < 5; i++) {
+      elsewhere.append(document.createElement("p"));
+      await Promise.resolve();
+    }
+    await frames();
+    expect(check).not.toHaveBeenCalled();
+    const a = host.querySelector<HTMLElement>("#a")!;
+    for (let i = 0; i < 5; i++) {
+      a.style.opacity = i % 2 ? "1" : "0";
+      await Promise.resolve();
+    }
+    a.style.opacity = "0";
+    await frames();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(running(icons.at(-1)!)).toBe(false);
+    expect(running(icons[0]!)).toBe(true);
+  });
+
   it("keeps closed details still, except their shown summary, and resumes on open", async () => {
     const [summary, content, direct] = render("<details><summary><svg></svg>More</summary><div><svg></svg></div><svg></svg></details>");
     await frames();
