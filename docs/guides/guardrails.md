@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.832 ourostack/ouro-ui/ouro-source-rules#v1.3.832
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.854 ourostack/ouro-ui/ouro-source-rules#v1.3.854
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -400,7 +400,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.832
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.854
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -484,7 +484,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.832
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.854
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -494,7 +494,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.832
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.854
         with:
           merge: "true"
 ```
@@ -514,7 +514,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.832
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.854
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -595,10 +595,22 @@ Fix the findings that fail first, so a session is spent on the task and not on a
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.832
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.854
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
+
+For what a probe can't count, the critic has a vision model watch a screen recording, or a folder of frames, against [Ouro's principles for judging a screen](design-craft.md#judge-a-screen), and cite the frames behind each defect it finds.[^feel-critic] It runs beside a pull request's checks and posts what it finds; it never gates.[^feel-critic] Given a file of expected defects, it also reports how many it caught.[^feel-critic-recall] On frames from flow-review's made-up Lantern Bakery demo, one of its findings read:
+
+```text
+layout-jump, s1-f005,s1-f006: Pickup line jumps again after everything has settled.
+'Collect at the blue door on Wick Lane.' drops from about y=530 to about y=564,
+with no visible cause. Fix: settle the layout once.
+```
+
+```sh
+node feel/critic/critic.mts recording.mov --every 2 --out critic --note "what the app is"
+```
 
 ## The first-run harness
 
@@ -862,6 +874,8 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^first-run-windows-firewall]: test:scripts/check/first-run-windows.test.mts::first-run harness on Windows > holds the network with Windows Firewall's outbound rules, turns the firewall on for the hold, and puts it back verify:testExists(scripts/check/first-run-windows.test.mts::first-run harness on Windows > holds the network with Windows Firewall's outbound rules, turns the firewall on for the hold, and puts it back)
 [^first-run-windows-login]: test:scripts/check/first-run-windows.test.mts::first-run harness on Windows > lists the Run keys and the Startup folder as login items, which leftovers reads verify:testExists(scripts/check/first-run-windows.test.mts::first-run harness on Windows > lists the Run keys and the Startup folder as login items, which leftovers reads)
 [^first-run-windows-proof]: .github/workflows/first-run-windows.yml; scripts/check/first-run-windows/proof.mts verify:fileLine(.github/workflows/first-run-windows.yml, /^    runs-on: windows-latest$/) verify:fileLine(scripts/check/first-run-windows/proof.mts, /expect\("blank after dismiss", !blank\.ok && caught\?\.ok === false/)
+[^feel-critic]: feel/README.md verify:fileLine(feel/README.md, /a vision model reviews a screen recording, or a folder of frames/) verify:fileLine(feel/README.md, /It stays off the merge path\./) verify:fileLine(feel/README.md, /only the deterministic checks gate/)
+[^feel-critic-recall]: feel/README.md verify:fileLine(feel/README.md, /reports recall/) verify:testExists(scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed)
 [^feel-probe]: test:scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is verify:testExists(scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is)
 [^first-run-sso-stand-in]: test:scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > the stand-in holds the silent sign-in unanswered, passes the sign-in page, and leaves a client with no ALPN alone verify:testExists(scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > the stand-in holds the silent sign-in unanswered, passes the sign-in page, and leaves a client with no ALPN alone)
 [^first-run-sso-lift]: test:scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > on a made-up Mac > plays the extension until lifted: trusted, pointed at, read through, then all put back and its keys gone verify:testExists(scripts/check/first-run-sso.test.mts::first-run harness: a managed Mac's SSO extension > on a made-up Mac > plays the extension until lifted: trusted, pointed at, read through, then all put back and its keys gone)

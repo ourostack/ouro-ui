@@ -261,7 +261,7 @@ export function Alert(props: AlertProps): JSX.Element {
       data-ouro="alert"
       data-tone={tone}
       className={cn(
-        "box-border flex w-full items-start gap-3 rounded-ouro-lg border-0 p-4 text-foreground forced-colors:outline forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]",
+        "box-border flex w-full items-start gap-3 rounded-ouro-lg border-0 p-4 text-foreground forced-colors:outline forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText] ouro-arrive",
         tones[tone].root,
         className,
       )}
