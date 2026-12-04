@@ -1609,12 +1609,20 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
           case "$EVENT" in
-            # The pull request's own commits: what its head adds to the base branch as it stands now.
-            pull_request) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" ;;
+            # The pull request's own commits: what its head adds to the base branch as it stands now. A coding agent's
+            # branch (copilot/*) is the agent's working copy: its commits are squashed to the maintainer's before it
+            # queues, and the merge queue's check below fails anything that would still credit an AI tool, so here a
+            # finding warns, and the agent's run goes on to the tests it needs to see.
+            pull_request)
+              case "$HEAD_REF" in
+                copilot/*) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" || echo "::warning title=Agent branch::These commits credit an AI tool. Squash them to the maintainer's before this pull request queues; the merge queue fails them otherwise." ;;
+                *) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" ;;
+              esac ;;
             # The squash commits the queue will put on main.
             merge_group) node scripts/attribution.mjs "$QUEUE_BASE" "$QUEUE_HEAD" ;;
             # A push to main and a dispatched run add no commit the queue did not check.
