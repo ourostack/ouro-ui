@@ -1,0 +1,402 @@
+// The Ouro Feel critic: a vision model reviews a recording's frames against Ouro's own design craft ("Judge a screen" in
+// docs/guides/design-craft.md) and the defect classes in classes.json. It finds what no measure names yet; each class it
+// confirms gets a deterministic Ouro Feel check (the class's `detector`), so the model only hunts for classes nothing
+// guards. It never gates a merge: it takes minutes, so it runs beside a pull request's checks and posts what it finds.
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export interface DefectClass {
+  id: string;
+  title: string;
+  ask: string;
+  /** The deterministic check that guards the class, or null while nothing does. */
+  detector: string | null;
+}
+
+export interface Frame {
+  id: string;
+  source: string;
+  input: string;
+  file: string;
+  atMs: number | null;
+}
+
+export interface Finding {
+  flow: string;
+  step: string;
+  check: "critic";
+  pass: false;
+  class: string;
+  suggestedClass?: string;
+  title: string;
+  measured: string;
+  evidence: string;
+  frame: number;
+  frameAtMs?: number;
+  frames: string[];
+  fix?: string;
+  confidence?: number;
+  detector?: string;
+}
+
+interface Item {
+  class?: unknown;
+  title?: unknown;
+  frames?: unknown;
+  observation?: unknown;
+  fix?: unknown;
+  confidence?: unknown;
+  suggestedClass?: unknown;
+}
+
+export interface Expectation {
+  id: string;
+  text: string;
+}
+
+interface Answer {
+  id?: unknown;
+  findings?: unknown;
+  note?: unknown;
+}
+
+export type Model = (call: { prompt: string; images: string[]; cmd?: string | undefined; model?: string | undefined }) => Promise<string>;
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+export const CLASSES = (JSON.parse(readFileSync(join(here, "classes.json"), "utf8")) as { schema: string; classes: DefectClass[] });
+const CLASS_IDS = new Set(CLASSES.classes.map((c) => c.id));
+const VIDEO = /\.(mov|mp4|m4v|webm|mkv)$/i;
+const IMAGE = /\.(jpe?g|png|webp)$/i;
+const GUIDE = join(here, "../../docs/guides/design-craft.md");
+
+/** Ouro's own principles for judging a screen, read from the design-craft guide, so there is one rubric. */
+export function principles(guide = GUIDE): string {
+  const text = readFileSync(guide, "utf8");
+  const start = text.indexOf("## Judge a screen");
+  const end = text.indexOf("\n## ", start + 1);
+  if (start < 0) throw new Error(`${guide} has no "Judge a screen" section; the critic reads its principles from there`);
+  return text
+    .slice(start, end < 0 ? undefined : end)
+    .replace(/\[\^[^\]]+\]/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .trim();
+}
+
+/** Frames from each input: a video is sampled every `everyMs`; a folder's images are taken in name order. */
+export function collectFrames(inputs: string[], framesDir: string, { everyMs = 1500, width = 1600, ffmpeg = "ffmpeg" } = {}): Frame[] {
+  rmSync(framesDir, { recursive: true, force: true });
+  mkdirSync(framesDir, { recursive: true });
+  const frames: Frame[] = [];
+  inputs.forEach((input, i) => {
+    const source = `s${i + 1}`;
+    if (statSync(input).isDirectory()) {
+      readdirSync(input)
+        .filter((f) => IMAGE.test(f))
+        .sort()
+        .forEach((f, n) => frames.push({ id: `${source}-f${String(n + 1).padStart(3, "0")}`, source, input, file: join(input, f), atMs: null }));
+    } else if (VIDEO.test(input)) {
+      const pattern = join(framesDir, `${source}-f%03d.jpg`);
+      const r = spawnSync(ffmpeg, ["-v", "error", "-y", "-i", input, "-vf", `fps=1000/${everyMs},scale='min(${width},iw)':-2`, "-q:v", "3", pattern], { encoding: "utf8" });
+      if (r.status !== 0) throw new Error(`ffmpeg could not read ${input}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}`);
+      readdirSync(framesDir)
+        .filter((f) => f.startsWith(`${source}-f`))
+        .sort()
+        .forEach((f, n) => frames.push({ id: f.replace(/\.jpg$/, ""), source, input, file: join(framesDir, f), atMs: n * everyMs }));
+    } else throw new Error(`${input} is not a video (${VIDEO.source}) or a folder of images`);
+  });
+  if (!frames.length) throw new Error("no frames to review");
+  return frames;
+}
+
+/** Ordered batches per source; each repeats the last frame of the one before, so a transition on a seam is seen whole. */
+export function batchFrames(frames: Frame[], size = 8): Frame[][] {
+  if (!Number.isInteger(size) || size < 2) throw new Error(`--batch must be a whole number of at least 2, not ${size}`);
+  const out: Frame[][] = [];
+  for (const source of [...new Set(frames.map((f) => f.source))]) {
+    const mine = frames.filter((f) => f.source === source);
+    for (let at = 0; at < mine.length; at += size - 1) {
+      out.push(mine.slice(at, at + size));
+      if (at + size >= mine.length) break;
+    }
+  }
+  return out;
+}
+
+export function promptFor(batch: Frame[], { note, craft = principles() }: { note?: string | undefined; craft?: string } = {}): string {
+  const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}`).join("\n");
+  const list = batch.map((f, i) => `${i + 1}. ${f.id}${f.atMs === null ? "" : ` (${(f.atMs / 1000).toFixed(1)} s)`}`).join("\n");
+  return `You are a design critic reviewing ordered frames from a screen recording of an app, as a person who made the Mac and the iPhone would. Look at every attached image, in order:
+${list}
+${note ? `\nContext: ${note}\n` : ""}
+Judge by Ouro's design craft:
+
+${craft}
+
+Start from what the person was trying to do, and ask whether the screen made it easy. The incumbent's shape (the platform's own app for the job) is the starting point: where the app departs from it, the departure has to earn its place.
+
+Report every distinct visual, layout, motion, information-architecture or interaction defect you can see, small ones too. Compare frames to catch what changes between them (things that jump, vanish, pop in, or lag). Use these classes; use "other" with a "suggestedClass" only when none fits:
+${classes}
+
+Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "<short>", "frames": ["<frame id>", ...], "observation": "<what is wrong, with positions or text you read>", "fix": "<what a good app does>", "confidence": 0 to 1}. One item per distinct defect; cite only frame ids from the list; say only what you can see.`;
+}
+
+/** The model's items from its text: a JSON array, bare or fenced, the last one in the text. */
+export function parseItems(text: string): unknown[] | null {
+  const fenced = [...String(text).matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1] ?? "");
+  for (const candidate of [...fenced.reverse(), String(text)]) {
+    const start = candidate.indexOf("[");
+    const end = candidate.lastIndexOf("]");
+    if (start < 0 || end < start) continue;
+    const body = candidate.slice(start, end + 1);
+    // The Copilot CLI hard-wraps its output, which puts line breaks inside strings; a break is a space.
+    for (const attempt of [body, body.replace(/\s*\n\s*/g, " ")]) {
+      try {
+        const v: unknown = JSON.parse(attempt);
+        if (Array.isArray(v)) return v;
+      } catch {
+        /* try the next */
+      }
+    }
+  }
+  return null;
+}
+
+/** Runs the model once: `cmd` (a shell command; the prompt on stdin, the image paths in OURO_FEEL_CRITIC_IMAGES) or the Copilot CLI. */
+export const runModel: Model = ({ prompt, images, cmd, model }) =>
+  new Promise((done, fail) => {
+    const timeoutMs = 600000;
+    const env = { ...process.env, OURO_FEEL_CRITIC_IMAGES: images.join("\n") };
+    const child = cmd
+      ? spawn(cmd, { shell: true, env, stdio: ["pipe", "pipe", "pipe"] })
+      : spawn(process.env["OURO_FEEL_COPILOT"] ?? "copilot", ["-p", prompt, "-s", "--no-ask-user", "--available-tools", "", ...(model ? ["--model", model] : []), ...images.flatMap((p) => ["--attachment", p])], { env, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      fail(new Error(`the model took over ${timeoutMs / 1000} s`));
+    }, timeoutMs);
+    child.stdout?.on("data", (d) => {
+      out += d;
+    });
+    child.stderr?.on("data", (d) => {
+      err += d;
+    });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      fail(e);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) done(out);
+      else fail(new Error(`the model command exited ${code}: ${err.trim().split("\n").pop()}`));
+    });
+    if (cmd) {
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(prompt);
+    }
+  });
+
+/** Turns the model's items into findings, dropping (and counting) any that cite frames not in the batch or an unknown class. */
+export function toFindings(items: unknown[], batch: Frame[], { flow = "recording" } = {}): { findings: Finding[]; rejected: number } {
+  const byId = new Map(batch.map((f) => [f.id, f]));
+  const findings: Finding[] = [];
+  let rejected = 0;
+  for (const raw of items) {
+    const it = (raw ?? {}) as Item;
+    const frames = (Array.isArray(it.frames) ? it.frames : []).filter((id): id is string => typeof id === "string" && byId.has(id));
+    const cls = typeof it.class === "string" && (CLASS_IDS.has(it.class) || it.class === "other") ? it.class : null;
+    const first = frames[0] === undefined ? undefined : byId.get(frames[0]);
+    if (!cls || !first || typeof it.observation !== "string" || !it.observation.trim()) {
+      rejected++;
+      continue;
+    }
+    const known = CLASSES.classes.find((c) => c.id === cls);
+    findings.push({
+      flow,
+      step: frames.join(","),
+      check: "critic",
+      pass: false,
+      class: cls,
+      ...(cls === "other" && it.suggestedClass ? { suggestedClass: String(it.suggestedClass) } : {}),
+      title: String(it.title ?? known?.title ?? cls),
+      measured: it.observation.trim(),
+      evidence: first.file,
+      frame: Number(first.id.match(/(\d+)$/)?.[1] ?? 0),
+      ...(first.atMs === null ? {} : { frameAtMs: first.atMs }),
+      frames,
+      ...(it.fix ? { fix: String(it.fix) } : {}),
+      ...(typeof it.confidence === "number" ? { confidence: it.confidence } : {}),
+      ...(known?.detector ? { detector: known.detector } : {}),
+    });
+  }
+  return { findings, rejected };
+}
+
+/** The prompt that asks a model which findings cover each expectation; it judges from the findings' words, strictly. */
+export function matchPrompt(findings: Finding[], expectations: Expectation[]): string {
+  const f = findings.map((x, i) => `${i + 1}. [${x.class}] ${x.title}: ${x.measured}`).join("\n");
+  const e = expectations.map((x) => `- ${x.id}: ${x.text}`).join("\n");
+  return `A critic wrote the numbered findings below. For each expected defect, say which findings describe that same defect. A finding covers an expectation only when it names the defect itself, in its own words; a related or neighbouring defect does not count, and an expectation nothing covers gets an empty list. Answer with only a JSON array: [{"id": "<expectation id>", "findings": [numbers], "note": "<why, in a few words>"}], one item per expectation.
+
+Expected defects:
+${e}
+
+Findings:
+${f}`;
+}
+
+/** Recall against an expectation list, from a model's answer to matchPrompt. */
+export function recall(findings: Finding[], expectations: Expectation[], answer: unknown[] | null) {
+  const byId = new Map((answer ?? []).map((a) => (a ?? {}) as Answer).filter((a) => typeof a.id === "string").map((a) => [a.id as string, a]));
+  const used = new Set<number>();
+  const results = expectations.map((e) => {
+    const said = byId.get(e.id)?.findings;
+    const nums = (Array.isArray(said) ? said : []).map((n) => (typeof n === "string" && /^\d+$/.test(n) ? Number(n) : n)).filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= findings.length);
+    nums.forEach((n) => used.add(n));
+    return { id: e.id, text: e.text, found: nums.length > 0, by: nums.map((n) => findings[n - 1]?.step ?? ""), findings: nums, note: byId.get(e.id)?.note };
+  });
+  const found = results.filter((r) => r.found).length;
+  return { expected: results.length, found, recall: results.length ? found / results.length : 1, missed: results.filter((r) => !r.found), unmatchedFindings: findings.length - used.size, results };
+}
+
+export interface CritiqueOptions {
+  inputs: string[];
+  out?: string;
+  everyMs?: number;
+  batchSize?: number;
+  cmd?: string | undefined;
+  model?: string | undefined;
+  note?: string | undefined;
+  expect?: Expectation[] | undefined;
+  concurrency?: number;
+  flow?: string | undefined;
+  models?: Model;
+}
+
+/** A batch whose every item was rejected got no usable answer, so it can't read as clean. */
+function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
+  return r.findings.length === 0 && r.rejected > 0 ? { ...r, batch, error: `${r.rejected} items cited no frame shown or no listed class` } : { ...r, batch };
+}
+
+/** Reviews inputs end to end and writes the critic's files to `out`. */
+export async function critique({ inputs, out = "critic", everyMs, batchSize = 8, cmd, model, note, expect, concurrency = 3, flow, models = runModel }: CritiqueOptions) {
+  mkdirSync(out, { recursive: true });
+  const frames = collectFrames(inputs, join(out, "frames"), everyMs === undefined ? {} : { everyMs });
+  const craft = principles();
+  const batches = batchFrames(frames, batchSize);
+  const results: { findings: Finding[]; rejected: number; error?: string; batch: number }[] = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, batches.length) }, async () => {
+      while (next < batches.length) {
+        const i = next++;
+        const batch = batches[i] ?? [];
+        try {
+          const text = await models({ prompt: promptFor(batch, { note, craft }), images: batch.map((f) => resolve(f.file)), cmd, model });
+          mkdirSync(join(out, "raw"), { recursive: true });
+          writeFileSync(join(out, "raw", `batch-${String(i + 1).padStart(2, "0")}.txt`), text);
+          const items = parseItems(text);
+          results[i] = items ? answered(toFindings(items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), i) : { findings: [], rejected: 0, error: "the model did not answer with a JSON array", batch: i };
+        } catch (e) {
+          results[i] = { findings: [], rejected: 0, error: (e as Error).message, batch: i };
+        }
+      }
+    }),
+  );
+  const findings = results.flatMap((r) => r.findings);
+  const errors: { batch: number | null; frames: string[]; error: string }[] = results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []));
+  const rel = (p: string) => relative(out, p);
+  let scored: ReturnType<typeof recall> | null = null;
+  if (expect && !findings.length) scored = recall([], expect, null);
+  else if (expect) {
+    try {
+      scored = recall(findings, expect, parseItems(await models({ prompt: matchPrompt(findings, expect), images: [], cmd, model })));
+    } catch (e) {
+      errors.push({ batch: null, frames: [], error: `matching expectations: ${(e as Error).message}` });
+    }
+  }
+  const report = {
+    schema: "ouro-feel-critic/0",
+    classes: CLASSES.schema,
+    frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs })),
+    batches: batches.length,
+    findings: findings.length,
+    rejected: results.reduce((n, r) => n + r.rejected, 0),
+    incomplete: errors.length > 0,
+    errors,
+    byClass: Object.fromEntries([...new Set(findings.map((f) => f.class))].sort().map((c) => [c, findings.filter((f) => f.class === c).length])),
+    unguarded: [...new Set(findings.filter((f) => !f.detector).map((f) => f.class))].sort(),
+    ...(scored ? { recall: scored } : {}),
+  };
+  writeFileSync(join(out, "critic-findings.jsonl"), findings.map((f) => `${JSON.stringify({ ...f, evidence: rel(f.evidence) })}\n`).join(""));
+  writeFileSync(join(out, "critic-report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(join(out, "critic-summary.md"), summary(report, findings));
+  return { report, findings };
+}
+
+function summary(report: { findings: number; frames: unknown[]; incomplete: boolean; errors: { error: string }[]; batches: number; recall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
+  const lines = [`# Critic: ${report.findings} findings from ${report.frames.length} frames`, ""];
+  if (report.incomplete) lines.push(`**Incomplete:** ${report.errors.length} of ${report.batches} batches got no usable answer (${report.errors.map((e) => e.error).join("; ")}). This is not a clean review.`, "");
+  if (report.recall) lines.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected} (${(report.recall.recall * 100).toFixed(0)}%); ${report.recall.unmatchedFindings} findings matched no expectation. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
+  if (report.unguarded.length) lines.push(`Classes no deterministic check guards yet: ${report.unguarded.join(", ")}.`, "");
+  for (const f of findings) lines.push(`- **${f.class}**, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
+  return `${lines.join("\n")}\n`;
+}
+
+const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text]
+exit: 0 nothing found, 1 findings, 2 bad input, 3 a batch got no usable answer`;
+
+/** The command line: `node feel/critic/critic.mts`. Returns the exit code. */
+export async function main(argv: string[], models: Model = runModel): Promise<number> {
+  const flags: Record<string, string> = {};
+  const inputs: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] ?? "";
+    if (a.startsWith("--")) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) {
+        console.error(`--${a.slice(2)} needs a value.\n${USAGE}`);
+        return 2;
+      }
+      flags[a.slice(2)] = v;
+      i++;
+    }
+    else inputs.push(a);
+  }
+  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note"].includes(f));
+  if (!inputs.length || bad.length) {
+    console.error(bad.length ? `unknown flag --${bad[0]}.\n${USAGE}` : `Name a recording or a folder of frames to review.\n${USAGE}`);
+    return 2;
+  }
+  const every = flags["every"] === undefined ? 1 : Number(flags["every"]);
+  if (!(every > 0)) {
+    console.error(`--every must be a number of seconds above 0.\n${USAGE}`);
+    return 2;
+  }
+  try {
+    const { report } = await critique({
+      inputs,
+      out: flags["out"] ?? "critic",
+      ...(flags["every"] ? { everyMs: Number(flags["every"]) * 1000 } : {}),
+      ...(flags["batch"] ? { batchSize: Number(flags["batch"]) } : {}),
+      model: flags["model"],
+      cmd: flags["cmd"],
+      note: flags["note"],
+      expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
+      models,
+    });
+    console.log(`${report.findings} findings from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; recall ${report.recall.found} of ${report.recall.expected}` : ""}`);
+    if (report.incomplete) {
+      console.error(`Incomplete: ${report.errors.length} batches got no usable answer. Run again, or check --model and --cmd.`);
+      return 3;
+    }
+    return report.findings ? 1 : 0;
+  } catch (e) {
+    console.error(`${(e as Error).message}\n${USAGE}`);
+    return 2;
+  }
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = await main(process.argv.slice(2));
