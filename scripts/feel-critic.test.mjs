@@ -142,3 +142,33 @@ test('frames are judged per Place against that Place\'s own picture', () => {
   assert.deepEqual([...groups].map(([p, g]) => [p, g.map((f) => f.id)]), [['mail', ['s1-f001']], ['chat', ['s1-f002']], ['other', ['s1-f003']]]);
   assert.match(promptFor(frames, { reference: { images: ['ref/place-mail.png'] }, place: 'mail' }), /shows the mail Place/);
 });
+
+test('a run with Place pictures tags frames, judges each Place against its own picture, and flags frames left unplaced', async () => {
+  const dir = scratchDir('critic-places');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames, { recursive: true });
+  for (const n of ['a', 'b', 'c']) fs.writeFileSync(path.join(frames, `${n}.png`), 'x');
+  const ref = path.join(dir, 'ref');
+  fs.mkdirSync(ref);
+  for (const n of ['place-mail.png', 'place-chat.png']) fs.writeFileSync(path.join(ref, n), 'x');
+  const calls = [];
+  const models = async ({ prompt, images }) => {
+    calls.push({ prompt, images });
+    if (prompt.includes('Say which Place')) return JSON.stringify([{ frame: 's1-f001', place: 'mail' }, { frame: 's1-f002', place: 'chat' }]);
+    return '[]';
+  };
+  const rulesRef = { images: [path.join(ref, 'place-mail.png'), path.join(ref, 'place-chat.png')], rules: 'Never a dot.' };
+  const { report } = await critique({ inputs: [frames], out: path.join(dir, 'out'), reference: rulesRef, models });
+  const judged = calls.filter((c) => !c.prompt.includes('Say which Place'));
+  assert.ok(judged.some((c) => c.images[0].endsWith('place-mail.png') && c.images.length === 2 && /shows the mail Place/.test(c.prompt) && /Never a dot/.test(c.prompt)));
+  assert.ok(judged.some((c) => c.images[0].endsWith('place-chat.png')));
+  assert.ok(judged.some((c) => /Never a dot/.test(c.prompt) && !/shows the/.test(c.prompt)), 'unplaced frames keep the rules');
+  assert.equal(report.incomplete, true);
+  assert.ok(report.errors.some((e) => /named no Place/.test(e.error)));
+});
+
+test('a worker count of 0, or a confidence that is not a number, is bad input', async () => {
+  assert.equal(await main(['frames', '--workers', '0']), 2);
+  assert.equal(await main(['frames', '--min-confidence', 'abc']), 2);
+  assert.equal(await main(['frames', '--rules', 'r.txt']), 2);
+});

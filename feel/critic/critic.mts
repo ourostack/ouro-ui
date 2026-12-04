@@ -173,13 +173,14 @@ export function groupByPlace(frames: Frame[], items: unknown[], places: string[]
 
 export function promptFor(batch: Frame[], { note, craft = principles(), reference, place }: { note?: string | undefined; craft?: string; reference?: Reference | undefined; place?: string | undefined } = {}): string {
   const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}`).join("\n");
+  const rules = reference?.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : "";
   const refs = reference?.images.length
-    ? `\nThe first ${reference.images.length} attached images (${reference.images.map((f, i) => `R${i + 1} ${basename(f)}`).join(", ")}) are the approved design, not frames to review. A frame that departs from them is a defect; never cite R images as frames.${place ? `\nEvery frame below shows the ${place} Place. Set each frame beside the approved picture of it and say what differs: what is where, what is missing, what takes the space, how things are grouped and labelled.` : ""}${reference.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : ""}`
+    ? `\nThe first ${reference.images.length} attached images (${reference.images.map((f, i) => `R${i + 1} ${basename(f)}`).join(", ")}) are the approved design, not frames to review. A frame that departs from them is a defect; never cite R images as frames.${place ? `\nEvery frame below shows the ${place} Place. Set each frame beside the approved picture of it and say what differs: what is where, what is missing, what takes the space, how things are grouped and labelled.` : ""}`
     : "";
   const list = batch.map((f, i) => `${i + 1}. ${f.id}${f.atMs === null ? "" : ` (${(f.atMs / 1000).toFixed(1)} s)`}`).join("\n");
   return `You are a design critic reviewing ordered frames from a screen recording of an app, as a person who made the Mac and the iPhone would. Look at every attached image, in order:
 ${list}
-${note ? `\nContext: ${note}\n` : ""}${refs}
+${note ? `\nContext: ${note}\n` : ""}${refs}${rules}
 Judge by Ouro's design craft:
 
 ${craft}
@@ -351,7 +352,7 @@ export function settle(findings: Finding[], minConfidence = 0.5): { kept: Findin
       continue;
     }
     const n = (id: string) => Number(id.split("-f")[1]);
-    const twin = kept.find((k) => k.class === f.class && source(k) === source(f) && k.frames.some((a) => f.frames.some((b) => Math.abs(n(a) - n(b)) <= 1)));
+    const twin = kept.find((k) => k.class !== "other" && k.class === f.class && source(k) === source(f) && k.frames.some((a) => f.frames.some((b) => Math.abs(n(a) - n(b)) <= 1)));
     if (twin) {
       twin.frames = [...new Set([...twin.frames, ...f.frames])];
       merged++;
@@ -395,15 +396,19 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
           const i = t++;
           const b = tagBatches[i] ?? [];
           const r = await call(placePrompt(b, placeNames), b.map((f) => resolve(f.file)), `places-${String(i + 1).padStart(2, "0")}.txt`);
-          if ("items" in r) tagged.push(...r.items);
-          else placeErrors.push({ batch: null, frames: b.map((f) => f.id), error: `placing frames: ${r.error}` });
+          if ("items" in r) {
+            tagged.push(...r.items);
+            const placed = new Set(r.items.map((it) => (it as { frame?: unknown })?.frame));
+            const unplaced = b.filter((f) => !placed.has(f.id));
+            if (unplaced.length) placeErrors.push({ batch: null, frames: unplaced.map((f) => f.id), error: "placing frames: the model named no Place for these frames, so they were judged without a Place picture" });
+          } else placeErrors.push({ batch: null, frames: b.map((f) => f.id), error: `placing frames: ${r.error}` });
         }
       }),
     );
     jobs = [...groupByPlace(frames, tagged, placeNames)].flatMap(([place, group]) =>
       batchFrames(group, batchSize).map((batch) => {
         const picture = split.places.get(place);
-        return { batch, place: picture ? place : undefined, reference: split.general && picture ? { ...split.general, images: [...split.general.images, picture] } : picture ? { images: [picture] } : split.general };
+        return { batch, place: picture ? place : undefined, reference: split.general && picture ? { ...split.general, images: [...split.general.images, picture] } : split.general };
       }),
     );
   } else jobs = batchFrames(frames, batchSize).map((batch) => ({ batch, reference }));
@@ -496,14 +501,26 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
     console.error(`--every must be a number of seconds above 0.\n${USAGE}`);
     return 2;
   }
+  const ranges: [string, number, number, boolean][] = [["workers", 1, 64, true], ["timeout", 1, 3600, false], ["tries", 1, 10, true], ["scene", 0, 1, false], ["min-confidence", 0, 1, false]];
+  for (const [name, lo, hi, whole] of ranges) {
+    const v = flags[name];
+    if (v !== undefined && !(Number(v) >= lo && Number(v) <= hi && (!whole || Number.isInteger(Number(v))))) {
+      console.error(`--${name} must be ${whole ? "a whole number" : "a number"} from ${lo} to ${hi}.\n${USAGE}`);
+      return 2;
+    }
+  }
+  if (flags["rules"] && !flags["reference"]) {
+    console.error(`--rules goes with --reference.\n${USAGE}`);
+    return 2;
+  }
   try {
     const { report } = await critique({
       inputs,
       out: flags["out"] ?? "critic",
       ...(flags["every"] ? { everyMs: Number(flags["every"]) * 1000 } : {}),
       ...(flags["batch"] ? { batchSize: Number(flags["batch"]) } : {}),
-      ...(flags["scene"] ? { scene: Number(flags["scene"]) } : {}),
-      ...(flags["min-confidence"] ? { minConfidence: Number(flags["min-confidence"]) } : {}),
+      ...(flags["scene"] !== undefined ? { scene: Number(flags["scene"]) } : {}),
+      ...(flags["min-confidence"] !== undefined ? { minConfidence: Number(flags["min-confidence"]) } : {}),
       ...(flags["workers"] ? { concurrency: Number(flags["workers"]) } : {}),
       ...(flags["timeout"] ? { timeoutS: Number(flags["timeout"]) } : {}),
       ...(flags["tries"] ? { attempts: Number(flags["tries"]) } : {}),
