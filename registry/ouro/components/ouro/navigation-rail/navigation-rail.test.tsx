@@ -937,7 +937,7 @@ describe("NavigationRail labels", () => {
     for (const [index, label] of labels.entries()) {
       const word = label.textContent;
       // Nothing runs past the label's edge, where it would be cut off mid-letter.
-      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+      expect(label.scrollWidth, `"${word}" at ${getComputedStyle(label).fontSize}, ${label.getBoundingClientRect().width}px of ${label.clientWidth}px in ${getComputedStyle(label).fontFamily}`).toBeLessThanOrEqual(label.clientWidth);
       const size = parseFloat(getComputedStyle(label).fontSize);
       if (squeezed.includes(word)) {
         expect(size).toBe(small);
