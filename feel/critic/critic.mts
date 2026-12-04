@@ -84,8 +84,8 @@ export function principles(guide = GUIDE): string {
     .trim();
 }
 
-/** Frames from each input: a video is sampled every `everyMs`; a folder's images are taken in name order. */
-export function collectFrames(inputs: string[], framesDir: string, { everyMs = 1500, width = 1600, ffmpeg = "ffmpeg" } = {}): Frame[] {
+/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; a folder's images are taken in name order. */
+export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2000, scene = 0.02, width = 1600, ffmpeg = "ffmpeg" } = {}): Frame[] {
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
   const frames: Frame[] = [];
@@ -98,12 +98,15 @@ export function collectFrames(inputs: string[], framesDir: string, { everyMs = 1
         .forEach((f, n) => frames.push({ id: `${source}-f${String(n + 1).padStart(3, "0")}`, source, input, file: join(input, f), atMs: null }));
     } else if (VIDEO.test(input)) {
       const pattern = join(framesDir, `${source}-f%03d.jpg`);
-      const r = spawnSync(ffmpeg, ["-v", "error", "-y", "-i", input, "-vf", `fps=1000/${everyMs},scale='min(${width},iw)':-2`, "-q:v", "3", pattern], { encoding: "utf8" });
+      const gap = everyMs / 1000;
+      const pick = scene > 0 ? `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${gap})+gt(scene,${scene})*gte(t-prev_selected_t,0.25)',showinfo` : `fps=1000/${everyMs},showinfo`;
+      const r = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "info", "-y", "-i", input, "-vf", `${pick},scale='min(${width},iw)':-2`, "-fps_mode", "vfr", "-q:v", "3", pattern], { encoding: "utf8", maxBuffer: 1 << 28 });
       if (r.status !== 0) throw new Error(`ffmpeg could not read ${input}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}`);
+      const times = [...(r.stderr ?? "").matchAll(/showinfo.*?pts_time:\s*([0-9.]+)/g)].map((m) => Math.round(Number(m[1]) * 1000));
       readdirSync(framesDir)
         .filter((f) => f.startsWith(`${source}-f`))
         .sort()
-        .forEach((f, n) => frames.push({ id: f.replace(/\.jpg$/, ""), source, input, file: join(framesDir, f), atMs: n * everyMs }));
+        .forEach((f, n) => frames.push({ id: f.replace(/\.jpg$/, ""), source, input, file: join(framesDir, f), atMs: times[n] ?? n * everyMs }));
     } else throw new Error(`${input} is not a video (${VIDEO.source}) or a folder of images`);
   });
   if (!frames.length) throw new Error("no frames to review");
@@ -274,6 +277,10 @@ export interface CritiqueOptions {
   inputs: string[];
   out?: string;
   everyMs?: number;
+  /** Change between frames (0 to 1) that keeps a frame; 0 samples at a fixed rate. */
+  scene?: number;
+  /** Findings the model is less sure of than this (0 to 1) are set aside and counted. */
+  minConfidence?: number;
   batchSize?: number;
   cmd?: string | undefined;
   model?: string | undefined;
@@ -294,10 +301,32 @@ function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
   return r.findings.length === 0 && r.rejected > 0 ? { ...r, batch, error: `${r.rejected} items cited no frame shown or no listed class` } : { ...r, batch };
 }
 
+/** One finding per defect: the same class on the same or neighbouring frames of one recording is one finding (kept at its best confidence), and findings below `minConfidence` are set aside. */
+export function settle(findings: Finding[], minConfidence = 0.5): { kept: Finding[]; merged: number; lowConfidence: number } {
+  const source = (f: Finding) => f.frames[0]?.split("-")[0] ?? "";
+  const ranked = [...findings].sort((a, b) => (b.confidence ?? 1) - (a.confidence ?? 1));
+  const kept: Finding[] = [];
+  let merged = 0;
+  let lowConfidence = 0;
+  for (const f of ranked) {
+    if ((f.confidence ?? 1) < minConfidence) {
+      lowConfidence++;
+      continue;
+    }
+    const n = (id: string) => Number(id.split("-f")[1]);
+    const twin = kept.find((k) => k.class === f.class && source(k) === source(f) && k.frames.some((a) => f.frames.some((b) => Math.abs(n(a) - n(b)) <= 1)));
+    if (twin) {
+      twin.frames = [...new Set([...twin.frames, ...f.frames])];
+      merged++;
+    } else kept.push({ ...f, frames: [...f.frames] });
+  }
+  return { kept: kept.sort((a, b) => a.frame - b.frame), merged, lowConfidence };
+}
+
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, batchSize = 8, cmd, model, note, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
-  const frames = collectFrames(inputs, join(out, "frames"), everyMs === undefined ? {} : { everyMs });
+  const frames = collectFrames(inputs, join(out, "frames"), { ...(everyMs === undefined ? {} : { everyMs }), ...(scene === undefined ? {} : { scene }) });
   const craft = principles();
   const batches = batchFrames(frames, batchSize);
   const results: { findings: Finding[]; rejected: number; error?: string; batch: number }[] = [];
@@ -329,7 +358,8 @@ export async function critique({ inputs, out = "critic", everyMs, batchSize = 8,
       }
     }),
   );
-  const findings = results.flatMap((r) => r.findings);
+  const settled = settle(results.flatMap((r) => r.findings), minConfidence);
+  const findings = settled.kept;
   const errors: { batch: number | null; frames: string[]; error: string }[] = results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []));
   const rel = (p: string) => relative(out, p);
   let scored: ReturnType<typeof recall> | null = null;
@@ -347,6 +377,8 @@ export async function critique({ inputs, out = "critic", everyMs, batchSize = 8,
     frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs })),
     batches: batches.length,
     findings: findings.length,
+    merged: settled.merged,
+    lowConfidence: settled.lowConfidence,
     rejected: results.reduce((n, r) => n + r.rejected, 0),
     incomplete: errors.length > 0,
     errors,
@@ -369,7 +401,7 @@ function summary(report: { findings: number; frames: unknown[]; incomplete: bool
   return `${lines.join("\n")}\n`;
 }
 
-const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--reference folder] [--rules file] [--workers n] [--timeout seconds] [--tries n]
+const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--reference folder] [--rules file] [--scene change] [--min-confidence 0-1] [--workers n] [--timeout seconds] [--tries n]
 exit: 0 nothing found, 1 findings, 2 bad input, 3 a batch got no usable answer`;
 
 /** The command line: `node feel/critic/critic.mts`. Returns the exit code. */
@@ -389,7 +421,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
     }
     else inputs.push(a);
   }
-  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "reference", "rules", "workers", "timeout", "tries"].includes(f));
+  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "reference", "rules", "workers", "timeout", "tries", "scene", "min-confidence"].includes(f));
   if (!inputs.length || bad.length) {
     console.error(bad.length ? `unknown flag --${bad[0]}.\n${USAGE}` : `Name a recording or a folder of frames to review.\n${USAGE}`);
     return 2;
@@ -405,6 +437,8 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       out: flags["out"] ?? "critic",
       ...(flags["every"] ? { everyMs: Number(flags["every"]) * 1000 } : {}),
       ...(flags["batch"] ? { batchSize: Number(flags["batch"]) } : {}),
+      ...(flags["scene"] ? { scene: Number(flags["scene"]) } : {}),
+      ...(flags["min-confidence"] ? { minConfidence: Number(flags["min-confidence"]) } : {}),
       ...(flags["workers"] ? { concurrency: Number(flags["workers"]) } : {}),
       ...(flags["timeout"] ? { timeoutS: Number(flags["timeout"]) } : {}),
       ...(flags["tries"] ? { attempts: Number(flags["tries"]) } : {}),

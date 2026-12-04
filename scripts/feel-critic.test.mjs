@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { batchFrames, parseItems, toFindings, recall, critique, principles, promptFor, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { batchFrames, parseItems, toFindings, recall, settle, critique, principles, promptFor, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -122,4 +122,13 @@ test('a batch the model fails once is tried again instead of dropped', { skip: !
   assert.equal(report.incomplete, false);
   assert.equal(findings.length, 1);
   assert.ok(calls >= 2);
+});
+
+test('the same defect on neighbouring frames is one finding, and unsure findings are set aside', () => {
+  const f = (cls, frames, confidence) => ({ class: cls, frames, frame: Number(frames[0].split('-f')[1]), confidence });
+  const { kept, merged, lowConfidence } = settle([f('a', ['s1-f001'], 0.9), f('a', ['s1-f002'], 0.7), f('a', ['s1-f009'], 0.8), f('b', ['s1-f001'], 0.8), f('a', ['s2-f001'], 0.8), f('c', ['s1-f005'], 0.2)]);
+  assert.equal(merged, 1);
+  assert.equal(lowConfidence, 1);
+  assert.equal(kept.length, 4);
+  assert.deepEqual(kept.find((k) => k.class === 'a' && k.frames.includes('s1-f001')).frames, ['s1-f001', 's1-f002']);
 });
