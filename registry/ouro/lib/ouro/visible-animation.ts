@@ -33,7 +33,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     });
     mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
-      for (const { target, borderBoxSize: [{ inlineSize, blockSize }] } of entries) shown.set(target, inlineSize * blockSize);
+      for (const { target, borderBoxSize } of entries) shown.set(target, borderBoxSize[0]!.inlineSize * borderBoxSize[0]!.blockSize);
       update();
     });
     // During a fade the mutation sees its starting opacity, not the value on later frames.
