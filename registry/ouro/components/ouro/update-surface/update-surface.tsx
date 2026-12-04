@@ -185,9 +185,8 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     className,
     process.env.NODE_ENV !== "production"
       ? (token: string) => `remove "${token}"; the surface's color follows its state, and its look is presentation`
-      : /* istanbul ignore next @preserve -- production only */
-        // Stryker disable next-line StringLiteral: the production branch never runs under test
-        "",
+      : // Stryker disable next-line StringLiteral: the production branch never runs under test
+        /* istanbul ignore next @preserve -- production only */ "",
   );
   useDevWarnings(
     "UpdateSurface",
@@ -222,6 +221,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   useEffect(() => {
     const element = surface.current;
     // Stryker disable next-line ConditionalExpression: a mounted surface always has its element; the guard satisfies the type
+    /* istanbul ignore if @preserve -- a mounted surface always has its element */
     if (element === null) return;
     if (!held.current) return;
     const active = element.ownerDocument.activeElement;
@@ -294,6 +294,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       }}
       onBlur={(event) => {
         // Stryker disable next-line ConditionalExpression: forcing true only changes focus hold for an already removed node, which jsdom-free tests cannot observe
+        /* istanbul ignore else @preserve -- a removed node's blur is not delivered in every browser */
         if (event.target.isConnected) held.current = false;
       }}
       aria-label="Update status"
