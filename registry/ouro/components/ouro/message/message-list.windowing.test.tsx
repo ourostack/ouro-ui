@@ -3014,6 +3014,29 @@ describe("MessageList windowing", () => {
     }
   });
 
+  it("keeps a row that later grows in place when the list opened on a heightCache every row drew as it had", async () => {
+    const heightCache = new Map<string, number>();
+    const list = (grown: number, onRender: () => void) => (
+      <Profiler id="list" onRender={onRender}>
+        <MessageList label="Conversation" heightCache={heightCache} style={{ height: 400, width: 360 }}>
+          {Array.from({ length: 300 }, (_, id) => (
+            <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "Ana"} style={{ height: id === 299 ? grown : 24, boxSizing: "border-box" }}>
+              {`Message ${id}`}
+            </Message>
+          ))}
+        </MessageList>
+      </Profiler>
+    );
+    const { root } = await render(list(24, () => {}));
+    await act(async () => root.unmount());
+    let commits = 0;
+    const { rerender } = await render(list(24, () => void commits++));
+    commits = 0;
+    await rerender(list(40, () => void commits++));
+    // Only the app's own commit: the row that grew is placed in place (3 when the open had not fixed the estimate and the correction rendered).
+    expect(commits).toBe(1);
+  }, 60_000);
+
   it("opens with the estimate a heightCache kept from the list before it, for the rows neither measured", async () => {
     const heightCache = new Map<string, number>();
     // In the first commit, before the list measures anything: the space kept above the rows drawn, and how many rows it stands for.
