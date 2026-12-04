@@ -24,12 +24,13 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
         <div role="separator" aria-orientation="horizontal" data-ouro-part="resize-edge" style="height:4px"></div>
         <textarea style="height:20px;resize:none"></textarea>
       </div>
-      <div id="capsule" style="width:80px;height:24px;border-radius:9999px;overflow:visible">
+      <div id="capsule" style="width:80px;height:24px;border-radius:9999px;overflow:hidden">
         <div style="width:110px;height:10px"></div>
       </div>`);
     await page.locator("#capsule").evaluate((capsule) => {
       capsule.insertAdjacentHTML("afterend", `<span id="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">A visually hidden label that is wider than one pixel</span>`);
     });
+
     await page.addScriptTag({ content: feelProbeScript(root) });
     const result = await page.evaluate(async () => {
       let requestedFrames = 0;
@@ -122,6 +123,77 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
     });
     assert.ok(spinner.details.some((detail) => detail.element.includes("#neighbor")), "continuous motion does not suppress unrelated layout changes");
     assert.ok(!spinner.details.some((detail) => detail.element.includes("#spinner")), "an infinite geometry animation and its descendants are not layout jumps");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("capsule overflow counts each non-visible computed axis without hiding clipping on the other axis", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.setContent(`
+      <style>
+        .capsule { width: 80px; height: 24px; border-radius: 9999px; }
+        .wide { width: 110px; height: 10px; }
+        .tall { width: 10px; height: 54px; }
+        .both { width: 120px; height: 54px; }
+      </style>
+      <div id="visible-x" class="capsule" style="overflow:visible"><div class="wide"></div></div>
+      <div id="visible-y" class="capsule" style="overflow:visible"><div class="tall"></div></div>
+      <div id="text-x" class="capsule" style="overflow:hidden;white-space:nowrap">A long text label that is clipped inside its capsule</div>
+      <div id="icon-y" class="capsule" style="overflow:clip"><svg class="tall"><rect width="10" height="54"></rect></svg></div>
+      <div id="clip-x" class="capsule" style="overflow-x:clip;overflow-y:visible"><div class="both"></div></div>
+      <div id="clip-y" class="capsule" style="overflow-x:visible;overflow-y:clip"><div class="both"></div></div>
+      <div id="computed-auto" class="capsule" style="overflow-x:visible;overflow-y:hidden"><div class="wide"></div></div>
+      <div id="scroll-y" class="capsule" style="overflow:scroll"><div class="tall"></div></div>
+      <div id="one-pixel" class="capsule" style="overflow:hidden"><div style="width:81px;height:10px"></div></div>
+      <div id="fits" class="capsule" style="overflow:hidden"><div style="width:80px;height:24px"></div></div>
+    `);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const { result, dimensions } = await page.evaluate(async () => {
+      const dimensions = Object.fromEntries([...document.querySelectorAll(".capsule")].map((element) => {
+        const style = getComputedStyle(element);
+        return [element.id, {
+          overflowX: style.overflowX,
+          overflowY: style.overflowY,
+          excessX: element.scrollWidth - element.clientWidth,
+          excessY: element.scrollHeight - element.clientHeight,
+        }];
+      }));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      return { result: watch.stop(), dimensions };
+    });
+
+    assert.ok(dimensions["visible-x"].excessX >= 1);
+    assert.ok(dimensions["visible-y"].excessY >= 1);
+    assert.deepEqual([dimensions["clip-x"].overflowX, dimensions["clip-x"].overflowY], ["clip", "visible"]);
+    assert.deepEqual([dimensions["clip-y"].overflowX, dimensions["clip-y"].overflowY], ["visible", "clip"]);
+    assert.ok(dimensions["clip-x"].excessX >= 1 && dimensions["clip-x"].excessY >= 1);
+    assert.ok(dimensions["clip-y"].excessX >= 1 && dimensions["clip-y"].excessY >= 1);
+    assert.equal(dimensions["computed-auto"].overflowX, "auto");
+    assert.equal(dimensions["scroll-y"].overflowY, "scroll");
+    assert.equal(dimensions["one-pixel"].excessX, 1);
+    const details = result.details.filter((detail) => detail.measure === "capsuleOverflows");
+    assert.equal(result.measures.capsuleOverflows, 7, JSON.stringify(result));
+    for (const [id, axis, excess] of [
+      ["text-x", "horizontal-overflow", "excessX"],
+      ["icon-y", "vertical-overflow", "excessY"],
+      ["clip-x", "horizontal-overflow", "excessX"],
+      ["clip-y", "vertical-overflow", "excessY"],
+      ["computed-auto", "horizontal-overflow", "excessX"],
+      ["scroll-y", "vertical-overflow", "excessY"],
+      ["one-pixel", "horizontal-overflow", "excessX"],
+    ]) {
+      const detail = details.find((entry) => entry.element.includes(`#${id}:`));
+      assert.ok(detail, `${id} must be reported`);
+      assert.equal(detail.measurement, axis, id);
+      assert.equal(detail.valuePx, dimensions[id][excess], id);
+    }
+    for (const id of ["visible-x", "visible-y", "fits"]) {
+      assert.ok(!details.some((detail) => detail.element.includes(`#${id}:`)), `${id} must not be reported`);
+    }
   } finally {
     await browser.close();
   }

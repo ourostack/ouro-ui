@@ -139,6 +139,146 @@ test("layout precision suppresses input, real scroll and active animation, then 
   }
 });
 
+test("layout precision excludes transparent and ancestor-transformed edges without excluding visible overrides or target transforms", async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const dpr of [1, 2, 1.25]) {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: dpr });
+      for (const [name, ancestor, target, rootStyle, eligible] of [
+        ["visible", "", "", "", true],
+        ["own opacity zero", "", "opacity:0", "", false],
+        ["ancestor opacity zero", "opacity:0", "opacity:1", "", false],
+        ["partial opacity", "opacity:.5", "", "", true],
+        ["body opacity zero", "", "", "body { opacity:0 }", false],
+        ["html opacity zero", "", "", "html { opacity:0 }", false],
+        ["ancestor translate", "transform:translateY(.25px)", "", "", false],
+        ["ancestor scale", "transform:scale(1.25)", "", "", false],
+        ["ancestor rotation", "transform:rotate(5deg)", "", "", false],
+        ["individual translate", "translate:0 .25px", "", "", false],
+        ["individual rotate", "rotate:5deg", "", "", false],
+        ["individual scale", "scale:1.25", "", "", false],
+        ["ancestor perspective", "perspective:500px", "", "", false],
+        ["identity transform", "transform:translateY(0)", "", "", false],
+        ["body transform", "", "", "body { transform:translateY(.25px) }", false],
+        ["html transform", "", "", "html { transform:translateY(.25px) }", false],
+        ["own transform", "", "transform:translateY(.125px) scale(1.25);transform-origin:top left", "", true],
+        ["inherited visibility", "visibility:hidden", "", "", false],
+        ["visible override", "visibility:hidden", "visibility:visible", "", true],
+      ]) {
+        await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box } ${rootStyle}</style><div style="${ancestor}"><div><div id="target" style="${target}"></div></div></div>`);
+        await page.addScriptTag({ content: feelProbeScript(root) });
+        const result = await page.evaluate(async () => {
+          const watch = window.ouroFeel.layoutStability();
+          await watch.ready();
+          for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+          return watch.stop();
+        });
+        const edges = result.details.filter((detail) => detail.measure === "restingOffPixelElements" && detail.element.includes("#target"));
+        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), eligible ? ["bottom-off-physical-pixel", "top-off-physical-pixel"] : [], `${name}, DPR ${dpr}`);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("layout precision keeps edges eligible when computed transform properties are unsupported", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor"><div id="target"></div></div>');
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    for (const property of ["transform", "translate", "rotate", "scale", "perspective"]) {
+      for (const missing of ["", undefined]) {
+        const result = await page.evaluate(async ({ property, missing }) => {
+          const original = window.getComputedStyle;
+          window.getComputedStyle = (...args) => {
+            const style = original(...args);
+            return new Proxy(style, {
+              get(target, key) {
+                if (key === property) return missing;
+                const value = Reflect.get(target, key, target);
+                return typeof value === "function" ? value.bind(target) : value;
+              },
+            });
+          };
+          const watch = window.ouroFeel.layoutStability();
+          let result;
+          try {
+            await watch.ready();
+            for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+          } finally {
+            result = watch.stop();
+            window.getComputedStyle = original;
+          }
+          return result;
+        }, { property, missing });
+        const edges = result.details.filter((detail) => detail.measure === "restingOffPixelElements" && detail.element.includes("#target"));
+        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), ["bottom-off-physical-pixel", "top-off-physical-pixel"], `${property}: ${String(missing)}`);
+      }
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("layout precision keeps excluded edges in drift comparisons and requires two eligible snapshots before reporting edges", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const ancestor of ["opacity:0", "transform:translateY(.25px)"]) {
+      await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor" style="${ancestor}"><div id="target"></div></div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async () => {
+        const run = async (reveal, settle) => {
+          let advance;
+          const watch = window.ouroFeelLayoutStability({
+            painted: () => new Promise((resolve) => { advance = resolve; }),
+            quietly: (fn) => fn(),
+          });
+          const step = async () => {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            advance();
+            await Promise.resolve();
+            await Promise.resolve();
+          };
+          await step();
+          await watch.ready();
+          const target = document.getElementById("target");
+          if (reveal) {
+            // Removing an identity transform changes eligibility without moving the box.
+            document.getElementById("ancestor").style.cssText = "";
+          } else {
+            target.style.top = "100.375px";
+          }
+          await step();
+          if (settle) await step();
+          return watch.stop();
+        };
+        const drift = await run(false, false);
+        document.getElementById("target").style.top = "100.25px";
+        const ancestor = document.getElementById("ancestor");
+        const hiddenStyle = ancestor.style.opacity === "0" ? "opacity:0" : "transform:translateY(0)";
+        ancestor.style.cssText = hiddenStyle;
+        const firstVisible = await run(true, false);
+        ancestor.style.cssText = hiddenStyle;
+        const settledVisible = await run(true, true);
+        return { drift, firstVisible, settledVisible };
+      });
+      const targetDetails = (result, measure) => result.details.filter((detail) => detail.measure === measure && detail.element.includes("#target"));
+      assert.equal(targetDetails(result.drift, "subpixelShifts")[0]?.valuePx, 0.125, ancestor);
+      assert.deepEqual(targetDetails(result.drift, "restingOffPixelElements"), [], ancestor);
+      assert.deepEqual(targetDetails(result.firstVisible, "restingOffPixelElements"), [], ancestor);
+      assert.deepEqual(targetDetails(result.settledVisible, "restingOffPixelElements").map((detail) => detail.measurement).sort(), ["bottom-off-physical-pixel", "top-off-physical-pixel"], ancestor);
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("layout precision reports unavailable comparisons instead of a clean result", async () => {
   const browser = await chromium.launch();
   try {

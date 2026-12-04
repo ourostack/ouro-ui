@@ -35,6 +35,7 @@ interface Hooks {
 
 interface Snapshot {
   boxes: Map<Element, Box>;
+  offPixelEligible: Set<Element>;
   splitContainers: Map<Element, Box>;
   splitContent: Map<Element, Box>;
   capsules: Map<Element, { box: Box; overflowX: number; overflowY: number }>;
@@ -111,6 +112,20 @@ function radiusPx(value: string): number {
 
 function snapshot(): Snapshot {
   const boxes = new Map<Element, Box>();
+  const offPixelEligible = new Set<Element>();
+  const contexts = new Map<Element, { transparent: boolean; transformed: boolean }>();
+  function context(element: Element, suppliedStyle?: CSSStyleDeclaration): { transparent: boolean; transformed: boolean } {
+    const cached = contexts.get(element);
+    if (cached) return cached;
+    const style = suppliedStyle ?? getComputedStyle(element);
+    const parent = element.parentElement ? context(element.parentElement) : undefined;
+    const result = {
+      transparent: style.opacity === "0" || parent?.transparent === true,
+      transformed: [style.transform, style.translate, style.rotate, style.scale, style.perspective].some((value) => Boolean(value) && value !== "none") || parent?.transformed === true,
+    };
+    contexts.set(element, result);
+    return result;
+  }
   const splitContainers = new Map<Element, Box>();
   const splitContent = new Map<Element, Box>();
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
@@ -157,6 +172,9 @@ function snapshot(): Snapshot {
     if (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none")) continue;
     const box = { x, y, width, height };
     boxes.set(element, box);
+    const ownContext = context(element, style);
+    const parentContext = element.parentElement ? context(element.parentElement) : undefined;
+    if (style.visibility === "visible" && !ownContext.transparent && !parentContext?.transformed) offPixelEligible.add(element);
     if (element.matches('[data-ouro="resizable"]') || resizableComposers.has(element)) splitContainers.set(element, box);
     if (element.matches('[data-ouro="resizable-panel"]') || resizableEditors.has(element)) splitContent.set(element, box);
     const shortest = Math.min(width, height);
@@ -164,12 +182,12 @@ function snapshot(): Snapshot {
     if (radius > 0 && radius >= shortest / 2 - BOX_THRESHOLD_PX) {
       capsules.set(element, {
         box,
-        overflowX: Math.max(0, element.scrollWidth - element.clientWidth),
-        overflowY: Math.max(0, element.scrollHeight - element.clientHeight),
+        overflowX: style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
+        overflowY: style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
       });
     }
   }
-  return { boxes, splitContainers, splitContent, capsules, animated, scroll };
+  return { boxes, offPixelEligible, splitContainers, splitContent, capsules, animated, scroll };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -278,6 +296,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         if (valuePx > 0) {
           record({ measure: "subpixelShifts", phase, element: describe(element), measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before, after }, element);
         }
+        if (!previous.offPixelEligible.has(element) || !sample.offPixelEligible.has(element)) continue;
         for (const [edge, oldPosition, position] of [
           ["top", before.y, after.y],
           ["bottom", before.y + before.height, after.y + after.height],
