@@ -39,12 +39,12 @@ function observeSize(targets: Element | Element[], callback: (entries: ResizeObs
   });
   for (const target of list) observer.observe(target);
   waiting.add(entry);
-  watchDrags();
+  const watcher = watchDrags();
   return () => {
     observer.disconnect();
     waiting.delete(entry);
     if (waiting.size === 0) {
-      drags?.disconnect();
+      watcher.disconnect();
       drags = null;
     }
   };
@@ -59,4 +59,5 @@ function watchDrags() {
     for (const entry of [...waiting]) entry.flush();
   });
   drags.observe(document, { attributes: true, attributeFilter: ["data-ouro-resizing"], subtree: true });
+  return drags;
 }

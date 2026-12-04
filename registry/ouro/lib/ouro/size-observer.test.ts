@@ -66,9 +66,16 @@ describe("observeSize", () => {
     await frame();
     box.style.width = "140px";
     await frame();
+    // Both targets change in each of two notifications: only the later pair is handed over.
+    box.style.width = "150px";
+    second.style.width = "70px";
+    await frame();
+    box.style.width = "160px";
+    second.style.width = "80px";
+    await frame();
     group.removeAttribute("data-ouro-resizing");
     await expect.poll(() => sizes.length).toBe(1);
-    expect(sizes[0]).toEqual([60, 140]);
+    expect(sizes[0]).toEqual([80, 160]);
   });
 
   it("replaces both held entries when two targets change together", async () => {
@@ -157,10 +164,11 @@ describe("observeSize", () => {
     const { box } = mount(false);
     const one = observeSize(box, () => {});
     const two = observeSize(box, () => {});
+    disconnect.mockClear();
     one();
-    expect(disconnect).not.toHaveBeenCalled();
+    expect(disconnect.mock.instances.filter((i) => i instanceof MutationObserver)).toHaveLength(0);
     two();
-    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(disconnect.mock.instances.filter((i) => i instanceof MutationObserver)).toHaveLength(1);
     disconnect.mockRestore();
   });
 });
