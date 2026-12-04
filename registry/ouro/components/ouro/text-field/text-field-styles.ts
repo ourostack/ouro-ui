@@ -101,18 +101,19 @@ const groupVariants = {
 
 /**
  * The box's height and font size. `sm` takes Button's `sm` height, padding and type, and
- * keeps a coarse pointer's touch box; its icons are sized in em, as Button's. `md` is 44px tall with a 16px font on phones, stepping down
+ * keeps a coarse pointer's touch box and 16px text; fine pointers keep 14px text. Its icons are sized in em, as Button's. `md` is 44px tall with a 16px font on phones, stepping down
  * from `sm` with a fine pointer. `lg` is 56px tall, 48px from `sm` with a fine pointer, with
  * a 20px font and 20px icons at every width.
  *
  * @internal
+ * @claim "`sm` takes Button's `sm` height" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps size sm readable and a 44px box on a coarse pointer, at phone and landscape widths) verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > sizes sm like Button sm and keeps md, icons following each size)
  * @claim "`md` is 44px tall with a" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField looks > uses a 16px font on phones, so iOS does not zoom on focus, and a 44px box)
  * @claim "`lg` is 56px tall, 48px from" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > sets 20px text in a taller box with size lg, at phone and desktop widths)
  */
 const groupSizes = {
   sm:
     "[--ouro-control-h:calc(var(--spacing)*9)] sm:[--ouro-control-h:calc(var(--spacing)*8)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-7 " +
-    "sm:[--ouro-control-px:calc(var(--spacing)*2.5)] text-sm [--ouro-field-icon:1.25em]",
+    "sm:[--ouro-control-px:calc(var(--spacing)*2.5)] text-base pointer-fine:text-sm [--ouro-field-icon:1.25em]",
   md: "[--ouro-control-h:calc(var(--spacing)*11)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-7 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] text-base sm:pointer-fine:text-sm [--ouro-field-icon:1rem]",
   lg:
     "[--ouro-control-h:calc(var(--spacing)*14)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-7 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*12)] text-xl [--ouro-field-icon:1.25rem]",
