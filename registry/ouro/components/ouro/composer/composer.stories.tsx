@@ -480,6 +480,15 @@ export const WithContext: Story = {
   ),
 };
 
+/** A message that is weighty to send, such as an email, names its button: the label sits beside the icon on a solid button. */
+export const LabelledSend: Story = {
+  render: () => (
+    <Surface>
+      <Composer label="Reply to Mia" defaultValue="See you Saturday" showSendLabel onSend={() => {}} />
+    </Surface>
+  ),
+};
+
 /** Sending is off and says why; the person can still write. Enter says the reason again. */
 export const SendingOff: Story = {
   render: () => (
