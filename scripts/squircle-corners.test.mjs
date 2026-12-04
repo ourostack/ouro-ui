@@ -218,3 +218,13 @@ test("squircle corners: the border layer's overlap with the padding box is --sq-
   const base = readFileSync(new URL("../registry/ouro/theme/ouro-base.css", import.meta.url), "utf8");
   assert.match(base, /@utility state-wash \{[^}]*--sq-bc: var\(--sq-w, var\(--ouro-bd\)\);/);
 });
+
+test("squircleCornersDedupe: a bracket or paren inside a quoted attribute value does not hide the comma after it", async () => {
+  for (const value of ['"]"', '"("', "')'"]) {
+    const a = await run(`@layer utilities{.a[x=${value}],.b{border-radius:8px}}`);
+    const b = await run("@layer utilities{.b{border-radius:8px}}");
+    const out = dedupe(a + b);
+    const hosts = out.match(/@supports \(corner-shape: squircle\)\{([^{]*)\{corner-shape/)[1];
+    assert.equal(hosts.split(".b").length - 1, 1, `${value}: ${hosts}`);
+  }
+});

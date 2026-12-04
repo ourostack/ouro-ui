@@ -47,6 +47,12 @@ export interface SheetBaseProps {
   closeLabel?: string | undefined;
   /** A short line under the title, read out when the sheet opens. */
   description?: ReactNode;
+  /**
+   * Controls in the header beside the close button, separate from the footer.
+   * They remain available when the title is hidden.
+   * @claim "They remain available when the title is hidden" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::header actions > shows actions with a hidden title, separately from the footer)
+   */
+  actions?: ReactNode;
   /** The edge the sheet slides in from and is dragged back to. @default "bottom" */
   side?: SheetSide | (string & { 'Use "bottom", "top", "left" or "right"': never }) | undefined;
   /**
@@ -201,6 +207,7 @@ export function Sheet(props: SheetProps): JSX.Element {
     hideTitle,
     closeLabel = "Close",
     description,
+    actions,
     side: sideProp = "bottom",
     snapPoints,
     modal,
@@ -256,6 +263,7 @@ export function Sheet(props: SheetProps): JSX.Element {
       hideTitle={hideTitle}
       closeLabel={closeLabel}
       description={description}
+      actions={actions}
       side={side}
       snapPoints={snapPoints}
       modal={modal}
@@ -288,6 +296,8 @@ export interface SheetFrameProps {
   hideTitle?: boolean | undefined;
   closeLabel: string;
   description?: ReactNode;
+  /** Controls in the header beside the close button (`Sheet`'s `actions`). */
+  actions?: ReactNode;
   side: SheetSide;
   snapPoints?: SheetSnapPoint[] | undefined;
   /**
@@ -336,6 +346,7 @@ export function SheetFrame({
   hideTitle,
   closeLabel,
   description,
+  actions,
   side,
   snapPoints,
   snapPoint,
@@ -356,8 +367,8 @@ export function SheetFrame({
   onOpenChangeComplete,
 }: SheetFrameProps): JSX.Element {
   // A non-modal sheet keeps its header row, which its close button sits in, even with the title hidden.
-  const showHeader = !hideTitle || description !== undefined || !modal;
-  const titleNode = <SheetTitle visuallyHidden={hideTitle}>{title}</SheetTitle>;
+  const showHeader = !hideTitle || description !== undefined || actions !== undefined || !modal;
+  const titleNode = <SheetTitle visuallyHidden={hideTitle} style={actions !== undefined ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : undefined}>{title}</SheetTitle>;
 
   return (
     <SheetRoot
@@ -382,9 +393,23 @@ export function SheetFrame({
             {side === "bottom" && <SheetHandle />}
             {showHeader ? (
               // The end padding keeps the title clear of the close button in the corner.
-              <div data-slot="sheet-header" data-ouro-sheet-header="" className="grid min-h-12 shrink-0 gap-1 ps-5 pe-14 pt-3 pb-2">
-                {titleNode}
-                {description !== undefined && <SheetDescription>{description}</SheetDescription>}
+              <div data-slot="sheet-header" data-ouro-sheet-header="" className={`min-h-12 shrink-0 ps-5 pe-14 pt-3 pb-2 ${actions !== undefined ? "flex items-center gap-3" : "grid gap-1"}`}>
+                {actions !== undefined ? (
+                  <>
+                    <div data-slot="sheet-heading" title={title} className="grid min-w-0 flex-1 gap-1">
+                      {titleNode}
+                      {description !== undefined && <SheetDescription>{description}</SheetDescription>}
+                    </div>
+                    <div data-slot="sheet-actions" className="flex min-w-0 flex-wrap items-center justify-end gap-2 *:max-w-full">
+                      {actions}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {titleNode}
+                    {description !== undefined && <SheetDescription>{description}</SheetDescription>}
+                  </>
+                )}
               </div>
             ) : (
               titleNode
