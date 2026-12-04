@@ -353,6 +353,13 @@ export interface MessageListActions {
    * @claim "Holds the reader's place after the host changes the list's surroundings" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > holds the reader's place synchronously when its host changes the room below)
    */
   holdPlace(): void;
+  /**
+   * Stops following new messages and holds the list where it is until it is scrolled, as a list opened at a message before the
+   * newest is held. For a host that opened the list at a message whose followers are still coming: at its end, the list would
+   * otherwise follow them as they came.
+   * @claim "Stays where it is at its end until the reader scrolls" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > stays where it is at its end, not following new messages, until the reader scrolls)
+   */
+  stay(): void;
 }
 
 /**
@@ -1801,6 +1808,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   // Keeps the reader's place after messages came, went, moved or changed size: set by the effect below.
   const holdRef = useRef<() => void>(undefined);
+  // Stops the list following its end and holds it where it is: set by the effect below.
+  const stayRef = useRef<() => void>(undefined);
   // The message open() centred on, while its height above was still an estimate. Re-centred once (by hold(), below).
   const openTargetRef = useRef<HTMLElement | null>(null);
   // How far the content is drawn up (a `translate`) to hold the reader's place while the wheel turns: what the scroll position
@@ -2087,6 +2096,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     open();
     // The window keeps the reader's place this way too, before it reads where the view is.
     holdRef.current = () => hold();
+    stayRef.current = () => {
+      if (!opened || !laidOut(scroller)) return;
+      pinned.current = false;
+      placed = scroller.scrollTop;
+      keepAnchor();
+    };
     reopen.current = () => {
       // Stryker disable next-line BooleanLiteral: a switch adds messages, so the observer holds in the microtask after the commit, before any frame or event, and a hold with the list at its end pins it again.
       pinned.current = true;
@@ -3083,6 +3098,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       },
       jumpToNewest: toNewest,
       holdPlace: () => holdRef.current!(),
+      stay: () => stayRef.current?.(),
     }),
   );
 

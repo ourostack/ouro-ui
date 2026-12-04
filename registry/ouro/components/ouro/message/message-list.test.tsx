@@ -1147,6 +1147,29 @@ describe("MessageList", () => {
     });
   });
 
+  it("stays where it is at its end, not following new messages, until the reader scrolls", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items }: { items: Item[] }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item) => <Message key={item.id} role={item.role} name="Ana">{item.text}</Message>)}
+      </MessageList>
+    );
+    const items = history(20);
+    const { scroller, rerender } = await render(<List items={items} />);
+    await settle(scroller);
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    await act(async () => actions.current!.stay());
+    const top = scroller.scrollTop;
+    await rerender(<List items={[...items, ...history(8, 20)]} />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBe(top);
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(100);
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    await rerender(<List items={[...items, ...history(12, 20)]} />);
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
   it("keeps the message it opened at in place when older messages load before the browser reports the scroll", async () => {
     const items = history(30, 10);
     const { scroller } = await render(<Found windowing={false} items={[]} />);
