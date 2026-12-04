@@ -23,27 +23,24 @@ function visibleAnimation(element: SVGSVGElement): () => void {
   if (!register) {
     const elements = new Set<SVGSVGElement>();
     const shown = new WeakMap<Element, number>();
-    // The frame's changes are read together in one pass before paint; a selector such as :has() can reach any icon, so every icon is checked.
-    let settling = 0;
     const update = () => {
-      settling = 0;
       const icons = [...elements];
       const hidden = icons.map((icon) => !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon));
       icons.forEach((icon, i) => icon.toggleAttribute(paused, hidden[i]));
     };
     const mutations = new MutationObserver((records) => {
-      if (!settling && records.some(({ attributeName }) => attributeName !== paused)) settling = window.requestAnimationFrame(update);
+      if (records.some((record) => record.attributeName !== paused)) frame ||= window.requestAnimationFrame(tick);
     });
     mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
-      entries.forEach(({ target, contentRect: r }) => shown.set(target, r.width * r.height));
+      entries.forEach(({ target, contentRect: { width, height } }) => shown.set(target, width * height));
       update();
     });
     // During a fade the mutation sees its starting opacity, not the value on later frames.
     const transitions = new Set<Element>();
     let frame = 0;
     const prune = () => {
-      for (const target of transitions) if (![...elements].some((icon) => target.contains(icon))) transitions.delete(target);
+      transitions.forEach((target) => [...elements].some((icon) => target.contains(icon)) || transitions.delete(target));
       if (!transitions.size) {
         window.cancelAnimationFrame(frame);
         frame = 0;
@@ -51,7 +48,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     };
     const tick = () => {
       update();
-      frame = window.requestAnimationFrame(tick);
+      frame = transitions.size && window.requestAnimationFrame(tick);
     };
     const transition = (event: Event) => {
       const { target, type, propertyName } = event as TransitionEvent;
