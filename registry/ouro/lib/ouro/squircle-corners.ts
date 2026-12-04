@@ -340,15 +340,18 @@ function matchingClose(css: string, openIndex: number, open: string, close: stri
   return -1;
 }
 
-// Splits a selector list on its top-level commas, skipping escaped characters and the commas inside :is(), [] and similar.
+// Splits a selector list on its top-level commas, skipping escaped characters, quoted strings and the commas inside :is(), [] and similar.
 function splitSelectors(list: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let start = 0;
+  let quote = "";
   for (let i = 0; i < list.length; i++) {
     const ch = list[i];
     if (ch === "\\") { i++; continue; }
-    if (ch === "(" || ch === "[") depth++;
+    if (quote) { if (ch === quote) quote = ""; continue; }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "(" || ch === "[") depth++;
     else if (ch === ")" || ch === "]") depth--;
     else if (ch === "," && depth === 0) { out.push(list.slice(start, i)); start = i + 1; }
   }

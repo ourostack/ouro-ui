@@ -1,0 +1,22 @@
+{
+  "schema": "flow-review-critic-rubric/0",
+  "about": "The defect classes a person's eyes catch in a recording of an app. Product-neutral: a class names what is wrong, never a product. `detector` is the deterministic check that already guards the class, or null while none does; a confirmed class with a null detector is the next check to write.",
+  "classes": [
+    { "id": "boot-shell-mismatch", "title": "Loading shell differs from the loaded app", "ask": "Does the skeleton or first paint have different geometry, gutters or chrome from the loaded screen, so things jump, snap or pop in once it arrives? Are controls absent with no placeholder, or chrome that changes style after boot?", "detector": "filmstrip" },
+    { "id": "boot-slow-or-hang", "title": "Slow start, hang or stuck placeholder", "ask": "Is there a long blank or spinner, a system busy cursor (beach ball), an avatar or image stuck on its placeholder for seconds, or a modal that sits on its own spinner?", "detector": "filmstrip" },
+    { "id": "inert-under-modal", "title": "Content behind a modal is not inert", "ask": "While a modal or sheet is up, is the chrome behind it undimmed, clickable, or still showing hover tooltips?", "detector": null },
+    { "id": "overlay-overflow", "title": "Popover or dropdown leaves its container", "ask": "Does a menu, popover or dropdown extend past the window or pane edge, cover the composer or content it should not, or sit mis-anchored to its trigger?", "detector": "overflow" },
+    { "id": "occlusion", "title": "Something covers content it should not", "ask": "Does a badge, banner, pill, floating control or panel cover text or an icon, or take a large share of the screen (for example a meeting or status banner that fills a channel)?", "detector": "filmstrip" },
+    { "id": "clipping", "title": "Text or controls clipped", "ask": "Is text cut mid-line or mid-glyph, sliced by a border or window corner, or are sidebar or toolbar contents shoved off an edge during a transition?", "detector": "overflow" },
+    { "id": "missing-separator", "title": "Panes have no divider or no way to resize", "ask": "Do adjacent panes blend into one surface with no divider, no draggable separator, or a hover divider that lingers after the pointer leaves?", "detector": null },
+    { "id": "controls-vanish", "title": "Controls disappear or do not respond", "ask": "After a state change (a panel closes, a sidebar toggles, a window resizes) does a control that was there, such as compose or a folder picker, vanish, stay gone, or fail to react?", "detector": null },
+    { "id": "layout-jump", "title": "Layout moves or rescales unexpectedly", "ask": "Does a panel toggle or resize make unrelated regions jump, balloon or shrink proportionally instead of staying put?", "detector": "filmstrip" },
+    { "id": "missing-motion", "title": "A state change has no transition", "ask": "Does something appear, disappear, open or close in a single frame where its neighbours animate, or where the app's own pattern would animate it?", "detector": null },
+    { "id": "stuck-state", "title": "Stuck or vanishing state", "ask": "Does a spinner never end, a sent message vanish, a title flash a raw identifier, or a header scroll out of reach?", "detector": "filmstrip" },
+    { "id": "leaked-internals", "title": "Internals leak into the interface", "ask": "Are raw ids, internal job or system text, unrendered markdown or other implementation detail shown to a person?", "detector": null },
+    { "id": "missing-identity", "title": "Avatars, badges or labels missing or inconsistent", "ask": "Are avatars, team or presence badges, or parent names missing on some rows while present on their siblings, or a label duplicated?", "detector": null },
+    { "id": "ia-misplaced", "title": "Information architecture breaks the platform's pattern", "ask": "Is something buried, missing from the aggregate that should list it (such as All), not under its parent, or laid out against the platform's convention, such as folders standing in for the message list?", "detector": null },
+    { "id": "duplicate-or-misaligned", "title": "Duplicated rows or misaligned elements", "ask": "Is a row repeated, or an element (such as a hover overflow button) off its row's centre line or grid?", "detector": null },
+    { "id": "control-design", "title": "A control does not look or behave like its kind", "ask": "Does a selector, toolbar or switcher look unlike the platform control it stands for, hide its affordance, or give no state?", "detector": null }
+  ]
+}
