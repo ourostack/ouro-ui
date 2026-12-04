@@ -3097,7 +3097,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       },
       jumpToNewest: toNewest,
       holdPlace: () => holdRef.current!(),
-      stay: () => stayRef.current?.(),
+      stay: () => stayRef.current!(),
     }),
   );
 
