@@ -856,6 +856,7 @@ describe("Avatar shapes and icons", () => {
     expect(avatar.querySelector("[data-ouro-avatar-presence]")).toBeNull();
     expect(avatar.getAttribute("aria-label")).toBe("Halden");
     expect(warn).toHaveBeenCalledWith('[ouro-ui] Avatar: an agent has no human presence indicator. Fix: <Avatar name="Halden" shape="agent" />.');
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("asks nothing of a square or agent without presence, or a circle with it", async () => {
