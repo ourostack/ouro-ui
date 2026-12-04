@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [A Button that shrinks in a narrow room truncates its label and keeps its end icon](registry/ouro/components/ouro/button/button.label.test.tsx "verify:testExists(registry/ouro/components/ouro/button/button.label.test.tsx::Button label > shrinks inside a narrow room: the label gives way and the end icon keeps its size)"), where the label used to clip and the icon was lost.
+- Fixed: [An indeterminate Progress bar takes no translate transition](registry/ouro/components/ouro/progress/progress.test.tsx "verify:testExists(registry/ouro/components/ouro/progress/progress.test.tsx::Progress > takes no translate transition while indeterminate, so its keyframes slide it without a restarting transition)"), because WebKit restarts one on each style change while the keyframes run, so the bar never came to rest.
