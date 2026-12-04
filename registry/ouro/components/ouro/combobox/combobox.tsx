@@ -1340,7 +1340,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       }}
       {...(tokens || queryAware || multiple || value !== undefined ? { value: baseValue } : { defaultValue: baseValue })}
       onValueChange={(next: Option | Option[] | null) => {
-        if (!next || (Array.isArray(next) && next.length === 0)) setShowSelections(false);
         if (tokens) setTokens((next as Option[]).map((option) => option.value));
         else {
           const picked = Array.isArray(next) ? next.map((option) => option.value) : (next?.value ?? (custom ? "" : null));
