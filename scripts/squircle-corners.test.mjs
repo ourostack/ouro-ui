@@ -143,6 +143,13 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
   assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-moz-color-swatch\{--sq-clip:/);
 });
 
+test("squircle corners: a WebKit-only pseudo-element or pseudo-class also gets a rule of its own", async () => {
+  const out = await run(".a{border-radius:8px}.b::-webkit-slider-thumb{border-radius:8px}.c:-webkit-autofill{border-radius:8px}");
+  const layer = out.slice(out.indexOf("@layer squircle-corners{"));
+  assert.match(layer, /\.a\{corner-shape:squircle\}\.b::-webkit-slider-thumb\{corner-shape:squircle\}\.c:-webkit-autofill\{corner-shape:squircle\}/);
+  assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-webkit-slider-thumb\{--sq-clip:/);
+});
+
 test("squircle corners: every outline and border declaration also sets the copy the fallback's layers read", async () => {
   const out = await run(".x{outline:2px solid blue;outline-offset:-1px}.y{border-width:2px 3px}.v{border-inline-start:4px solid red}.l{border-left:none}.w{outline-style:none}");
   assert.match(out, /\.x\{outline:2px solid blue;--sq-oc:blue;--sq-on:1;--sq-ow:2px;outline-offset:-1px;--sq-oi:1;--sq-oo:-1px\}/);
