@@ -725,6 +725,33 @@ test("the lint command reads a pull request's title and body from the environmen
   assert.match(failed.stderr, /pull request body:1: "Every test passes now\." makes a universal claim/);
 });
 
+test("PR claims lint skips complete copied prompt blocks, but checks the surrounding body and incomplete blocks", () => {
+  const start = "<!-- START COPILOT ORIGINAL PROMPT -->";
+  const end = "<!-- END COPILOT ORIGINAL PROMPT -->";
+  const claim = "Every test passes now.";
+  const run = (body, args = []) => spawnSync(process.execPath, [script, "lint", "--pr", ...args], {
+    encoding: "utf8", cwd: repo, env: { ...process.env, PR_AUTHOR: "", PR_TITLE: "Fix the dialog", PR_BODY: body },
+  });
+  const block = `${start}\n<details>\n<summary>Original prompt</summary>\n\n${claim}\n\n</details>\n${end}`;
+  assert.equal(run(`${block}\n${block}`).status, 0);
+  const outside = run(`${claim}\n${block}\n${claim}`);
+  assert.equal(outside.status, 1);
+  assert.match(outside.stderr, /pull request body:1: "Every test passes now\."/);
+  assert.match(outside.stderr, /pull request body:10: "Every test passes now\."/);
+  assert.doesNotMatch(outside.stderr, /pull request body:6:/);
+  const unfinished = run(`${start}\n${claim}`);
+  assert.equal(unfinished.status, 1);
+  assert.match(unfinished.stderr, /pull request body:2: "Every test passes now\."/);
+  const laterUnfinished = run(`${block}\n${start}\n${claim}`);
+  assert.equal(laterUnfinished.status, 1);
+  assert.match(laterUnfinished.stderr, /pull request body:10: "Every test passes now\."/);
+  assert.equal(run(block, ["--title", claim]).status, 1);
+  const root = fixture({ "body.md": block });
+  assert.equal(run(claim, ["--body-file", join(root, "body.md")]).status, 0);
+  const draft = spawnSync(process.execPath, [script, "lint", "--stdin"], { encoding: "utf8", cwd: repo, input: block });
+  assert.equal(draft.status, 1);
+});
+
 test("the lint command lints only the title of a Dependabot pull request, whose body quotes its upstream's release notes", () => {
   const run = (author, title, body) => spawnSync(process.execPath, [script, "lint", "--pr"], { encoding: "utf8", cwd: repo, env: { ...process.env, PR_AUTHOR: author, PR_TITLE: title, PR_BODY: body } });
   const quoted = "Release notes: every test passes now.";

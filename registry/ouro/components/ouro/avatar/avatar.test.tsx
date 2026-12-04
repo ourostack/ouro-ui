@@ -1381,6 +1381,91 @@ describe("Avatar group chats", () => {
     expect(avatar.getAttribute("aria-label")).toBe("Just us, group chat with Ana Lind");
   });
 
+  it("uses a one-to-one member's icon and color, retaining the group name", async () => {
+    const icon = <svg data-member-icon="" aria-hidden="true" />;
+    const { avatar } = await render(
+      <Avatar name="Direct chat" color="neutral" members={[{ name: "Halden", icon, color: "brand" }]} size="lg" />,
+    );
+    const [slice] = slicesOf(avatar);
+    const solo = (await render(<Avatar name="Halden" color="brand" />)).avatar;
+    expect(slice!.querySelector("[data-member-icon]")).not.toBeNull();
+    expect(slice!.hasAttribute("data-ouro-avatar-initials")).toBe(false);
+    const iconBox = slice!.querySelector("[data-member-icon]")!.getBoundingClientRect();
+    expect(iconBox.width / slice!.getBoundingClientRect().width).toBeCloseTo(0.55, 1);
+    expect(getComputedStyle(slice!, "::before").content).toBe("none");
+    expect(getComputedStyle(slice!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(getComputedStyle(slice!).color).toBe(getComputedStyle(solo).color);
+    expect(avatar.getAttribute("aria-label")).toBe("Direct chat, group chat with Halden");
+  });
+
+  it("picks a one-to-one member's colorful hue from idForColor", async () => {
+    const { avatar } = await render(
+      <Avatar name="Direct chat" color="neutral" members={[{ name: "Halden", idForColor: "agent-007", color: "colorful" }]} />,
+    );
+    const solo = (await render(<Avatar name="Halden" idForColor="agent-007" />)).avatar;
+    expect(getComputedStyle(slicesOf(avatar)[0]!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+  });
+
+  it("uses a one-to-one member's neutral color instead of the chat's color", async () => {
+    const { avatar } = await render(<Avatar name="Direct chat" color="brand" members={[{ name: "Halden", color: "neutral" }]} />);
+    const solo = (await render(<Avatar name="Halden" color="neutral" />)).avatar;
+    expect(getComputedStyle(slicesOf(avatar)[0]!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(getComputedStyle(slicesOf(avatar)[0]!).color).toBe(getComputedStyle(solo).color);
+  });
+
+  it("uses the initial and the chat's color when a one-to-one member has a null icon and no color", async () => {
+    const { avatar } = await render(<Avatar name="Direct chat" color="brand" members={[{ name: "Halden", icon: null }]} />);
+    const [slice] = slicesOf(avatar);
+    const solo = (await render(<Avatar name="Halden" color="brand" />)).avatar;
+    expect(drawn(slice!)).toBe("H");
+    expect(getComputedStyle(slice!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(getComputedStyle(slice!).color).toBe(getComputedStyle(solo).color);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("uses a one-to-one member's picture before its icon", async () => {
+    const src = await freshPicture();
+    const icon = <svg data-member-icon="" aria-hidden="true" />;
+    const { avatar } = await render(<Avatar name="Direct chat" members={[{ name: "Halden", src, icon }]} />);
+    const [slice] = slicesOf(avatar);
+    await expect.poll(() => slice!.getAttribute("data-image")).toBe("loaded");
+    const picture = slice!.querySelector("img")!;
+    expect(picture.getBoundingClientRect().width).toBeCloseTo(slice!.getBoundingClientRect().width, 0);
+    expect(getComputedStyle(slice!, "::before").content).toBe("none");
+    expect(slice!.querySelector("[data-member-icon]")).toBeNull();
+  });
+
+  it("ignores member icons and colors in group slices", async () => {
+    const members = [
+      { name: "Ana Lind", icon: <svg data-member-icon="" aria-hidden="true" />, color: "brand" as const },
+      { name: "Ben Ito", icon: <svg data-member-icon="" aria-hidden="true" />, color: "neutral" as const },
+    ];
+    const { avatar } = await render(<Avatar name="Crew" members={members} size="lg" />);
+    const slices = slicesOf(avatar);
+    expect(slices.map((slice) => drawn(slice))).toEqual(["A", "B"]);
+    expect(avatar.querySelector("[data-member-icon]")).toBeNull();
+    const own = async (name: string) => getComputedStyle(surface((await render(<Avatar name={name} />)).avatar)).backgroundColor;
+    expect(getComputedStyle(slices[0]!).backgroundColor).toBe(await own("Ana Lind"));
+    expect(getComputedStyle(slices[1]!).backgroundColor).toBe(await own("Ben Ito"));
+  });
+
+  it("does not read or report a member's color in a group chat", async () => {
+    await render(<Avatar name="Crew" members={[{ name: "Ana Lind", color: "danger" as never }, { name: "Ben Ito" }]} />);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("names the color fix for a one-to-one member", async () => {
+    const { avatar } = await render(
+      <Avatar name="Direct chat" color="neutral" members={[{ name: "Halden", color: "danger" as never }]} />,
+    );
+    expect(avatar).toHaveAttribute("data-shape", "group");
+    const solo = (await render(<Avatar name="Halden" />)).avatar;
+    expect(getComputedStyle(slicesOf(avatar)[0]!).backgroundColor).toBe(getComputedStyle(surface(solo)).backgroundColor);
+    expect(warn).toHaveBeenCalledWith(
+      '[ouro-ui] Avatar: members[0].color="danger" is not a color; use "colorful", "brand", "neutral". Fix: <Avatar name="Direct chat" members={[{ name: "Halden", color: "colorful" }]} />.',
+    );
+  });
+
   it("draws no presence and takes no shape, and names the fix", async () => {
     const props = { name: "Crew", members: crew, presence: "busy", presenceLabel: "Busy", shape: "square" } as unknown as Parameters<typeof Avatar>[0];
     const { avatar } = await render(<Avatar {...props} />);
