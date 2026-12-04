@@ -13,7 +13,7 @@
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
@@ -130,7 +130,7 @@ function nodesIn(text, path, range) {
       const { start, end } = node.node.loc;
       if (node.isProgram() || start.line < range[0] || end.line > range[1]) return;
       const counts = mutable.has(node.type) && !((node.isStringLiteral() || node.isTemplateLiteral()) && ignoreReason(node)?.startsWith("Tailwind"));
-      nodes.push({ start: start.line, end: end.line, counts });
+      nodes.push({ start: start.line, end: end.line, startColumn: start.column, endColumn: end.column, counts });
     },
   });
   return nodes;
@@ -221,6 +221,16 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
       const parts = path in hangRates
         ? splitRange(text, path, range, HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS)
         : heavy ? splitSlowRange(text, path, range) : splitRange(text, path, range);
+      if (parts.length === 1 && range[0] === range[1]) {
+        const nodeParts = nodeUnits(text, path, range);
+        if (nodeParts.length > 1) {
+          for (const [index, nodePart] of nodeParts.entries()) {
+            const id = `${path}:${range[0]}-${range[1]}@${index}`;
+            units[id] = { path, range, nodes: nodePart.nodes, nodeParts, mutants: nodePart.mutants, ...tests };
+          }
+          continue;
+        }
+      }
       for (const part of parts) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants: estimateMutants(text, path, [part]), ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
       if (spanning !== null) units[`${path}:${range[0]}-${range[1]}`] = { path, range, parts, mutants: spanning, ...tests };
@@ -229,10 +239,41 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
   return units;
 }
 
+/** Same-line changed ranges split at mutable AST-node locations when line cuts cannot balance the mutants. */
+export function nodeUnits(text, path, range, most = 1) {
+  const grouped = new Map();
+  for (const node of nodesIn(text, path, range)) {
+    if (!node.counts) continue;
+    const location = { start: { line: node.start, column: node.startColumn }, end: { line: node.end, column: node.endColumn } };
+    const key = JSON.stringify(location);
+    if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
+    grouped.get(key).mutants += 1;
+  }
+  const nodes = [...grouped.values()];
+  const parts = [];
+  let part = [];
+  let mutants = 0;
+  for (const node of nodes) {
+    part.push(node);
+    mutants += node.mutants;
+    if (mutants >= most) {
+      parts.push({ nodes: part.map(({ location }) => location), mutants });
+      part = [];
+      mutants = 0;
+    }
+  }
+  if (part.length > 0) parts.push({ nodes: part.map(({ location }) => location), mutants });
+  return parts;
+}
+
 /** The changed lines of some units, by file, as `changedLines` gives them. */
 export function unitChanges(ids, units) {
   const changes = {};
-  for (const id of ids) (changes[units[id].path] ??= []).push(units[id].range);
+  for (const id of ids) {
+    const { path, range } = units[id];
+    const ranges = (changes[path] ??= []);
+    if (!ranges.some(([start, end]) => start === range[0] && end === range[1])) ranges.push(range);
+  }
   return changes;
 }
 
@@ -248,6 +289,20 @@ export function unitExclusions(ids, units) {
   for (const id of ids) {
     const { path, parts } = units[id];
     for (const part of parts ?? []) if (!chosen.has(`${path}:${part[0]}-${part[1]}`)) (excluded[path] ??= []).push(part);
+  }
+  return excluded;
+}
+
+/** Mutable AST-node locations owned by another same-line unit. */
+export function unitNodeExclusions(ids, units) {
+  const owned = new Set(ids.flatMap((id) => units[id].nodes ?? []).map((location) => JSON.stringify(location)));
+  const excluded = {};
+  for (const id of ids) {
+    const { path, nodeParts } = units[id];
+    if (!nodeParts) continue;
+    for (const node of nodeParts.flatMap(({ nodes }) => nodes)) {
+      if (!owned.has(JSON.stringify(node))) (excluded[path] ??= []).push(node);
+    }
   }
   return excluded;
 }
@@ -417,6 +472,7 @@ async function main(args) {
   const changed = changedLines(diff.stdout);
   let changes = changed;
   let excluded = {};
+  let excludedNodes = {};
   if (shard) {
     const seconds = testSeconds();
     const units = shardUnits(changed);
@@ -428,6 +484,7 @@ async function main(args) {
     );
     changes = unitChanges(shards[shard.index - 1], units);
     excluded = unitExclusions(shards[shard.index - 1], units);
+    excludedNodes = unitNodeExclusions(shards[shard.index - 1], units);
   }
   const mutate = mutateRanges(changes);
   if (mutate.length === 0) {
@@ -442,6 +499,7 @@ async function main(args) {
   );
   process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
   process.env["OURO_MUTATION_EXCLUDED"] = JSON.stringify(excluded);
+  process.env["OURO_MUTATION_EXCLUDED_NODES"] = JSON.stringify(excludedNodes);
   // The dry run is kept under a key over everything it reads (`dryRunKey`), so a later push to the
   // same pull request whose files, tests and settings are unchanged reuses it.
   const mutatedFiles = Object.keys(testsByFile);
@@ -453,6 +511,9 @@ async function main(args) {
   );
   process.env["OURO_MUTATION_DRYRUN_FILE"] = join(root, ".tmp/stryker-dry-run.json");
   const incrementalFile = join(root, ".tmp/stryker-incremental.json");
+  const survivorFile = join(root, ".tmp/stryker-survivors.jsonl");
+  rmSync(survivorFile, { force: true });
+  process.env["OURO_MUTATION_SURVIVORS"] = survivorFile;
   const kept = existsSync(incrementalFile) ? JSON.parse(readFileSync(incrementalFile, "utf8")) : null;
   // Every runtime file the pull request changes, a deletion-only change too: what pruneChangedFiles
   // follows imports to, and what each run records the digest of.
@@ -470,7 +531,7 @@ async function main(args) {
     ignorePatterns: ["**", ...Object.keys(changes).filter(runtimeSource).map((path) => `!${path}`)],
     disableTypeChecks: false,
     concurrency: mutationRunners(),
-    reporters: ["clear-text", "progress"],
+    reporters: ["clear-text", "progress", "ouro-survivors"],
     clearTextReporter: { reportTests: false, reportMutants: false, reportScoreTable: true },
     tempDirName: ".tmp/stryker",
     // Results kept from the last run (CI restores the shards' results, merged, under a key that
@@ -489,9 +550,9 @@ async function main(args) {
   } finally {
     // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
     // status it had, which another shard's fresh result must not meet in the merge.
-    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded), changedFiles), Object.keys(testsByFile))));
+    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes), changedFiles), Object.keys(testsByFile))));
   }
-  results = results.filter((mutant) => inScope(mutant, changes, excluded));
+  results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes));
   const surviving = survivors(results);
   if (surviving.length === 0) {
     console.log(`Every one of ${results.filter((mutant) => mutant.status !== "Ignored").length} mutants in the changed lines failed a test.`);
@@ -515,9 +576,9 @@ export function mutationRunners(cores = availableParallelism(), override = proce
 }
 
 /** Whether Stryker's result for a mutant lies in the changed ranges this run mutated, outside the lines other shards own (its file name may be absolute). */
-export function inScope(mutant, changes, excluded = {}) {
+export function inScope(mutant, changes, excluded = {}, excludedNodes = {}) {
   const path = relative(root, resolvePath(root, mutant.fileName)).split("\\").join("/");
-  return Object.keys(scopeReport({ files: { [path]: { mutants: [mutant] } } }, changes, excluded).files).length > 0;
+  return Object.keys(scopeReport({ files: { [path]: { mutants: [mutant] } } }, changes, excluded, excludedNodes).files).length > 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
