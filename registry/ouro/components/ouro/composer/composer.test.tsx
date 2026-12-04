@@ -499,6 +499,7 @@ describe("Composer", () => {
   it("keeps the send button icon-only without showSendLabel", async () => {
     await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");
+    expect(document.querySelector('[data-ouro-part="send"]')?.getAttribute("data-variant")).toBe("plain");
   });
 
   it("is controlled with value and onValueChange, and leaves clearing to the app", async () => {
