@@ -178,7 +178,7 @@ export function ConversationFind({
   };
 
   return (
-    <div {...rest} ref={ref} role="search" aria-label={label} data-ouro="conversation-find" onKeyDown={onKeyDown} className={cn("box-border flex min-w-0 items-center gap-1", className)}>
+    <div {...rest} ref={ref} role="search" aria-label={label} data-ouro="conversation-find" onKeyDown={onKeyDown} className={cn("box-border flex min-w-0 items-center gap-1 animate-[ouro-composer-fade-in_var(--ouro-duration-base)_var(--ouro-ease-out)_both] motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_ease_both]", className)}>
       <TextField
         label={label}
         hideLabel
