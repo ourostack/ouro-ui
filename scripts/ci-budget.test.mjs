@@ -620,6 +620,33 @@ test("a connection GitHub closes while it sends the body is retried, as a failed
   assert.equal(never.calls.length, retry.tries);
 });
 
+test("a request that stalls is given up after its own timeout and retried, as a failed connection is (#5156)", { timeout: 4000 }, async () => {
+  const calls = [];
+  const waits = [];
+  // Answers only when its signal aborts, as a connection GitHub stops answering does. The timer holds the event
+  // loop open for a while, as a real socket does (AbortSignal.timeout's own timer does not), and lets go after
+  // 5 s, so a get() with no timeout fails this test instead of hanging the suite.
+  const stalled = async (url, { signal } = {}) => {
+    calls.push(url);
+    const socket = setTimeout(() => {}, 5000);
+    return new Promise((_, reject) => signal?.addEventListener("abort", () => { clearTimeout(socket); reject(signal.reason); }));
+  };
+  const api = { fetch: async (url, init) => (calls.length === 0 ? stalled(url, init) : (calls.push(url), answer(200, '{"ok":1}'))), sleep: async (seconds) => { waits.push(seconds); }, timeoutSeconds: 0.01 };
+  assert.deepEqual(await get("https://api.example/x", "t", api), { ok: 1 });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(waits, [10]);
+  const never = { fetch: stalled, sleep: async () => {}, timeoutSeconds: 0.01 };
+  calls.length = 0;
+  await assert.rejects(get("https://api.example/x", "t", never), (error) => error instanceof ApiUnavailable && /did not answer/.test(error.message));
+  assert.equal(calls.length, retry.tries);
+});
+
+test("every try's worst case, 6 timeouts and their waits, ends within ci-budget's 15-minute job", () => {
+  let seconds = 0;
+  for (let tries = 1; tries <= retry.tries; tries += 1) seconds += retry.requestSeconds + (tries < retry.tries ? backoffSeconds(tries, null) : 0);
+  assert.ok(seconds < 10 * 60, `${seconds} s`);
+});
+
 test("a 4xx other than 429 throws at once, as an ordinary error", async () => {
   for (const status of [401, 403, 404, 422]) {
     const api = fake([answer(status, "no")]);
