@@ -41,6 +41,43 @@ export interface RunResult {
   userAgent: string;
 }
 
+export type LayoutPhase = "boot" | "panel-toggle" | "split";
+
+export interface LayoutStabilityDetail {
+  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts";
+  phase: LayoutPhase;
+  element: string;
+  measurement: string;
+  frame: number;
+  atMs: number;
+  valuePx: number;
+  before?: { x: number; y: number; width: number; height: number };
+  after?: { x: number; y: number; width: number; height: number };
+  devicePixelRatio?: number;
+  physicalPosition?: number;
+}
+
+export interface LayoutStabilityResult {
+  /** Clean checks are reported as zero; checks that saw no measurable target are omitted and named in `unmeasured`. */
+  measures: Record<string, number>;
+  unmeasured?: Record<string, string>;
+  details: LayoutStabilityDetail[];
+}
+
+export interface LayoutStabilityWatch {
+  /** Resolves after the first painted DOM snapshot has been recorded. */
+  ready(): Promise<void>;
+  /** Starts a new measurement phase, taking its baseline immediately. */
+  phase(name: LayoutPhase): void;
+  /** Stops sampling and returns counts and element-level evidence. */
+  stop(): LayoutStabilityResult;
+}
+
+interface LayoutStabilityHooks {
+  painted(): Promise<void>;
+  quietly<T>(fn: () => T): T;
+}
+
 /** The page's API, `window.ouroFeel`. */
 export interface OuroFeel {
   version: 1;
@@ -52,6 +89,11 @@ export interface OuroFeel {
   rest(frames?: number, timeoutMs?: number): Promise<boolean>;
   /** Resolves after the next frame has painted. */
   painted(): Promise<void>;
+  /**
+   * Starts the opt-in layout-stability sampler. Call before rendering, await `ready()` after the first painted frame, and mark
+   * interaction phases before dispatching input. It samples only while this watch is active.
+   */
+  layoutStability(): LayoutStabilityWatch;
   /** Stops measuring and returns the run's measures. */
   stop(settled: boolean): RunResult;
   /** Runs a case the page registered in `window.ouroFeelCases`, and returns its result as JSON. */
@@ -65,6 +107,7 @@ declare global {
   interface Window {
     ouroFeel?: OuroFeel;
     ouroFeelCases?: Record<string, FeelCase>;
+    ouroFeelLayoutStability?: (hooks: LayoutStabilityHooks) => LayoutStabilityWatch;
   }
 }
 
@@ -618,6 +661,13 @@ function install(): OuroFeel {
       const done = new Promise<void>((resolve) => paintWaiters.push(resolve));
       loop();
       return done;
+    },
+    layoutStability() {
+      if (window.ouroFeelLayoutStability === undefined) throw new Error("Ouro Feel: the layout-stability sampler is missing from this probe.");
+      return window.ouroFeelLayoutStability({
+        painted: () => feel.painted(),
+        quietly: (fn) => quietly(fn),
+      });
     },
     async rest(frameCount = 30, timeoutMs = 15_000) {
       const deadline = performance.now() + timeoutMs;

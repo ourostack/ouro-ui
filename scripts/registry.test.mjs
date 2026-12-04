@@ -952,8 +952,7 @@ test("every registry file an item imports is installed with it: in its own files
 });
 
 test("ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is", async () => {
-  // Built from probe.ts by pnpm i and pnpm registry, and committed only by a release commit, so no change to probe.ts can leave
-  // main with a stale copy: --check builds it again, stale or missing.
+  // Built from the probe's source graph by pnpm i and pnpm registry, and committed only by a release commit, so --check catches a stale or missing copy.
   const path = "registry/ouro/feel/ouro-feel-probe.js";
   // A release commit's tracked copy is compared instead, so --check fails on a stale one.
   assert.ok(uncommitted.includes(path), "main commits no copy of the built probe");
@@ -969,6 +968,7 @@ test("ouro-feel-probe ships the probe built as one plain script, kept the same a
   assert.equal(shipped, feelProbeScript(root));
   assert.deepEqual(item("ouro-feel-probe").files.map((file) => [file.type, file.target]), [["registry:file", "~/scripts/ouro/feel/ouro-feel-probe.js"]]);
   assert.doesNotMatch(shipped, /^\s*(import|export)\b/m, "a plain script, not a module");
+  assert.match(shipped, /function createWatch\(hooks\)/, "the shipped script includes the layout sampler");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -978,10 +978,17 @@ test("ouro-feel-probe ships the probe built as one plain script, kept the same a
       const { ouroFeel } = globalThis;
       ouroFeel.watch({ case: "shipped", scroller: "#list", rows: ".row" });
       await ouroFeel.painted();
-      return { version: ouroFeel.version, ...ouroFeel.stop(true).measures, leaked: "JUMP_PX" in globalThis };
+      ouroFeel.stop(true);
+      const layout = ouroFeel.layoutStability();
+      await layout.ready();
+      await ouroFeel.painted();
+      await ouroFeel.painted();
+      const result = layout.stop();
+      return { version: ouroFeel.version, result, leaked: "JUMP_PX" in globalThis };
     });
     assert.equal(measures.version, 1);
-    assert.ok(measures.frames >= 1);
+    assert.ok(measures.result.measures.bootGeometryJumps >= 0);
+    assert.ok(measures.result.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
     assert.equal(measures.leaked, false, "the probe's names stay out of the page's");
   } finally {
     await browser.close();
