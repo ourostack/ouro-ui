@@ -924,7 +924,7 @@ describe("NavigationRail labels", () => {
     );
     const labels = links.map((link) => link.querySelector<HTMLElement>("[data-ouro-navigation-rail-label]")!);
     // A face loads on first use; measure once it has, as the first test in a fresh page would otherwise see the fallback.
-    await document.fonts.load(`10px ${getComputedStyle(labels[0]!).fontFamily}`);
+    await document.fonts.load(`10px ${getComputedStyle(labels[0]!).fontFamily}`).catch(() => []);
     await document.fonts.ready;
     const room = labels[0]!.clientWidth;
     const widthAt = (word: string, size: string, weight: string) => {
