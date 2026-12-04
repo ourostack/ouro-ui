@@ -15,6 +15,7 @@ expectTypeOf<{
   placeholder: "Write a message";
   sendOn: "mod-enter";
   sendLabel: "Post";
+  showSendLabel: true;
   sending: true;
   sendingLabel: "Posting";
   sendDisabledReason: "Sending is off";
