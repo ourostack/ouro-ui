@@ -339,7 +339,16 @@ function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
   return r.findings.length === 0 && r.rejected > 0 ? { ...r, batch, error: `${r.rejected} items cited no frame shown or no listed class` } : { ...r, batch };
 }
 
-/** One finding per defect: the same class on the same or neighbouring frames of one recording is one finding (kept at its best confidence), and findings below `minConfidence` are set aside. */
+const words = (t: string) => new Set((t ?? "").toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
+/** Share of the shorter title's words that the other title also has. */
+function wordOverlap(a: string, b: string): number {
+  const x = words(a);
+  const y = words(b);
+  const common = [...x].filter((w) => y.has(w)).length;
+  return Math.min(x.size, y.size) ? common / Math.min(x.size, y.size) : 0;
+}
+
+/** One finding per defect: the same class on the same or neighbouring frames of one recording, or with nearly the same title anywhere in it, is one finding (kept at its best confidence), and findings below `minConfidence` are set aside. */
 export function settle(findings: Finding[], minConfidence = 0.5): { kept: Finding[]; merged: number; lowConfidence: number } {
   const source = (f: Finding) => f.frames[0]?.split("-")[0] ?? "";
   const ranked = [...findings].sort((a, b) => (b.confidence ?? 1) - (a.confidence ?? 1));
@@ -352,7 +361,9 @@ export function settle(findings: Finding[], minConfidence = 0.5): { kept: Findin
       continue;
     }
     const n = (id: string) => Number(id.split("-f")[1]);
-    const twin = kept.find((k) => k.class !== "other" && k.class === f.class && source(k) === source(f) && k.frames.some((a) => f.frames.some((b) => Math.abs(n(a) - n(b)) <= 1)));
+    const near = (k: Finding) => k.frames.some((a) => f.frames.some((b) => Math.abs(n(a) - n(b)) <= 1));
+    const sameWords = (k: Finding) => wordOverlap(k.title, f.title) >= 0.6;
+    const twin = kept.find((k) => k.class !== "other" && k.class === f.class && source(k) === source(f) && (near(k) || sameWords(k)));
     if (twin) {
       twin.frames = [...new Set([...twin.frames, ...f.frames])];
       merged++;
