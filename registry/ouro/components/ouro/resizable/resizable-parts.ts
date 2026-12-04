@@ -37,7 +37,10 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
     if (getComputedStyle(row).position === "static") row.style.position = "relative";
     row.style.overflow = "clip";
   }
-  const away = `translateX(${-(box.left + box.width)}px)`;
+  // A panel in the row's second half leaves toward the row's end, so it never crosses the panels beside it.
+  // Stryker disable next-line EqualityOperator: a panel centred exactly on the row's middle crosses as much either way.
+  const toEnd = box.left + box.width / 2 > row.clientWidth / 2;
+  const away = `translateX(${toEnd ? row.clientWidth - box.left : -(box.left + box.width)}px)`;
   const animations = [...slideOthers(row, lefts, element), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
   const live = { on: true };
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
