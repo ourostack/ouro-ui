@@ -106,3 +106,20 @@ test('approved pictures and the team rules are attached ahead of the frames, and
   assert.match(p, /No presence dot on agents/);
   assert.match(p, /never cite R images/);
 });
+
+test('a batch the model fails once is tried again instead of dropped', { skip: !haveFfmpeg }, async () => {
+  const dir = scratchDir('critic-retry-');
+  const video = path.join(dir, 'v.mp4');
+  spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=5:duration=2', '-pix_fmt', 'yuv420p', video]);
+  let calls = 0;
+  const models = async ({ images }) => {
+    calls++;
+    if (calls === 1) throw new Error('the model took over 240 s');
+    const id = images[0].match(/([^/]+)\.jpg$/)[1];
+    return `[{"class":"missing-separator","title":"No divider","frames":["${id}"],"observation":"x","confidence":0.8}]`;
+  };
+  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, concurrency: 1, attempts: 2, models });
+  assert.equal(report.incomplete, false);
+  assert.equal(findings.length, 1);
+  assert.ok(calls >= 2);
+});

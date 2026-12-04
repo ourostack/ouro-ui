@@ -62,7 +62,7 @@ interface Answer {
   note?: unknown;
 }
 
-export type Model = (call: { prompt: string; images: string[]; cmd?: string | undefined; model?: string | undefined }) => Promise<string>;
+export type Model = (call: { prompt: string; images: string[]; cmd?: string | undefined; model?: string | undefined; timeoutMs?: number | undefined }) => Promise<string>;
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 export const CLASSES = (JSON.parse(readFileSync(join(here, "classes.json"), "utf8")) as { schema: string; classes: DefectClass[] });
@@ -174,9 +174,8 @@ export function parseItems(text: string): unknown[] | null {
 }
 
 /** Runs the model once: `cmd` (a shell command; the prompt on stdin, the image paths in OURO_FEEL_CRITIC_IMAGES) or the Copilot CLI. */
-export const runModel: Model = ({ prompt, images, cmd, model }) =>
+export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000 }) =>
   new Promise((done, fail) => {
-    const timeoutMs = 600000;
     const env = { ...process.env, OURO_FEEL_CRITIC_IMAGES: images.join("\n") };
     const child = cmd
       ? spawn(cmd, { shell: true, env, stdio: ["pipe", "pipe", "pipe"] })
@@ -282,6 +281,10 @@ export interface CritiqueOptions {
   reference?: Reference | undefined;
   expect?: Expectation[] | undefined;
   concurrency?: number;
+  /** Seconds one model call may take before it is stopped and tried again. */
+  timeoutS?: number;
+  /** Tries per batch; a timeout or an unreadable answer is tried again, never dropped on the first miss. */
+  attempts?: number;
   flow?: string | undefined;
   models?: Model;
 }
@@ -292,7 +295,7 @@ function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
 }
 
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, batchSize = 8, cmd, model, note, reference, expect, concurrency = 3, flow, models = runModel }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, batchSize = 8, cmd, model, note, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
   const frames = collectFrames(inputs, join(out, "frames"), everyMs === undefined ? {} : { everyMs });
   const craft = principles();
@@ -304,12 +307,22 @@ export async function critique({ inputs, out = "critic", everyMs, batchSize = 8,
       while (next < batches.length) {
         const i = next++;
         const batch = batches[i] ?? [];
+        const prompt = promptFor(batch, { note, craft, reference });
+        const images = [...(reference?.images ?? []).map((f) => resolve(f)), ...batch.map((f) => resolve(f.file))];
         try {
-          const text = await models({ prompt: promptFor(batch, { note, craft, reference }), images: [...(reference?.images ?? []).map((f) => resolve(f)), ...batch.map((f) => resolve(f.file))], cmd, model });
-          mkdirSync(join(out, "raw"), { recursive: true });
-          writeFileSync(join(out, "raw", `batch-${String(i + 1).padStart(2, "0")}.txt`), text);
-          const items = parseItems(text);
-          results[i] = items ? answered(toFindings(items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), i) : { findings: [], rejected: 0, error: "the model did not answer with a JSON array", batch: i };
+          let items: unknown[] | null = null;
+          let last = "the model did not answer with a JSON array";
+          for (let attempt = 1; attempt <= attempts && !items; attempt++) {
+            try {
+              const text = await models({ prompt, images, cmd, model, timeoutMs: timeoutS * 1000 });
+              mkdirSync(join(out, "raw"), { recursive: true });
+              writeFileSync(join(out, "raw", `batch-${String(i + 1).padStart(2, "0")}.txt`), text);
+              items = parseItems(text);
+            } catch (e) {
+              last = (e as Error).message;
+            }
+          }
+          results[i] = items ? answered(toFindings(items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), i) : { findings: [], rejected: 0, error: `${last} (after ${attempts} tries)`, batch: i };
         } catch (e) {
           results[i] = { findings: [], rejected: 0, error: (e as Error).message, batch: i };
         }
@@ -356,7 +369,7 @@ function summary(report: { findings: number; frames: unknown[]; incomplete: bool
   return `${lines.join("\n")}\n`;
 }
 
-const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--reference folder] [--rules file]
+const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--reference folder] [--rules file] [--workers n] [--timeout seconds] [--tries n]
 exit: 0 nothing found, 1 findings, 2 bad input, 3 a batch got no usable answer`;
 
 /** The command line: `node feel/critic/critic.mts`. Returns the exit code. */
@@ -376,7 +389,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
     }
     else inputs.push(a);
   }
-  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "reference", "rules"].includes(f));
+  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "reference", "rules", "workers", "timeout", "tries"].includes(f));
   if (!inputs.length || bad.length) {
     console.error(bad.length ? `unknown flag --${bad[0]}.\n${USAGE}` : `Name a recording or a folder of frames to review.\n${USAGE}`);
     return 2;
@@ -392,6 +405,9 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       out: flags["out"] ?? "critic",
       ...(flags["every"] ? { everyMs: Number(flags["every"]) * 1000 } : {}),
       ...(flags["batch"] ? { batchSize: Number(flags["batch"]) } : {}),
+      ...(flags["workers"] ? { concurrency: Number(flags["workers"]) } : {}),
+      ...(flags["timeout"] ? { timeoutS: Number(flags["timeout"]) } : {}),
+      ...(flags["tries"] ? { attempts: Number(flags["tries"]) } : {}),
       model: flags["model"],
       cmd: flags["cmd"],
       note: flags["note"],
