@@ -2712,6 +2712,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             const { top, size } = extentOf(slot);
             if (size > 0) found.set(key, { top: top - contentTop, size });
             // The size the list drew the row with: the one measured, else the one the app's cache kept for this width.
+            // Stryker disable next-line ConditionalExpression: a row with no height measured (so only the cache can have drawn it) at a bucket the heights were not measured for reads the cache's size for this width either way: `sizeOf` falls back to that same cache entry, so whether this row is recorded as moved or left to it changes no size read, and a row with a height measured takes it first here regardless of the bucket.
             const used = measured.heights.get(key) ?? (measured.bucket === bucket ? cacheRef.current.get(`${key}\0${bucket}`) : undefined);
             cacheRef.current.set(`${key}\0${bucket}`, size);
             if (used !== size) moved.set(key, size);
