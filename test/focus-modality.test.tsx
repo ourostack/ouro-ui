@@ -134,9 +134,12 @@ describe("keyboard-only focus rings", () => {
     expect(document.querySelectorAll("[data-ouro-pressed-focus]")).toHaveLength(0);
     await userEvent.click(open);
     expect([...document.querySelectorAll("[data-ouro-pressed-focus]")]).toEqual([open]);
-    // No rule reaches the page's other elements through <html>: the mark on the focused element is what the rings read.
+    // The only root rule reads a mark set once, never a keyboard-to-pointer switch.
     const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).map((rule) => rule.cssText);
     expect(rules.filter((text) => text.includes("data-ouro-modality"))).toEqual([]);
+    const initialRules = rules.filter((text) => text.includes("data-ouro-input-seen"));
+    expect(initialRules.length).toBeGreaterThan(0);
+    expect(initialRules.every((rule) => rule.includes(":not([data-ouro-input-seen])"))).toBe(true);
   });
 
   it("reads no layout when the input changes", async () => {

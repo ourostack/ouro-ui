@@ -109,6 +109,35 @@ const controlled = (open: boolean) => <Command title="Command palette" items={en
 const palettePopup = () => document.querySelector<HTMLElement>("[data-ouro-presentation]");
 const paletteBackdrop = () => document.querySelector<HTMLElement>('[data-ouro="dialog-backdrop"]');
 
+// First in this file's fresh page, before any focus key or pointer press.
+it("keeps a shortcut-opened command highlighted before a focus key and rings the close button on the first Tab", async () => {
+  expect(document.documentElement.hasAttribute("data-ouro-modality")).toBe(false);
+  function App() {
+    const [open, setOpen] = useCommandShortcut("mod+k");
+    return <Command title="Command palette" open={open} onOpenChange={setOpen} items={entries()} />;
+  }
+  await render(<App />);
+  const mod = /mac|iphone|ipad/i.test(navigator.platform) ? "Meta" : "Control";
+  await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
+  await settled();
+  const search = input().element();
+  await expect.poll(() => document.activeElement).toBe(search);
+  const highlighted = () => document.getElementById(search.getAttribute("aria-activedescendant")!)!;
+  await expect.poll(() => highlighted()?.textContent).toContain("New recipe");
+  expect(search.hasAttribute("data-ouro-pressed-focus")).toBe(false);
+  expect(getComputedStyle(highlighted()).backgroundColor).not.toBe(behind(highlighted()));
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.poll(() => highlighted()?.textContent).toContain("Import from a link");
+  expect(document.activeElement).toBe(search);
+  expect(search.hasAttribute("data-ouro-pressed-focus")).toBe(false);
+  expect(getComputedStyle(highlighted()).backgroundColor).not.toBe(behind(highlighted()));
+  await pressTab();
+  const close = document.querySelector<HTMLElement>("[data-ouro-command-close]")!;
+  expect(document.activeElement).toBe(close);
+  expect(getComputedStyle(close).outlineStyle).toBe("solid");
+  expect(getComputedStyle(close).outlineWidth).toBe("2px");
+});
+
 /** Nothing left to enter or leave: no starting style and no animation still listed on the element. */
 const quiet = (element: Element) => !element.hasAttribute("data-starting-style") && element.getAnimations().length === 0;
 

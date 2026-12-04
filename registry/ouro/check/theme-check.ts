@@ -151,6 +151,8 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   }
   // A screen reached by clicks leaves the page in pointer modality, where Ouro draws no ring; this judges keyboard focus, so it sets keyboard modality and puts it back.
   const modality = document.documentElement.getAttribute("data-ouro-modality");
+  const inputSeen = document.documentElement.getAttribute("data-ouro-input-seen");
+  document.documentElement.setAttribute("data-ouro-input-seen", "");
   document.documentElement.setAttribute("data-ouro-modality", "keyboard");
   // One control of a kind: a sidebar's hundred links share one look, so judging one judges them all, and the budget
   // reaches the rest of the page.
@@ -181,6 +183,8 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   }
   if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
   else document.documentElement.setAttribute("data-ouro-modality", modality);
+  if (inputSeen === null) document.documentElement.removeAttribute("data-ouro-input-seen");
+  else document.documentElement.setAttribute("data-ouro-input-seen", inputSeen);
   // Focus goes back where it was, or nowhere.
   if (was && was !== document.body) was.focus({ preventScroll: true });
 
