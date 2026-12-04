@@ -130,6 +130,12 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
   // the visitor's own choice, and it stands, as does any press on the stage once they are playing. The captain says why the
   // fish stopped. data-paced says it has been judged.
   const [paced, setPaced] = useState(false);
+  const pacedRef = useRef(false);
+  const finishPacing = useStable(() => {
+    if (pacedRef.current) return;
+    pacedRef.current = true;
+    setPaced(true);
+  });
   useEffect(() => {
     if (paced || offscreen || speed !== "half" || typeof matchMedia === "undefined" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let frame = 0;
@@ -151,7 +157,7 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
           setSpeed("stop");
           appendLog(LOG.stillWater);
         }
-        setPaced(true);
+        finishPacing();
       });
     };
     const judge = () => {
@@ -199,20 +205,20 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
       document.removeEventListener("visibilitychange", soon);
       menu.disconnect();
     };
-  }, [paced, offscreen, speed, markChanged]);
+  }, [paced, offscreen, speed, markChanged, finishPacing]);
   // A press on the stage means they are playing. Its listeners stay for the stage's life: taken off as the verdict committed,
   // they cost CI's WebKit a frame of 300 to 700 ms (ourostack/ouro-ui#667).
   useEffect(() => {
     const element = root.current;
     if (!element) return;
-    const playing = () => setPaced(true);
+    const playing = () => finishPacing();
     element.addEventListener("pointerdown", playing, true);
     element.addEventListener("keydown", playing, true);
     return () => {
       element.removeEventListener("pointerdown", playing, true);
       element.removeEventListener("keydown", playing, true);
     };
-  }, []);
+  }, [finishPacing]);
 
   const onDepth = useStable((value: number) => {
     markChanged();
@@ -265,7 +271,7 @@ export function Stage({ onXray }: { onXray: () => void }): JSX.Element {
   });
   const onSpeed = useStable((value: Speed) => {
     markChanged();
-    setPaced(true);
+    finishPacing();
     setSpeed(value);
     write(LOG.speed[value]);
   });
