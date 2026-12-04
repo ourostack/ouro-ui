@@ -71,6 +71,29 @@ describe("observeSize", () => {
     expect(sizes[0]).toEqual([60, 140]);
   });
 
+  it("replaces both held entries when two targets change together", async () => {
+    const { group, box } = mount(true);
+    const second = document.createElement("div");
+    second.style.cssText = "width:60px;height:20px";
+    group.append(second);
+    const sizes: number[][] = [];
+    watch([box, second], (entries) => void sizes.push(entries.map((entry) => Math.round(entry.contentRect.width)).sort((a, b) => a - b)));
+    await frame();
+    box.style.width = "110px";
+    second.style.width = "70px";
+    await frame();
+    group.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => sizes.length).toBe(1);
+    expect(sizes[0]).toEqual([70, 110]);
+  });
+
+  it("stops cleanly when called twice", () => {
+    const { box } = mount(false);
+    const stop = observeSize(box, () => {});
+    stop();
+    expect(() => stop()).not.toThrow();
+  });
+
   it("holds when any of several targets sits in a drag", async () => {
     const dragged = mount(true);
     const still = mount(false);
