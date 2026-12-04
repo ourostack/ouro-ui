@@ -41,6 +41,19 @@ describe("visibleAnimation", () => {
     expect(await firstFrame).toBe(true);
   });
 
+  it("reads no layout on later updates, taking sizes from the resize observer", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    icon!.parentElement!.style.opacity = "0";
+    await frames();
+    expect(running(icon!)).toBe(false);
+    icon!.parentElement!.style.opacity = "1";
+    await frames();
+    expect(running(icon!)).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("keeps closed details still, except their shown summary, and resumes on open", async () => {
     const [summary, content, direct] = render("<details><summary><svg></svg>More</summary><div><svg></svg></div><svg></svg></details>");
     await frames();
