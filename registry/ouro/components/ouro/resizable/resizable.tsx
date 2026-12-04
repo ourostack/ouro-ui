@@ -101,6 +101,8 @@ export interface ResizableGroupProps {
    * @claim "Each handle's accessible name; `{panel}` is" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable layout > shares the space left over between panels without a defaultSize)
    */
   handleLabel?: string | undefined;
+  /** With two panels: when the group itself grows or shrinks (a window or neighbouring pane opening or closing), the first panel keeps its width in px and the second takes the change, up to the first's maxSize; a wider group never raises it to minSize. A drag still sets the percent. @default false */
+  holdFirst?: boolean | undefined;
   /** Layout only: the group fills its container; give it a size (`h-96`) or margins. Appearance classes warn in development. */
   className?: string | undefined;
 
@@ -147,6 +149,7 @@ export function ResizableGroupFrame({
   className,
   children,
   direction,
+  holdFirst = false,
 }: ResizablePanelGroupProps & { owner: string }): JSX.Element {
   const orientation = orientations.includes(orientationProp as ResizableOrientation) ? (orientationProp as ResizableOrientation) : "horizontal";
   const items = Children.toArray(children);
@@ -213,11 +216,34 @@ export function ResizableGroupFrame({
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const held = useRef({ length: null as number | null, sizes, panels, on: false, anchor: null as { size: number; px: number } | null });
+  useEffect(() => {
+    held.current.sizes = sizes;
+    held.current.panels = panels;
+    held.current.on = holdFirst && panels.length === 2;
+  });
   useEffect(() => {
     const element = frame.current!;
     // The observer reports once on observe, so the mount reads no layout.
     const observer = new ResizeObserver((entries) => {
-      for (const { contentRect } of entries) setLength(orientation === "horizontal" ? contentRect.width : contentRect.height);
+      for (const { contentRect } of entries) {
+        const next = orientation === "horizontal" ? contentRect.width : contentRect.height;
+        const hold = held.current;
+        const was = hold.length;
+        hold.length = next;
+        setLength(next);
+        if (hold.on && was && next > 0 && Math.abs(was - next) >= 0.5) {
+          const first = hold.panels[0]!;
+          // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
+          // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
+          const px = hold.anchor && hold.anchor.size === hold.sizes[0] ? hold.anchor.px : (hold.sizes[0]! * was) / 100;
+          const size = Math.min(first.maxSize, (px * 100) / next);
+          hold.anchor = { size, px };
+          // Read again before the next render, so two reports in one frame do not scale from a stale size.
+          hold.sizes = [size, 100 - size];
+          setOwn(hold.sizes);
+        }
+      }
     });
     observer.observe(element);
     // Stryker disable next-line ArrowFunction: disconnecting only releases the observer on unmount, which no test can observe
@@ -618,6 +644,8 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = release(event);
+    // A pointer press leaves no focus ring behind: the purple line clears on release (the keyboard keeps its own).
+    event.currentTarget.blur();
     // A press that ends where it started is not a new layout.
     if (current && current.latest[index] !== current.sizes[index]) commit(current.latest);
   };

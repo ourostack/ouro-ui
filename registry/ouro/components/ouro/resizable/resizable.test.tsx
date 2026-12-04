@@ -1565,3 +1565,17 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 });
+
+describe("Resizable holdFirst", () => {
+  it("keeps the first panel's width when the group narrows past its maxSize and comes back", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    const wide = widths(screen.panels)[0]!;
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    screen.host.style.width = "400px";
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    screen.host.style.width = "900px";
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(widths(screen.panels)[0]).toBe(wide);
+    await screen.unmount();
+  });
+});

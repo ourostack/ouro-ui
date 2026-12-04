@@ -1,0 +1,1 @@
+- New: Resizable takes holdFirst. The first panel keeps its width when the group grows or shrinks, and still has it after a narrow round trip clamps it. A pointer release blurs the handle.
