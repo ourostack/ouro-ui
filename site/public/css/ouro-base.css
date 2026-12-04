@@ -284,10 +284,24 @@
   }
 }
 
+@font-face {
+  font-family: "Ouro Text";
+  src: local("system-ui"), local("-apple-system"), local("Segoe UI");
+  ascent-override: 85.25%;
+  descent-override: 14.75%;
+  line-gap-override: 0%;
+}
+
 @supports (corner-shape: squircle) and (clip-path: shape(from 0 0, close)) {
   [data-ouro-bite] {
     --ouro-notch-clip: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close, var(--sq-notch));
     clip-path: var(--ouro-notch-clip);
+  }
+}
+
+@supports not (hanging-punctuation: first) {
+  input[data-ouro-part="input"]:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]) {
+    padding-bottom: 1px;
   }
 }
 
