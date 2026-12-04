@@ -11,7 +11,7 @@ import { defineComponentAx } from "@/registry/ouro/ax/component";
  * @internal
  */
 const settledClass =
-  "m-0 flex min-w-0 items-center gap-2 text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid animate-[ouro-composer-fade-in_var(--ouro-duration-base)_var(--ouro-ease-out)_both] motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_ease_both]";
+  "m-0 flex min-w-0 items-center gap-2 text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid ouro-arrive";
 
 /**
  * What the person asked to change, under the answer: muted, behind a line at its start edge.
