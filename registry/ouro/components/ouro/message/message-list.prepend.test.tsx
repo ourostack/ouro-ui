@@ -273,7 +273,7 @@ describe("MessageList prepending older history", () => {
     });
     const before = list.scroller.scrollTop;
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
-    let scrolled = new Promise((resolve) => list.scroller.addEventListener("scroll", resolve, { once: true }));
+    const scrolled = new Promise((resolve) => list.scroller.addEventListener("scroll", resolve, { once: true }));
     await list.grow();
     await scrolled;
     expect(list.scroller.scrollTop).not.toBe(before);
