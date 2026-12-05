@@ -979,7 +979,13 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
       const { ouroFeel } = globalThis;
       ouroFeel.watch({ case: "shipped", scroller: "#list", rows: ".row" });
       await ouroFeel.painted();
-      return { version: ouroFeel.version, result: ouroFeel.stop(true), leaked: "JUMP_PX" in globalThis };
+      const result = ouroFeel.stop(true);
+      ouroFeel.watchMotion({ case: "shipped-motion" });
+      globalThis.document.querySelector("#list").animate({ opacity: [1, 0] }, 1000);
+      await ouroFeel.painted();
+      await ouroFeel.painted();
+      const motion = ouroFeel.stopMotion(true);
+      return { version: ouroFeel.version, result, motion, leaked: "JUMP_PX" in globalThis };
     });
     assert.equal(result.version, 1);
     assert.ok(result.result.measures.frames >= 1);
@@ -987,6 +993,8 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
       assert.equal(result.result.measures[name], 0);
     }
     assert.deepEqual(Object.keys(result.result.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.equal(result.motion.case, "shipped-motion");
+    assert.equal(result.motion.measures.motionProperties, 0);
     assert.equal(result.leaked, false, "the probe's names stay out of the page's");
   } finally {
     await browser.close();

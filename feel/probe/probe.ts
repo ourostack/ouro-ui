@@ -1,5 +1,5 @@
 // Ouro Feel's probe: the one meter every host puts first in the page, before the page's own scripts
-// (feel/README.md). It reports counts and geometry only; no page text enters a report. Loaded
+// (feel/README.md). It reports counts, geometry and element selectors without page text. Loaded
 // with `data-ouro-feel-bridge="<url>"` on its script tag, it also takes
 // commands from that address by long-poll, so a runner can drive a page it does not own.
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
@@ -44,6 +44,8 @@ export interface RunResult {
    * read as 0. Left out when every source saw something.
    */
   unmeasured?: Record<string, string>;
+  /** Individual motion findings, with element selectors and measurements. */
+  motionDetails?: MotionDetail[];
   /** The engine's own name for itself. */
   userAgent: string;
 }
@@ -53,6 +55,10 @@ export interface OuroFeel {
   version: 1;
   /** Starts measuring. */
   watch(options: WatchOptions): void;
+  /** Watches animations and an optional gesture target until stopMotion. */
+  watchMotion(options: MotionOptions): void;
+  /** Stops the motion watch and returns its counts and findings. */
+  stopMotion(settled: boolean): RunResult;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
@@ -161,6 +167,8 @@ function p95(values: number[]): number {
 }
 
 function install(): OuroFeel {
+  let motionWatch: ReturnType<typeof createMotionProbe> | undefined;
+  let motionCase = "";
   prepareChromeTokens();
   /** True while the probe itself reads layout, so its own reads count for nothing. */
   let own = false;
@@ -594,6 +602,17 @@ function install(): OuroFeel {
 
   const feel: OuroFeel = {
     version: 1,
+    watchMotion(options) {
+      motionWatch?.stop();
+      motionWatch = createMotionProbe(options);
+      motionCase = options.case;
+    },
+    stopMotion(settled) {
+      if (!motionWatch) throw new Error("Ouro Feel: call watchMotion before stopMotion.");
+      const observed = motionWatch.stop();
+      motionWatch = undefined;
+      return { case: motionCase, settled, userAgent: navigator.userAgent, ...observed };
+    },
     watch(options) {
       resetLabelFrames();
       watching = options;

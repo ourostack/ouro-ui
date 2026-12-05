@@ -52,10 +52,14 @@ test("the script tests that drive a browser are those that import Playwright's r
   assert.equal(drivesBrowser("types.test.mjs", dir), false);
   // In this repository: the agent usability scorer's tests do, the touch kit's stand-in harness does not.
   assert.equal(drivesBrowser("scripts/agent-usability/score.test.mjs"), true);
+  assert.equal(drivesBrowser("scripts/feel-motion-sweep.test.mjs"), true);
+  assert.equal(drivesBrowser("scripts/feel-motion-timeout.test.mjs"), true);
   assert.equal(drivesBrowser("scripts/touch-kit-frames.test.mjs"), false);
   const cli = (...args) => spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), ...args], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
   const browser = cli("scripts-browser");
   assert.ok(browser.includes("scripts/agent-usability/score.test.mjs"));
+  assert.ok(browser.includes("scripts/feel-motion-sweep.test.mjs"));
+  assert.ok(browser.includes("scripts/feel-motion-timeout.test.mjs"));
 });
 
 test("with groups, each group's files spread as evenly as the shards allow, then the least in all", () => {
