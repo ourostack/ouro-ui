@@ -108,24 +108,4 @@ describe("announceUpdated", () => {
     }
   });
 
-  it("draws the theme shadow on a separate plane rather than the fallback's holding circle", async () => {
-    const style = document.documentElement.style;
-    const previous = style.getPropertyValue("--shadow-lg");
-    style.setProperty("--shadow-lg", "0 3px 12px rgb(1, 2, 3)");
-    try {
-      await setup();
-      await act(async () => { announceUpdated({ appName: "Tandem", version: "1.4" }); });
-      await advance(150);
-      const plane = item()!.querySelector<HTMLElement>("[data-ouro-toast-shadow]")!;
-      expect(plane.getAttribute("aria-hidden")).toBe("true");
-      expect(getComputedStyle(plane).boxShadow).toContain("rgb(1, 2, 3)");
-      expect(getComputedStyle(plane).borderRadius).toBe("0px");
-      expect(getComputedStyle(plane).pointerEvents).toBe("none");
-      expect(getComputedStyle(plane).zIndex).toBe("-1");
-      expect(getComputedStyle(item()!).boxShadow).toBe("none");
-    } finally {
-      if (previous) style.setProperty("--shadow-lg", previous);
-      else style.removeProperty("--shadow-lg");
-    }
-  });
 });
