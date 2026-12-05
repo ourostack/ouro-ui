@@ -272,6 +272,32 @@ describe("ScrollArea", () => {
     expect(getComputedStyle(fits).maskImage).toBe("none");
   });
 
+  it("marks no sideways overflow on an area that scrolls only up and down, however wide its content", async () => {
+    const { viewport } = await render(<ScrollArea orientation="vertical" label="Steps" className="w-60 h-20">{wide}</ScrollArea>);
+    await expect.poll(() => viewport.scrollWidth > viewport.clientWidth).toBe(true);
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(getComputedStyle(viewport).overflowX).toBe("hidden");
+    expect(viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+    expect(getComputedStyle(viewport).maskImage).toBe("none");
+  });
+
+  it("reads the sideways distance from the right edge in a right-to-left area", async () => {
+    const { viewport } = await render(<div dir="rtl"><ScrollArea orientation="horizontal" label="Tags" className="w-60">{wide}</ScrollArea></div>);
+    const hidden = () => viewport.scrollWidth - viewport.clientWidth;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(true);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    viewport.scrollLeft = -10;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-start")).toBe("10px");
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe(`${hidden() - 10}px`);
+    viewport.scrollLeft = -hidden();
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+  });
+
   it("is a keyboard-scrollable region named by label", async () => {
     const { area, viewport } = await render(
       <ScrollArea className="h-40" label="Method">

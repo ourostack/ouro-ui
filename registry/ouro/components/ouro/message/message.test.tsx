@@ -1060,7 +1060,7 @@ describe("Message chat", () => {
     for (const box of [viewport, code]) {
       await expect.poll(() => box.scrollWidth > box.clientWidth).toBe(true);
     }
-    expect(getComputedStyle(viewport).maskImage).toBe("none");
+    await expect.poll(() => getComputedStyle(viewport).maskImage).toContain("linear-gradient");
     expect(getComputedStyle(code).maskImage).toContain("linear-gradient");
     // The bubble stays inside the list's width, rather than growing to the table's.
     expect(message.getBoundingClientRect().width).toBeLessThanOrEqual(600);
