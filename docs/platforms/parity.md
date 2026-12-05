@@ -166,6 +166,7 @@ Gap cells: 403.[^matrix]
 | [subagent-thread](https://ui.ouroboros.bot/docs/subagent-thread/) | `subagent-thread` | Not yet | Not yet | Not yet |
 | [todo-list](https://ui.ouroboros.bot/docs/todo-list/) | `todo-list` | Not yet | Not yet | Not yet |
 | [markdown](https://ui.ouroboros.bot/docs/markdown/) | `markdown` | Not yet | Not yet | Not yet |
+| [conversation-pane](https://ui.ouroboros.bot/docs/conversation-pane/) | `conversation-pane` | Not yet | Not yet | Not yet |
 | [pane-header](https://ui.ouroboros.bot/docs/pane-header/) | `pane-header` | Not yet | Not yet | Not yet |
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |

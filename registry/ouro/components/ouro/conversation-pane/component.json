@@ -1,0 +1,9 @@
+{
+  "order": 2850,
+  "components": ["conversation-pane"],
+  "controls": {
+    "conversation-pane": [
+      {"part": "pinned-toggle", "role": "button", "portal": false}
+    ]
+  }
+}

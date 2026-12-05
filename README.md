@@ -195,6 +195,8 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 #### What changed, by version
 
+- Next release: use `ConversationPane` to compose a conversation header, pinned context, messages and composer, or opt into `MessageList chrome="inline"` for navigation outside the messages. See [ConversationPane](https://ui.ouroboros.bot/docs/conversation-pane/).
+
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
 - **After v1.3.820 (testing):** Concurrent `audit` calls wait for the preceding scan and its measurements to finish, even when it throws.[^upgrade-audit-serial]
@@ -531,6 +533,7 @@ Components:
 `confirm-dialog`,
 `conversation-find`,
 `conversation-list`,
+`conversation-pane`,
 `copy-button`,
 `cover`,
 `date-picker`,
@@ -1006,6 +1009,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Composer** — A chat message box: text that grows from one line as the person writes, a send button, and room for the rest of a composer, in one frame with one focus outline. [Docs](docs/Composer.md)
 - **ConversationFind** — The find bar for a conversation: a box with previous and next buttons, the match's place ("2 of 5") and a close button. [Docs](docs/ConversationFind.md)
 - **ConversationList** — A list of conversations to choose from: each row shows the avatar, the title, when the latest message arrived and a line of it, and marks unread conversations with a bold title and a dot. [Docs](docs/ConversationList.md)
+- **ConversationPane** — A conversation's header, pinned context, messages and composer in one bounded pane. [Docs](docs/ConversationPane.md)
 - **createPeopleCache** — A cache of people's names, photos or profiles for an app's avatars and message names, read from your service in batches. [Docs](docs/createPeopleCache.md)
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
