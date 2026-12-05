@@ -6,6 +6,7 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -248,6 +249,12 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     document.fonts.addEventListener("loadingdone", onFontLoad);
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
+  const showing = open || empty;
+  const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
+  // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
+  useLayoutEffect(() => {
+    setBoundary(showing ? composerSpan(controlRef.current) : null);
+  }, [showing]);
   const anchor = useMemo(
     () => ({
       getBoundingClientRect: () => {
@@ -278,8 +285,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
       <SuggestionList
         open={open || empty}
         emptyLabel={empty ? (emptyLabel ?? undefined) : undefined}
-        // Stryker disable next-line ConditionalExpression: a closed list renders nothing, so the boundary it would be given is never read.
-        boundary={open || empty ? composerSpan(controlRef.current) : null}
+        boundary={boundary}
         listId={listId}
         label={trigger?.label}
         query={match?.query}
