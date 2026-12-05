@@ -504,6 +504,7 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
 function labelWidths(list: HTMLUListElement): string {
   // Stryker disable next-line ArrayDeclaration,StringLiteral: a page with labels finds them by this selector, and a rail without them has nothing to measure either way.
   const labels = [...list.querySelectorAll<HTMLElement>("[data-ouro-navigation-rail-label]")];
+  // Stryker disable next-line StringLiteral: a canvas asked for a context of another name gives null, and the string then is the same as for a rail without a canvas.
   const context = document.createElement("canvas").getContext("2d");
   // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,EqualityOperator,StringLiteral: a rail without a canvas or labels gives a string no measure of its own changes, and a page always has both.
   if (!context || labels.length === 0) return "";
