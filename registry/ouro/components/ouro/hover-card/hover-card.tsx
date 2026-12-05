@@ -161,6 +161,14 @@ export function HoverCard(props: HoverCardProps): JSX.Element {
       setOpen(next);
     }, delay);
   };
+  // A link that stops being laid out (its pane hidden by a resize; an inline link has no size to observe, so its visibility is) has no place to anchor to, and the card would stay at the window's corner.
+  useEffect(() => {
+    const el = triggerRef.current;
+    if (!open || !el) return;
+    const ro = new IntersectionObserver(() => { if (!el.getClientRects().length) setOpen(false); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open]);
   const want = () => {
     setArmed(true);
     after(OPEN_DELAY, true);
