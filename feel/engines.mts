@@ -1,10 +1,11 @@
 // Ouro Feel's engines: builds the probe and the pages, and opens a page in an engine through the probe service, so every measure
 // (the cases in run.mts, the corners in corners.mts) drives the same hosts the same way (feel/README.md).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { feelProbeScript } from "../scripts/registry.mts";
 import type { ProbeService } from "./service.mts";
 
 export const repo = fileURLToPath(new URL("..", import.meta.url));
@@ -14,16 +15,8 @@ export const engineNames: EngineName[] = ["wkwebview", "webkit", "chromium"];
 
 /** Builds the probe as one plain script any host can put first in a page, and the pages it runs in. */
 export async function buildAll(): Promise<string> {
-  await build({
-    configFile: false,
-    logLevel: "warn",
-    build: {
-      outDir: join(work, "probe"),
-      emptyOutDir: true,
-      minify: false,
-      lib: { entry: join(repo, "feel/probe/probe.ts"), formats: ["iife"], name: "ouroFeelProbe", fileName: () => "ouro-feel-probe.js" },
-    },
-  });
+  mkdirSync(join(work, "probe"), { recursive: true });
+  writeFileSync(join(work, "probe/ouro-feel-probe.js"), feelProbeScript(repo));
   await build({ configFile: join(repo, "feel/fixture/vite.config.ts"), mode: "production" });
   return join(work, "probe/ouro-feel-probe.js");
 }
