@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { PaneHeader } from "@/registry/ouro/components/ouro/pane-header/pane-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -97,17 +98,18 @@ describe("PaneHeader floating", () => {
     expect(pills[1]!.getBoundingClientRect().right).toBeGreaterThan(pills[0]!.getBoundingClientRect().right);
   });
 
-  it("keeps the actions inside the head as the width goes narrower, wider, then narrower again", async () => {
-    const { header } = await render(
-      <PaneHeader floating title={<b style={{ display: "inline-block", width: 300 }}>Inbox</b>} actions={<button type="button" style={{ width: 200 }}>Tools</button>} />,
+  it("keeps a Toolbar in the actions inside the head as the head narrows then widens again", async () => {
+    const items = ["Reply", "Reply all", "Archive", "Delete", "Forward", "Flag"].map((label) => ({ label, hideLabel: true, onClick: () => {} }));
+    const { host, header } = await render(
+      <PaneHeader floating title={<b style={{ display: "inline-block", width: 300 }}>Inbox</b>} actions={<Toolbar label="Message" size="sm" items={items} menu={[{ label: "Print", onClick: () => {} }]} />} />,
     );
-    for (const width of [900, 400, 560, 450]) {
-      header.style.width = `${width}px`;
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    for (const width of [900, 360, 610]) {
+      host.style.width = `${width}px`;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const edge = header.getBoundingClientRect().right;
       const actions = header.querySelector<HTMLElement>("[data-slot=actions]")!;
-      const button = actions.querySelector("button")!;
-      expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(header.getBoundingClientRect().right + 0.5);
-      if (width >= 450) expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(actions.getBoundingClientRect().right + 0.5);
+      expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5);
+      expect(Math.max(...[...actions.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right))).toBeLessThanOrEqual(edge + 0.5);
     }
   });
 });
