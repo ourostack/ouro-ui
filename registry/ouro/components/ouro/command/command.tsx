@@ -318,6 +318,12 @@ export interface CommandBaseProps {
    * @claim "Whether results are on their way" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command server search > announces loading again after the palette closes and opens)
    */
   loading?: boolean | undefined;
+  /**
+   * How long `loading` runs before the loading line and rows show, in milliseconds: a search that answers sooner flashes no placeholder.
+   * The list holds its height, and screen readers hear the search, from the start of `loading` either way.
+   * @default 0
+   */
+  loadingDelay?: number | undefined;
   /** What shows, and is announced, while `loading`. @default "Searching…" */
   loadingLabel?: string | undefined;
   /**
@@ -545,7 +551,8 @@ export function Command(props: CommandProps): JSX.Element {
     closeLabel = "Close",
     className,
     onQueryChange,
-    loading = false,
+    loading: searching = false,
+    loadingDelay = 0,
     loadingLabel = "Searching…",
     resultsLabel = countResults,
     unreadLabel = "Unread",
@@ -560,6 +567,13 @@ export function Command(props: CommandProps): JSX.Element {
     commands,
   } = props as CommandBaseProps & { trigger?: ReactElement; open?: boolean; onOpenChange?: (open: boolean) => void };
   const searchLabel = givenSearchLabel ?? "Search commands";
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!searching || loadingDelay <= 0) return setLate(false);
+    const timer = setTimeout(() => setLate(true), loadingDelay);
+    return () => clearTimeout(timer);
+  }, [searching, loadingDelay]);
+  const loading = searching && (loadingDelay <= 0 || late);
 
   checkOpenMode("Command", "command palette", trigger !== undefined, open, onOpenChange);
   if (items === undefined) {
@@ -738,8 +752,8 @@ export function Command(props: CommandProps): JSX.Element {
     if (isOpenNow) searchCurrent.current?.();
   }, [isOpenNow, sheet]);
   // Adjusted while rendering, as React suggests for state that follows props.
-  if (loading && isOpenNow && announcement === "idle") setAnnouncement("on");
-  if (!loading && announcement === "on") setAnnouncement("done");
+  if (searching && isOpenNow && announcement === "idle") setAnnouncement("on");
+  if (!searching && announcement === "on") setAnnouncement("done");
   if (!isOpenNow && announcement !== "idle") setAnnouncement("idle");
 
   // Kept mounted, the hidden palette has no width to hold: each opening lets go of the last one and holds the width it
@@ -976,6 +990,7 @@ export function Command(props: CommandProps): JSX.Element {
             snap={!inSheet}
             // While results are on their way, rows in their shape hold their place under the ones already shown, scrolling with them.
             after={loading && <LoadingRows />}
+            holding={searching}
           >
             {(group: Group, index: number) => (
               <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
@@ -1038,7 +1053,7 @@ export function Command(props: CommandProps): JSX.Element {
           </CommandList>
         </div>
         <KeepHighlight heldRef={held} query={query} idle={showRecents} />
-        <ResultCount query={query} loading={loading} label={resultsLabel} />
+        <ResultCount query={query} loading={searching} label={resultsLabel} />
       </div>
     </Autocomplete.Root>
   );
@@ -1255,7 +1270,7 @@ function LoadingRows(): JSX.Element | null {
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
-function CommandList({ children, className, after, snap }: { children: (group: Group, index: number) => ReactNode; className: string; after: ReactNode; snap: boolean }): JSX.Element {
+function CommandList({ children, className, after, holding, snap }: { children: (group: Group, index: number) => ReactNode; className: string; after: ReactNode; holding: boolean; snap: boolean }): JSX.Element {
   const empty = Autocomplete.useFilteredItems().length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
@@ -1328,7 +1343,7 @@ function CommandList({ children, className, after, snap }: { children: (group: G
   );
   const shown = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
   const fitted = useRef<{ shown: CommandItem[]; loading: boolean } | null>(null);
-  const loading = Boolean(after);
+  const loading = holding;
   // While results are on their way, the list never draws shorter than it did: a key's first frame holds the height the last fit saw until the answer
   // replaces the rows. Nothing is read here (a key's commit reads no layout); the height is the one the fit saw, once the browser had laid it out.
   useLayoutEffect(() => {
