@@ -40,6 +40,8 @@ export interface ReportEntry {
   os: string;
   settled: boolean;
   measures: Record<string, MeasureEntry>;
+  /** Findings from each run, in run order; null means that run supplied no details. */
+  details?: Array<RunResult["details"] | null>;
   evidence: NonNullable<RunResult["evidence"]>[];
   evidenceOmitted: NonNullable<RunResult["evidenceOmitted"]>[];
   pass: boolean;
@@ -101,6 +103,7 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
     os: runs[0]!.os,
     settled,
     measures,
+    ...(runs.some((run) => run.details !== undefined) ? { details: runs.map((run) => run.details ?? null) } : {}),
     evidence: runs.map((run) => run.evidence ?? {}),
     evidenceOmitted: runs.map((run) => run.evidenceOmitted ?? {}),
     pass: settled && Object.values(measures).every((entry) => entry.pass !== false),

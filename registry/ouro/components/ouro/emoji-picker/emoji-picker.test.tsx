@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { Profiler, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,95 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it("keeps the largest heading measured when its height changes without changing the total", async () => {
+    let commits = 0;
+    const callbacks = new Map<Element, () => void>();
+    class SilentResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) { callbacks.set(target, () => this.callback([], this as unknown as ResizeObserver)); }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", SilentResizeObserver);
+    const { host, rerender } = await render(<Profiler id="picker" onRender={() => commits++}>{picker()}</Profiler>);
+    await userEvent.click(trigger(host));
+    await settled();
+    const elements = [...panel()!.querySelectorAll('[role="grid"]')].map((grid) =>
+      document.getElementById(grid.getAttribute("aria-labelledby")!)!,
+    );
+    const measure = callbacks.get(elements[0]!)!;
+    expect(measure).toBeTypeOf("function");
+    const measured = () => panel()!.style.getPropertyValue("--ouro-emoji-heading-height");
+    const setHeights = async (heights: number[]) => {
+      elements.forEach((element, index) => { element.style.height = `${heights[index]}px`; });
+      await act(() => measure());
+    };
+
+    await setHeights([80, 40, 40]);
+    expect(measured()).toBe("80px");
+    await setHeights([60, 60, 40]);
+    expect(measured()).toBe("60px");
+    expect(headings()).toEqual(["Smileys", "People", "Food"]);
+
+    // React renders a component once more before it settles on an unchanged state; repeats after that must not redraw the picker.
+    await act(() => measure());
+    const before = commits;
+    await act(() => measure());
+    expect(measured()).toBe("60px");
+    expect(commits).toBe(before);
+
+    await rerender(<Profiler id="picker" onRender={() => commits++}>{picker()}</Profiler>);
+    expect(callbacks.get(elements[0]!)).toBe(measure);
+    expect(measured()).toBe("60px");
+  });
+
+  it("measures headings on mount without waiting for a resize, counting padding and borders outside a content box", async () => {
+    const observed: { target: Element; callback: ResizeObserverCallback }[] = [];
+    class SilentResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) { observed.push({ target, callback: this.callback }); }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", SilentResizeObserver);
+    const { host } = await render(picker());
+    await userEvent.click(trigger(host));
+    await settled();
+    const measured = () => panel()!.style.getPropertyValue("--ouro-emoji-heading-height");
+    expect(measured()).toMatch(/^\d+(\.\d+)?px$/);
+    const elements = [...panel()!.querySelectorAll('[role="grid"]')].map((grid) =>
+      document.getElementById(grid.getAttribute("aria-labelledby")!)!,
+    );
+    for (const element of elements) {
+      Object.assign(element.style, { boxSizing: "content-box", height: "20px", paddingTop: "1px", paddingBottom: "2px", borderTopWidth: "4px", borderBottomWidth: "8px", borderStyle: "solid" });
+    }
+    await act(() => observed.find((entry) => entry.target === elements[0])!.callback([], {} as ResizeObserver));
+    expect(measured()).toBe("35px");
+  });
+
+  it.each([390, 1280])("remeasures returned category headings while choosing a tone at %s px", async (width) => {
+    await page.viewport(width, 844);
+    try {
+      await open({ presentation: width === 390 ? "sheet" : "popover" });
+      await userEvent.click(toneButton()!);
+      for (const query of ["overflow ".repeat(64), "ouro-feel-no-matching-result-839271"]) {
+        await userEvent.fill(search(), query);
+        expect(cells()).toHaveLength(0);
+        await userEvent.clear(search());
+        expect(headings()).toEqual(["Smileys", "People", "Food"]);
+        const heading = document.getElementById(panel()!.querySelector('[role="grid"]')!.getAttribute("aria-labelledby")!)!;
+        heading.style.height = "48px";
+        await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("48px");
+        heading.style.height = "64px";
+        await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("64px");
+      }
+      await userEvent.click(toneButton()!);
+      expect(toneOptions()).toHaveLength(6);
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   it("keeps an empty search result from gaining a one-pixel scrollbar", async () => {
     await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
     await userEvent.fill(search(), "no matching emoji");
@@ -450,6 +539,7 @@ beforeEach(() => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  vi.unstubAllGlobals();
   for (const node of mounted) node.remove();
   mounted = [];
   document.documentElement.removeAttribute("dir");

@@ -49,6 +49,24 @@ The reader's row is the one in the middle of the list's view, followed from fram
 
 A measure whose source saw nothing reads as unmeasured, never as 0.[^unmeasured] When a run stops, the probe checks each source against a second one.[^unmeasured] The wheel measures are left out when no wheel event reached the probe, when no frame began after one, or when the list's own scroll events say it moved and no sampled frame read it move.[^unmeasured][^unfollowed][^watch-scroll] The jump measures are left out when the reader's row was never followed from one frame to the next, and the first gate's `blankFrames` when no frame held a row.[^unmeasured] Each one left out is named, with why, in the run's `unmeasured`.[^unmeasured] The report shows it as unmeasured, with that reason, and a limit on a measure any run left unmeasured fails the case, so a gate never passes on what it did not see.[^unmeasured-report] Each sample carries the time of the frame it measures, so a frame that begins before the last one's sample has run, as after a long task, is not credited with that frame's scroll.[^frame-time]
 
+## Bounds and clipping
+
+The final scene's probe report includes `offscreenOverlays`, `clippedTextLines`, `invisibleSeparators`, `stuckSeparatorHover`, `disappearedPrimaryControls` and `unformattedLargeCounts`. Gate each at a maximum of zero; a measure without the evidence it needs is `unmeasured`, not a clean result.[^inspection]
+
+`clippedTextLines` compares text range boxes with horizontal and vertical overflow-clipping boundaries, not painted glyph pixels. It retains candidate details for visual verification and is unmeasured whenever it inspects text: neither a candidate nor its absence proves what happened to the ink. Ellipsis and line clamp handle their own truncation axis, not another axis or an outer clip; scroll edges are ignored only when the content can be revealed.[^inspection] Mark primary controls with `data-ouro-feel-primary` and counts with `data-ouro-feel-count`; other controls and numbers are not inferred. Separator paint that cannot be resolved as solid opaque colors leaves `invisibleSeparators` unmeasured. Independently, `stuckSeparatorHover` compares paint from the same separator elements in a resting inspection and a post-drag inspection; its private snapshots are not included in the report. Missing or unmatched resting evidence leaves that measure unmeasured.[^inspection]
+
+For a width comparison, inspect before resizing, then inspect again after the page settles. For a separator drag, inspect at rest before dragging, then pass that exact inspection object as `previous` after the drag settles; do not JSON-round-trip the baseline. Supply the final pointer position in viewport CSS pixels. Call `watch` before the second inspection when the findings should also appear in `stop`'s report:
+
+```js
+const resting = window.ouroFeel.inspect();
+// Drag the separator and wait for the page to settle.
+window.ouroFeel.watch({ case: "layout", scroller: "#list", rows: ".row" });
+window.ouroFeel.inspect({ previous: resting, dragged: true, pointer: { x: 100, y: 100 } });
+const report = window.ouroFeel.stop(true);
+```
+
+Call `inspect()` for a resting measurement; for a separator drag, pass `dragged: true` and the final `pointer` position. The JSON report keeps details by run; the selector uses element names and sibling positions, not text or attribute values.[^inspection-report]
+
 ## The cases
 
 | Case | Component | What happens |
@@ -195,6 +213,8 @@ That writes `scripts/ouro/feel/ouro-feel-probe.js`, the probe built from [`probe
 [^corner-cross]: feel/corners.mts verify:fileLine(feel/corners.mts, /const reference = await sweep\("webkit", own\.scale, \["own"\], pictured\);/)
 [^corner-ci]: .github/workflows/feel-corners.yml verify:fileLine(.github/workflows/feel-corners.yml, /node feel\/corners\.mts --engine webkit/) verify:fileLine(.github/workflows/feel.yml, /node feel\/corners\.mts --engine wkwebview/)
 [^fallback-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /process\.env\.OURO_FEEL_FALLBACK === "1" \? \[fallback\]/)
+[^inspection]: feel/probe/inspection.ts; scripts/feel-inspection.test.mjs verify:fileLine(feel/probe/inspection.ts, /offscreenOverlays/) verify:fileLine(feel/probe/inspection.ts, /unformattedLargeCounts/) verify:fileLine(feel/probe/inspection.ts, /text range boxes are not glyph ink/) verify:fileLine(scripts/feel-inspection.test.mjs, /revealable partial line at a vertical scroll edge/)
+[^inspection-report]: feel/probe/inspection.ts; scripts/feel-report-details.test.mjs verify:testExists(scripts/feel-report-details.test.mjs::Ouro Feel's JSON report keeps each run's finding details in order) verify:fileLine(feel/probe/inspection.ts, /nth-of-type/)
 [^built]: test:scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules verify:testExists(scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules)
 [^chrome-evidence]: feel/probe/chrome/index.ts verify:fileLine(feel/probe/chrome/index.ts, /measures\[name\] = findings\.length/) verify:fileLine(feel/probe/chrome/index.ts, /const evidenceLimit = 50;/) verify:fileLine(feel/probe/chrome/index.ts, /findings\.length - evidenceLimit/) verify:fileLine(feel/probe/chrome/common.ts, /const attributes = \["data-ouro",/) verify:fileLine(feel/probe/chrome/common.ts, /return \{ x: px\(rect\.x\), y: px\(rect\.y\), width: px\(rect\.width\), height: px\(rect\.height\) \}/) verify:testExists(test/feel-chrome.test.tsx::chrome check fixtures > reports all six counts and the element-level evidence) verify:testExists(test/feel-chrome.test.tsx::chrome check fixtures > keeps the count exact when evidence is capped) verify:testExists(scripts/feel.test.mjs::Ouro Feel's report keeps chrome evidence in run order without page text)
 [^chrome-clean]: test/feel-chrome.test.tsx verify:testExists(test/feel-chrome.test.tsx::chrome check fixtures > reports zero for every clean chrome fixture) verify:fileLine(feel/probe/chrome/index.ts, /measures\[name\] = findings\.length/)
