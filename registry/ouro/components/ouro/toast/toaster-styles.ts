@@ -1,4 +1,4 @@
-export { actionClass, closeClass, contentClass, iconTones, portalClass, rootClass, viewportClass };
+export { actionClass, closeClass, contentClass, iconTones, portalClass, rootClass, shadowClass, viewportClass };
 
 // Class strings for Toaster, apart from the component so its file exports only components
 // (React Fast Refresh). Class strings are literal so the app's Tailwind finds them when it
@@ -72,7 +72,7 @@ const rootClass =
   // `--ouro-toast-dir` turns every offset below toward the screen's middle.
   "group-data-[edge=top]/toaster:top-0 group-data-[edge=top]/toaster:bottom-auto group-data-[edge=top]/toaster:origin-top " +
   "select-none [-webkit-tap-highlight-color:transparent] " +
-  "rounded-ouro-lg border border-solid border-border bg-popover [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] text-popover-foreground shadow-(--shadow-lg) " +
+  "rounded-ouro-lg border border-solid border-border bg-popover [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] text-popover-foreground " +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "[--gap:0.75rem] [--peek:0.75rem] [--leave:1] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))] " +
   "[--height:var(--toast-frontmost-height,var(--toast-height))] " +
@@ -86,6 +86,10 @@ const rootClass =
   "motion-safe:[&[data-ending-style]:not([data-limited]):not([data-ouro-swiped])]:[--leave:0.96] " +
   "motion-safe:[transition:transform_var(--ouro-duration-slow)_var(--ouro-ease-out),opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)]";
+
+// A separate shadow plane keeps the native squircle and the fallback's holding circle
+// from drawing different shadows. The surface still draws its own squircle border.
+const shadowClass = "pointer-events-none absolute -inset-px -z-1 shadow-(--shadow-lg)";
 
 /**
  * The toast's content. Toasts behind the front one hide theirs until the stack fans out.

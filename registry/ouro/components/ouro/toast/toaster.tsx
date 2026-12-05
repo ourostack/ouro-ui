@@ -24,6 +24,7 @@ import {
   iconTones,
   portalClass,
   rootClass,
+  shadowClass,
   viewportClass,
 } from "@/registry/ouro/components/ouro/toast/toaster-styles";
 
@@ -693,6 +694,7 @@ const ToastItem = memo(function ToastItem({ item, closeLabel }: { item: ToastObj
           </svg>
         </Toast.Close>
       </Toast.Content>
+      <span aria-hidden="true" data-ouro-toast-shadow="" className={shadowClass} />
     </Toast.Root>
   );
 });

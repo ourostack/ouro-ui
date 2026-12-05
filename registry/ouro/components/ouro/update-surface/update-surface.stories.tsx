@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
+import { announceUpdated, toast } from "@/registry/ouro/lib/ouro/toast";
 import { UpdateChit, UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { updateStates } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
 
@@ -10,7 +12,7 @@ function Surface({ children }: { children: ReactNode }) {
 }
 
 const none = () => {};
-const shared = { appName: "Tandem", current: "1.3.0", onCheck: none, onDownload: none, onRelaunch: none, onOpenRelease: none, onDismiss: none, onGoBack: none } as const;
+const shared = { appName: "Tandem", current: "1.3.0", onCheck: none, onDownload: none, onRelaunch: none, onOpenRelease: none, onGoBack: none } as const;
 const notes = { version: "1.4.0", text: "Faster startup.\nA calmer update surface." };
 
 const cases: Record<(typeof updateStates)[number], Partial<UpdateSurfaceProps>> = {
@@ -29,7 +31,7 @@ function Gallery({ presentation }: { presentation: "inline" | "prominent" }) {
   return (
     <Surface>
       {updateStates.map((state) => (
-        <UpdateSurface key={state} {...shared} {...cases[state]} state={state} presentation={presentation} />
+        <UpdateSurface key={state} {...shared} {...cases[state]} state={state} presentation={state === "installed" ? "inline" : presentation} />
       ))}
     </Surface>
   );
@@ -51,7 +53,7 @@ export const Playground: Story = { render: (args) => <Surface><UpdateSurface {..
 /** All nine states, as an About or settings row. */
 export const Inline: Story = { parameters: { screenshot: { name: "update-surface-inline", forcedColors: true } }, render: () => <Gallery presentation="inline" /> };
 
-/** All nine states, as cards that ask to be seen. */
+/** Non-modal banners, with the installed state kept inline. */
 export const Prominent: Story = { parameters: { screenshot: { name: "update-surface-prominent", forcedColors: true } }, render: () => <Gallery presentation="prominent" /> };
 
 /** A download whose size is unknown: the bar is indeterminate. */
@@ -59,17 +61,34 @@ export const InstallingIndeterminate: Story = {
   render: () => <Surface><UpdateSurface {...shared} state="installing" version="1.4.0" presentation="prominent" /></Surface>,
 };
 
-/** The installed confirmation: `installed` as a prominent surface. */
-export const InstalledConfirmation: Story = {
+function Restarted() {
+  useEffect(() => {
+    const id = announceUpdated({ appName: "Tandem", version: "1.4.0", onOpenRelease: none });
+    return () => toast.dismiss(id);
+  }, []);
+  return <Surface><UpdateSurface appName="Tandem" state="installed" current="1.4.0" version="1.4.0" /><Toaster /></Surface>;
+}
+
+/** After restart, a small toast confirms the update; About keeps the installed version. */
+export const AfterRestart: Story = {
+  render: () => <Restarted />,
+};
+
+/** Installed information belongs in About or settings. */
+export const InstalledSettings: Story = {
   parameters: { screenshot: { name: "update-surface-installed" } },
-  render: () => <Surface><UpdateSurface {...shared} state="installed" version="1.4.0" presentation="prominent" whatsNew={notes} /></Surface>,
+  render: () => <Surface><UpdateSurface {...shared} state="installed" version="1.4.0" whatsNew={notes} /></Surface>,
 };
 
 function Live() {
   const [state, setState] = useState<UpdateSurfaceProps["state"]>("notChecked");
   return (
     <Surface>
-      <UpdateSurface {...shared} state={state} version="1.4.0" presentation="prominent" onCheck={() => setState("updateAvailable")} onDownload={() => setState("readyToRelaunch")} onRelaunch={() => setState("installed")} />
+      <UpdateSurface {...shared} state={state} version="1.4.0" presentation={state === "installed" ? "inline" : "prominent"} onCheck={() => setState("updateAvailable")} onDownload={() => setState("readyToRelaunch")} onRelaunch={() => {
+        setState("installed");
+        announceUpdated({ appName: "Tandem", version: "1.4.0", onOpenRelease: none });
+      }} />
+      <Toaster />
     </Surface>
   );
 }
