@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-05T05:59:20.787Z",
+  "generatedAt": "2026-12-05T06:39:16.851Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -207,7 +207,7 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -219,15 +219,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 34827a4",
+          "current": "commit 758ac9d",
           "latest": "v1.3.860",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 856,
-        "url": "https://github.com/ourostack/housesitter/pull/856"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
