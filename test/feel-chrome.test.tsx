@@ -56,7 +56,7 @@ async function closeReadingOverlay(popup: HTMLElement): Promise<void> {
   await vi.waitFor(() => {
     if (openPopup() || popup.hasAttribute("data-open")) throw new Error("the overlay has not finished closing");
   }, waitOptions);
-  await finishOverlayTransitions(popup);
+  finishPortalTransitions(popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup);
   await vi.waitFor(() => {
     const exiting = popup.isConnected && popup.getAnimations({ subtree: true }).some((animation) =>
       Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
@@ -75,6 +75,10 @@ async function finishOverlayTransitions(popup: HTMLElement): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   // This check reads settled geometry, not animation frames. Finish only the popup's CSS transitions;
   // A popup with reading panes still waits for other animations before the snapshot.
+  finishPortalTransitions(portal);
+}
+
+function finishPortalTransitions(portal: HTMLElement): void {
   for (const animation of portal.getAnimations({ subtree: true })) {
     if (animation instanceof CSSTransition && Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
   }
