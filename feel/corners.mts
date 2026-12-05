@@ -26,7 +26,7 @@ import type { Corner, CornerMode, CornerState } from "./fixture/corners.tsx";
  * Stories measured beside each component's first one, because the first leaves a state out: Button's first story is
  * Disabled, so without TonesAndVariants no pressed, enabled button is measured.
  */
-const alsoMeasured = ["button/TonesAndVariants"];
+const alsoMeasured = ["button/TonesAndVariants", "message/NarrowPane"];
 
 const states: CornerState[] = ["rest", "hover", "focus", "active", "disabled"];
 const schemes = ["light", "dark"] as const;

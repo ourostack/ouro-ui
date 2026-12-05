@@ -26,6 +26,7 @@ afterEach(async () => {
   mounted = undefined;
   vi.restoreAllMocks();
   root.style.removeProperty("--ouro-layer");
+  root.removeAttribute("data-ouro-feel-fallback");
   document.body.replaceChildren();
 });
 
@@ -40,6 +41,22 @@ describe("useDevWarnings", () => {
     checkAgain();
     await render(<Probe />);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("scales overlapping squircle radii by the tightest side ratio without inheriting it into nested hosts", async () => {
+    root.setAttribute("data-ouro-feel-fallback", "");
+    await render(<Probe />);
+    const parent = document.createElement("div");
+    parent.style.cssText = "width:100px;height:40px;font-size:24px;--sq-clip:shape(from 0 0, close);--sq-tl:1em;--sq-tr:1em;--sq-br:1em;--sq-bl:1em";
+    const child = document.createElement("div");
+    child.style.cssText = "width:100px;height:100px;--sq-clip:shape(from 0 0, close);--sq-tl:10px;--sq-tr:10px;--sq-br:10px;--sq-bl:10px";
+    parent.append(child);
+    document.body.append(parent);
+    await expect.poll(() => getComputedStyle(parent).getPropertyValue("--sq-overlap")).toBe("0.83333333");
+    await expect.poll(() => getComputedStyle(child).getPropertyValue("--sq-overlap")).toBe("1");
+    parent.style.width = "200px";
+    parent.style.height = "100px";
+    await expect.poll(() => getComputedStyle(parent).getPropertyValue("--sq-overlap")).toBe("1");
   });
 
   it("tells a page without ouro-base the command to add it, when the first component mounts and not again", async () => {

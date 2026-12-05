@@ -513,7 +513,8 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner.
-    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    const scaled = `calc(var(--sq-overlap, 1) * var(--sq-${k}, 0px))`;
+    const radius = radiusOf?.(k) ?? (zero(shift) ? scaled : `min(${scaled}, 50% - ${shift})`);
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
@@ -553,7 +554,7 @@ const STROKE_CORNERS = ["tl", "tr", "br", "bl"] as const;
 // The stroke names its radii and widths once, as custom properties on the host, so its two long subpaths stay short.
 function strokeVars(): [string, string][] {
   return [
-    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), 50%)`]),
+    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `calc(var(--sq-overlap, 1) * var(--sq-${k}, 0px))`]),
     ...STROKE_SIDES.map((side): [string, string] => [`--sq-s-${side}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
   ];
 }
@@ -599,7 +600,7 @@ const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
 const HOLDING = 0.55;
-const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * min(${radius}, 50%))`;
+const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * var(--sq-overlap, 1) * ${radius})`;
 
 /**
  * A replaced element keeps its own outline and border, rounded by the circle that holds the squircle, and clips its box to the
@@ -617,7 +618,7 @@ function replacedHost(): object[] {
  * measured, the circle whose ring sits closest to a squircle ring.
  */
 function ringHost(): object[] {
-  return ["tl", "tr", "br", "bl"].map((c, i) => ({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: `calc(0.5 * min(var(--sq-${c}), 50%))`, important: true }));
+  return ["tl", "tr", "br", "bl"].map((c, i) => ({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: `calc(0.5 * var(--sq-overlap, 1) * var(--sq-${c}))`, important: true }));
 }
 
 /**

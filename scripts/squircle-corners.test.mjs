@@ -14,7 +14,7 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
   assert.equal((out.match(/shape\(evenodd from/g) ?? []).length, 2);
   // Two Bézier halves a corner, four corners, outer and inner, in each of the two declarations.
   assert.equal((out.match(/curve to/g) ?? []).length, 32);
-  assert.match(out, /--sq-r-tl:min\(var\(--sq-tl, 0px\), 50%\)/);
+  assert.match(out, /--sq-r-tl:calc\(var\(--sq-overlap, 1\) \* var\(--sq-tl, 0px\)\)/);
   assert.match(out, /0\.55995 \* var\(--sq-r-tl\)/);
   for (const side of ["top", "right", "bottom", "left"]) assert.match(out, new RegExp(`clamp\\(0px, var\\(--ouro-squircle-stroke-${side}, 1px\\), 50%\\)`));
 });
@@ -29,9 +29,9 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.card:focus-visible{outline:2px solid blue}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
+  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* var\(--sq-overlap, 1\) \* 12px\) ?){4}\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
-  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), 50%\)\)\), curve to/);
+  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(calc\(var\(--sq-overlap, 1\) \* var\(--sq-tl, 0px\)\)\)\), curve to/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
   // A solid border's inner corners and the focus ring are each a layer of their own, clipped to its squircle, while the host
   // draws them and its own classes leave that pseudo-element free; the host's own outline then goes transparent.
@@ -44,7 +44,7 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, svg, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
   // A scroll container's pseudo-elements would scroll with its content, so it is drawn as a replaced element is, and while
   // focused its radius narrows to the circle that best follows a squircle ring, still inside the squircle's clip.
-  assert.match(out, /\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\):focus-visible\{border-top-left-radius:calc\(0\.5 \* min\(var\(--sq-tl\), 50%\)\) !important;/);
+  assert.match(out, /\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\):focus-visible\{border-top-left-radius:calc\(0\.5 \* var\(--sq-overlap, 1\) \* var\(--sq-tl\)\) !important;/);
 });
 
 test("squircle corners: the layer is named ahead of a sheet's own layer order, so a utility's explicit round shape outranks it", async () => {
@@ -82,14 +82,14 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 
 test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
-  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
-  assert.match(out, /\.glass\{border-radius:(calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4}\}/);
+  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* var\(--sq-overlap, 1\) \* 12px\) ?){4}\}/);
+  assert.match(out, /\.glass\{border-radius:(calc\(var\(--sq-hold\) \* var\(--sq-overlap, 1\) \* var\(--sq-(?:tl|tr|br|bl)\)\) ?){4}\}/);
   assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
 
 test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  const sibling = /\.a,\.c\{--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px;border-radius:(calc\(0\.55 \* min\(8px, 50%\)\) ?){4}\}/;
+  const sibling = /\.a,\.c\{--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px;border-radius:(calc\(0\.55 \* var\(--sq-overlap, 1\) \* 8px\) ?){4}\}/;
   assert.match(out, sibling);
   // written once: no second, separate .a{...} or .c{...} fallback sibling remains
   assert.equal((out.match(/--sq-tl:8px/g) ?? []).length, 1);

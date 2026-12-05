@@ -58,6 +58,15 @@ export const Playground: Story = {
   ),
 };
 
+export const NarrowPane: Story = {
+  render: () => (
+    <div style={{ width: 360, background: "var(--background)" }}>
+      <Message role="user" name="You">Can you plan the next release?</Message>
+      <Message role="assistant" name="Ouro">I will start with the change list, then check every release gate.</Message>
+    </div>
+  ),
+};
+
 /** The three roles: the app's note centered, the user's message at the end, the assistant's at the start. */
 export const Roles: Story = {
   parameters: { screenshot: { name: "message-roles" } },

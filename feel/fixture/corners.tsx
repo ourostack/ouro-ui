@@ -39,6 +39,7 @@ window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[])
   setTimer(delay !== undefined && delay >= 1000 ? () => undefined : handler, delay, ...args)) as typeof window.setTimeout;
 
 const host = document.getElementById("root")!;
+document.documentElement.setAttribute("data-ouro-feel-fallback", "");
 let root: Root | undefined;
 let story = "";
 let forced = false;

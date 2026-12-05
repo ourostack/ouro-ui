@@ -1,0 +1,1 @@
+- Fix: Scale overlapping corner radii proportionally in the WebKit squircle fallback.
