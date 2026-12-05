@@ -41,7 +41,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lines";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -85,7 +85,9 @@ function mountSurface(fault: Fault): HTMLElement {
   });
   surface.addEventListener("pointermove", (event) => {
     if (!grab) return;
-    offset = grab.from + (event.clientX - grab.x) * (fault === "half" ? 0.5 : 1);
+    const moved = (event.clientX - grab.x) * (fault === "half" ? 0.5 : 1);
+    // A box that moves a line at a time, toward zero: whole 20px steps.
+    offset = grab.from + (fault === "lines" ? Math.trunc(moved / 20) * 20 : moved);
     samples.push({ t: event.timeStamp, x: event.clientX });
     draw();
   });
@@ -140,6 +142,11 @@ describe("gestures prove they can fail", () => {
   it("finds a card that settles from rest, throwing the finger's speed away", async () => {
     mountSurface("settleFromRest");
     expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
+  });
+
+  it("lets a control that moves in whole steps follow the finger to within one step", async () => {
+    mountSurface("lines");
+    expect(measures(await measureGestures()).notOneToOne).toBe(0);
   });
 
   it("judges no catch and no speed where motion is reduced, whose settle is immediate, but still the 1:1", async () => {
