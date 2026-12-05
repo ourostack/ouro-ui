@@ -669,6 +669,20 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       base = offset;
       return true;
     };
+    // A finger that comes down on the slide as it springs back holds it where it shows (MC-06); one that lifts without
+    // dragging lets it spring back from there.
+    let caught = false;
+    const catchIt = () => {
+      if (!running) return;
+      offset = running.stop().value;
+      running = null;
+      caught = true;
+    };
+    const letGo = () => {
+      if (!caught) return;
+      caught = false;
+      if (!running) release(0);
+    };
     // Unmounted mid-slide: nothing is left to run against a list that is gone.
     const stop = () => {
       running?.stop();
@@ -676,7 +690,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     };
     // A mouse's drag selects no text while it slides.
     const grab = () => void (list().style.userSelect = "none");
-    return { open, stop, grab, draw, shape, show, release, begin, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
+    return { open, stop, grab, draw, shape, show, release, begin, catchIt, letGo, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
       const scale = event.deltaMode === 1 ? WHEEL_LINE : 1;
       if (!wheelTimer) {
         // Stryker disable next-line ConditionalExpression: sign only ever comes from direction(), so reading it again while the slide is open gives the same value.
@@ -699,6 +713,8 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
   });
   const drag = useDrag({
     axis: "x",
+    onPress: slide.catchIt,
+    onPressEnd: slide.letGo,
     onStart: ({ delta, event }) => {
       if (!slide.begin(delta)) return false;
       if (event.pointerType === "mouse") {
