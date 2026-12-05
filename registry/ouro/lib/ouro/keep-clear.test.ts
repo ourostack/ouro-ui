@@ -102,6 +102,17 @@ describe("keepClear", () => {
     expect(bottom()).toBe(24);
   });
 
+  it("reads no layout when it starts with nothing matched, and measures when a match is already there", async () => {
+    let reads = 0;
+    const read = element.getBoundingClientRect.bind(element);
+    element.getBoundingClientRect = () => (reads++, read());
+    start("[data-call]");
+    expect(reads).toBe(0);
+    control();
+    start();
+    expect(reads).toBeGreaterThan(0);
+  });
+
   it("measures when the page changes in the same moment as the element does", async () => {
     const join = control("display: none");
     start();

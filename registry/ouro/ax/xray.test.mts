@@ -615,6 +615,17 @@ test("a command listed by its whole name in the overview counts as listed, as th
   assert.deepEqual(named.filter((r) => r.verdict === "fail").map((r) => `${r.surface}: ${r.note}`), []);
 });
 
+test("an overview that points at `help all` counts every command that page lists as listed", async () => {
+  const report = await xray(base({ cli: fixture("voice-cli.mjs"), name: "loud", samples: { room: "a1" }, env: { LOUD_HELP_ALL: "1" }, timeoutMs: 10_000 }));
+  assert.equal(verdictOf(report, "cli.named-is-listed", "secret"), undefined);
+  assert.deepEqual(report.results.filter((r) => r.claim === "cli.named-is-listed" && r.verdict === "fail").map((r) => r.surface), []);
+});
+
+test("a `help all` page that is prose, not rows, lists nothing", async () => {
+  const report = await xray(base({ cli: fixture("voice-cli.mjs"), name: "loud", samples: { room: "a1" }, env: { LOUD_HELP_ALL: "prose" }, timeoutMs: 10_000 }));
+  assert.equal(verdictOf(report, "cli.named-is-listed", "secret"), "fail");
+});
+
 test("a voice in a pipe or --json, text without its refs, an unlisted command, long help, an unnamed audience, a closed pipe", async () => {
   const report = await xray(base({ cli: fixture("voice-cli.mjs"), name: "loud", samples: { room: "a1" }, timeoutMs: 10_000 }));
   const v = (claim: string, surface: string) => verdictOf(report, claim, surface);

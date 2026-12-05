@@ -87,7 +87,7 @@ export const targets = {
       [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
       [/^AGENTS\.md$/, "the contributors' rules"],
       [/^flows\//, "a Flow review flow"],
-      [/^feel\/(?!probe\/chrome\/)/, "Ouro Feel, which its own workflow runs (feel.yml)"],
+      [/^feel\/(?!probe\/(?:inspection\.ts$|chrome\/))/, "Ouro Feel, which its own workflow runs (feel.yml)"],
       [/^plugins\//, "an agent plugin, which only scripts/agent-plugin.test.mjs and the claims check read"],
       [/^\.agents\/skills\//, "an agent skill, which only Ouro Current and its Node script test read"],
       // site/scripts/proof.mts reads voyage-presets.spec.ts for the hero's proof line.
