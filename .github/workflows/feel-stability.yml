@@ -4,6 +4,9 @@ name: Feel layout stability
 # summary and the `feel-stability-<shard>` artifact, so a sweep that finds a finding never turns a run red.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/feel-stability.yml
 permissions:
   contents: read
 concurrency:
