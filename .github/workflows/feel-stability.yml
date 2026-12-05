@@ -10,8 +10,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: feel-stability-${{ github.run_id }}
-  cancel-in-progress: false
+  group: feel-stability-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   stability:
     name: Feel layout stability (${{ matrix.shard }}/6)
