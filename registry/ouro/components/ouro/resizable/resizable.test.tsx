@@ -312,6 +312,15 @@ describe("Resizable handle (window splitter)", () => {
     expect(first).not.toHaveBeenCalled();
   });
 
+  it("clears a drag's leftover size property when a new size is set", async () => {
+    const screen = await render(<Editor />);
+    screen.group.style.setProperty("--ouro-split-0", "55");
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    expect(screen.handles[0]!.getAttribute("aria-valuenow")).toBe("40");
+  });
+
   it("resizes with the arrow keys, Home, End and Enter", async () => {
     const onLayout = vi.fn();
     const screen = await render(<Editor onLayout={onLayout} />);
