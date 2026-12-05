@@ -183,6 +183,17 @@ describe("RadioGroup", () => {
     expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
   });
 
+  it("moves the dot at once for a key and animates it for a pointer", async () => {
+    const { radios, root } = await render(<RadioGroup legend="Size" options={sizes} />);
+    const dotDuration = () => getComputedStyle(root.querySelector("[data-ouro-radio-dot]")!).transitionProperty;
+    radios[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    await expect.poll(() => dotDuration()).toBe("none");
+    expect(root.querySelector("[data-ouro-keyboard]")).not.toBeNull();
+    radios[2]!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await expect.poll(() => dotDuration()).toBe("scale, opacity");
+    expect(root.querySelector("[data-ouro-keyboard]")).toBeNull();
+  });
+
   it("makes each radio the one element its exact label finds, as Testing Library and Playwright look it up, and a click on that label picks it", async () => {
     const onValueChange = vi.fn();
     const { radios } = await render(<RadioGroup legend="Size" name="size" options={sizes} onValueChange={onValueChange} />);
