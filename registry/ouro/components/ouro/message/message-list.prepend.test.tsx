@@ -251,6 +251,25 @@ describe("MessageList prepending older history", () => {
     expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
   });
 
+  it("keeps the hold armed through a stray that is the hold's own write still arriving, not the reader's, so a later stray is still put back", async () => {
+    // WebKit can split the scroll event a write brings into more than one, an earlier one short of where hold()
+    // wrote (ourostack/ouro-ui#5247). Putting that back is the hold's own write still arriving, not the reader
+    // ending the hold: it must not end the hold the way release() and pay() end it for a scroll that is
+    // genuinely the reader's or the app's, or the next stray (standing in for a growth right behind this one)
+    // finds no hold left to put it back with.
+    const { scroller, at } = await held();
+    // An earlier echo of the same write, short of it by a couple of pixels: put back without ending the hold.
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 2);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+    // A later stray, close behind: only an armed hold still puts this one back too.
+    const reading = firstVisible(scroller);
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+    expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
+  });
+
   it("keeps the hold armed when a second, redundant correction writes nothing (a move that rounds away)", async () => {
     // Two growths close together each call hold(), which only arms a hold once its own move is half a pixel or
     // more - but the write it makes can still round away to nothing (a whole-pixel scroller, WebKit, keeps none
