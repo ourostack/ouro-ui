@@ -640,6 +640,12 @@ test("a voice in a pipe or --json, text without its refs, an unlisted command, l
   assert.match(traced!.note, /EPIPE|Unhandled 'error' event/);
 });
 
+test("a tool a closed pipe ends with SIGPIPE, as a native binary is, still has its quiet exit counted as a pass", async () => {
+  const report = await xray(base({ cli: `sh ${join(here, "fixtures", "pipe-cli.sh")}`, name: "pipe", timeoutMs: 10_000 }));
+  const closed = report.results.filter((r) => r.claim === "cli.exit-codes" && r.surface === "pipe --help | head -0");
+  assert.deepEqual(closed, []);
+});
+
 const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "pin", "mute", "leave", "raise-hand", "lower-hand"];
 const callInventory = (name: string, ui: unknown[] = callUi, cli: string[] = callCommands) => {
   const path = join(scratch, `${name}.json`);
