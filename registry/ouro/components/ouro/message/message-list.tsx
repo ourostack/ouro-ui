@@ -2331,12 +2331,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // machine, and a scroll later is another's.
     let disarm = 0;
     const armHeld = (applied: number) => {
+      // eslint-disable-next-line no-console
+      console.log("DEBUG armHeld", { applied });
       held.current = applied !== 0;
       // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
       cancelAnimationFrame(disarm);
       disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
     };
     const hold = () => {
+      // eslint-disable-next-line no-console
+      console.log("DEBUG hold() called", { scrollTop: scrollerRef.current?.scrollTop });
       // A list unmounted before this ran has no scroller left to hold.
       if (scrollerRef.current === null) return;
       // Re-centres once real heights replace the estimate open() centred on; keepAnchor() refreshes the baseline so
@@ -2404,6 +2408,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
           return keepAnchor();
         }
         owed = moved;
+        // eslint-disable-next-line no-console
+        console.log("DEBUG hold() computed moved", { moved });
         if (Math.abs(moved) >= 0.5) {
           const before = readTop(scroller);
           writeTop(scroller, before + moved);
@@ -2437,6 +2443,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // for the gap to be sampled.
     const moves = new MutationObserver((all) => {
       const records = all.filter((record) => !barOnly(record));
+      // eslint-disable-next-line no-console
+      console.log("DEBUG moves() fired", { total: all.length, kept: records.length, types: all.map((r) => r.type) });
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.
       if (!opened) return open();
@@ -2473,6 +2481,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
       // its own scroll event, for three frames; input, focus and explicit writes always end it first.
+      // eslint-disable-next-line no-console
+      console.log("DEBUG onScroll", { stray: readTop(scroller) - heldTop.current, held: held.current, turning: turning(), sinceInput: performance.now() - inputAt.current });
       const stray = readTop(scroller) - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray);
