@@ -278,6 +278,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
       <SuggestionList
         open={open || empty}
         emptyLabel={empty ? (emptyLabel ?? undefined) : undefined}
+        // Stryker disable next-line ConditionalExpression: a closed list renders nothing, so the boundary it would be given is never read.
         boundary={open || empty ? composerSpan(controlRef.current) : null}
         listId={listId}
         label={trigger?.label}
