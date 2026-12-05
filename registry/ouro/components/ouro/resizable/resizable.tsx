@@ -227,6 +227,22 @@ export function ResizableGroupFrame({
   const [own, setOwn] = useState<number[] | null>(null);
   const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
   const [resizing, setResizing] = useState(false);
+  // A drag selects no text: the selection starts are refused for as long as it lasts, and one already made is cleared. `user-select`
+  // inherits, so setting it on the group restyled every element inside for each press and release.
+  useEffect(() => {
+    if (!resizing) return;
+    const frameElement = frame.current;
+    /* istanbul ignore next @preserve -- the frame is mounted whenever a drag has started; the guard only satisfies the type */
+    // Stryker disable next-line ConditionalExpression: the frame is mounted whenever a drag has started, so the guard only satisfies the type.
+    if (!frameElement) return;
+    /* istanbul ignore next @preserve -- a window with a document always has a selection; the optional call only satisfies the type */
+    // Stryker disable next-line OptionalChaining: a window with a document always has a selection; the optional call only satisfies the type.
+    window.getSelection()?.removeAllRanges();
+    const refuse = (event: Event) => event.preventDefault();
+    const doc = frameElement.ownerDocument;
+    doc.addEventListener("selectstart", refuse);
+    return () => doc.removeEventListener("selectstart", refuse);
+  }, [resizing]);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
