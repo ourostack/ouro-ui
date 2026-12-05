@@ -1259,6 +1259,7 @@ function CommandList({ children, className, after, snap }: { children: (group: G
   const empty = Autocomplete.useFilteredItems().length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
+  const settled = useRef(0);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
@@ -1304,6 +1305,7 @@ function CommandList({ children, className, after, snap }: { children: (group: G
         const cut = best > 0 ? `${Math.round(best)}px` : "";
         // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
         if (node.style.maxHeight !== cut) node.style.maxHeight = cut;
+        settled.current = node.hidden ? 0 : node.offsetHeight;
       };
       const watch = new ResizeObserver(fit);
       observer.current = watch;
@@ -1327,6 +1329,13 @@ function CommandList({ children, className, after, snap }: { children: (group: G
   const shown = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
   const fitted = useRef<{ shown: CommandItem[]; loading: boolean } | null>(null);
   const loading = Boolean(after);
+  // While results are on their way, the list never draws shorter than it did: a key's first frame holds the height the last fit saw until the answer
+  // replaces the rows. Nothing is read here (a key's commit reads no layout); the height is the one the fit saw, once the browser had laid it out.
+  useLayoutEffect(() => {
+    const node = list.current!;
+    if (!loading || node.hidden) node.style.minHeight = "";
+    else node.style.minHeight = `${Math.max(parseFloat(node.style.minHeight) || 0, settled.current)}px`;
+  });
   // A change in the rows asks for a fit once the browser has laid out what it drew: observing the box afresh delivers its size again.
   // The box is watched, not the list, whose cut the fit changes: a callback that resizes what it watches never settles.
   useLayoutEffect(() => {

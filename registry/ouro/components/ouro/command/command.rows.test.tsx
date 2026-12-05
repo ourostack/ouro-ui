@@ -81,6 +81,28 @@ describe("Command rows", () => {
     await expect.poll(() => parseFloat(box.style.maxHeight)).toBeGreaterThan(short);
   });
 
+  it("holds the list's height while results are on their way, and lets it go once they arrive", async () => {
+    await page.viewport(1280, 900);
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const draw = (count: number, loading: boolean) => <Command title="Go to" open onOpenChange={() => {}} items={rows(count)} loading={loading} />;
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(draw(8, false)));
+    const box = listbox();
+    await expect.poll(() => box.offsetHeight).toBeGreaterThan(200);
+    const before = box.offsetHeight;
+    // The fit that records the height runs after the browser's next layout.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await act(async () => root.render(draw(3, true)));
+    expect(box.offsetHeight, "the list does not draw shorter while loading").toBeGreaterThanOrEqual(before);
+    await act(async () => root.render(draw(3, false)));
+    expect(box.style.minHeight).toBe("");
+    expect(box.offsetHeight).toBeLessThan(before);
+  });
+
   it("leaves the list to overflow, uncut, when the window is too short for even one whole row", async () => {
     await page.viewport(1280, 50);
     await show(12, false);
