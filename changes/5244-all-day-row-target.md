@@ -1,0 +1,1 @@
+- Fixed: TimeGrid all-day event buttons are tall enough to press with a finger.
