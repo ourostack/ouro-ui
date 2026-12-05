@@ -1,0 +1,5 @@
+# Changes in this release
+
+- Changed: Ouro Feel's probe reports chrome check counts with element-level device-pixel evidence ([the fixture and report test](test/feel-chrome.test.tsx "verify:testExists(test/feel-chrome.test.tsx::chrome check fixtures > reports all six counts and the element-level evidence)")).
+- New: Ouro Feel's chrome measures report pane edges, nested surfaces, label grouping, elevation, generic titles and badge placement from [the story-wide run](test/feel-chrome-craft.test.tsx "verify:testExists(test/feel-chrome-craft.test.tsx::chrome measures prove they can fail > reads every measure as 0 on a clean page)").
+- New: `ouro-base.css` ships an "Ouro Text" face that centres the platform font's cap height in the line box, so button and field text passes `textOffCenter` in WebKit and WebView2; `ouro-base.css` also trims input text to its cap height, so a field centres its text in every engine whether or not the face loads ([the story-wide run](test/feel-chrome-craft.test.tsx "verify:testExists(test/feel-chrome-craft.test.tsx::chrome measures prove they can fail > reads every measure as 0 on a clean page)")).
