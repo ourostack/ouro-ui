@@ -292,6 +292,7 @@ describe("EmojiPicker surfaces", () => {
       };
       await userEvent.hover(tone);
       expect(clearance()).toBeGreaterThanOrEqual(11.9);
+      await userEvent.keyboard("{ArrowDown}");
       await act(async () => tone.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       expect(tone.matches(":focus-visible")).toBe(true);
       expect(clearance()).toBeGreaterThanOrEqual(11.9);
@@ -310,6 +311,7 @@ describe("EmojiPicker surfaces", () => {
     try {
       await userEvent.click(toneButton()!);
       expect(scrolled()).toEqual([]);
+      await userEvent.keyboard("{ArrowDown}");
       await act(async () => toneButton()!.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       expect(toneButton()!.matches(":focus-visible")).toBe(true);
       expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest", behavior: "instant" });
@@ -1538,6 +1540,7 @@ describe("EmojiPicker opening and closing", () => {
     probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
     panel()!.append(probe);
     const clearOfClose = async (control: HTMLElement) => {
+      await userEvent.keyboard("{ArrowDown}");
       await act(async () => control.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       const style = getComputedStyle(control);
       const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);

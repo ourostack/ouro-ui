@@ -1,0 +1,1 @@
+- Fixed: Focus a script moves before any input [wears no ring until a key moves focus](registry/ouro/lib/ouro/last-input.test.ts "verify:testExists(registry/ouro/lib/ouro/last-input.test.ts::hides the ring on script focus before any input, shows it on the first Tab, and hides it on script focus after a press)").
