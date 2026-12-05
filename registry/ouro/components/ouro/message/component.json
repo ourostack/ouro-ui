@@ -1,6 +1,6 @@
 {
   "order": 2010,
-  "components": ["message", "message-list", "attachment", "thread-summary"],
+  "components": ["message", "message-list", "message-list-item", "attachment", "thread-summary"],
   "controls": {
     "attachment": [
       {"part": "link", "role": "link", "portal": false},
