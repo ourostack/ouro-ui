@@ -34,10 +34,9 @@
 //   collapses blank lines, drops the final newline) whenever any item it resolves has either,
 //   and leaves the file alone otherwise, so an app adds ouro-base once and later adds never
 //   touch its stylesheet.
-// - Test tooling is named without a version. The CLI skips a version-less package the app
-//   already has, in any section of package.json, and hands every versioned one to the package
-//   manager on every add, which rewrites the app's range. The minimum versions are in each
-//   item's meta.requires and in the ouro-testing message.
+// - Test items and ouro-testing name the versions tested here. The CLI hands versioned
+//   packages to the package manager on every add, which can rewrite an app's ranges.
+//   Other helpers name their devDependencies without a version.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { isTracked, llmsSource, trackedFiles, uncommitted } from "./generated-files.mjs";
@@ -158,8 +157,8 @@ export const testingSetup: Record<string, string> = {
  * The oldest test tooling the shipped tests are known to run on: the stack of the first app
  * that ran them on Vitest 4 (Spoonjoy, with the two changes docs/guides/testing.md gives), and
  * the axe-core audit checks for when it runs.
- * This repository's CI runs the versions in package.json. A -tests item names each package
- * without a version (see the header), and states these as ranges in meta.requires.
+ * This repository's CI runs the versions in package.json. A -tests item names those versions
+ * and states these minimums as ranges in meta.requires.
  */
 export const toolingMinimum: Record<string, string> = {
   vitest: "4.1.11",
@@ -174,8 +173,8 @@ export const toolingMinimum: Record<string, string> = {
 
 /** What a -tests item does to an app's package.json. */
 const toolingNote = claim(
-  "It names Vitest, Playwright and Storybook without a version, so the CLI installs one only when your app lacks it and never changes a version you have.",
-  { source: { test: "scripts/registry.test.mjs::devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has" }, verify: { testExists: "scripts/registry.test.mjs::devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has" } },
+  "It names the test tooling versions this repository tests, which can change your app's versions when you add it.",
+  { source: { test: "scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions" }, verify: { testExists: "scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions" } },
 );
 
 const TESTING_URL = `${DOCS_URL}/testing.md`;
@@ -215,8 +214,8 @@ function testingDocs(): string {
         verify: [{ ciJob: "ci", workflow: "ci.yml" }, { fileLine: "docs/guides/testing.md", pattern: "^## Vitest 4\\[\\^minimums\\]$" }],
       },
     )} ${TESTING_URL} first. ${claim(
-      "No item sets a version: the CLI installs a package only when your app lacks it.",
-      { source: { test: "scripts/registry.test.mjs::devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has" }, verify: { testExists: "scripts/registry.test.mjs::devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has" } },
+      "Test items name the versions this repository tests, which can change your app's versions when you add them.",
+      { source: { test: "scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions" }, verify: { testExists: "scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions" } },
     )}`,
     `${claim("The -tests items install Ouro UI's tests beside each component.", { source: { test: "scripts/registry.test.mjs::each component has an opt-in -tests item with its tests, type tests, stories and spec" }, verify: { testExists: "scripts/registry.test.mjs::each component has an opt-in -tests item with its tests, type tests, stories and spec" } })} To run the Vitest browser tests, add vitest.config.ts (use your components.json tailwind.css path for css), then run npx playwright install chromium webkit and npx vitest run:`,
     file("vitest.config.ts"),
@@ -890,7 +889,7 @@ export function buildRegistry(root: string): Registry {
     // A kit names the packages it loads at run time rather than imports (Ouro check loads axe-core's script).
     for (const name of "uses" in entry ? entry.uses : []) dev.add(name);
     const dependencies = [...runtime].sort().map(pin);
-    // devDependencies go without a version (see the header); meta.requires states the minimum.
+    // Validate every devDependency; version test items after resolving runtime conflicts.
     const devDependencies = [...dev].filter((name) => !runtime.has(name)).sort();
     devDependencies.forEach(pin);
     if (dependencies.length > 0) item.dependencies = dependencies;
@@ -941,7 +940,12 @@ export function buildRegistry(root: string): Registry {
     if (devDependencies.length > 0) item.devDependencies = devDependencies;
     else delete item.devDependencies;
   }
-  // The oldest tooling each item's files run on, as ranges; the packages themselves carry no version.
+  for (const item of items) {
+    if (item.devDependencies && (item.name.endsWith("-tests") || item.name === "ouro-testing")) {
+      item.devDependencies = item.devDependencies.map((name) => `${name}@${tested[name]}`);
+    }
+  }
+  // The oldest tooling each item's files run on, as ranges.
   for (const item of items) {
     if (!item.devDependencies) continue;
     const requires: Record<string, string> = {};

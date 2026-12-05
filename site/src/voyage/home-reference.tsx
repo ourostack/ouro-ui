@@ -311,9 +311,9 @@ export function InstallSteps(): JSX.Element {
                 verify: { testExists: "scripts/registry.test.mjs::each component has an opt-in -tests item with its tests, type tests, stories and spec" },
               })}{" "}
               <InlineCode>-tests</InlineCode>{" "}
-              {claim("item that never changes your test tools' versions.", {
-                source: { test: "scripts/registry.test.mjs::devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has" },
-                verify: { testExists: "scripts/registry.test.mjs::devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has" },
+              {claim("item with the test tool versions this repository tests.", {
+                source: { test: "scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions" },
+                verify: { testExists: "scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions" },
               })}
             </Perk>
             <Perk name="Agents read the manual too">

@@ -229,7 +229,7 @@ test("each component has an opt-in -tests item with its tests, type tests, stori
   }
   assert.deepEqual(item("lib-cn-tests").files.map((file) => file.path), ["registry/ouro/lib/ouro/cn.test.ts"]);
   // Playwright comes with ouro-testing: a spec takes test and expect from the app's fixtures file.
-  assert.deepEqual(item("button-tests").devDependencies, ["@storybook/react-vite", "storybook", "vitest"]);
+  assert.deepEqual(item("button-tests").devDependencies, ["@storybook/react-vite@10.6.1", "storybook@10.6.1", "vitest@5.0.3"]);
   assert.deepEqual(item("button-tests").meta.requires, { "@storybook/react-vite": ">=10.2.10", storybook: ">=10.2.10", vitest: ">=4.1.11" });
 });
 
@@ -539,7 +539,7 @@ test("npm dependencies are pinned to the ranges this repository tests", () => {
   assert.equal(item("ouro-lib").dependencies, undefined);
   assert.ok(!JSON.stringify(registry).includes('"motion@'), "no item depends on motion");
   assert.equal(item("button").devDependencies, undefined);
-  assert.deepEqual(item("ouro-testing").devDependencies, ["@playwright/test", "@vitest/browser-playwright", "axe-core", "playwright", "vitest"]);
+  assert.deepEqual(item("ouro-testing").devDependencies, ["@playwright/test@1.65.0", "@vitest/browser-playwright@5.0.3", "axe-core@^4.13.0", "playwright@1.65.0", "vitest@5.0.3"]);
   for (const entry of registry.items) {
     for (const dependency of entry.dependencies ?? []) {
       assert.doesNotMatch(dependency, /^react(-dom)?@/);
@@ -850,18 +850,22 @@ test("only ouro-base, ouro-plain and ouro-theme touch the app's stylesheet, and 
   }
 });
 
-test("devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has", () => {
+test("devDependencies state their minimums and non-test helpers leave app versions alone", () => {
   const tooling = /^(storybook|@storybook\/.*|vitest|@vitest\/.*|playwright|@playwright\/.*)$/;
   let seen = 0;
   for (const entry of registry.items) {
     for (const spec of entry.dependencies ?? []) assert.ok(!tooling.test(spec.replace(/(?!^)@.*$/, "")), `${entry.name} lists ${spec} as a dependency`);
     for (const spec of entry.devDependencies ?? []) {
       seen++;
-      assert.doesNotMatch(spec, /.@/, `${entry.name}: ${spec} carries a version`);
+      if (!entry.name.endsWith("-tests") && entry.name !== "ouro-testing") assert.doesNotMatch(spec, /.@/, `${entry.name}: ${spec} carries a version`);
     }
     if (entry.devDependencies) {
       // The minimum versions are stated, as ranges, where an app and its agent can read them.
-      for (const name of entry.devDependencies) assert.match(entry.meta?.requires?.[name] ?? "", /^>=\d+\.\d+\.\d+$/, `${entry.name} meta.requires.${name}`);
+      for (const spec of entry.devDependencies) {
+        const separator = spec.indexOf("@", 1);
+        const name = separator === -1 ? spec : spec.slice(0, separator);
+        assert.match(entry.meta?.requires?.[name] ?? "", /^>=\d+\.\d+\.\d+$/, `${entry.name} meta.requires.${name}`);
+      }
     }
   }
   assert.ok(seen > 0);

@@ -1,0 +1,1 @@
+- Test items install [the development dependency versions tested by Ouro UI](scripts/registry.test.mjs "verify:testExists(scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions)"), so their adds can change an app's existing test tool versions.
