@@ -1,4 +1,4 @@
-import { createElement, createRef, useLayoutEffect, useState, type ComponentType, type ReactNode } from "react";
+import { createElement, createRef, useLayoutEffect, useState, type ComponentType, type ReactNode, type Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -753,9 +753,9 @@ describe("MessageList", () => {
   });
 
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
-  function Found({ items, initialAnchor, windowing }: { items: Item[]; initialAnchor?: string; windowing?: boolean }) {
+  function Found({ items, initialAnchor, windowing, actionsRef }: { items: Item[]; initialAnchor?: string; windowing?: boolean; actionsRef?: Ref<MessageListActions> }) {
     return (
-      <MessageList label="Conversation" style={{ height: 300, marginTop: 120 }} initialAnchor={initialAnchor} windowing={windowing}>
+      <MessageList label="Conversation" style={{ height: 300, marginTop: 120 }} initialAnchor={initialAnchor} windowing={windowing} actionsRef={actionsRef}>
         {items.map((item) => (
           <Message key={item.id} id={`found-${item.id}`} role={item.role} name={item.role === "user" ? "Ana" : "Ouro"}>
             {item.text}
@@ -776,6 +776,139 @@ describe("MessageList", () => {
   // WebKit's mutation observer for a pure reorder (no resize) only delivers its records once the observer tears down at
   // unmount, long after this test's own assertion runs, so the hold this test checks for never arms in time there.
   const chromiumOnly = it.skipIf(server.browser !== "chromium");
+
+  it.each(["code", "reader", "native"] as const)("keeps a %s scroll chosen before the first hold instead of re-centering the initialAnchor", async (source) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const actions = createRef<MessageListActions>();
+    const items = history(30);
+    let scroller!: HTMLElement;
+    let before = 0;
+    let openedAnchorTop = 0;
+    let chosenAnchorTop = 0;
+    function ScrollDuringOpen() {
+      useLayoutEffect(() => {
+        scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+        before = scroller.scrollTop;
+        openedAnchorTop = document.getElementById("found-5")!.getBoundingClientRect().top;
+        if (source === "code") scroller.scrollTop = before + 32;
+        else Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, before + 32);
+        chosenAnchorTop = document.getElementById("found-5")!.getBoundingClientRect().top;
+      }, []);
+      return <Found items={items} initialAnchor="found-5" actionsRef={actions} />;
+    }
+    await act(async () => {
+      flushSync(() => root.render(<ScrollDuringOpen />));
+      if (source === "reader") scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 32 }));
+      if (source === "reader") scroller.dispatchEvent(new Event("scroll"));
+      actions.current!.holdPlace();
+    });
+    expect(Math.abs(chosenAnchorTop - openedAnchorTop)).toBeGreaterThan(1);
+    await settle(scroller);
+    expect(Math.abs(document.getElementById("found-5")!.getBoundingClientRect().top - chosenAnchorTop)).toBeLessThanOrEqual(1);
+  });
+
+  it("re-centres the initialAnchor at the first hold when it grows without a scroll", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const actions = createRef<MessageListActions>();
+    let scroller!: HTMLElement;
+    let openedAnchorTop = 0;
+    let expectedAnchorTop = 0;
+    await act(async () => {
+      flushSync(() => root.render(<Found windowing={false} items={history(30)} initialAnchor="found-5" actionsRef={actions} />));
+      scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      openedAnchorTop = document.getElementById("found-5")!.getBoundingClientRect().top;
+      const target = document.getElementById("found-5")!;
+      const oldHeight = target.getBoundingClientRect().height;
+      target.style.height = `${oldHeight + 48}px`;
+      expectedAnchorTop = openedAnchorTop - (target.getBoundingClientRect().height - oldHeight) / 2;
+      actions.current!.holdPlace();
+    });
+    await settle(scroller);
+    expect(Math.abs(document.getElementById("found-5")!.getBoundingClientRect().top - expectedAnchorTop)).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    ["unchanged", 0, true],
+    ["one pixel upward", -1, false],
+    ["one pixel downward", 1, false],
+  ] as const)("holds the open anchor with a native scroll %s before the first hold", async (_name, offset, reCentre) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const actions = createRef<MessageListActions>();
+    let expectedTop = 0;
+    let heldTop = 0;
+    await act(async () => {
+      flushSync(() => root.render(<Found windowing={false} items={history(30)} initialAnchor="found-5" actionsRef={actions} />));
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const target = document.getElementById("found-5")!;
+      const openTop = scroller.scrollTop;
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, openTop + offset);
+      expect(scroller.scrollTop).toBe(openTop + offset);
+      const oldHeight = target.getBoundingClientRect().height;
+      target.style.height = `${oldHeight + 48}px`;
+      const box = target.getBoundingClientRect();
+      expectedTop = box.top - (reCentre ? (box.height - oldHeight) / 2 : 0);
+      actions.current!.holdPlace();
+      heldTop = target.getBoundingClientRect().top;
+    });
+    expect(Math.abs(heldTop - expectedTop)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps the pending re-centre when the browser nudges an open-at-end list up one pixel", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const actions = createRef<MessageListActions>();
+    let scroller!: HTMLElement;
+    let expectedAnchorTop = 0;
+    await act(async () => {
+      flushSync(() => root.render(<Found windowing={false} items={history(30)} initialAnchor="found-28" actionsRef={actions} />));
+      scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const target = document.getElementById("found-28")!;
+      const oldHeight = target.getBoundingClientRect().height;
+      const openTop = scroller.scrollTop;
+      expect(openTop).toBe(scroller.scrollHeight - scroller.clientHeight);
+      target.style.height = `${oldHeight + 48}px`;
+      const topProperty = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!;
+      const contentHeight = scroller.scrollHeight;
+      let simulatedTop = openTop - 1;
+      Object.defineProperty(scroller, "scrollTop", {
+        configurable: true,
+        get: () => simulatedTop,
+        set: (top: number) => {
+          simulatedTop = top;
+          topProperty.set!.call(scroller, top);
+        },
+      });
+      Object.defineProperty(scroller, "scrollHeight", { configurable: true, get: () => contentHeight - 48 });
+      expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(1);
+      const box = target.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      const centreDelta = box.top - view.top - Math.max(0, (scroller.clientHeight - box.height) / 2);
+      expectedAnchorTop = box.top + 1 - centreDelta;
+      try {
+        actions.current!.holdPlace();
+      } finally {
+        Reflect.deleteProperty(scroller, "scrollTop");
+        Reflect.deleteProperty(scroller, "scrollHeight");
+      }
+    });
+    await settle(scroller);
+    expect(Math.abs(document.getElementById("found-28")!.getBoundingClientRect().top - expectedAnchorTop)).toBeLessThanOrEqual(1);
+  });
 
   /** Arms the held place, as a message above the reader moving to the end does, and reads where it holds once the mutation
    * observer that applies the hold has run. That observer's own callback is real and load-sensitive, so a real poll (not a fixed
