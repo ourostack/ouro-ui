@@ -24,7 +24,7 @@ import { returnFocusTo } from "@/registry/ouro/lib/ouro/return-focus";
 import { useMountedOpen } from "@/registry/ouro/lib/ouro/use-mounted-open";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { sheetHint } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
-import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import {
   DialogBackdrop,
   DialogClose,
@@ -504,7 +504,9 @@ export function DialogFrame({
   };
 
   // The server and hydration render the dialog form; the client corrects it after.
-  const presented = useSheetPresentation(presentation) ? (
+  const { sheet, asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const SheetFrame = sheet?.SheetFrame;
+  const presented = asSheet && SheetFrame ? (
     <SheetFrame
       title={title}
       hideTitle={hideTitle}
