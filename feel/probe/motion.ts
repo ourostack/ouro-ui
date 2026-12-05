@@ -155,7 +155,7 @@ function createMotionProbe(options: MotionOptions) {
         const segmentEasings = keyframes.slice(0, -1).map((keyframe) => keyframe.easing ?? "linear");
         const linear = easingValue("linear");
         const segmentsAreNeutral = segmentEasings.every((value) => easingValue(value) === linear);
-        const colorOnly = transition && keys.filter((key) => !metadata.has(key) && changes(key)).every((key) => color.test(key));
+        const colorOnly = transition && keys.filter((key) => !key.startsWith("--") && !metadata.has(key) && changes(key)).every((key) => color.test(key) || key === "opacity");
         if (colorOnly) easings.push(easingValue("ease"));
         const actualEasings = segmentsAreNeutral
           ? [effectEasing]
