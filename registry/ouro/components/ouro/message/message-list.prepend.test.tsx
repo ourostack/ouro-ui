@@ -117,8 +117,8 @@ async function mountScrolledUp(windowing?: boolean) {
   return {
     scroller,
     /** Makes the first messages, far above the view, longer: the list holds the reader's place by writing its scroll position. */
-    grow: () => {
-      items = items.map((item, index) => (index < 5 ? { ...item, text: `${item.text} ${"more ".repeat(60)}` } : item));
+    grow: (more = 60) => {
+      items = items.map((item, index) => (index < 5 ? { ...item, text: `${item.text} ${"more ".repeat(more)}` } : item));
       return draw();
     },
     startLoading: () => draw(true),
@@ -249,6 +249,78 @@ describe("MessageList prepending older history", () => {
     await act(() => scroller.dispatchEvent(new Event("scroll")));
     expect(scroller.scrollTop).toBe(at);
     expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps the hold armed through a stray that is the hold's own write still arriving, not the reader's, so a later stray is still put back", async () => {
+    // WebKit can split the scroll event a write brings into more than one, an earlier one short of where hold()
+    // wrote (ourostack/ouro-ui#5247). Putting that back is the hold's own write still arriving, not the reader
+    // ending the hold: it must not end the hold the way release() and pay() end it for a scroll that is
+    // genuinely the reader's or the app's, or the next stray (standing in for a growth right behind this one)
+    // finds no hold left to put it back with.
+    const { scroller, at } = await held();
+    // An earlier echo of the same write, short of it by a couple of pixels: put back without ending the hold.
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 2);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+    // A later stray, close behind: only an armed hold still puts this one back too.
+    const reading = firstVisible(scroller);
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+    expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
+  });
+
+  it("still puts back the hold's own write arriving many frames late, on a runner too loaded to dispatch it within any fixed number of frames", async () => {
+    // A loaded WebKit runner can take far more than a couple of frames to dispatch the rest of a split echo
+    // (ourostack/ouro-ui#5247's CI red, where a fixed three-frame window had already disarmed by the time it
+    // arrived). Telling the echo from the reader's by where it sits, between where the write started and where
+    // it put the place, rather than by how long ago the write was made, is what makes this frame count moot.
+    const { scroller, at } = await held();
+    for (let frame = 0; frame < 50; frame += 1) vi.advanceTimersToNextFrame();
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+  });
+
+  it("keeps the hold armed when a second, redundant correction writes nothing (a move that rounds away)", async () => {
+    // Two growths close together each call hold(), which only arms a hold once its own move is half a pixel or
+    // more - but the write it makes can still round away to nothing (a whole-pixel scroller, WebKit, keeps none
+    // of a small enough move). That 0 is the write rounding away, not proof there was nothing to hold, so a
+    // second, redundant call like this must not use its own 0 to clear a hold the first call already armed.
+    const list = await mountScrolledUp(false);
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    let writes = 0;
+    Object.defineProperty(list.scroller, "scrollTop", {
+      configurable: true,
+      get() {
+        return native.get!.call(list.scroller);
+      },
+      set(value: number) {
+        writes += 1;
+        // The first write (the real correction) applies in full; every write after it rounds away to whatever is
+        // already there, as a second, smaller move can on a whole-pixel scroller.
+        native.set!.call(list.scroller, writes === 1 ? value : native.get!.call(list.scroller));
+      },
+    });
+    const before = list.scroller.scrollTop;
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    const scrolled = new Promise((resolve) => list.scroller.addEventListener("scroll", resolve, { once: true }));
+    await list.grow();
+    await scrolled;
+    expect(list.scroller.scrollTop).not.toBe(before);
+    // A second, closely-following growth: its own hold() is the redundant call whose write rounds away to 0, so
+    // it fires no scroll event of its own; give the mutation observer a moment to run instead of waiting on one.
+    await list.grow(90);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(writes).toBeGreaterThanOrEqual(2);
+    // Put the real scrollTop setter back: only the two growths' own writes needed forcing, not the stray correction below.
+    Object.defineProperty(list.scroller, "scrollTop", native);
+    const at = list.scroller.scrollTop;
+    const reading = firstVisible(list.scroller);
+    native.set!.call(list.scroller, at - 4);
+    await act(() => list.scroller.dispatchEvent(new Event("scroll")));
+    expect(list.scroller.scrollTop).toBe(at);
+    expect(Math.abs(firstVisible(list.scroller).top - reading.top)).toBeLessThanOrEqual(2);
   });
 
   it("does not reclaim a scroll at the end of the reader's input grace period after a new layout hold", async () => {
