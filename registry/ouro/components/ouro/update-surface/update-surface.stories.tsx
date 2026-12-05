@@ -61,19 +61,6 @@ export const InstallingIndeterminate: Story = {
   render: () => <Surface><UpdateSurface {...shared} state="installing" version="1.4.0" presentation="prominent" /></Surface>,
 };
 
-function Restarted() {
-  useEffect(() => {
-    const id = announceUpdated({ appName: "Tandem", version: "1.4.0", onOpenRelease: none });
-    return () => toast.dismiss(id);
-  }, []);
-  return <Surface><UpdateSurface appName="Tandem" state="installed" current="1.4.0" version="1.4.0" /><Toaster /></Surface>;
-}
-
-/** After restart, a small toast confirms the update; About keeps the installed version. */
-export const AfterRestart: Story = {
-  render: () => <Restarted />,
-};
-
 /** Installed information belongs in About or settings. */
 export const InstalledSettings: Story = {
   parameters: { screenshot: { name: "update-surface-installed" } },
