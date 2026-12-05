@@ -603,6 +603,13 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       const rules: CssTree = {};
       node.each((rule) => {
         if (rule.type === "rule") rules[rule.selector] = declarations(rule, `@${node.name} ${node.params} ${rule.selector}`, false);
+        else if (rule.type === "atrule" && rule.name === "media") {
+          const media: CssTree = {};
+          rule.each((inner) => {
+            if (inner.type === "rule") media[inner.selector] = declarations(inner, `@${node.name} ${node.params} @media ${rule.params} ${inner.selector}`, false);
+          });
+          rules[`@media ${rule.params}`] = media;
+        }
       });
       put(`@${node.name} ${node.params}`, rules);
     } else if (node.type === "rule" && node.selector.startsWith(':root[')) {

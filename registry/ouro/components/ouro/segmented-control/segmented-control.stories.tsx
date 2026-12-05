@@ -77,7 +77,7 @@ export const Glass: Story = {
           defaultValue="places"
           items={[
             { value: "places", label: "Places", icon: dot, count: 14 },
-            { value: "people", label: "People", icon: dot, count: 3 },
+            { value: "people", label: "People nearby", icon: dot, count: 123 },
             { value: "dates", label: "Dates", icon: dot },
           ]}
         />
