@@ -1212,7 +1212,7 @@ describe("Resizable development messages", () => {
     expect(html).toContain('data-ouro="resizable"');
     expect(html).toContain('role="separator"');
     expect(html).toContain('aria-valuenow="30"');
-    expect(html).toContain("flex-grow:30");
+    expect(html).toContain("flex-grow:var(--ouro-split-0, 30)");
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
   });
