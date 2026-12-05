@@ -242,13 +242,19 @@ describe("MessageList prepending older history", () => {
   }
 
   it("puts back a scroll of a few pixels at rest that neither the reader nor the list made, just after the list held the reader's place", async () => {
-    // The stray comes after the scroll event the list's own write brings, in the frame after it.
-    const { scroller, at } = await held();
-    const reading = firstVisible(scroller);
-    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
-    await act(() => scroller.dispatchEvent(new Event("scroll")));
-    expect(scroller.scrollTop).toBe(at);
-    expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
+    // DEBUG (throwaway): trace hold()/moves()/onScroll call order to find the CI-only WebKit failure.
+    (globalThis as Record<string, unknown>).__DEBUG_HOLD__ = true;
+    try {
+      // The stray comes after the scroll event the list's own write brings, in the frame after it.
+      const { scroller, at } = await held();
+      const reading = firstVisible(scroller);
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
+      await act(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.scrollTop).toBe(at);
+      expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
+    } finally {
+      delete (globalThis as Record<string, unknown>).__DEBUG_HOLD__;
+    }
   });
 
   it("does not reclaim a scroll at the end of the reader's input grace period after a new layout hold", async () => {
