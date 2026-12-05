@@ -500,16 +500,19 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
 }
 
 /** The widths of the labels shown, in the font they are set in, as one string; it changes when a font loads that sets them wider or narrower. */
-// Stryker disable all: a page tells a changed string from a same one, as the guard test and the font tests show, but not the string's parts (separator, fallbacks, font).
+// Stryker disable next-line BlockStatement: an empty body gives undefined, which differs from every string a rail's labels give, so the guard reads a change at each report; the guard test sees the reads.
 function labelWidths(list: HTMLUListElement): string {
+  // Stryker disable next-line ArrayDeclaration,StringLiteral: a page with labels finds them by this selector, and a rail without them has nothing to measure either way.
   const labels = [...list.querySelectorAll<HTMLElement>("[data-ouro-navigation-rail-label]")];
   const context = document.createElement("canvas").getContext("2d");
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,EqualityOperator,StringLiteral: a rail without a canvas or labels gives a string no measure of its own changes, and a page always has both.
   if (!context || labels.length === 0) return "";
   const style = getComputedStyle(labels[0]!);
+  // Stryker disable next-line StringLiteral: the font string's spaces are read by the canvas as separators of the same parts.
   context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  // Stryker disable next-line ArrowFunction,StringLiteral: the widths' separator only tells one width from the next in the string.
   return labels.map((label) => context.measureText(label.textContent).width).join(",");
 }
-// Stryker restore all
 
 /** The rail's keys: Up and Down move along its shown stops, wrapping, and Home and End go to the ends. */
 function moveAlongRail(event: KeyboardEvent<HTMLUListElement>) {
