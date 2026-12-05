@@ -1,1 +1,1 @@
-- Fixed: Toaster keeps the toasts clear of an open popover or suggestion list, with no `avoid` selector needed.
+- Fixed: Toaster lifts the toasts above an open popover or suggestion list; the app passes no selector.
