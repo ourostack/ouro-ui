@@ -793,3 +793,27 @@
     content: "Not designed yet: " attr(data-ouro-veil);
   }
 }
+
+/*
+ * "Ouro Text": the platform's own UI font with its vertical metrics set so the cap height centres in the line
+ * box. System fonts carry asymmetric ascent and descent, and the browser rounds them to whole pixels, so 14px
+ * text in a 20px line sat 0.57px low in a button or field. An app puts "Ouro Text" first in its --font-sans
+ * to use it. WebKit and WebView2 adjust a system font this way; Chromium cannot, so the face falls through
+ * to the next font there; field text is centred by the trim below instead.
+ */
+@font-face {
+  font-family: "Ouro Text";
+  src: local("system-ui");
+  ascent-override: 85.25%;
+  descent-override: 14.75%;
+}
+
+/* A button's label and a field's text are trimmed to their cap height, so the text sits at the middle of the button or field in every engine, whether or not the face took effect. */
+@layer base {
+  [data-slot="button-label"],
+  input[data-ouro-part="input"],
+  input[data-ouro-part="control"],
+  input[data-ouro-part="slot"] {
+    text-box: trim-both cap alphabetic;
+  }
+}
