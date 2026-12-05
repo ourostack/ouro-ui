@@ -406,6 +406,9 @@ function tabbables(root: Element): HTMLElement[] {
 // Whether a change is only the list's one action bar moving between messages or changing in place, which leaves the
 // messages as they were: the list skips placing, marking and announcing for it.
 function barOnly(record: MutationRecord): boolean {
+  // A characterData record's target is a Text node (no closest/addedNodes), and the bar is never itself a text node: it
+  // changing in place always has an element target and real added/removed nodes, so a plain text change is never it.
+  if (record.type === "characterData") return false;
   if ((record.target as Element).closest("[data-ouro-message-bar-slot]") !== null) return true;
   // The bar's host going into a message or out of it. The lists read this only for records of children, each of which
   // adds or removes a node, and the host moves alone.
@@ -2426,6 +2429,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // went: something put in a message that reaches past the end (a picture that loads beside its last line) moves the
     // end without resizing anything, so the resize observer would not see it. The list's one action bar moving between
     // messages is left out: it shows on hover, and following it would move the list under the pointer.
+    // A message rendered as a single growing text node (a loading placeholder shown while a lazy piece of its content
+    // still loads, or any other plain-text child) only ever mutates in place: React rewrites the Text node's data
+    // instead of adding or removing nodes, so no childList record fires for it. Left uncaught here, it fell through to
+    // the resize observer's own, later pass - still correct, but no longer in the same frame, opening a gap under heavy
+    // load that the follow test only exposed under extra CPU throttling, where the placeholder stays up long enough
+    // for the gap to be sampled.
     const moves = new MutationObserver((all) => {
       const records = all.filter((record) => !barOnly(record));
       if (records.length === 0) return;
@@ -2458,7 +2467,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       }
     });
-    moves.observe(content, { childList: true, subtree: true });
+    moves.observe(content, { childList: true, subtree: true, characterData: true });
     const onScroll = (event: Event) => {
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
