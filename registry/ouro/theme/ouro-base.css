@@ -217,6 +217,8 @@
   --ouro-duration-draw: 240ms; /* a stroke drawn along its path: the checkbox tick, a checklist strike */
   --ouro-duration-slow: 300ms; /* dialogs, backdrops */
   --ouro-duration-sheet: 500ms; /* sheets only */
+  --ouro-duration-column: 200ms; /* a column sliding in from an edge: a left or right sheet, a pane, a drawer */
+  --ouro-ease-column: cubic-bezier(0.1, 0.9, 0.2, 1);
   /* A dialog's enter and exit, popup and backdrop (also Command and Lightbox): an app sets these on :root. */
   --ouro-dialog-duration: var(--ouro-duration-slow);
   --ouro-dialog-ease: var(--ouro-ease-out);
