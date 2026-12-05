@@ -121,7 +121,7 @@ export interface AutocompleteProps {
    */
   resultsLabel?: ((count: number, trigger: AutocompleteTrigger) => string) | undefined;
   /**
-   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing. `null` shows no row: the list closes when nothing matches, as a message box wants.
+   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing. `null` shows nothing: the list closes when nothing matches, as a message box wants.
    * @default "No matches"
    */
   emptyLabel?: string | null | undefined;
@@ -509,6 +509,7 @@ interface SuggestionListProps {
 
 // The composer's left and right edges with the whole window's height, so the list is held to the composer's width and still flips on the window.
 function composerSpan(control: Element | null): { x: number; y: number; width: number; height: number } | null {
+  // Stryker disable next-line OptionalChaining: the control ref is set before any layout effect reads it.
   const frame = control?.closest<HTMLElement>("[data-ouro-composer-frame]");
   if (!frame) return null;
   const { left, width } = frame.getBoundingClientRect();
