@@ -66,6 +66,10 @@ jobs:
               node "site/scripts/$script.mts" || node "site/scripts/$script.mts" --write
             done
           fi
+      - name: Verify the family copy against its canonical source
+        env:
+          FAMILY_DRIFT_STRICT: "true"
+        run: node --test --test-name-pattern=family site/scripts/brand.test.mjs
       - id: changes
         name: See whether it changed
         run: |

@@ -58,7 +58,7 @@ const meta = {
   title: "Chat/ThreadRail",
   component: ThreadRail,
   parameters: { layout: "padded" },
-  args: { label: "Thread", title: "Thread", detail: "Design reviews", meta: "2 replies", onClose: () => {}, children: <Thread /> },
+  args: { label: "Thread", title: "Replies", detail: "Design reviews", meta: "2 replies", onClose: () => {}, children: <Thread /> },
 } satisfies Meta<typeof ThreadRail>;
 export default meta;
 
