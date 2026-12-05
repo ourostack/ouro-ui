@@ -79,7 +79,7 @@ export function textOffCenter(): ChromeFinding[] {
     let cap = context.measureText("H").actualBoundingBoxAscent;
     let inkTop: number;
     let inkBottom: number;
-    let trimmed = false;
+    let trimmed: boolean;
     if (field) {
       if (!value) continue;
       const contentTop = rect.top + borderTop * elementScale + paddingTop * elementScale;
