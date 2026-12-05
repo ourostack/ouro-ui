@@ -1118,6 +1118,7 @@
     "registry/ouro/e2e/ouro/a2ui-surface.spec.ts": 16678,
     "registry/ouro/e2e/ouro/accordion.spec.ts": 8182,
     "registry/ouro/e2e/ouro/agent-handoff.spec.ts": 5268,
+    "registry/ouro/e2e/ouro/agent-pane.spec.ts": 11978,
     "registry/ouro/e2e/ouro/agent-presence.spec.ts": 20186,
     "registry/ouro/e2e/ouro/alert.spec.ts": 7113,
     "registry/ouro/e2e/ouro/app-window.spec.ts": 6186,

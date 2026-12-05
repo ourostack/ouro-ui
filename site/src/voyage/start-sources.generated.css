@@ -2,6 +2,7 @@
 /* What the home and story pages never render, so their Tailwind build scans none of it. */
 @source not "../../../registry/ouro/components/ouro/a2ui-surface";
 @source not "../../../registry/ouro/components/ouro/accordion";
+@source not "../../../registry/ouro/components/ouro/agent-pane";
 @source not "../../../registry/ouro/components/ouro/agent-presence";
 @source not "../../../registry/ouro/components/ouro/alert";
 @source not "../../../registry/ouro/components/ouro/aspect-ratio";
