@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Fixed: [A control kept clear of a popover measures a page change in the next frame](registry/ouro/lib/ouro/keep-clear.test.ts "verify:testExists(registry/ouro/lib/ouro/keep-clear.test.ts::keepClear > measures a page change once, in the next frame, not inside the change's own microtask)"), and [leaves a lift that still holds alone](registry/ouro/lib/ouro/keep-clear.test.ts "verify:testExists(registry/ouro/lib/ouro/keep-clear.test.ts::keepClear > leaves a lift that still holds alone, so a page change writes nothing to the element)"), so a page change no longer forces a layout read inside its own task.
