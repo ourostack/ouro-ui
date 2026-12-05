@@ -67,10 +67,10 @@ const prefix = "ourostack/ouro-ui/";
 // request's tree (scripts 3/3); main sat within 6 bytes of both ceilings.
 // SegmentedControl's compact count, raw value for screen readers and hydration-safe store: JavaScript ceilings rise by
 // 146, 163 and 67 bytes for dashboard-page, list-detail-page and settings-page, measured by CI over this pull request's tree (scripts 3/3).
-// dashboard-page's JavaScript and CSS ceilings then set over that count (87,846 and 11,529) for the sideways fade a Table and a
-// ScrollArea show when content runs past their edge: the 232 and 146 bytes it measured over its base, added to main's.
+// dashboard-page's JavaScript and CSS ceilings then set to their measurements (87,843 and 11,474, 229 and 146 over main's) for the sideways fade a Table and a
+// ScrollArea show when content runs past their edge, measured by CI over that pull request's tree (scripts 3/3).
 export const CEILINGS = {
-  "dashboard-page": { js: 87_846, css: 11_529 },
+  "dashboard-page": { js: 87_843, css: 11_474 },
   "list-detail-page": { js: 87_824, css: 10_405 + 512 },
   "settings-page": { js: 106_470, css: 14_586 + 256 },
 };
