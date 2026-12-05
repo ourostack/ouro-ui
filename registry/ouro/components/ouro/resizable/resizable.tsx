@@ -218,8 +218,10 @@ export function ResizableGroupFrame({
   useEffect(() => {
     if (!resizing) return;
     const frameElement = frame.current;
+    /* istanbul ignore next -- the frame is mounted whenever a drag has started; the guard only satisfies the type @preserve */
     // Stryker disable next-line ConditionalExpression: the frame is mounted whenever a drag has started, so the guard only satisfies the type.
     if (!frameElement) return;
+    /* istanbul ignore next -- a window with a document always has a selection; the optional call only satisfies the type @preserve */
     // Stryker disable next-line OptionalChaining: a window with a document always has a selection; the optional call only satisfies the type.
     window.getSelection()?.removeAllRanges();
     const refuse = (event: Event) => event.preventDefault();
