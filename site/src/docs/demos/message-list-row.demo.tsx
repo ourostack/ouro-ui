@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from "react";
+import { useLayoutEffect, useState, type JSX } from "react";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { MessageListRow } from "@/registry/ouro/components/ouro/message/message-list-row";
 
@@ -19,12 +19,14 @@ export default function MessageListRowDemo(): JSX.Element {
   const [stage, setStage] = useState<"thinking" | "tool" | "replying" | "done">("thinking");
   const [replyText, setReplyText] = useState("");
 
-  useEffect(() => {
-    // The server has no navigator, so the first client render matches it (thinking, no reply text); this
-    // effect runs after that render, once hydration has settled, so jumping to the finished state here for an
-    // automated browser changes nothing a person would see as a mismatch.
+  useLayoutEffect(() => {
+    // The server has no navigator, so the first client render matches it (thinking, no reply text), and
+    // hydration commits that same render; a layout effect runs right after, before the browser paints, so
+    // jumping to the finished state here for an automated browser is never shown — unlike an ordinary effect
+    // (live-captions.demo.tsx's own check), which runs after paint and would show the thinking state first,
+    // then, inside this MessageList, a visible follow-the-growth scroll correction once the full reply lands.
     if (isAutomatedBrowser()) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time fill after hydration, as live-captions.demo.tsx's check does
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time fill before paint, before anyone can see the thinking state
       setStage("done");
       setReplyText(fullReply);
       return;
