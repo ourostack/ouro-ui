@@ -105,7 +105,8 @@ const WORDS = [
   ["tested", /\btested\b/i],
   ["accessible", /\baccessib(?:le|ility)\b(?!\s+(?:names?|descriptions?|labels?)\b)/i],
   ["every", /\bevery(?:thing|one|where)?\b/i],
-  ["all", /\ball\b/i],
+  // "all-day" and other hyphenated compounds name a thing, not every case.
+  ["all", /\ball\b(?!-[a-z])/i],
   ["each", /\beach\b/i],
   // "no longer" describes a change, and "no-break" is a noun, so neither is a universal negative.
   ["no", /\b(?:no(?!\s+longer\b|-[a-z])|zero|none)\b/i],

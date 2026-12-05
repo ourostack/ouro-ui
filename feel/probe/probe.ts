@@ -1,7 +1,10 @@
 // Ouro Feel's probe: the one meter every host puts first in the page, before the page's own scripts
-// (feel/README.md). It counts and measures; it never reads text, so a report holds counts and
-// timings only. Loaded with `data-ouro-feel-bridge="<url>"` on its script tag, it also takes
+// (feel/README.md). It reports counts and geometry only; no page text enters a report. Loaded
+// with `data-ouro-feel-bridge="<url>"` on its script tag, it also takes
 // commands from that address by long-poll, so a runner can drive a page it does not own.
+import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
+import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
+import type { ChromeFinding } from "./chrome/common.ts";
 
 /** What a case tells the probe to watch. */
 export interface WatchOptions {
@@ -32,6 +35,10 @@ export interface RunResult {
   /** Whether the case came to rest before its time ran out. */
   settled: boolean;
   measures: Measures;
+  /** Element references and device-pixel measurements for chrome checks. */
+  evidence?: Record<string, ChromeFinding[]>;
+  /** Findings omitted from the bounded evidence arrays, by check. */
+  evidenceOmitted?: Record<string, number>;
   /**
    * The measures whose source saw nothing, checked against a second source, and why: they are left out of `measures` rather than
    * read as 0. Left out when every source saw something.
@@ -154,6 +161,7 @@ function p95(values: number[]): number {
 }
 
 function install(): OuroFeel {
+  prepareChromeTokens();
   /** True while the probe itself reads layout, so its own reads count for nothing. */
   let own = false;
   let watching: WatchOptions | undefined;
@@ -330,6 +338,7 @@ function install(): OuroFeel {
       gaps.push(at - lastFrameAt);
     }
     lastFrameAt = at;
+    if (watching !== undefined) quietly(sampleLabelFrame);
     // The frame's own time goes with it: after a long task the next frame may begin before this one's sample runs.
     afterPaint.port2.postMessage(at);
     if (watching !== undefined || paintWaiters.length > 0) requestAnimationFrame(frame);
@@ -586,6 +595,7 @@ function install(): OuroFeel {
   const feel: OuroFeel = {
     version: 1,
     watch(options) {
+      resetLabelFrames();
       watching = options;
       layoutReads = forcedLayouts = readsThisFrame = mostReadsInAFrame = 0;
       jumps = jumpMaxPx = jumpsStrict = jumpStrictMaxPx = shifts = anchorShiftPx = drift = anchorMovePx = 0;
@@ -630,6 +640,7 @@ function install(): OuroFeel {
     },
     stop(settled) {
       const [motion, deadInput, judged] = inputToMotion();
+      const chrome = quietly(measureChrome);
       const result: RunResult = {
         case: watching?.case ?? "",
         settled,
@@ -653,7 +664,10 @@ function install(): OuroFeel {
           longestFrameMs: Math.round(longestFrame),
           ...frameTimes(),
           ...motion,
+          ...chrome.measures,
         },
+        evidence: chrome.evidence,
+        evidenceOmitted: chrome.omitted,
         userAgent: navigator.userAgent,
       };
       const unmeasured = blindSources(judged);
