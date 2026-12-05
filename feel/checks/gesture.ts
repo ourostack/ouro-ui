@@ -10,10 +10,12 @@
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
 //   going or where it started.
 // - drops velocity: a quick 24px flick, let go mid-move. Its first frame must not turn back against the finger: a settle that
-//   starts from rest throws the finger's speed away.
+//   starts from rest throws the finger's speed away. A first frame slower than 25ms is allowed the most a stiff spring that kept
+//   the speed could turn back in it.
 //
-// Catching and the flick are judged only in a direction the surface follows (not against a rubber band), and not where motion is
-// reduced, where a settle is immediate (MC-03).
+// Catching and the flick are judged only in a direction the surface follows 1:1 (not against a rubber band), and not where motion
+// is reduced, where a settle is immediate (MC-03). Boxes are read at their centres, so a press that scales a control is no move, and
+// one surface of each kind is dragged (one row's grip stands for every row's).
 //
 // The events are dispatched in the page, so it runs the same in Chromium and WebKit; test/feel-gesture.test.tsx runs it over
 // every story, closed and with each overlay open.
@@ -117,7 +119,8 @@ function finger(x: number, y: number) {
   };
 }
 
-const along = (axis: "x" | "y", box: DOMRect) => (axis === "x" ? box.left : box.top);
+/** A box's centre on the axis: a press that scales a control about its centre (Ouro's `press`) moves its edges, not its centre. */
+const along = (axis: "x" | "y", box: DOMRect) => (axis === "x" ? box.left + box.width / 2 : box.top + box.height / 2);
 
 /**
  * Whether motion is reduced where `element` is: an OuroProvider's `motion` around it, or else the system setting. A settle there is
@@ -152,6 +155,13 @@ async function rest(element: Element): Promise<void> {
 const SLOW = { step: 4, frames: 6 };
 const FLICK = { step: 8, frames: 3 };
 const TRAVEL = 24;
+/** The longest wait for the first frame after a flick's lift that reads which way the settle set off with no allowance. */
+const LATE_MS = 25;
+/**
+ * The pull, in px/ms², of the stiffest settle Ouro uses (a spring with a 0.25 s response) on a surface 24px from rest. In a first
+ * frame `dt` ms long, a settle that kept the finger's speed `v` can turn back by at most `PULL * dt² / 2 - v * dt`.
+ */
+const PULL = ((2 * Math.PI) / 250) ** 2 * TRAVEL;
 
 /** Drags one surface one way and reads the four measures. Returns null when nothing moved under the finger. */
 async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): Promise<{ ratio: number; findings: GestureFinding[] } | null> {
@@ -204,8 +214,8 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
     await frame();
     await frame();
     const now = carried.getBoundingClientRect();
-    if (ratio >= 0.5 && !reducedAt(surface) && Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
-      const grab = { x: start.x + (now.left - before[at]!.left), y: start.y + (now.top - before[at]!.top) };
+    if (ratio >= 0.9 && !reducedAt(surface) && Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
+      const grab = { x: start.x + (now.left + now.width / 2 - (before[at]!.left + before[at]!.width / 2)), y: start.y + (now.top + now.height / 2 - (before[at]!.top + before[at]!.height / 2)) };
       if (carried.contains(document.elementFromPoint(grab.x, grab.y))) {
         // Where it shows the moment the finger lands: from then on it holds there.
         const caught = along(axis, carried.getBoundingClientRect());
@@ -232,7 +242,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
 }
 
 /** A quick flick one way from rest, let go mid-move: its first frames must not turn back against the finger. */
-async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): Promise<GestureFinding | null> {
+async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, last: boolean): Promise<GestureFinding | null | "late"> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
   const press = finger(start.x, start.y);
@@ -240,6 +250,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): P
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
   const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
   await frame();
+  const began = performance.now();
   for (let step = 1; step <= FLICK.frames; step++) {
     press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
     await frame();
@@ -248,6 +259,8 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): P
   const furthest = Math.max(...moved);
   const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
   const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
+  const lifted = performance.now();
+  const speed = (FLICK.step * FLICK.frames) / Math.max(1, lifted - began);
   press.up();
   if (carrier === null) {
     await rest(surface);
@@ -255,10 +268,14 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): P
   }
   // The first frame after the lift: a settle that kept the finger's speed still goes its way; one from rest has turned back.
   await frame();
+  const dt = performance.now() - lifted;
   const back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
   await rest(carrier);
+  const limit = Math.max(0.5, 0.5 + (PULL * dt * dt) / 2 - speed * dt);
   if (back <= 0.5) return null;
-  return { measure: "dropsVelocity", surface: describe(surface), direction: `${sign > 0 ? "+" : "-"}${axis}`, measurements: { turnedBackPx: Math.round(back * 10) / 10, limitPx: 0.5 } };
+  if (dt > LATE_MS && !last) return "late";
+  if (back <= limit) return null;
+  return { measure: "dropsVelocity", surface: describe(surface), direction: `${sign > 0 ? "+" : "-"}${axis}`, measurements: { turnedBackPx: Math.round(back * 10) / 10, limitPx: Math.round(limit * 10) / 10, firstFrameMs: Math.round(dt) } };
 }
 
 /** Drags one surface every way its axes allow, and reads the measures. */
@@ -275,9 +292,16 @@ export async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[]):
       measured = true;
       best = Math.max(best, stroke.ratio);
       findings.push(...stroke.findings);
-      if (stroke.ratio < 0.5 || reducedAt(surface)) continue;
-      const flick = await flickOnce(surface, axis, sign);
-      if (flick) findings.push(flick);
+      if (stroke.ratio < 0.9 || reducedAt(surface)) continue;
+      // The first frame after the lift must come soon for its step to say which way the settle set off: a slow frame lets a
+      // stiff spring that kept the finger's speed turn back within it. A late one that turned back is tried again, and the third
+      // is judged with the most a settle that kept the speed could turn back in that frame.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const flick = await flickOnce(surface, axis, sign, attempt === 2);
+        if (flick === "late") continue;
+        if (flick) findings.push(flick);
+        break;
+      }
     }
     if (best > -Infinity && best < 0.9) findings.push({ measure: "notOneToOne", surface: name, direction: axis, measurements: { bestRatio: Math.round(best * 100) / 100, limit: 0.9 } });
   }
@@ -287,12 +311,15 @@ export async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[]):
 /** Drags every surface in `scope` and reads the measures, each surface as the page shows it once the last has settled. */
 export async function measureGestures(scope: ParentNode = document.body): Promise<GestureReport[]> {
   const reports: GestureReport[] = [];
-  const seen = new WeakSet<HTMLElement>();
+  // One surface of each kind: every row's grip in a list is the same gesture.
+  const kind = (element: HTMLElement) =>
+    [element.closest("[data-ouro]")?.getAttribute("data-ouro"), element.getAttribute("data-ouro-part"), element.getAttribute("data-slot"), element.tagName].join("|");
+  const seen = new Set<string>();
   for (let index = 0; ; index++) {
     // Found afresh each time: a drag may have moved, closed or replaced what it dragged.
-    const next = gestureSurfaces(scope).find(({ surface }) => !seen.has(surface));
+    const next = gestureSurfaces(scope).find(({ surface }) => !seen.has(kind(surface)));
     if (!next || index > 40) break;
-    seen.add(next.surface);
+    seen.add(kind(next.surface));
     reports.push(await measureGesture(next.surface, next.axes));
   }
   return reports;
