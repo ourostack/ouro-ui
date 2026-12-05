@@ -29,7 +29,7 @@ function mark(element: EventTarget | null, pressed = current === "pointer"): voi
 function modality(next: "keyboard" | "pointer"): void {
   current = next;
   const root = document.documentElement;
-  if (!root.hasAttribute("data-ouro-input-seen")) root.setAttribute("data-ouro-input-seen", "");
+  root.toggleAttribute("data-ouro-input-seen", true);
   if (root.getAttribute("data-ouro-modality") !== next) root.setAttribute("data-ouro-modality", next);
   mark(document.activeElement);
 }
