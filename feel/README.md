@@ -130,6 +130,13 @@ With `OURO_FEEL_FALLBACK=1` the page is built as an engine without `corner-shape
 
 The WKWebView leg runs nightly and by hand in [the Feel workflow](../.github/workflows/feel.yml), on GitHub's standard macOS runner. Playwright's engines are a quick first look only: the real engine decides.
 
+## Overlay origins
+
+The spatial check ([`checks/origin.ts`](checks/origin.ts)) holds MC-13 in Ouro UI core's [motion standard](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/motion-craft.md) on every overlay a story opens.[^origin-sweep] It freezes each entrance and exit at its first and last frame and reads the overlay's box: a popup anchored to its trigger (`data-side`) that moves or grows must start nearer the trigger than it ends (`originMismatch`), and an exit that moves must leave the way the entrance came (`exitMismatch`).[^origin] The paused animations, not frame timing, decide it, so it judges Chromium and WebKit alike, with no list of known findings ([`test/feel-origin.test.tsx`](../test/feel-origin.test.tsx)).[^origin-sweep]
+
+[^origin-sweep]: test:test/feel-origin.test.tsx::overlay origins in every story > $id grows each overlay from what opened it and lets it leave the way it came verify:testExists(test/feel-origin.test.tsx::overlay origins in every story > $id grows each overlay from what opened it and lets it leave the way it came) verify:fileLine(scripts/shard.mjs, /"test\/feel-origin\.test\.tsx",/)
+[^origin]: test:test/feel-origin.test.tsx::overlay origins prove they can fail > finds a popup that grows from its own centre, away from its trigger verify:testExists(test/feel-origin.test.tsx::overlay origins prove they can fail > finds a popup that grows from its own centre, away from its trigger) verify:testExists(test/feel-origin.test.tsx::overlay origins prove they can fail > finds a popup that slides in from the side away from its trigger) verify:testExists(test/feel-origin.test.tsx::overlay origins prove they can fail > finds an exit that leaves another way than the entrance came) verify:testExists(test/feel-origin.test.tsx::overlay origins prove they can fail > finds an exit that shrinks to its centre after growing from its trigger)
+
 ## Adding Ouro Feel to an app
 
 An app keeps its own cases and limits. It takes the probe as one plain script from the registry, at a release tag:
