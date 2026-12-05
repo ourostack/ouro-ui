@@ -625,11 +625,11 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       pending.current = false;
       known.current = labelWidths(root, labels.current);
       widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map((element) => element.getBoundingClientRect().width);
-      return rowFits(root, widths.current, alwaysMore);
+      return rowFits(root, widths.current, alwaysMoreRef.current);
     };
     if (probe) {
       moreWidth.current = root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")!.getBoundingClientRect().width;
-      settle(countFits(root, widths.current!, moreWidth.current, refocus, alwaysMore));
+      settle(countFits(root, widths.current!, moreWidth.current, refocus, alwaysMoreRef.current));
       return;
     }
     if (!measuring) return;
