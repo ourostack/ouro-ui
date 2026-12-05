@@ -96,4 +96,18 @@ describe("PaneHeader floating", () => {
     expect(pills[0]!.getBoundingClientRect().height).toBe(44);
     expect(pills[1]!.getBoundingClientRect().right).toBeGreaterThan(pills[0]!.getBoundingClientRect().right);
   });
+
+  it("keeps the actions inside the head as the width goes narrower, wider, then narrower again", async () => {
+    const { header } = await render(
+      <PaneHeader floating title={<b style={{ display: "inline-block", width: 300 }}>Inbox</b>} actions={<button type="button" style={{ width: 200 }}>Tools</button>} />,
+    );
+    for (const width of [900, 400, 560, 450]) {
+      header.style.width = `${width}px`;
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      const actions = header.querySelector<HTMLElement>("[data-slot=actions]")!;
+      const button = actions.querySelector("button")!;
+      expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(header.getBoundingClientRect().right + 0.5);
+      if (width >= 450) expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(actions.getBoundingClientRect().right + 0.5);
+    }
+  });
 });
