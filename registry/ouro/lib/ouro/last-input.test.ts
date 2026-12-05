@@ -98,6 +98,22 @@ it("counts a moving mouse or pen as in use again after a touch, but not a moving
 const modality = () => document.documentElement.getAttribute("data-ouro-modality");
 const key = (name: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key: name }));
 
+it("writes data-ouro-input-seen once, at the first input, and never changes it after", () => {
+  const root = document.documentElement;
+  root.removeAttribute("data-ouro-input-seen");
+  const writes = () => observer.takeRecords().length;
+  const observer = new MutationObserver(() => undefined);
+  observer.observe(root, { attributes: true, attributeFilter: ["data-ouro-input-seen"] });
+  key("Tab");
+  expect(writes()).toBe(1);
+  press("mouse");
+  key("ArrowDown");
+  press("touch");
+  expect(writes()).toBe(0);
+  observer.disconnect();
+  expect(root.hasAttribute("data-ouro-input-seen")).toBe(true);
+});
+
 it("marks the page's modality: pointer after a press, keyboard after a key, and not for a lone modifier", () => {
   press("mouse");
   expect(modality()).toBe("pointer");

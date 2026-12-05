@@ -114,7 +114,7 @@ const trigger = () => document.querySelector<HTMLElement>('[data-ouro="button"]'
 
 // First in this file's fresh page, before any focus key or pointer press.
 it("keeps an Enter-opened menu highlighted before a focus key and rings its item on the first arrow", async () => {
-  expect(document.documentElement.hasAttribute("data-ouro-modality")).toBe(false);
+  expect(document.documentElement.hasAttribute("data-ouro-input-seen")).toBe(false);
   await render(<Menu trigger={<Button>Account</Button>}><MenuItem onClick={() => {}}>Edit</MenuItem><MenuItem onClick={() => {}}>Duplicate</MenuItem></Menu>);
   trigger().focus();
   await userEvent.keyboard("{Enter}");

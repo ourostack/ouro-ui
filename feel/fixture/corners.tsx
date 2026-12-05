@@ -15,6 +15,7 @@ export type { CornerState };
 
 setProjectAnnotations([]);
 // These pictures simulate input states, including keyboard focus, rather than the page's pre-input state.
+document.documentElement.setAttribute("data-ouro-input-seen", "");
 document.documentElement.setAttribute("data-ouro-modality", "keyboard");
 const modules = import.meta.glob<Parameters<typeof composeStories>[0]>("../../registry/**/*.stories.tsx", { eager: true });
 

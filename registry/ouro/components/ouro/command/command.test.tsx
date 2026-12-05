@@ -111,7 +111,7 @@ const paletteBackdrop = () => document.querySelector<HTMLElement>('[data-ouro="d
 
 // First in this file's fresh page, before any focus key or pointer press.
 it("keeps a shortcut-opened command highlighted before a focus key and rings the close button on the first Tab", async () => {
-  expect(document.documentElement.hasAttribute("data-ouro-modality")).toBe(false);
+  expect(document.documentElement.hasAttribute("data-ouro-input-seen")).toBe(false);
   function App() {
     const [open, setOpen] = useCommandShortcut("mod+k");
     return <Command title="Command palette" open={open} onOpenChange={setOpen} items={entries()} />;
