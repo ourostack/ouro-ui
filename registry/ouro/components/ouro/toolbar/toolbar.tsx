@@ -119,6 +119,11 @@ export interface ToolbarProps {
    * More share the room it leaves. The slot is a wrapper with `data-slot="toolbar-end"`.
    */
   end?: ReactNode | undefined;
+  /**
+   * Entries that sit in the More menu, after the controls that do not fit, such as a pane's rarer actions. With `menu`, the row
+   * keeps the More button and leaves room for it, so the controls stay reachable at any width.
+   */
+  menu?: readonly MenuEntry[] | undefined;
   /** The name of the button that opens the controls that do not fit, and its tooltip. @default "More" */
   moreLabel?: string | undefined;
   /**
@@ -342,7 +347,7 @@ function keysOf(entry: ToolbarButtonEntry | ToolbarToggleEntry): readonly string
  * @claim "Toolbar is a container with nothing of its own" registry/ouro/components/ouro/toolbar/toolbar.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.test.tsx::Toolbar > exports no agent side of its own)
  */
 export function Toolbar(props: ToolbarProps): JSX.Element {
-  const { label, items, size: sizeProp = "md", keepFocus, moreLabel = "More", disabled, floating, end, autoHide, autoHideArea, hidden: hiddenProp, onHiddenChange, className, ref } = props;
+  const { label, items, size: sizeProp = "md", keepFocus, moreLabel = "More", disabled, floating, end, menu, autoHide, autoHideArea, hidden: hiddenProp, onHiddenChange, className, ref } = props;
   const size = Object.hasOwn(toolbarSizes, sizeProp) ? (sizeProp as ToolbarSize) : "md";
   const delay = Number.isFinite(autoHide) && (autoHide as number) > 0 ? (autoHide as number) : undefined;
   useToolbarChecks(props, sizeProp, size, delay);
@@ -351,10 +356,11 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
   // Only observed, never controlled: Menu stays uncontrolled, and this tells the overflow measure
   // whether the More menu is open, so a font loading while it is open waits to re-check widths.
   const [menuOpen, setMenuOpen] = useState(false);
-  const { rootRef, setRef, probe, shown } = useOverflow(ref, items, size, menuOpen);
+  const { rootRef, setRef, probe, shown } = useOverflow(ref, items, size, menuOpen, menu !== undefined && menu.length > 0);
   const { hidden, faded } = useAutoHide(rootRef, delay, autoHideArea, hiddenProp, onHiddenChange);
   const { visible, overflow } = splitEntries(items, shown);
-  const withMore = probe || overflow.length > 0;
+  const alwaysMore = menu !== undefined && menu.length > 0;
+  const withMore = probe || overflow.length > 0 || alwaysMore;
   const stop = useTabStop(visible, withMore);
   const context: ControlContext = { size, keepFocus, disabled, toggles, stop: stop.key, platform };
   const more = moreButton(moreLabel, size, disabled, stop.key === MORE);
@@ -392,7 +398,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         }
         return control(entry, context, index, index);
       })}
-      {withMore && (disabled ? more : <Menu items={overflow.map((entry) => asMenuEntry(entry, toggles))} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
+      {withMore && (disabled ? more : <Menu items={[...overflow.map((entry) => asMenuEntry(entry, toggles)), ...(overflow.length > 0 && alwaysMore ? [{ type: "separator" as const }] : []), ...(menu ?? [])]} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
       </TooltipsHidden>
       {end !== undefined && end !== null && (
         <div data-ouro-toolbar-end="" data-slot="toolbar-end" className="flex shrink-0 items-center">
@@ -511,11 +517,11 @@ function roomFor(root: HTMLElement): number {
  * How many entries fit in the root now. When the focused control is about to move into the
  * menu, it sets `refocus`, so focus follows it to More once the row has updated.
  */
-function countFits(root: HTMLElement, widths: readonly number[], moreWidth: number, refocus: { current: boolean }): number {
+function countFits(root: HTMLElement, widths: readonly number[], moreWidth: number, refocus: { current: boolean }, alwaysMore: boolean): number {
   const style = getComputedStyle(root);
   // The root's own classes set its gap, so the computed value is always a length.
   const gap = parseFloat(style.columnGap);
-  const fits = fitCount(widths, moreWidth, gap, roomFor(root));
+  const fits = fitCount(widths, moreWidth, gap, roomFor(root), alwaysMore);
   const entry = root.querySelector(":scope > [data-ouro-toolbar-entry]:focus-within");
   if (entry && Number(entry.getAttribute("data-ouro-toolbar-entry")) >= fits) refocus.current = true;
   return fits;
@@ -537,7 +543,8 @@ function labelWidths(root: HTMLElement, labels: readonly string[]): string {
  *
  * @claim "Whether every entry fits in the root with no More." registry/ouro/components/ouro/toolbar/toolbar.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.test.tsx::Toolbar overflow > fits a row that narrows, widens and narrows again exactly as one drawn at that width from the start)
  */
-function rowFits(root: HTMLElement, widths: readonly number[]): boolean {
+function rowFits(root: HTMLElement, widths: readonly number[], alwaysMore: boolean): boolean {
+  if (alwaysMore) return false;
   const style = getComputedStyle(root);
   return fitCount(widths, 0, parseFloat(style.columnGap), roomFor(root)) === widths.length;
 }
@@ -558,7 +565,7 @@ function widthInputs(items: readonly ToolbarEntry[]): string {
 // as many as fit stay in the row and the rest move into the More menu. The widths measured
 // then serve every later resize, which the resize observer reports once the page is laid out, where
 // reads are free. A render of the same entries measures nothing: a read inside a commit lays the page out at once.
-function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly ToolbarEntry[], size: ToolbarSize, menuOpen: boolean) {
+function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly ToolbarEntry[], size: ToolbarSize, menuOpen: boolean, alwaysMore: boolean) {
   const rootRef = useRef<HTMLDivElement>(null);
   const setRef = useMergedRef(ref, rootRef);
   const widths = useRef<readonly number[] | null>(null);
@@ -604,6 +611,10 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   // measures (new items, a size, a font) run in the commit that asks for them, as the page is laid out by then.
   // Stryker disable next-line BooleanLiteral: equivalent; the measure's effect sets it before any observer reports.
   const pending = useRef(true);
+  const alwaysMoreRef = useRef(alwaysMore);
+  useLayoutEffect(() => {
+    alwaysMoreRef.current = alwaysMore;
+  }, [alwaysMore]);
   const measured = useRef(false);
   useLayoutEffect(() => {
     const root = rootRef.current!;
@@ -614,11 +625,11 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       pending.current = false;
       known.current = labelWidths(root, labels.current);
       widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map((element) => element.getBoundingClientRect().width);
-      return rowFits(root, widths.current);
+      return rowFits(root, widths.current, alwaysMoreRef.current);
     };
     if (probe) {
       moreWidth.current = root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")!.getBoundingClientRect().width;
-      settle(countFits(root, widths.current!, moreWidth.current, refocus));
+      settle(countFits(root, widths.current!, moreWidth.current, refocus, alwaysMoreRef.current));
       return;
     }
     if (!measuring) return;
@@ -708,7 +719,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       const observer = new ResizeObserver(() => {
         // Until the first measure has read the entries there is nothing to fit; it fits them itself.
         if (pending.current) return;
-        const fits = rowFits(root, widths.current!);
+        const fits = rowFits(root, widths.current!, alwaysMoreRef.current);
         // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
         flushSync(() => setLayout((current) => ({ inputs: current!.inputs, size: current!.size, epoch: current!.epoch, shown: widths.current!.length, ...(fits ? {} : { probe: true as const }) })));
       });
