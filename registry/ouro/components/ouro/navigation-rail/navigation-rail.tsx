@@ -472,10 +472,16 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
   useLayoutEffect(
     () => {
       const fonts = list.current!.ownerDocument.fonts;
+      // Read at the first report, not at mount, which lays nothing out.
+      let known: string | null = null;
       const loading = () =>
         void fonts.ready.then(() => {
           // Unmounted while the fonts loaded: nothing to measure.
           if (list.current === null) return;
+          // WebKit reports a font loading each time text is laid out with a face it has; a measure draws the rail again and would replace an open menu's items under a person's pointer.
+          const now = labelWidths(list.current);
+          if (now === known) return;
+          known = now;
           sizes.current.textChanged = true;
           measure.current!();
         });
@@ -491,6 +497,16 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
     [list],
   );
   return fit;
+}
+
+/** The widths of the labels shown, in the font they are set in, as one string; it changes when a font loads that sets them wider or narrower. */
+function labelWidths(list: HTMLUListElement): string {
+  const labels = [...list.querySelectorAll<HTMLElement>("[data-ouro-navigation-rail-label]")];
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context || labels.length === 0) return "";
+  const style = getComputedStyle(labels[0]!);
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return labels.map((label) => context.measureText(label.textContent).width).join(",");
 }
 
 /** The rail's keys: Up and Down move along its shown stops, wrapping, and Home and End go to the ends. */

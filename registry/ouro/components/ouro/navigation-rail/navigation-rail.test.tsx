@@ -815,6 +815,26 @@ describe("NavigationRail fit", () => {
     }
   });
 
+  it("does not measure again for a font that starts loading and changes no label's width, so an open menu's items stay", async () => {
+    const rail = await render(<NavigationRail label="Main" items={items} />);
+    const list = rail.nav.querySelector("ul")!;
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const report = () => act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    // The first report reads the widths the rail keeps; a later one that finds them the same reads nothing more.
+    await report();
+    const spy = vi.spyOn(HTMLElement.prototype, "getClientRects");
+    try {
+      await report();
+      await report();
+      expect(spy.mock.contexts.filter((element) => element === list)).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("measures nothing once it is gone, for a font that finishes loading or a size the observer sees", async () => {
     // A face fetched from an address that has none, so the fonts are still loading when the rail goes.
     const face = new FontFace("OuroRailGone", "url(/__ouro-no-such-font.woff2)");
