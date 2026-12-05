@@ -5,12 +5,30 @@ import { MessageListRow } from "@/registry/ouro/components/ouro/message/message-
 // The live demo at the top of docs/message-list-row/: a transcript an app builds itself, mixing MessageListRow (a
 // thinking step and a tool call, both untracked for announcement) with a reply that gets an author and is announced once.
 
+const fullReply = "The dough needs about an hour, covered, somewhere warm.";
+
+// An automated browser (Playwright, WebDriver, an agent's headless page) sets navigator.webdriver; nobody is
+// there to watch the thinking step and tool call play out, so the sweep that screenshots this page twice in a
+// row would otherwise catch the transcript mid-stage and find its two takes differ. Show the finished
+// transcript instead and never tick. See live-captions.demo.tsx for the same check.
+function isAutomatedBrowser(): boolean {
+  return typeof navigator !== "undefined" && navigator.webdriver;
+}
+
 export default function MessageListRowDemo(): JSX.Element {
   const [stage, setStage] = useState<"thinking" | "tool" | "replying" | "done">("thinking");
   const [replyText, setReplyText] = useState("");
-  const fullReply = "The dough needs about an hour, covered, somewhere warm.";
 
   useEffect(() => {
+    // The server has no navigator, so the first client render matches it (thinking, no reply text); this
+    // effect runs after that render, once hydration has settled, so jumping to the finished state here for an
+    // automated browser changes nothing a person would see as a mismatch.
+    if (isAutomatedBrowser()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time fill after hydration, as live-captions.demo.tsx's check does
+      setStage("done");
+      setReplyText(fullReply);
+      return;
+    }
     const timers: ReturnType<typeof setTimeout>[] = [];
     timers.push(setTimeout(() => setStage("tool"), 900));
     timers.push(setTimeout(() => setStage("replying"), 1800));
