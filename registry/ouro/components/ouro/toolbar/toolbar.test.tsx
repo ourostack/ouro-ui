@@ -891,9 +891,13 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline"].map((label) => ({ label }));
     items.push({ label: "Strike", onClick: () => requestAnimationFrame(() => outside.focus()) });
     const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    const wider = document.createElement("style");
     try {
       await userEvent.click(more!);
       await expect.element(page.getByRole("menu")).toBeVisible();
+      // The face that loads sets the labels wider, so the font's loading does ask for a measure.
+      wider.textContent = "[data-ouro-toolbar-entry], [data-ouro-toolbar-entry] button { font-size: 20px !important; }";
+      document.head.append(wider);
       await act(async () => {
         document.fonts.dispatchEvent(new Event("loading"));
         await document.fonts.ready;
@@ -905,6 +909,7 @@ describe("Toolbar overflow", () => {
       expect(document.activeElement).toBe(outside);
       expect(host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
     } finally {
+      wider.remove();
       outside.remove();
     }
   });
