@@ -815,6 +815,21 @@ describe("NavigationRail fit", () => {
     }
   });
 
+  it("keeps its rail when a font loads in a browser whose canvas draws nothing", async () => {
+    const rail = await render(<NavigationRail label="Main" items={items} />);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      await act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      });
+      expect(rail.nav.querySelector("ul")).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("does not measure again for a font that starts loading and changes no label's width, so an open menu's items stay", async () => {
     const rail = await render(<NavigationRail label="Main" items={items} />);
     const list = rail.nav.querySelector("ul")!;
