@@ -22,7 +22,7 @@ function mark(element: EventTarget | null, pressed = current === "pointer"): voi
   for (let around = element.parentElement; around && around !== document.body; around = around.parentElement) around.toggleAttribute(PRESSED_WITHIN, pressed);
 }
 
-// Written to <html> only when it changes, and only after the first press or key: the server HTML and the
+// Written to <html> only after the first press or key: the server HTML and the
 // first client render carry no attribute, so hydration never differs, and reading it forces no layout. Ouro-base
 // reads only data-ouro-input-seen, written once at the first input and never changed, so no later switch restyles
 // the page; no rule reads data-ouro-modality, whose value switches.
@@ -30,7 +30,7 @@ function modality(next: "keyboard" | "pointer"): void {
   current = next;
   const root = document.documentElement;
   root.toggleAttribute("data-ouro-input-seen", true);
-  if (root.getAttribute("data-ouro-modality") !== next) root.setAttribute("data-ouro-modality", next);
+  root.setAttribute("data-ouro-modality", next);
   mark(document.activeElement);
 }
 
