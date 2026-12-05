@@ -94,12 +94,12 @@ describe("Spinner", () => {
     }
   });
 
-  it("spins, and pulses its opacity instead with reduced motion", async () => {
+  it("spins, and holds still instead with reduced motion", async () => {
     const icon = (await render(<Spinner />)).querySelector("svg")!;
     expect(getComputedStyle(icon).animationName).toBe("ouro-spin");
     await commands.emulateMedia({ reducedMotion: "reduce" });
     // WebKit hasn't always applied the emulated media by the next statement (#3518): poll instead of reading once.
-    await expect.poll(() => getComputedStyle(icon).animationName).toBe("ouro-pulse");
+    await expect.poll(() => getComputedStyle(icon).animationName).toBe("none");
   });
 
   it("passes attributes through and keeps layout classes", async () => {
