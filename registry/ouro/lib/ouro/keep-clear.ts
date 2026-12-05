@@ -34,7 +34,8 @@ function keepClear(element: HTMLElement, selector: string): () => void {
   });
   page.observe(document.body, { childList: true, subtree: true, attributes: true });
   addEventListener("resize", place);
-  place();
+  // With nothing to keep clear of there is nothing to measure, so mounting reads no layout.
+  if (document.querySelector(selector)) place();
   return () => {
     page.disconnect();
     removeEventListener("resize", place);

@@ -1890,6 +1890,23 @@ describe("Toaster avoid", () => {
     await until(() => Math.round(item.getBoundingClientRect().bottom), resting);
   });
 
+  it("keeps the toasts clear of an open popover or suggestion list without avoid, and comes back down when it closes", async () => {
+    await page.viewport(1280, 800);
+    const part = document.createElement("section");
+    const list = document.createElement("div");
+    list.setAttribute("data-ouro", "autocomplete");
+    list.setAttribute("data-open", "");
+    list.style.cssText = "position: fixed; bottom: 16px; right: 16px; width: 300px; height: 200px; z-index: 0;";
+    part.append(list);
+    document.body.append(part);
+    mounted.push(part);
+    await render(<Toaster />);
+    const item = await show("Recording saved", { duration: Infinity });
+    await until(() => above(item, list), 8);
+    list.removeAttribute("data-open");
+    await until(() => Math.round(800 - item.getBoundingClientRect().bottom), 24);
+  });
+
   it("covers the same control without avoid, as it always has", async () => {
     await page.viewport(1280, 800);
     const join = corner("right");
