@@ -374,3 +374,32 @@ test("subpixel shifts count only visible content, and a panel toggle skips the p
     await browser.close();
   }
 });
+
+test("a scroll moves content without being a panel-toggle jump, while a real reflow in the same phase still is", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #scroller { height:100px; width:200px; overflow:auto } #tall { height:1000px; background:#ccc } #other { position:absolute; top:300px; left:300px; width:50px; height:20px; background:#ccc }</style><div id="scroller"><div id="tall"></div></div><div id="other"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle");
+      await step();
+      document.getElementById("scroller").scrollTop = 300;
+      await step();
+      await step();
+      document.getElementById("other").style.top = "340px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(!jumps.some((e) => e.includes("#tall")), "scrolled content is not a jump");
+    assert.ok(jumps.some((e) => e.includes("#other")), "a reflow still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
