@@ -1,0 +1,1 @@
+- Fixed: keepClear avoids rewriting an unchanged lift, so X-ray can settle.
