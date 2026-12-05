@@ -161,6 +161,16 @@ export function HoverCard(props: HoverCardProps): JSX.Element {
       setOpen(next);
     }, delay);
   };
+  // A link that stops being laid out (its pane hidden by a resize; an inline link has no size to observe, so its visibility is) has no place to anchor to, and the card would stay at the window's corner.
+  useEffect(() => {
+    const el = triggerRef.current;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: observing while closed (or with no link yet) only ever sets closed again, so the guard saves work and shows nothing.
+    if (!open || !el) return;
+    const ro = new IntersectionObserver(() => { if (!el.getClientRects().length) setOpen(false); });
+    ro.observe(el);
+    // Stryker disable next-line ArrowFunction: disconnecting only releases the observer, which no test can observe.
+    return () => ro.disconnect();
+  }, [open]);
   const want = () => {
     setArmed(true);
     after(OPEN_DELAY, true);

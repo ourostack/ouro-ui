@@ -275,7 +275,8 @@ test("loads Geist, Geist Mono and the looks' wordmark subsets, and a preset's di
   const wordmarkFamilies = ["Chart Fell Wordmark", "Cormorant Garamond Wordmark", "Fraunces Wordmark", "Nunito Wordmark", "Space Grotesk Wordmark"];
   // WebKit fetches a preloaded font a second time (from cache) when the @font-face uses it.
   expect([...new Set(requested)].sort()).toEqual(["geist-5.3.0.woff2", "geist-mono-5.3.0.woff2", ...wordmarks].sort());
-  const loaded = () => page.evaluate(() => [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replaceAll('"', "")).sort());
+  // "Ouro Text" is a local() face the site loads to see whether it applies (text-face.ts); it fetches nothing.
+  const loaded = () => page.evaluate(() => [...document.fonts].filter((face) => face.status === "loaded" && !face.family.includes("Ouro Text")).map((face) => face.family.replaceAll('"', "")).sort());
   expect(await loaded()).toEqual(["Geist", "Geist Mono", ...wordmarkFamilies].sort());
   await page.getByRole("group", { name: "Presets" }).getByRole("button", { name: "Abyss", exact: true }).click();
   await expect.poll(loaded).toEqual(["Geist", "Geist Mono", "Space Grotesk", ...wordmarkFamilies].sort());
