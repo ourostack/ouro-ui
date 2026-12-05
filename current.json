@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-05T21:32:57.393Z",
+  "generatedAt": "2026-12-05T22:02:51.811Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -71,7 +71,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -83,22 +83,19 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 1305cd1",
+          "current": "commit d5a2c77",
           "latest": "v1.3.873",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 1305cd1",
+          "current": "commit d5a2c77",
           "latest": "v1.3.873",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2278,
-        "url": "https://github.com/ourostack/desk/pull/2278"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
