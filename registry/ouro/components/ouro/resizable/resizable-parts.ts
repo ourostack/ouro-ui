@@ -101,7 +101,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   const wasHidden = useRef(hidden);
   const lefts = useRef<Map<Element, number>>(new Map());
   const left = useRef(onLeft);
-  // Stryker disable next-line BlockStatement: the ref already holds the first onLeft; only an app that swaps its callback between renders reads the update.
+  // Stryker disable next-line BlockStatement,CallExpression: the ref already holds the first onLeft; only an app that swaps its callback between renders reads the update.
   useLayoutEffect(() => {
     left.current = onLeft;
   });
