@@ -7,11 +7,14 @@ const focusKeys = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRig
 const PRESSED_FOCUS = "data-ouro-pressed-focus";
 const PRESSED_WITHIN = "data-ouro-pressed-within";
 
+// The modality of the last press or key that moves focus, once there has been one.
+let current: "keyboard" | "pointer" | undefined;
+
 // Marks an element that has focus after a press, and the elements around it, and unmarks them after a key that moves
 // focus: attributes on the focused element and its ancestors, so a switch between keyboard and pointer restyles them, not
 // every element a rule on <html> reaches (#2524). The fields' rules read the ancestors' mark rather than a :has() on the
 // focused one, because a :has() on an attribute that changes restyles far more than its subjects (an open X-ray's outlines).
-function mark(element: EventTarget | null, pressed = document.documentElement.dataset.ouroModality === "pointer"): void {
+function mark(element: EventTarget | null, pressed = current === "pointer"): void {
   // The page itself holds focus when nothing does; it is no control and draws no ring.
   if (!(element instanceof Element) || element === document.body) return;
   // Forced, toggleAttribute writes only when a mark changes, so a press on an element already marked restyles nothing.
@@ -24,6 +27,7 @@ function mark(element: EventTarget | null, pressed = document.documentElement.da
 // reads only data-ouro-input-seen, written once at the first input and never changed, so no later switch restyles
 // the page; no rule reads data-ouro-modality, whose value switches.
 function modality(next: "keyboard" | "pointer"): void {
+  current = next;
   const root = document.documentElement;
   root.toggleAttribute("data-ouro-input-seen", true);
   root.setAttribute("data-ouro-modality", next);
