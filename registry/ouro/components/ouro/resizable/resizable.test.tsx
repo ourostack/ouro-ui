@@ -1612,6 +1612,24 @@ describe("Resizable holdFirst", () => {
     await screen.unmount();
   });
 
+  it("never paints the first panel at another width while the group resizes", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    const first = widths(screen.panels)[0]!;
+    const seen: number[] = [];
+    new ResizeObserver((entries) => {
+      // Read at delivery: the group's own observer, made first, has already run, so a stale share is what a frame would paint.
+      for (const entry of entries) seen.push(entry.target.getBoundingClientRect().width);
+    }).observe(screen.panels[0]!);
+    screen.host.style.width = "700px";
+    await settle();
+    screen.host.style.width = "900px";
+    await settle();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((width) => Math.abs(width - first) < 1)).toBe(true);
+    await screen.unmount();
+  });
+
   it("keeps the first panel's width across a narrowing past its maxSize and back", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
     await settle();
