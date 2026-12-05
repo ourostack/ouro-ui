@@ -321,6 +321,22 @@ describe("MessageList prepending older history", () => {
     });
   }
 
+  it.each(["keydown", "touchstart"])("keeps a scroll after a message stops a %s from bubbling", async (type) => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
+    try {
+      const { scroller, at } = await held();
+      now.mockReturnValue(12_000);
+      const message = firstVisible(scroller).message;
+      message.addEventListener(type, (event) => event.stopPropagation(), { once: true });
+      message.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches: [{ clientY: 100 }] }));
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
+      await act(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.scrollTop).toBe(at - 4);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("keeps a scroll of a few pixels frames after the list's own write, or after a larger move", async () => {
     const later = await held();
     vi.useRealTimers();

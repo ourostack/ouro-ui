@@ -109,6 +109,36 @@ async function render(node: ReactNode) {
 }
 
 describe("MessageList carry and reach", () => {
+  it("keeps a wheel correction carried while the reader holds the scrollbar", async () => {
+    const items = conversation(500);
+    const { scroller, root } = await render(<Chat items={items} />);
+    await scrollTo(scroller, 3000);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const above = Number(firstVisible(scroller).message.id.slice(1)) - 1;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    await act(async () => root.render(<Chat items={items.map((item) => item.id === above ? { ...item, text: item.text + " more words".repeat(120) } : item)} />));
+    await frame();
+    const carried = content.style.translate;
+    expect(carried).not.toBe("");
+    scroller.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true, pointerType: "mouse", pointerId: 1,
+      clientX: scroller.getBoundingClientRect().right - 1, clientY: 10,
+    }));
+    const frames = holdFrames();
+    const chosen = scroller.scrollTop;
+    vi.advanceTimersByTime(1000);
+    frames.step(2000);
+    expect(scroller.scrollTop).toBe(chosen);
+    expect(content.style.translate).toBe(carried);
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse", pointerId: 1, clientY: 10 }));
+    frames.step();
+    frames.step();
+    expect(content.style.translate).toBe("");
+    frames.release();
+  });
+
   it("draws the content on a layer of its own only while the wheel carries it, so a carry repaints nothing, and gives the layer back once it is paid (#3785)", async () => {
     const { scroller, rerender } = await render(<Chat items={conversation(500)} />);
     await scrollTo(scroller, 3000);
