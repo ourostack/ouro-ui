@@ -376,7 +376,9 @@ if [ "$variant" = current ]; then
   test_items=($(for file in "${radius_tests[@]}"; do dir="${file%/*}"; echo "$registry/r/${dir##*/}-tests.json"; done | sort -u))
   "${shadcn[@]}" add --yes "${test_items[@]}"
   node "$root/scripts/install-check.mjs" --sources "$app" "$root"
-  npx playwright install ${CI:+--with-deps} chromium
+  if [ "${OURO_SYSTEM_PACKAGES:-}" != image ]; then
+    npx playwright install ${CI:+--with-deps} chromium
+  fi
   npx vitest run --project ouro-chromium "${test_files[@]}"
   echo "::endgroup::"
   exit 0
