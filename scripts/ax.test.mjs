@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "./scratch.mjs";
 
 // Ouro AX (registry/ouro/ax/) runs in Node, not in a browser, so its tests (*.test.mts, node:test) run under
 // node --test with Node's own coverage, held to 100% like the components. The fixtures are the X-ray's test inputs.
@@ -17,7 +17,7 @@ test("the Ouro AX tests pass and cover every line, branch and function of Ouro A
     .filter((name) => name.endsWith(".test.mts"))
     .map((name) => `${dir}/${name}`);
   assert.ok(files.length >= 12, files.join(", "));
-  const lcov = join(mkdtempSync(join(tmpdir(), "ax-cov-")), "lcov.info");
+  const lcov = join(scratchDir("ax-cov-"), "lcov.info");
   const result = spawnSync(
     process.execPath,
     [
