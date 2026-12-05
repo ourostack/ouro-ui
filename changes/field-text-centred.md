@@ -1,0 +1,1 @@
+- Fixed: a field's text, and an OTP slot's, sit at the middle of the box in every engine, as a text field's already did.

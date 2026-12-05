@@ -811,7 +811,9 @@
 /* A button's label and a field's text are trimmed to their cap height, so the text sits at the middle of the button or field in every engine, whether or not the face took effect. */
 @layer base {
   [data-slot="button-label"],
-  input[data-ouro-part="input"] {
+  input[data-ouro-part="input"],
+  input[data-ouro-part="control"],
+  input[data-ouro-part="slot"] {
     text-box: trim-both cap alphabetic;
   }
 }
