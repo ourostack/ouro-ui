@@ -88,7 +88,7 @@ const labelClass = {
   fits:
     "line-clamp-2 w-full text-center text-[0.6875rem] leading-[0.875rem] font-medium text-balance hyphens-auto [overflow-wrap:normal] group-data-selected/navigation-rail:font-semibold",
   squeezed:
-    "line-clamp-2 -mx-px w-[calc(100%+2px)] px-px text-center text-[0.625rem] leading-[0.875rem] font-medium text-balance hyphens-auto [overflow-wrap:anywhere] group-data-selected/navigation-rail:font-semibold",
+    "line-clamp-2 box-content w-full -mx-px px-px text-center text-[0.625rem] leading-[0.875rem] font-medium text-balance hyphens-auto [overflow-wrap:anywhere] group-data-selected/navigation-rail:font-semibold",
 } as const;
 
 /**

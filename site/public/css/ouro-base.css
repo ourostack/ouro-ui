@@ -289,7 +289,7 @@
 
 @font-face {
   font-family: "Ouro Text";
-  src: local("system-ui"), local("-apple-system"), local("Segoe UI");
+  src: local("-apple-system"), local("Segoe UI");
   ascent-override: 85.25%;
   descent-override: 14.75%;
 }
