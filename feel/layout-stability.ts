@@ -35,6 +35,7 @@ interface Hooks {
 
 interface Snapshot {
   boxes: Map<Element, Box>;
+  visible: Set<Element>;
   offPixelEligible: Set<Element>;
   splitContainers: Map<Element, Box>;
   splitContent: Map<Element, Box>;
@@ -112,6 +113,7 @@ function radiusPx(value: string): number {
 
 function snapshot(): Snapshot {
   const boxes = new Map<Element, Box>();
+  const visible = new Set<Element>();
   const offPixelEligible = new Set<Element>();
   const contexts = new Map<Element, { transparent: boolean; transformed: boolean }>();
   function context(element: Element, suppliedStyle?: CSSStyleDeclaration): { transparent: boolean; transformed: boolean } {
@@ -174,6 +176,7 @@ function snapshot(): Snapshot {
     boxes.set(element, box);
     const ownContext = context(element, style);
     const parentContext = element.parentElement ? context(element.parentElement) : undefined;
+    if (!ownContext.transparent) visible.add(element);
     if (style.visibility === "visible" && !ownContext.transparent && !parentContext?.transformed) offPixelEligible.add(element);
     if (element.matches('[data-ouro="resizable"]') || resizableComposers.has(element)) splitContainers.set(element, box);
     if (element.matches('[data-ouro="resizable-panel"]') || resizableEditors.has(element)) splitContent.set(element, box);
@@ -187,7 +190,7 @@ function snapshot(): Snapshot {
       });
     }
   }
-  return { boxes, offPixelEligible, splitContainers, splitContent, capsules, animated, scroll };
+  return { boxes, visible, offPixelEligible, splitContainers, splitContent, capsules, animated, scroll };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -293,7 +296,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         precisionComparisons[phase] += 1;
         const changes = [after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height].map(Math.abs);
         const valuePx = Math.max(0, ...changes.filter((value) => value > 0 && value < 1));
-        if (valuePx > 0) {
+        // A zero-opacity element or ancestor paints no content; the opacity fixture
+        // contrasts its drift with the same movement on visible content.
+        if (valuePx > 0 && previous.visible.has(element) && sample.visible.has(element)) {
           record({ measure: "subpixelShifts", phase, element: describe(element), measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before, after }, element);
         }
         if (!previous.offPixelEligible.has(element) || !sample.offPixelEligible.has(element)) continue;

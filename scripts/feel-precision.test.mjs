@@ -3,12 +3,47 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const clean = readFileSync(new URL("../feel/fixture/stability-precision-clean.html", import.meta.url), "utf8");
 const prepend = readFileSync(new URL("../feel/fixture/stability-precision-prepend.html", import.meta.url), "utf8");
+const opacity = readFileSync(new URL("../feel/fixture/stability-precision-opacity.html", import.meta.url), "utf8");
+
+test("layout precision counts visible drift but not drift beneath zero opacity", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(opacity);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async () => {
+        let advance;
+        const watch = window.ouroFeelLayoutStability({
+          painted: () => new Promise((resolve) => { advance = resolve; }),
+          quietly: (fn) => fn(),
+        });
+        const step = async () => {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          advance();
+          await Promise.resolve();
+          await Promise.resolve();
+        };
+        await step();
+        await watch.ready();
+        for (const id of ["visible", "hidden"]) document.getElementById(id).style.top = "100.25px";
+        await step();
+        return watch.stop();
+      });
+      const shifts = result.details.filter((detail) => detail.measure === "subpixelShifts");
+      assert.equal(shifts.find((detail) => detail.element.includes("#visible"))?.valuePx, 0.25, engine.name());
+      assert.ok(!shifts.some((detail) => detail.element.includes("#hidden")), engine.name());
+    } finally {
+      await browser.close();
+    }
+  }
+});
 
 test("layout precision detects a single-frame prepend drift and resting physical pixels at each device scale", async () => {
   const browser = await chromium.launch();
@@ -224,7 +259,7 @@ test("layout precision keeps edges eligible when computed transform properties a
   }
 });
 
-test("layout precision keeps excluded edges in drift comparisons and requires two eligible snapshots before reporting edges", async () => {
+test("layout precision requires visible drift and two eligible snapshots before reporting edges", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -268,7 +303,7 @@ test("layout precision keeps excluded edges in drift comparisons and requires tw
         return { drift, firstVisible, settledVisible };
       });
       const targetDetails = (result, measure) => result.details.filter((detail) => detail.measure === measure && detail.element.includes("#target"));
-      assert.equal(targetDetails(result.drift, "subpixelShifts")[0]?.valuePx, 0.125, ancestor);
+      assert.equal(targetDetails(result.drift, "subpixelShifts")[0]?.valuePx, ancestor === "opacity:0" ? undefined : 0.125, ancestor);
       assert.deepEqual(targetDetails(result.drift, "restingOffPixelElements"), [], ancestor);
       assert.deepEqual(targetDetails(result.firstVisible, "restingOffPixelElements"), [], ancestor);
       assert.deepEqual(targetDetails(result.settledVisible, "restingOffPixelElements").map((detail) => detail.measurement).sort(), ["bottom-off-physical-pixel", "top-off-physical-pixel"], ancestor);
