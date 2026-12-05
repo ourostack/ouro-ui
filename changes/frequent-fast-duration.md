@@ -1,0 +1,1 @@
+- Changed: Toaster and NavigationMenu transitions run on the fast duration token, so frequent actions stay quick.

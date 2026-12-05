@@ -1842,12 +1842,12 @@ describe("swiping", () => {
 });
 
 describe("motion", () => {
-  it("slides on the ease-out curve in 300ms or less, never animates height, and only fades with reduced motion", async () => {
+  it("slides on the ease-out curve in the fast duration, never animates height, and only fades with reduced motion", async () => {
     await render(<Toaster />);
     const item = await show("Moving", { duration: 0 });
     const style = getComputedStyle(item);
     expect(style.transitionProperty).toBe("transform, opacity");
-    expect(style.transitionDuration).toBe("0.3s, 0.2s");
+    expect(style.transitionDuration).toBe("0.15s, 0.15s");
     expect(style.transitionTimingFunction).toBe("cubic-bezier(0.23, 1, 0.32, 1), cubic-bezier(0.23, 1, 0.32, 1)");
     const content = item.firstElementChild!;
     expect(getComputedStyle(content).transitionTimingFunction).toBe("cubic-bezier(0.23, 1, 0.32, 1)");
