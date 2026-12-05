@@ -1250,6 +1250,32 @@ test("Pages builds the site, Storybook and the namespace side by side, and fails
   assert.match(script, /exit "\$status"/);
 });
 
+test("the namespace build fetches a release tag again when another fetch holds .git/shallow.lock, and stops at the fourth failure", () => {
+  const scratch = scratchDir("ouro-namespace-fetch-");
+  const bin = join(scratch, "bin");
+  mkdirSync(bin);
+  const counts = join(scratch, "fetches");
+  writeFileSync(counts, "");
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/bash
+case "$3" in
+  rev-parse) grep -q ok "${counts}" ;;
+  fetch) echo try >> "${counts}"; [ "$(wc -l < "${counts}")" -ge "$FETCHES_FAIL" ] && { echo ok >> "${counts}"; exit 0; }; echo "fatal: Unable to create shallow.lock" >&2; exit 128 ;;
+  archive) exit 7 ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "git"), 0o755);
+  const run = (fail) => {
+    writeFileSync(counts, "");
+    const result = spawnSync("bash", [join(root, "scripts/namespace.sh"), join(scratch, "out"), "v0.0.0-test", join(scratch, "src")], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FETCHES_FAIL: String(fail) } });
+    return { status: result.status, tries: readFileSync(counts, "utf8").split("\n").filter((line) => line === "try").length };
+  };
+  assert.deepEqual(run(2), { status: 7, tries: 2 }, "the second fetch brings the tag, and the build goes on to read it");
+  assert.deepEqual(run(99), { status: 1, tries: 4 }, "four failed fetches stop the build");
+});
+
 test("Pages writes core's newest release into the Platforms pages before it builds, and keeps main's copies when GitHub cannot be read", () => {
   const pages = workflow("pages.yml");
   const write = pages.indexOf("node scripts/platform-versions.mjs --write || code=$?");

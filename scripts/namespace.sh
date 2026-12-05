@@ -26,9 +26,12 @@ if [ "v$(node -p 'require(process.argv[1]).version ?? ""' "$root/registry.json")
   ref=HEAD # the release commit, which becomes $tag
 else
   ref=$tag
-  if ! git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null; then
-    git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
-  fi
+  # Pages builds the site beside this, and the site's own read of the tag fetches it too; two fetches into
+  # one shallow clone contend for .git/shallow.lock, so the loser tries again and finds the tag the winner brought.
+  for attempt in 1 2 3 4; do
+    git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null && break
+    git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag" || { [ "$attempt" = 4 ] && exit 1; sleep 2; }
+  done
 fi
 src=${3:-$(mktemp -d)}
 mkdir -p "$src"
