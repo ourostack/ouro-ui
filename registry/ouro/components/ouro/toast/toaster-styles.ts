@@ -84,8 +84,8 @@ const rootClass =
   "data-starting-style:opacity-0 data-ending-style:opacity-0 data-limited:opacity-0 " +
   "motion-safe:data-starting-style:[transform:translateY(calc(var(--ouro-toast-dir)*-150%))] motion-safe:data-expanded:data-starting-style:[transform:translateY(calc(var(--ouro-toast-dir)*-150%))] " +
   "motion-safe:[&[data-ending-style]:not([data-limited]):not([data-ouro-swiped])]:[--leave:0.96] " +
-  "motion-safe:[transition:transform_var(--ouro-duration-fast)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
+  "motion-safe:[transition:transform_var(--ouro-duration-slow)_var(--ouro-ease-out),opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-reduce:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)]";
 
 /**
  * The toast's content. Toasts behind the front one hide theirs until the stack fans out.
@@ -93,7 +93,7 @@ const rootClass =
  * @internal
  */
 const contentClass =
-  "flex h-full items-start gap-3 overflow-hidden p-4 transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
+  "flex h-full items-start gap-3 overflow-hidden p-4 transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
   "data-behind:opacity-0 data-expanded:opacity-100 " +
   // A strip bridges the gap between a fanned-out toast and the one in front of it (below it at the
   // bottom edge, above it at the top), so moving between them keeps the stack open. The front toast
