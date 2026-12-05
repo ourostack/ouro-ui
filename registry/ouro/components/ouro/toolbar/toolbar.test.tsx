@@ -917,7 +917,7 @@ describe("Toolbar overflow", () => {
       await userEvent.click(more!);
       await expect.element(page.getByRole("menu")).toBeVisible();
       // The face that finished loading is narrower: every entry now fits beside the others.
-      narrow.textContent = "[data-ouro-toolbar-entry] { width: 8px !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }";
+      narrow.textContent = "[data-ouro-toolbar-entry], [data-ouro-toolbar-entry] button { font-size: 6px !important; } [data-ouro-toolbar-entry] { width: 8px !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }";
       document.head.append(narrow);
       await act(async () => {
         document.fonts.dispatchEvent(new Event("loading"));
