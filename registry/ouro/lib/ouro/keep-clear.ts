@@ -84,7 +84,7 @@ function keepClear(element: HTMLElement, selector: string): () => void {
     place(true);
   };
   const resized = () => place(true);
-  page.observe(document.body, { childList: true, subtree: true, attributes: true });
+  page.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
   document.addEventListener("load", stylesheetLoaded, true);
   addEventListener("resize", resized);
   place();
