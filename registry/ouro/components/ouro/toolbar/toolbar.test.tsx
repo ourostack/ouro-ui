@@ -455,6 +455,57 @@ describe("Toolbar overflow", () => {
     expect(items.at(-1)!.element().textContent).toBe("Print");
   });
 
+  it("keeps no More for an empty menu or none, and a separator only where controls overflowed before the menu", async () => {
+    const none = await render(<Toolbar label="Call" size="sm" items={formatting} menu={[]} />, 900);
+    expect(none.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    await none.rerender(<Toolbar label="Call" size="sm" items={formatting} />);
+    expect(none.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    const wide = await render(<Toolbar label="Call" size="sm" items={formatting} menu={[{ label: "Print", onClick: () => {} }]} />, 900);
+    await userEvent.click(wide.host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!);
+    await expect.element(page.getByRole("menuitem", { name: "Print" })).toBeVisible();
+    expect(page.getByRole("menuitem").all()).toHaveLength(1);
+    expect(page.getByRole("menu").getByRole("separator").all()).toHaveLength(0);
+    await userEvent.keyboard("{Escape}");
+    wide.host.style.width = "130px";
+    await frames();
+    await userEvent.click(wide.host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!);
+    await expect.element(page.getByRole("menuitem", { name: "Print" })).toBeVisible();
+    const withMenu = page.getByRole("menu").getByRole("separator").all().length;
+    await userEvent.keyboard("{Escape}");
+    await wide.rerender(<Toolbar label="Call" size="sm" items={formatting} />);
+    await frames();
+    await userEvent.click(wide.host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(withMenu).toBe(page.getByRole("menu").getByRole("separator").all().length + 1);
+  });
+
+  it("leaves room for More when every control would just fit without it, and when a menu is added later", async () => {
+    const print = [{ label: "Print", onClick: () => {} }];
+    const view = await render(<Toolbar label="Call" size="sm" items={formatting} />, 900);
+    const style = getComputedStyle(view.toolbar);
+    const gap = parseFloat(style.columnGap);
+    const children = [...view.toolbar.children].map((child) => child.getBoundingClientRect().width);
+    const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+    const around = view.host.offsetWidth - view.toolbar.clientWidth;
+    const whole = Math.ceil(children.reduce((sum, width) => sum + width, 0) + gap * (children.length - 1) + padding + around);
+    view.host.style.width = `${whole}px`;
+    await frames();
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    const empty = await render(<Toolbar label="Call" size="sm" items={formatting} menu={[]} />, whole);
+    await frames();
+    expect(empty.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    expect(empty.host.querySelectorAll("[data-ouro-toolbar-entry]")).toHaveLength(formatting.length);
+    await view.rerender(<Toolbar label="Call" size="sm" items={formatting} menu={print} />);
+    await frames();
+    view.host.style.width = `${whole + 1}px`;
+    await frames();
+    const more = view.host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!;
+    expect(more).not.toBeNull();
+    expect(view.host.querySelectorAll("[data-ouro-toolbar-entry]").length).toBeLessThan(formatting.length);
+    expect(more.getBoundingClientRect().right).toBeLessThanOrEqual(view.toolbar.getBoundingClientRect().right);
+    expect(view.toolbar.scrollWidth).toBeLessThanOrEqual(view.toolbar.clientWidth);
+  });
+
   it("draws no end slot for an end that is null or left out", async () => {
     const slot = (host: HTMLElement) => host.querySelector('[data-slot="toolbar-end"]');
     const left = await render(<Toolbar label="Call" items={formatting} />, 900);

@@ -98,6 +98,20 @@ describe("PaneHeader floating", () => {
     expect(pills[1]!.getBoundingClientRect().right).toBeGreaterThan(pills[0]!.getBoundingClientRect().right);
   });
 
+  it("draws a pill for the title, the controls or the children alone, and the actions pill only when there are actions", async () => {
+    const only = async (node: ReactNode) => (await render(node)).header.querySelectorAll<HTMLElement>(":scope > div");
+    const title = await only(<PaneHeader floating title={<b>Calendar</b>} />);
+    expect([...title].map((p) => p.dataset.slot)).toEqual(["pill"]);
+    const controls = await only(<PaneHeader floating controls={<button type="button">Today</button>} />);
+    expect([...controls].map((p) => p.dataset.slot)).toEqual(["pill"]);
+    const children = await only(<PaneHeader floating>Hello</PaneHeader>);
+    expect([...children].map((p) => p.dataset.slot)).toEqual(["pill"]);
+    const actions = await only(<PaneHeader floating actions={<button type="button">New</button>} />);
+    expect([...actions].map((p) => p.dataset.slot)).toEqual(["actions"]);
+    const none = await only(<PaneHeader floating />);
+    expect(none).toHaveLength(0);
+  });
+
   it("keeps a Toolbar in the actions inside the head as the head narrows then widens again", async () => {
     const items = ["Reply", "Reply all", "Archive", "Delete", "Forward", "Flag"].map((label) => ({ label, hideLabel: true, onClick: () => {} }));
     const { host, header } = await render(
