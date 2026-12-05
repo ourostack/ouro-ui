@@ -1,1 +1,1 @@
-- Fixed: Tailwind's transition utilities inside an Ouro component ease with `ease`, not Tailwind's own default curve, so a colour or opacity change matches the motion standard.
+- Fixed: Tailwind's transition utilities inside an Ouro component ease with `--ouro-ease-out`, so a colour or opacity change uses Ouro's own curve.
