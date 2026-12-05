@@ -270,6 +270,18 @@ describe("MessageList prepending older history", () => {
     expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
   });
 
+  it("still puts back the hold's own write arriving many frames late, on a runner too loaded to dispatch it within any fixed number of frames", async () => {
+    // A loaded WebKit runner can take far more than a couple of frames to dispatch the rest of a split echo
+    // (ourostack/ouro-ui#5247's CI red, where a fixed three-frame window had already disarmed by the time it
+    // arrived). Telling the echo from the reader's by where it sits, between where the write started and where
+    // it put the place, rather than by how long ago the write was made, is what makes this frame count moot.
+    const { scroller, at } = await held();
+    for (let frame = 0; frame < 50; frame += 1) vi.advanceTimersToNextFrame();
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+  });
+
   it("keeps the hold armed when a second, redundant correction writes nothing (a move that rounds away)", async () => {
     // Two growths close together each call hold(), which only arms a hold once its own move is half a pixel or
     // more - but the write it makes can still round away to nothing (a whole-pixel scroller, WebKit, keeps none
