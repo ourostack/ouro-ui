@@ -1109,6 +1109,8 @@ interface Spoken {
  * A scroll up from the end stops the list following new messages at once, before the browser reports it. The list follows by
  * how far it is from the bottom, not which way it last scrolled, so your code going to a message (`scrollIntoView`) stops
  * it too, even as the first messages arrive. Scrolling is never announced.
+ * A scroll written by code refreshes the anchors at its new place. Reaching the start drops stale
+ * anchors lower down, so growth in earlier rows cannot push the reader back down.
  *
  * While older history may load, set `hasOlder`, and `loadingOlder` while it loads: the list keeps
  * room above the first message for "Loading older messages", so nothing moves as it shows. Fetch
@@ -1183,6 +1185,8 @@ interface Spoken {
  * Use a plain list instead for messages that do not arrive live, such as an inbox.
  *
  * @group Chat
+ * @claim "A scroll written by code refreshes the anchors at its new place" registry/ouro/components/ouro/message/message-list.scroll-write.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.scroll-write.test.tsx::MessageList scroll writes > refreshes the visible anchors when %s chooses a place before a row grows)
+ * @claim "Reaching the start drops stale" registry/ouro/components/ouro/message/message-list.scroll-write.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.scroll-write.test.tsx::MessageList scroll writes > stays at the start when an earlier row grows before the %s scroll event)
  * @see https://ui.ouroboros.bot/docs/message-list
  *
  * @example
@@ -1820,6 +1824,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // How far the content is drawn up (a `translate`) to hold the reader's place while the wheel turns: what the scroll position
   // takes once the wheel rests, or before the reader reaches an end. Set by the effect below.
   const carriedRef = useRef(0);
+  // Distinguishes anchor-holding writes from place-choosing writes (app code, keyboard, reveal).
+  const ownWrite = useRef(false);
+  const syncWriteRef = useRef<(() => void) | null>(null);
+  const writeOwn = useCallback((scroller: HTMLElement, top: number) => {
+    ownWrite.current = true;
+    try {
+      writeTop(scroller, top);
+    } finally {
+      ownWrite.current = false;
+    }
+  },
+  // Stryker disable next-line ArrayDeclaration: a constant dependency has the same lifetime as an empty list.
+  []);
 
   const toBottom = useCallback(() => {
     const scroller = scrollerRef.current!;
@@ -1830,14 +1847,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
       dropCarried(contentRef.current!);
     }
     const before = readTop(scroller);
-    writeTop(scroller, scroller.scrollHeight);
+    writeOwn(scroller, scroller.scrollHeight);
     ownTop.current = readTop(scroller);
     // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own three-frame window (armHeld,
     // message-list.test.tsx) already puts a hold back on its own, and a loaded runner can spend that window on the click and the scroll it
     // reads here before this line even runs, leaving nothing left for this write to be seen changing.
     held.current = false;
     springsRef.current?.moved(readTop(scroller) - before);
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: writeOwn has the same stable identity for the lifetime of the list.
+  [writeOwn]);
 
   // Goes to the end and follows it again: a message that arrives before the browser reports the scroll is followed too.
   const toNewest = () => {
@@ -1856,7 +1875,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const topProperty = previousTop ?? Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
     const setTop = (top: number) => {
       held.current = false;
+      const before = topProperty.get!.call(scroller) as number;
       topProperty.set!.call(scroller, top);
+      if (!ownWrite.current && topProperty.get!.call(scroller) !== before) syncWriteRef.current?.();
     };
     Object.defineProperty(scroller, "scrollTop", {
       configurable: true,
@@ -1893,6 +1914,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // reader's own scrolling in the same frame is never taken back.
     // Stryker disable next-line ArrayDeclaration: keepAnchor fills it below, before the observer can first read it.
     let anchors: { node: Element; at: number }[] = [];
+    // The oldest message when the anchors were taken, before a native scroll may uncover it.
+    let firstMessage: Element | null = null;
     // How far the list could scroll when the anchors were taken. A scroll event that finds it changed came
     // after messages came, went or grew, and before the resize observer has kept the reader's place.
     let end = 0;
@@ -1974,6 +1997,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         return held;
       };
       const messages = [...content.querySelectorAll(items)];
+      firstMessage = messages[0] ?? null;
       anchors = find(messages);
       // When no message shows, what a child draws that holds none (a day's heading) holds the place: it may be all the view
       // shows, as when it is revealed in a windowed list, with the messages around it not drawn yet.
@@ -2063,7 +2087,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const wanted = readTop(scroller) + box.top - view.top - Math.max(0, (scroller.clientHeight - box.height) / 2);
       // Stryker disable next-line EqualityOperator,ArithmeticOperator: a centring within a pixel or two of the end clamps to it or stops short of it, and the list follows the end from there either way.
       const reachesEnd = wanted >= pastEnd(scroller) - AT_BOTTOM;
-      writeTop(scroller, wanted);
+      writeOwn(scroller, wanted);
       ownTop.current = readTop(scroller);
       // Stryker disable next-line BooleanLiteral: both callers reach centre with the hold already clear, open()'s initial
       // ref default and reopen()'s followEnd (toBottom) called just before it, so a test cannot tell this write from none.
@@ -2191,7 +2215,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went.
     const scrollOwn = (by: number) => {
       const before = readTop(scroller);
-      writeTop(scroller, before + by);
+      writeOwn(scroller, before + by);
       ownTop.current = readTop(scroller);
       held.current = false;
       const applied = readTop(scroller) - before;
@@ -2323,10 +2347,29 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const onInput = () => void (inputAt.current = performance.now());
     // Stryker disable next-line BooleanLiteral: passive only tells the browser these listeners never cancel the event; onInput never calls preventDefault, so no test can observe it.
     for (const type of ["pointerdown", "keydown", "touchstart"]) scroller.addEventListener(type, onInput, { capture: true, passive: true });
+    const syncWrite = () => {
+      // Before the first message there is no row to keep; open() measures the live position and anchors before it shows them.
+      // Stryker disable next-line ConditionalExpression: a write before the first message changes no row position, and open() resets the end and pin before drawing one.
+      if (!opened) return;
+      if (readTop(scroller) !== placed) placed = null;
+      if (placed === null) pinned.current = atBottom();
+      owed = 0;
+      // At the last measured end, keep following growth the observer has not reported yet.
+      if (!pinned.current) keepAnchor();
+    };
+    syncWriteRef.current = syncWrite;
     const asked = (name: "scrollTo" | "scrollBy") => {
       const scroll = Element.prototype[name];
-      // Stryker disable next-line ObjectLiteral,BooleanLiteral: a non-configurable, writable property still lets defineProperty redefine its value (only configurable:true→false and a plain `scroller.scrollTo = …` assignment would differ), and nothing here ever does either; the cleanup below's delete is the only reader of configurable, and it runs once, at unmount, on a node about to be discarded either way.
-      Object.defineProperty(scroller, name, { configurable: true, writable: true, value: (...args: Parameters<typeof scroll>) => (onInput(), scroll.apply(scroller, args)) });
+      Object.defineProperty(scroller, name, {
+        configurable: true,
+        writable: true,
+        value: (...args: Parameters<typeof scroll>) => {
+          onInput();
+          const before = readTop(scroller);
+          scroll.apply(scroller, args);
+          if (readTop(scroller) !== before) syncWrite();
+        },
+      });
     };
     asked("scrollTo");
     asked("scrollBy");
@@ -2367,8 +2410,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line all: the guard only keeps a pixel or two of overflow from reading as the end; a list scrolled by the reader or by code leaves its place either way.
       if (placed === null) pinned.current = Math.abs(end - readTop(scroller)) <= AT_BOTTOM || (pinned.current && farthest() < end - AT_BOTTOM);
       // A scroll of the list's height or more since the anchors were taken that ended at the top set its own place: nothing is above it to hold. Elsewhere, the held anchors move with what changed above the view, and the correction reads that.
+      // Shorter than two views, reaching the top can uncover earlier messages without moving a whole view.
+      const reachedTop = readTop(scroller) === 0 && taken > 0 && firstMessage !== null && !anchors.some(({ node }) => node === firstMessage);
       // Stryker disable next-line EqualityOperator: a scroll of exactly the list's height leaves the held message at the view's edge either way.
-      const near = readTop(scroller) > 0 || taken < scroller.clientHeight;
+      const near = !reachedTop && (readTop(scroller) > 0 || taken < scroller.clientHeight);
       // Where an app turned the browser's own anchoring back on, the browser corrects.
       // Stryker disable next-line ConditionalExpression,StringLiteral: Chrome gives up its own anchoring once the list scrolls in that frame, so whether a second correction lands depends on timing a test cannot hold.
       const native = getComputedStyle(scroller).overflowAnchor === "auto";
@@ -2409,7 +2454,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         owed = moved;
         if (Math.abs(moved) >= 0.5) {
           const before = readTop(scroller);
-          writeTop(scroller, before + moved);
+          writeOwn(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
           const applied = readTop(scroller) - before;
           armHeld(applied);
@@ -2495,7 +2540,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (nearEnd()) pay();
       release();
       // Messages changed since the anchors were taken: leave them for the resize observer, which comes next.
-      if (farthest() === end) keepAnchor();
+      // A synchronous write already took the anchors at this position; its later scroll event needs no second scan.
+      if (farthest() === end && readTop(scroller) !== taken) keepAnchor();
       setShowJump(jumpOwed());
       // Back at the bottom: no room is owed any more.
       if (pinned.current) setJumpRoom(false);
@@ -2527,7 +2573,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // test needs the guard's own decision, not a scrollTop or rendered-position read, to tell the two apart.
       room.dataset.ouroMessageListJumpClears = String(clears);
       if (clears) {
-        writeTop(scroller, readTop(scroller) - clear);
+        writeOwn(scroller, readTop(scroller) - clear);
         ownTop.current = readTop(scroller);
       }
     };
@@ -2540,8 +2586,27 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
-  }, [toBottom]);
+    return () => {
+      syncWriteRef.current = null;
+      ["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true }));
+      Reflect.deleteProperty(scroller, "scrollTo");
+      Reflect.deleteProperty(scroller, "scrollBy");
+      cancelAnimationFrame(disarm);
+      scroller.removeEventListener("scrollend", onScrollEnd);
+      clearTimeout(ended);
+      clearTimeout(resting);
+      cancelAnimationFrame(restFrame);
+      carriedRef.current = 0;
+      content.style.removeProperty("translate");
+      content.style.removeProperty("margin-block-start");
+      follow.disconnect();
+      moves.disconnect();
+      scroller.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("wheel", onWheel);
+    };
+  },
+  // Stryker disable next-line ArrayDeclaration: both callbacks have stable identities for the lifetime of this list.
+  [toBottom, writeOwn]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
   // keeps the reader's place as their heights replace the estimates, brings a message asked for into view, and draws the
@@ -3012,7 +3077,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const movedUp = Math.sign(readTop(scroller) - before.top) === -1;
         const clamped = movedUp && readTop(scroller) >= pastEnd(scroller) - 1;
         if (!clamped) {
-          writeTop(scroller, before.top);
+          writeOwn(scroller, before.top);
           ownTop.current = readTop(scroller);
         }
       }
