@@ -371,7 +371,7 @@ export interface ResizablePanelProps {
    * @claim "The smallest size a drag or" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:fileLine(registry/ouro/components/ouro/resizable/resizable.test.tsx, /\/\/\sIt\sstops\sat\sminSize\./)
    */
   minSize?: number | undefined;
-  /** The least room the panel keeps, in px along the group's axis: a saved layout or a narrow group never takes it below, and a drag or key stops at it. Needs the group measured, so a drag's limit applies from the first layout. */
+  /** The least room the panel keeps, in px along the group's axis: a saved layout or a narrow group leaves it at least this wide, and a drag or key stops at it. Needs the group measured, so a drag's limit applies from the first layout. */
   minPx?: number | undefined;
   /**
    * The largest size a drag or key can give the panel, in percent. @default 100
