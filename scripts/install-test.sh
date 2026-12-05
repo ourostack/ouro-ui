@@ -117,7 +117,7 @@ shadcn=(npx --yes shadcn@4.21.1)
 # The README's init uses --preset nova. OURO_PRESET runs the same test with another of
 # shadcn's presets (CI runs vega too), so the docs can say which presets are verified.
 preset=${OURO_PRESET:-nova}
-vitest=(npx --yes vitest@5.0.3)
+vitest=(npx --yes vitest@5.0.5)
 create_next_app=(npx --yes create-next-app@16.3.8)
 # Every component's runtime item (type registry:ui), in registry order, from this commit's registry.json. The github
 # variant reads the release tag's own instead, so it needs neither this commit's generated registry.json nor the

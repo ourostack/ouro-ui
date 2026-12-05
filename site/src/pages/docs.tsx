@@ -149,12 +149,11 @@ export function DocsComponent({ item }: { item: DocsItem }): JSX.Element {
             <Command command={`npx shadcn@latest add @ouro/ouro-base @ouro/${item.name}`} />
             <Text size="sm" tone="muted">
               Its tests, stories and Playwright spec are optional.{" "}
-              {claim("They need Vitest 4.1.11 or later, and from v0.8.0 never change a version your app has", {
-                source: [{ file: "scripts/registry.mts" }, { spec: "https://github.com/ourostack/ouro-ui/releases/tag/v0.8.0" }],
+              {claim("They need Vitest 4.1.11 or later and install the test tooling versions this repository tests", {
+                source: [{ file: "scripts/registry.mts" }, { file: "package.json" }],
                 verify: [
                   { fileLine: "scripts/registry.mts", pattern: 'vitest: "4\\.1\\.11"' },
-                  { urlOk: "https://github.com/ourostack/ouro-ui/releases/tag/v0.8.0" },
-                  { testExists: "scripts/registry.test.mjs::devDependencies are named without a version, so the CLI installs it only when the app lacks it and never changes a version the app has" },
+                  { testExists: "scripts/registry.test.mjs::test items and ouro-testing use the repository's tested dev dependency versions" },
                 ],
               })}{" "}
               (<Link href={href("/docs/testing/")}>Testing</Link>):
