@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { DEADLINE_MS, ERRORS, GRACE_MS, JOBS_PER_PAGE, ownQueueWait, POLL_MS, RESERVE, SATURATED_MS, waiting, WAITING, yieldToQueue } from "./ci-yield.mjs";
+import { DEADLINE_MS, ERRORS, GRACE_MS, JOBS_PER_PAGE, ownQueueWait, POLL_MS, RESERVE, SATURATED_MS, waiting, WAITING, yieldPlan, yieldToQueue } from "./ci-yield.mjs";
 
 // The yield to the merge queue (scripts/ci-yield.mjs): that a pull request's CI waits while a merge
 // group's run has a job waiting for a runner, that it always lets the run start in the end, and
@@ -119,12 +119,30 @@ test("ownQueueWait reads how long the job the runner took waited, and null when 
   assert.equal(ownQueueWait(reply([own()]), "o/r", "9", ""), null);
 });
 
+test("a rate limit on the plan's first queue read stops before another request", async () => {
+  const calls = [];
+  const logs = [];
+  const result = await yieldPlan({
+    repo: "o/r",
+    runId: "5",
+    runner: "ubuntu-24.04-1",
+    gh: (args) => {
+      calls.push(args);
+      return "HTTP/2.0 200 OK\nx-ratelimit-remaining: 500\n\n{\"jobs\":[],\"total_count\":0}";
+    },
+    log: (line) => logs.push(line),
+  });
+  assert.equal(result, "rate-limited");
+  assert.equal(calls.length, 1);
+  assert.match(logs[0], /required checks need what is left/);
+});
+
 test("it fails open: a rate limit, few requests left, or repeated failed reads start the run", async () => {
   const limited = fakeGh(() => ({ fail: "gh: API rate limit exceeded (HTTP 403)" }));
   const first = await drive(limited.gh);
   assert.equal(first.result, "rate-limited");
   assert.deepEqual(first.waits, []);
-  const low = fakeGh(() => ({ runs: [run(7)], jobs: { 7: [job("queued")] } }), { left: RESERVE - 1 });
+  const low = fakeGh(() => ({ runs: [run(7)], jobs: { 7: [job("queued")] } }), { left: RESERVE });
   assert.equal((await drive(low.gh)).result, "rate-limited");
   const broken = fakeGh(() => ({ fail: "gh: Server Error (HTTP 502)" }));
   const third = await drive(broken.gh);

@@ -25,7 +25,7 @@
 // open) for every open run's failed, finished check runs, plus a cancel. Reading each run's jobs
 // a page of 30 at a time took over 100 requests a sweep, one after another, so a sweep took
 // minutes and a cancel came minutes after the failure (ourostack/ouro-ui#4646). When the API
-// answers 403 or 429, or says fewer than RESERVE requests or points are left, it stops watching.
+// answers 403 or 429, or says at most RESERVE requests or points are left, it stops watching.
 // Every SELF_EVERY_MS it also reads main's copy of this file (one more request): once main's differs,
 // it dispatches a fresh watcher from main and stops, and that one takes its place in the
 // concurrency group. A watcher runs for hours while pull request runs keep coming, and each
@@ -50,8 +50,8 @@ export const TOLERATED = ["plan", "fresh-main"];
 export const RERUN_ALONE = ["latency"];
 /** A finished job with one of these conclusions means the run cannot pass. */
 export const FAILED = ["failure", "timed_out", "cancelled"];
-/** It stops watching when the API says fewer requests than this are left this hour, for the required checks. */
-export const RESERVE = 200;
+/** It stops watching when at most half the hourly requests remain for required checks and Release. */
+export const RESERVE = 500;
 /**
  * What to do about this attempt's jobs as they stand (`{ name, status, conclusion, run_attempt }`
  * from the jobs API): leave the run ("done", LAST has finished, so a failure would free nothing),
@@ -135,7 +135,7 @@ function readChecks(gh, runs) {
   const output = gh(["api", "graphql", "-f", `query=${QUERY}`, ...runs.flatMap((run) => ["-f", `ids[]=${run.node}`])]);
   const { data } = JSON.parse(output);
   const left = data?.rateLimit?.remaining;
-  if (typeof left === "number" && left < RESERVE) throw new RateLimit(`${left} GraphQL points are left this hour`);
+  if (typeof left === "number" && left <= RESERVE) throw new RateLimit(`${left} GraphQL points are left this hour`);
   return new Map((data?.nodes ?? []).filter(Boolean).map((node) => [node.databaseId, node]));
 }
 
@@ -144,7 +144,7 @@ function openRuns(gh, repo) {
   const output = gh(["api", "--include", `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&status=in_progress&per_page=100`]);
   const at = output.search(/\r?\n\r?\n/);
   const left = requestsLeft(output.slice(0, at));
-  if (left !== null && left < RESERVE) throw new RateLimit(`${left} requests are left this hour`);
+  if (left !== null && left <= RESERVE) throw new RateLimit(`${left} requests are left this hour`);
   return JSON.parse(output.slice(at).trim()).workflow_runs.map((run) => ({ id: run.id, attempt: run.run_attempt, node: run.node_id, started: run.run_started_at }));
 }
 
