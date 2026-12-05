@@ -124,7 +124,7 @@ describe("PaneHeader floating", () => {
         const edge = header.getBoundingClientRect().right;
         expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5);
         expect(Math.max(...[...actions.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right))).toBeLessThanOrEqual(edge + 0.5);
-      }, { timeout: 2000 });
+      });
     }
   });
 });
