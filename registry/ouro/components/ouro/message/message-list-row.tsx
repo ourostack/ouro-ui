@@ -60,7 +60,7 @@ const focusRing = "outline-ring outline-offset-2 focus-visible:outline-2 focus-v
 export function MessageListRow({ role, author, streaming, children, className, ...props }: MessageListRowProps): JSX.Element {
   const item = useMessageListItem();
   return (
-    <article data-ouro-message-list-item="" {...item} {...props} data-role={role} aria-busy={streaming || undefined} className={cn(focusRing, className)}>
+    <article data-slot="message-list-row" data-ouro-message-list-item="" {...item} {...props} data-role={role} aria-busy={streaming || undefined} className={cn(focusRing, className)}>
       {author !== undefined && <span data-ouro-message-author="">{author}</span>}
       <div data-ouro-message-content="">{children}</div>
     </article>
