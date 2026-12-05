@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { anchored, describeOverlay, frameOf, judgeOrigin, motionEnds, type OriginFinding } from "../feel/checks/origin.ts";
 import { sliced } from "./slice.ts";
-import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, waitOptions } from "./stories.tsx";
+import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
 
 // Ouro Feel's spatial check (MC-13): every overlay a story opens grows from the side of what opened it when it is anchored there,
@@ -19,7 +19,7 @@ async function originsOf({ id, Story, parameters }: StoryEntry): Promise<string[
     const enter = await entering;
     await vi.waitFor(() => {
       if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-    }, waitOptions);
+    }, { timeout: 10_000, interval: 20 });
     const popup = openPopup()!;
     await settle();
     const rest = frameOf(popup);
@@ -28,7 +28,7 @@ async function originsOf({ id, Story, parameters }: StoryEntry): Promise<string[
     const exit = await leaving;
     await vi.waitFor(() => {
       if (openPopup()) throw new Error("Escape did not close the overlay");
-    }, waitOptions);
+    }, { timeout: 10_000, interval: 20 });
     await settle();
     const findings: OriginFinding[] = judgeOrigin({ overlay: describeOverlay(popup), rest, enter, exit, trigger: anchored(popup) ? trigger : null });
     problems.push(...findings.map((finding) => `"${opener.name}": ${finding.measure} ${JSON.stringify(finding.measurements)} on ${finding.overlay}`));
