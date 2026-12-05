@@ -56,7 +56,8 @@ export interface ToasterProps {
    * A CSS selector for controls the toasts must stay clear of, such as a call's Join button in a
    * corner. While one is on screen in the lower half of the window, under the toasts' column, the
    * toasts rise to sit 8px above it, and they come back down when it goes. They measure again when
-   * the page changes outside the toasts and when the window resizes. Mark the controls and
+   * the page changes outside the toasts and when the window resizes. An open popover or suggestion
+   * list is always kept clear of, with no selector needed. Mark the controls and
    * pass the selector: `<Toaster avoid="[data-keep-clear]" />`. It clears controls for a toaster at
    * the bottom only; at the top, set the app's own top offset to keep the toasts clear of its header.
    * @claim "While one is on screen in" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::Toaster avoid > keeps the toasts clear of a control the selector matches under them, and comes back down when it goes)
@@ -196,8 +197,7 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  // Stryker disable next-line ConditionalExpression: without a selector it would match the tag name "undefined", which no page has.
-  const keepingClear = avoid !== undefined && <KeepClear avoid={avoid} />;
+  const keepingClear = <KeepClear avoid={avoid === undefined ? OPEN_POPOVERS : `${OPEN_POPOVERS}, ${avoid}`} />;
   return (
     <Toast.Provider limit={VISIBLE}>
       <Connect onActive={setActive} />
@@ -228,6 +228,9 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
     </Toast.Provider>
   );
 }
+
+/** What the toasts always stay clear of: a popover or a suggestion list that is open, which a person is reading or choosing from. */
+const OPEN_POPOVERS = '[data-ouro="popover"][data-open], [data-ouro="autocomplete"][data-open]';
 
 /**
  * Keeps the toasts' viewport clear of the elements `avoid` matches (see keepClear). It lives in the
