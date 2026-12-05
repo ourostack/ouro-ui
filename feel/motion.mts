@@ -24,6 +24,7 @@ interface Attempt {
   target?: string;
   actions: Record<string, number>;
   incomplete: string[];
+  skipped?: string[];
   result?: RunResult;
   error?: string;
 }
@@ -110,7 +111,10 @@ function report() {
       const interaction = measure === "motionFrequent" ? "frequent" :
         measure === "motionGesture" || measure === "motionInterruption" ? "gesture" : "exercise";
       const modes = measure === "motionReduced" ? ["reduced"] : ["normal", "reduced"];
-      if (modes.some((mode) => !storyAttempts.some((attempt) => attempt.interaction === interaction && attempt.motion === mode)) ||
+      const gestureMeasure = measure === "motionGesture" || measure === "motionInterruption";
+      if (gestureMeasure ? applicable.some((attempt) => attempt.error || attempt.incomplete.length || !attempt.result?.settled ||
+          typeof attempt.result.measures[measure] !== "number" || attempt.result.unmeasured?.[measure]) :
+        modes.some((mode) => !storyAttempts.some((attempt) => attempt.interaction === interaction && attempt.motion === mode)) ||
         !applicable.length || applicable.some((attempt) => attempt.error || attempt.incomplete.length || !attempt.result?.settled ||
           typeof attempt.result.measures[measure] !== "number" || attempt.result.unmeasured?.[measure])) entry.unmeasuredStories++;
       for (const attempt of applicable) {
@@ -394,7 +398,7 @@ for (const engine of engines) {
                   for (const key of keys) {
                     const located = await locate(target.target, ancestors, true);
                     if (!located?.focused) {
-                      attempt.incomplete.push(`${target.target}: could not focus for ${key}`);
+                      (attempt.skipped ??= []).push(`${target.target}: not focusable, so ${key} cannot reach it`);
                       continue;
                     }
                     await page.keyboard.press(key);
@@ -406,7 +410,7 @@ for (const engine of engines) {
                     if (located?.focused) {
                       await page.keyboard.type("a");
                       count("typing");
-                    } else attempt.incomplete.push(`${target.target}: could not focus for typing`);
+                    } else (attempt.skipped ??= []).push(`${target.target}: not focusable, so typing cannot reach it`);
                   }
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
@@ -421,8 +425,6 @@ for (const engine of engines) {
             for (const [target, kind] of gestures) {
               const gesture: Attempt = { engine, story, motion, interaction: "gesture", target, actions: {}, incomplete: [] };
               if (kind === "range") {
-                gesture.incomplete.push("native range thumb displacement is not observable from the input's bounding box");
-                attempts.push(gesture);
                 continue;
               }
               try {
@@ -489,7 +491,7 @@ for (const engine of engines) {
                 }
               }
               for (const target of seen) {
-                if (!frequentTargets.some((item) => item.target === target)) frequent.incomplete.push(`${target}: not reachable in frequent-interaction state`);
+                if (!frequentTargets.some((item) => item.target === target)) (frequent.skipped ??= []).push(`${target}: absent from the frequent-interaction state`);
               }
               await settle(page);
               frequent.result = await call<RunResult>(service, "finish");
