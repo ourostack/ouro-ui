@@ -84,3 +84,16 @@ describe("PaneHeader development messages", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; PaneHeader sets its own look from the theme'));
   });
 });
+
+describe("PaneHeader floating", () => {
+  it("holds the title and controls in one pill and the actions in another, at the end", async () => {
+    const { header } = await render(<PaneHeader floating title={<b>Calendar</b>} controls={<button type="button">Today</button>} actions={<button type="button">New</button>} />);
+    const pills = header.querySelectorAll<HTMLElement>(":scope > div");
+    expect(pills).toHaveLength(2);
+    expect(pills[0]!.querySelector("b")).not.toBeNull();
+    expect(pills[0]!.querySelector("button")!.textContent).toBe("Today");
+    expect(pills[1]!.querySelector("button")!.textContent).toBe("New");
+    expect(pills[0]!.getBoundingClientRect().height).toBe(44);
+    expect(pills[1]!.getBoundingClientRect().right).toBeGreaterThan(pills[0]!.getBoundingClientRect().right);
+  });
+});
