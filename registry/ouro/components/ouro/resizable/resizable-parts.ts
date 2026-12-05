@@ -103,18 +103,22 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     setLeaving(hidden && box !== null && !reduced());
   }
 
+  // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
+  const duration = own?.duration;
+  const ease = own?.ease;
   useLayoutEffect(() => {
     const element = panel.current!;
     const row = element.parentElement!;
     const at = boxRef.current;
     if (!at || reduced()) return;
-    if (leaving) return slide(element, row, at, lefts.current, true, own, () => {
+    const timing = { duration, ease };
+    if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The slide has ended, so the others are where the hide left them, and a return before the next frame must start from there.
         lefts.current = leftsOf(row);
         setLeaving(false);
       });
-    if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, own);
-  }, [hidden, leaving, panel, own?.duration, own?.ease]);
+    if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
+  }, [hidden, leaving, panel, duration, ease]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {
