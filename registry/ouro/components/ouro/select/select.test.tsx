@@ -149,7 +149,7 @@ afterEach(async () => {
 
 // First in this file's fresh page, before any focus key or pointer press.
 it("keeps an Enter-opened listbox highlighted before a focus key and rings the next control on the first Tab", async () => {
-  expect(document.documentElement.hasAttribute("data-ouro-modality")).toBe(false);
+  expect(document.documentElement.hasAttribute("data-ouro-input-seen")).toBe(false);
   const { trigger, host } = await render(<><Select label="Course" options={courses} /><Button>Next</Button></>);
   trigger.focus();
   await userEvent.keyboard("{Enter}");

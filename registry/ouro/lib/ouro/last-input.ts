@@ -24,10 +24,12 @@ function mark(element: EventTarget | null, pressed = current === "pointer"): voi
 
 // Written to <html> only when it changes, and only after the first press or key: the server HTML and the
 // first client render carry no attribute, so hydration never differs, and reading it forces no layout. Ouro-base
-// reads the attribute's absence before the first input, so later modality switches stay local.
+// reads only data-ouro-input-seen, written once at the first input and never changed, so no later switch restyles
+// the page; no rule reads data-ouro-modality, whose value switches.
 function modality(next: "keyboard" | "pointer"): void {
   current = next;
   const root = document.documentElement;
+  if (!root.hasAttribute("data-ouro-input-seen")) root.setAttribute("data-ouro-input-seen", "");
   if (root.getAttribute("data-ouro-modality") !== next) root.setAttribute("data-ouro-modality", next);
   mark(document.activeElement);
 }

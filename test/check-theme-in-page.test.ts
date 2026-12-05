@@ -30,21 +30,21 @@ const reset = "<style>.t :focus-visible { outline: none; }</style>";
 describe("findThemeIssues: focus-ring", () => {
   it("judges keyboard focus before the first input and restores the initial mark", () => {
     const root = document.documentElement;
-    const modality = root.getAttribute("data-ouro-modality");
-    root.removeAttribute("data-ouro-modality");
+    const seen = root.getAttribute("data-ouro-input-seen");
+    root.removeAttribute("data-ouro-input-seen");
     try {
       render(`${reset}<div class="t">
         <style>
-          :root:not([data-ouro-modality]) .quiet:focus-visible { outline: none !important; }
+          :root:not([data-ouro-input-seen]) .quiet:focus-visible { outline: none !important; }
           .quiet:focus-visible { outline: 2px solid #36f; }
         </style>
         <button class="quiet">Save</button>
         <button id="bare">Cancel</button>
       </div>`);
       expect(of("focus-ring").map(({ element }) => element)).toEqual(['button#bare "Cancel"']);
-      expect(root.hasAttribute("data-ouro-modality")).toBe(false);
+      expect(root.hasAttribute("data-ouro-input-seen")).toBe(false);
     } finally {
-      if (modality !== null) root.setAttribute("data-ouro-modality", modality);
+      if (seen !== null) root.setAttribute("data-ouro-input-seen", seen);
     }
   });
 
