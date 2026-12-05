@@ -1041,9 +1041,7 @@ describe("toast()", () => {
     await act(async () => dismiss("Older").focus());
     await until(() => viewport()!.hasAttribute("data-expanded"), true);
     const folds: string[] = [];
-    const watch = new MutationObserver(() => {
-      if (!viewport()!.hasAttribute("data-expanded")) folds.push("folded");
-    });
+    const watch = new MutationObserver(() => seen.add(viewport()!.getAttribute("data-ouro-toaster-moved")));
     watch.observe(viewport()!, { attributes: true, attributeFilter: ["data-expanded"] });
     await act(async () => dismiss("Newer").focus());
     await elapse(200);
@@ -1888,6 +1886,27 @@ describe("Toaster avoid", () => {
     await until(() => above(item, join), 8);
     join.remove();
     await until(() => Math.round(item.getBoundingClientRect().bottom), resting);
+  });
+
+  it("stays lifted above a text field with keyboard focus while its toast slides in", async () => {
+    await page.viewport(800, 760);
+    const field = document.createElement("input");
+    field.style.cssText = "position: fixed; bottom: 16px; left: 16px; width: 400px; height: 44px; z-index: 0";
+    field.setAttribute("data-keep-clear", "");
+    document.body.append(field);
+    mounted.push(field);
+    await render(<Toaster className="start-4 end-auto bottom-4" avoid="[data-keep-clear]" />);
+    field.focus();
+    await userEvent.keyboard("hi");
+    const seen = new Set<string | null>();
+    const watch = new MutationObserver(() => seen.add(viewport()!.getAttribute("data-ouro-toaster-moved")));
+    watch.observe(document.body, { attributes: true, subtree: true });
+    const item = await show("Recording saved", { duration: Infinity }, { play: true });
+    for (let frame = 0; frame < 40; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    watch.disconnect();
+    expect([...seen]).not.toContain("top");
+    expect(viewport()!.getAttribute("data-ouro-toaster-moved")).toBeNull();
+    expect(overlaps(item.getBoundingClientRect(), field.getBoundingClientRect())).toBe(false);
   });
 
   it("covers the same control without avoid, as it always has", async () => {
