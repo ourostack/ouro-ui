@@ -31,6 +31,7 @@ function keepClear(element: HTMLElement, selector: string): () => void {
     const held = element.style.bottom;
     const lift = lifts(element.getBoundingClientRect(), height);
     if (held ? Math.abs(parseFloat(held) - lift) < 0.01 : lift === 0) return;
+    // Stryker disable next-line ConditionalExpression: removing a property the element does not have changes nothing.
     if (held) element.style.removeProperty("bottom");
     const column = element.getBoundingClientRect();
     // Stryker disable next-line EqualityOperator: at equal values the lift puts the element where it already is.
