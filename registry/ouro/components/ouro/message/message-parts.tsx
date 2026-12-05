@@ -681,7 +681,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     const letGo = () => {
       if (!caught) return;
       caught = false;
-      if (!running) release(0);
+      release(0);
     };
     // Unmounted mid-slide: nothing is left to run against a list that is gone.
     const stop = () => {
