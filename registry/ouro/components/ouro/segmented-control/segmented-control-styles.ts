@@ -48,13 +48,12 @@ const groupClass =
 
 /**
  * The raised thumb behind the pressed segment, whose edges it takes by CSS anchor positioning
- * (the pressed segment is the anchor, Baseline since January 2026): no measuring, and server
- * HTML already has it right.
- * It slides on the ease-in-out token; with reduced motion, or on an arrow key, it moves at once.
+ * (the pressed segment is the anchor), including in server HTML.
+ * The columns and thumb travel on one spring in useSegmentedMotion.
+ * With reduced motion, or on an arrow key, it moves at once.
  *
  * @internal
- * @claim "no measuring, and server HTML already has it right" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > slides the thumb under the pressed segment with a transition)
- * @claim "no measuring, and server HTML already has it right" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
+ * @claim "The raised thumb behind the pressed segment" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
  */
 const thumbClass =
   "pointer-events-none absolute top-0.5 bottom-0.5 -z-1 rounded-ouro-control-md " +
@@ -64,7 +63,7 @@ const thumbClass =
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.
   "forced-colors:bg-[Highlight] forced-colors:dark:bg-[Highlight] " +
   "shadow-(--shadow-sm) " +
-  "[transition:inset-inline-start_var(--ouro-duration-base)_var(--ouro-ease-in-out),inset-inline-end_var(--ouro-duration-base)_var(--ouro-ease-in-out),opacity_var(--ouro-duration-fast)_ease] " +
+  "transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
 
 /**
@@ -87,7 +86,7 @@ const segmentClass =
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "not-data-disabled:not-data-pressed:pointer-fine:hover:text-foreground data-pressed:text-foreground " +
   "forced-colors:data-pressed:forced-color-adjust-none forced-colors:data-pressed:text-[HighlightText] " +
-  "motion-safe:not-data-disabled:active:scale-(--ouro-press-scale) data-pressed:[anchor-name:--ouro-segment] " +
+  "not-data-disabled:active:bg-foreground/5 data-pressed:[anchor-name:--ouro-segment] " +
   "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
@@ -106,9 +105,10 @@ const countClass =
 const glassGroupClass =
   // ButtonGroup's glass height class, so the docs CSS carries it once; cn's merge drops the group's own h-.
   "h-(--ouro-glass-h,calc(var(--spacing)*10)) " +
-  "min-h-ouro-8 [--sq-hold:0.90] rounded-full [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
+  "auto-cols-max " +
+  "min-h-ouro-8 [--sq-hold:0.95] rounded-full [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
   "bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] shadow-(--shadow-sm) backdrop-blur-xl " +
-  "[&_[data-ouro-segment-thumb]]:rounded-full [&_[data-ouro-segment-thumb]]:bg-foreground/10 " +
+  "[&_[data-ouro-segment-thumb]]:rounded-full [&_[data-ouro-segment-thumb]]:bg-foreground/10 [&_[data-ouro-segment-thumb]]:transition-none " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:border-(--ouro-glass-edge) " +
   "[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +

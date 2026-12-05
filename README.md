@@ -769,6 +769,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-use-reduced-motion`,
 `lib-use-resize`,
 `lib-use-resting-caret`,
+`lib-use-segmented-motion`,
 `lib-use-sheet-presentation`,
 `lib-use-timer`,
 `lib-use-until-found`,

@@ -9,6 +9,7 @@ import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { devThrow, devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useSegmentedMotion } from "@/registry/ouro/lib/ouro/use-segmented-motion";
 import {
   countClass,
   glassGroupClass,
@@ -259,6 +260,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   );
   const [own, setOwn] = useState(() => defaultValue ?? items.find((item) => !item.disabled)?.value);
   const selected = value !== undefined ? value : own;
+  const motionRoot = useSegmentedMotion(selected);
   const index = items.findIndex((item) => item.value === selected);
   const tabStop = index === -1 ? items.find((item) => !item.disabled)?.value : selected;
   const labelId = useId();
@@ -329,7 +331,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     opacity: index === -1 ? 0 : undefined,
   } as CSSProperties;
   return (
-    <div data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
+    <div ref={motionRoot} data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
       <span id={labelId} className={cn(labelClass, hideLabel && "sr-only")}>
         {label}
       </span>
@@ -358,7 +360,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         }}
         data-glass={glass ? "" : undefined}
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
-        className={cn(groupClass, glass && glassGroupClass, fullWidth && "grid w-full")}
+        className={cn(groupClass, glass && glassGroupClass, fullWidth && "grid w-full auto-cols-[minmax(max-content,1fr)]")}
       >
         <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (
