@@ -376,7 +376,16 @@ if [ "$variant" = current ]; then
   test_items=($(for file in "${radius_tests[@]}"; do dir="${file%/*}"; echo "$registry/r/${dir##*/}-tests.json"; done | sort -u))
   "${shadcn[@]}" add --yes "${test_items[@]}"
   node "$root/scripts/install-check.mjs" --sources "$app" "$root"
-  npx playwright install ${CI:+--with-deps} chromium
+  playwright_version=$(node -e 'console.log(require(process.argv[1]).devDependencies.playwright)' "$root/package.json")
+  npm install --no-audit --no-fund --save-dev --save-exact "playwright@$playwright_version" "@playwright/test@$playwright_version"
+  installed_playwright_version=$(node -p 'require("./node_modules/playwright/package.json").version')
+  [ "$installed_playwright_version" = "$playwright_version" ] || {
+    echo "The current-install fixture has Playwright $installed_playwright_version, but the image has $playwright_version."
+    exit 1
+  }
+  if [ "${OURO_SYSTEM_PACKAGES:-}" != image ]; then
+    npx playwright install ${CI:+--with-deps} chromium
+  fi
   npx vitest run --project ouro-chromium "${test_files[@]}"
   echo "::endgroup::"
   exit 0
