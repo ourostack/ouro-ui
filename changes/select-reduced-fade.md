@@ -1,0 +1,1 @@
+- Changed: Select's list transitions only opacity under reduced motion, with no scale transition.
