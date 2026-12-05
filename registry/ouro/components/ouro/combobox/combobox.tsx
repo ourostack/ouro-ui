@@ -8,7 +8,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
-import { useLatchedSheet, useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
@@ -378,6 +378,8 @@ interface ControlProps {
   sheet: boolean;
   /** A coarse pointer on a narrow screen, which wants the sheet, whether or not its code is here yet. */
   phone: boolean;
+  /** Whether a custom field's input has focus, so the sheet's code arriving waits until it is left. */
+  onTyping: (typing: boolean) => void;
   onReset: (() => void) | undefined;
   label: string;
   items: readonly ComboboxItem[];
@@ -591,11 +593,12 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     if (name !== undefined) form?.clear(name);
     onValueChange?.(next);
   };
-  // A sheet once its code is here (loaded while a phone could want it); until then, the popup.
+  // A sheet once its code is here (loaded while a phone could want it); until then, the popup. A custom field being typed
+  // in keeps its popup until it loses focus, so the code arriving never swaps the input from under the person typing.
   const phone = usePickerSheet();
-  // Stryker disable next-line ConditionalExpression: the change matters only on a coarse-pointer phone before the code arrives, and the Chromium project mutation runs in cannot be a phone.
-  const sheet = useLoadedSheet(phone).sheet !== undefined && phone;
   const custom = allowCustomValue && !multiple;
+  const [typing, setTyping] = useState(false);
+  const sheet = useLatchedSheet(phone, custom && typing).asSheet;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
   const resetCustom = customProps && customProps.value === undefined ? () => {
     const next = customProps.defaultValue ?? "";
@@ -630,6 +633,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   const control: ControlProps = {
     sheet,
     phone,
+    onTyping: setTyping,
     onReset: resetCustom,
     label,
     items,
@@ -1564,6 +1568,8 @@ function AutocompleteControl(props: ControlProps): JSX.Element {
       <BaseAutocomplete.InputGroup ref={markDismiss} data-ouro-input-group="" className={groupClass}>
         <BaseAutocomplete.Input
           {...inputHandlers(onInputKeyDown)}
+          onFocus={() => props.onTyping(true)}
+          onBlur={() => props.onTyping(false)}
           readOnly={readOnly}
           ref={setInputRef}
           data-ouro-control="combobox"

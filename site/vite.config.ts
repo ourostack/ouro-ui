@@ -42,23 +42,25 @@ export function devVoyageStyles(): Plugin {
   };
 }
 
+/** A module's id relative to `root`, or from its node_modules folder for a dependency, never an absolute machine path. */
+function sourceName(root: string, id: string) {
+  const prefix = `${root.replaceAll("\\", "/").replace(/\/$/, "")}/`;
+  const path = id.replace(/^\0/, "").replaceAll("\\", "/");
+  const dependency = path.lastIndexOf("/node_modules/");
+  if (dependency !== -1) return path.slice(dependency + 1);
+  if (path.startsWith(prefix)) return path.slice(prefix.length);
+  if (path.startsWith("/") || /^[A-Za-z]:\//.test(path)) throw new Error("Build evidence cannot publish a module outside the source/dependency roots");
+  return path;
+}
+
 /** Build-only attribution, without publishing absolute machine or dependency-cache paths. */
 export function chunkEvidence(root: string): Plugin {
-  const prefix = `${root.replaceAll("\\", "/").replace(/\/$/, "")}/`;
-  const sourceName = (id: string) => {
-    const path = id.replace(/^\0/, "").replaceAll("\\", "/");
-    const dependency = path.lastIndexOf("/node_modules/");
-    if (dependency !== -1) return path.slice(dependency + 1);
-    if (path.startsWith(prefix)) return path.slice(prefix.length);
-    if (path.startsWith("/") || /^[A-Za-z]:\//.test(path)) throw new Error("Build evidence cannot publish a module outside the source/dependency roots");
-    return path;
-  };
   return {
     name: "site-chunk-evidence",
     apply: "build",
     generateBundle(_options, bundle) {
       const modules = Object.fromEntries(Object.values(bundle).flatMap((chunk) =>
-        chunk.type === "chunk" ? [[chunk.fileName, Object.keys(chunk.modules).map(sourceName).sort()]] : [],
+        chunk.type === "chunk" ? [[chunk.fileName, Object.keys(chunk.modules).map((id) => sourceName(root, id)).sort()]] : [],
       ));
       this.emitFile({ type: "asset", fileName: ".vite/chunk-modules.json", source: JSON.stringify(modules) });
     },
@@ -67,6 +69,71 @@ export function chunkEvidence(root: string): Plugin {
 
 /** Modules up to this size (source bytes, before minifying) are small enough to share a chunk. */
 const SMALL_MODULE = 4096;
+
+/**
+ * The chunk every page shares with the theme presets, pinned to what it held before the sheet loaded on demand: the
+ * sheet loader's dynamic import makes sheet.tsx a dynamic entry, so Rolldown split floating-ui and its helpers out of
+ * this chunk into one of their own, and every page paid for the extra file. The page size check fails if this goes
+ * stale and they split out again.
+ */
+const PRESET_CHUNK = new Set([
+  "node_modules/@base-ui/react/button/Button.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/components/FloatingPortal.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/components/FloatingRootStore.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/hooks/useDismiss.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/hooks/useFloating.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/hooks/useFloatingRootContext.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/hooks/useHoverFloatingInteraction.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/hooks/useHoverInteractionSharedState.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/hooks/useHoverShared.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/hooks/useSyncedFloatingRootContext.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/middleware/arrow.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/utils/composite.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/utils/element.mjs",
+  "node_modules/@base-ui/react/floating-ui-react/utils/tabbable.mjs",
+  "node_modules/@base-ui/react/internals/use-button/useButton.mjs",
+  "node_modules/@base-ui/react/internals/useAnchorPositioning.mjs",
+  "node_modules/@base-ui/react/internals/useAnimationsFinished.mjs",
+  "node_modules/@base-ui/react/internals/useOpenChangeComplete.mjs",
+  "node_modules/@base-ui/react/internals/useTransitionStatus.mjs",
+  "node_modules/@base-ui/react/utils/FloatingPortalLite.mjs",
+  "node_modules/@base-ui/react/utils/dispatchClickWithModifiers.mjs",
+  "node_modules/@base-ui/react/utils/popups/popupStoreUtils.mjs",
+  "node_modules/@base-ui/react/utils/popups/store.mjs",
+  "node_modules/@base-ui/react/utils/usePositioner.mjs",
+  "node_modules/@base-ui/utils/owner.mjs",
+  "node_modules/@base-ui/utils/shadowDom.mjs",
+  "node_modules/@base-ui/utils/store/ReactStore.mjs",
+  "node_modules/@base-ui/utils/useAnimationFrame.mjs",
+  "node_modules/@floating-ui/core/dist/floating-ui.core.mjs",
+  "node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs",
+  "node_modules/@floating-ui/react-dom/dist/floating-ui.react-dom.mjs",
+  "node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs",
+  "node_modules/tailwind-merge/dist/bundle-mjs.mjs",
+  "package.json",
+  "registry/ouro/components/ouro/collapsible/collapsible.tsx",
+  "registry/ouro/components/ouro/family-bar/family-bar-styles.ts",
+  "registry/ouro/components/ouro/family-bar/family-footer.tsx",
+  "registry/ouro/components/ouro/hero/hero.tsx",
+  "registry/ouro/components/ouro/link/link.tsx",
+  "registry/ouro/components/ouro/text/heading.tsx",
+  "registry/ouro/lib/ouro/announce.ts",
+  "registry/ouro/lib/ouro/claims.ts",
+  "registry/ouro/lib/ouro/class-name-check.ts",
+  "registry/ouro/lib/ouro/cn.ts",
+  "registry/ouro/lib/ouro/dev.ts",
+  "registry/ouro/lib/ouro/floating.ts",
+  "registry/ouro/lib/ouro/page-scroll-hold.ts",
+  "registry/ouro/lib/ouro/portal-container.ts",
+  "registry/ouro/lib/ouro/use-dev-messages.ts",
+  "registry/ouro/lib/ouro/visible-animation.ts",
+  "site/src/copy.ts",
+  "site/src/latest-release.ts",
+  "site/src/storybook.ts",
+  "site/src/themes/by-preset.css",
+  "site/src/themes/presets.generated.css",
+  "site/src/voyage/site-nav.tsx",
+]);
 
 /**
  * The voyage pages' small modules (Base UI's and HX's helpers, a few hundred bytes each) in two
@@ -165,7 +232,12 @@ export default defineConfig(({ isSsrBuild }) => {
                 "docs-demo": fileURLToPath(new URL("./src/docs/demo.css", import.meta.url)),
                 "docs-full": fileURLToPath(new URL("./src/docs/full.css", import.meta.url)),
               },
-              output: { entryFileNames: "assets/entry-[hash].js", codeSplitting: { groups: [voyageSmallModules()] } },
+              output: { entryFileNames: "assets/entry-[hash].js", codeSplitting: {
+                groups: [
+                  voyageSmallModules(),
+                  { name: "by-preset", test: (id) => PRESET_CHUNK.has(sourceName(repo, id)), includeDependenciesRecursively: false },
+                ],
+              } },
             },
           }),
     },
