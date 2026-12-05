@@ -1,10 +1,12 @@
 // Ouro Feel's probe: the one meter every host puts first in the page, before the page's own scripts
-// (feel/README.md). It reports counts and geometry only; no page text enters a report. Loaded
-// with `data-ouro-feel-bridge="<url>"` on its script tag, it also takes
+// (feel/README.md). It counts and measures; inspection reads text but never retains or reports
+// page text. Loaded with `data-ouro-feel-bridge="<url>"` on its script tag, it also takes
 // commands from that address by long-poll, so a runner can drive a page it does not own.
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
 import type { ChromeFinding } from "./chrome/common.ts";
+
+import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
 /** What a case tells the probe to watch. */
 export interface WatchOptions {
@@ -44,6 +46,8 @@ export interface RunResult {
    * read as 0. Left out when every source saw something.
    */
   unmeasured?: Record<string, string>;
+  /** Privacy-safe findings from the final scene. */
+  details?: InspectionDetail[];
   /** The engine's own name for itself. */
   userAgent: string;
 }
@@ -88,6 +92,8 @@ interface LayoutStabilityHooks {
 /** The page's API, `window.ouroFeel`. */
 export interface OuroFeel {
   version: 1;
+  /** Inspects the current scene on demand, without recording its text. */
+  inspect(options?: InspectionOptions): FeelInspection;
   /** Starts measuring. */
   watch(options: WatchOptions): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
@@ -635,9 +641,15 @@ function install(): OuroFeel {
     return unmeasured;
   }
 
+  let inspectionOptions: InspectionOptions | undefined;
   const feel: OuroFeel = {
     version: 1,
+    inspect(options) {
+      inspectionOptions = options;
+      return quietly(() => inspect(options));
+    },
     watch(options) {
+      inspectionOptions = undefined;
       resetLabelFrames();
       watching = options;
       layoutReads = forcedLayouts = readsThisFrame = mostReadsInAFrame = 0;
@@ -721,6 +733,11 @@ function install(): OuroFeel {
         userAgent: navigator.userAgent,
       };
       const unmeasured = blindSources(judged);
+      const inspection = quietly(() => inspect(inspectionOptions));
+      inspectionOptions = undefined;
+      Object.assign(result.measures, inspection.measures);
+      Object.assign(unmeasured, inspection.unmeasured);
+      if (inspection.details.length > 0) result.details = inspection.details;
       for (const name of Object.keys(unmeasured)) delete result.measures[name];
       if (Object.keys(unmeasured).length > 0) result.unmeasured = unmeasured;
       watching = undefined;
