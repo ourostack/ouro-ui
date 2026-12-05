@@ -353,6 +353,12 @@ export interface MessageListActions {
    * @claim "Holds the reader's place after the host changes the list's surroundings" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > holds the reader's place synchronously when its host changes the room below)
    */
   holdPlace(): void;
+  /**
+   * Stops following new messages and holds the list where it is until it is scrolled, for a host that opened the list at a
+   * message whose followers are still coming: at its end, the list would otherwise follow them as they came.
+   * @claim "holds the list where it is until it is scrolled" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > stays where it is at its end, not following new messages, until the reader scrolls)
+   */
+  stay(): void;
 }
 
 /**
@@ -1156,17 +1162,23 @@ interface Spoken {
  * before the list: call `preventDefault()` there and the list leaves the key alone. Or set
  * `pageKeys={false}` to leave Page Up, Page Down, ⌥↑ and ⌥↓ to the app.
  *
- * Your own message components work too: mark each one's root `data-ouro-message-list-item`, the
- * reader's own with `data-role="user"` and one still streaming with `aria-busy="true"`, and put its
+ * Your own message components work too: build them on `MessageListRow`, which already spreads
+ * `useMessageListItem()` on its root for the list's own attributes (`tabindex`, `aria-posinset`,
+ * `aria-setsize` and the rest), from its first render, marks it `data-ouro-message-list-item`, the
+ * reader's own with `data-role="user"` and one still streaming with `aria-busy="true"`, and puts its
  * author's name and its text in elements marked `data-ouro-message-author` and
  * `data-ouro-message-content`, as `Message` does. The list keeps the reader's place among them and
- * announces them as it does `Message`s, and moves focus among them. Give your component a focus
- * ring (`focus-visible:outline-2`), as `Message` has. Leave `data-ouro="message"` to Ouro's `Message`: it names
- * the element Ouro's Message, and X-ray outlines it as one.
+ * announces them as it does `Message`s, and moves focus among them. `MessageListRow` carries its
+ * own focus ring, as `Message` has. Leave `data-ouro="message"` to Ouro's `Message`: it names the
+ * element Ouro's Message, and X-ray outlines it as one.
  *
- * To have your component's root carry the list's attributes (`tabindex`, `aria-posinset`, `aria-setsize` and the
- * rest) from its first render, spread `useMessageListItem()` (from `lib/ouro/message-list-item`) on it; otherwise the
- * list writes them after the row mounts.
+ * `MessageListRow`'s `author` is optional: an item tracked for growth but not meant to interrupt a
+ * screen reader mid-turn, such as a thinking step or a tool call, omits it. The list then follows
+ * its growth the same way, but never announces it, instead of requiring a name nothing shows.
+ *
+ * For a custom row `MessageListRow` doesn't fit, spread `useMessageListItem()` (from
+ * `lib/ouro/message-list-item`) on your own root to carry the list's attributes from its first
+ * render; otherwise the list writes them after the row mounts.
  *
  * Use a plain list instead for messages that do not arrive live, such as an inbox.
  *
@@ -1190,10 +1202,9 @@ interface Spoken {
  *   }}
  * >
  *   {posts.map((post) => (
- *     <article key={post.id} id={post.id} data-ouro-message-list-item="" data-role={post.mine ? "user" : "assistant"}>
- *       <span data-ouro-message-author="">{post.author}</span>
- *       <p data-ouro-message-content="">{post.text}</p>
- *     </article>
+ *     <MessageListRow key={post.id} id={post.id} role={post.mine ? "user" : "assistant"} author={post.author}>
+ *       {post.text}
+ *     </MessageListRow>
  *   ))}
  * </MessageList>
  * @claim "Every message re-keyed at once is held that way in a named conversation" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > holds the reader's place through a full re-key of a named conversation, with its rows not yet measured, in messages of varied heights)
@@ -1204,6 +1215,7 @@ interface Spoken {
  * @claim "`springy={false}` turns it off" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves nothing with reduced motion, or with springy={false})
  * @claim "the list keeps room above" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps room above the first message while hasOlder, so loading older messages covers no message or focus ring and moves nothing)
  * @claim "Your own message components work too" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps the reader's place among an app's own messages marked data-ouro-message-list-item, and announces them as it does Messages)
+ * @claim "but never announces it, instead of requiring" registry/ouro/components/ouro/message/message-list-row.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-row.test.tsx::MessageListRow > is announced once, by its author and text, only after streaming clears; an item with no author never is)
  * @claim "A conversation: `Message`s in a scrolling" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > is a named region that opens at the newest message, which is its Tab stop)
  * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back)
  * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests)
@@ -1801,6 +1813,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   // Keeps the reader's place after messages came, went, moved or changed size: set by the effect below.
   const holdRef = useRef<() => void>(undefined);
+  // Stops the list following its end and holds it where it is: set by the effect below.
+  const stayRef = useRef<() => void>(undefined);
   // The message open() centred on, while its height above was still an estimate. Re-centred once (by hold(), below).
   const openTargetRef = useRef<HTMLElement | null>(null);
   // How far the content is drawn up (a `translate`) to hold the reader's place while the wheel turns: what the scroll position
@@ -2087,6 +2101,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     open();
     // The window keeps the reader's place this way too, before it reads where the view is.
     holdRef.current = () => hold();
+    // Unopened or hidden, a call changes nothing: open() and the scroll that showing it brings read the pin again.
+    stayRef.current = () => {
+      pinned.current = false;
+      placed = scroller.scrollTop;
+    };
     reopen.current = () => {
       // Stryker disable next-line BooleanLiteral: a switch adds messages, so the observer holds in the microtask after the commit, before any frame or event, and a hold with the list at its end pins it again.
       pinned.current = true;
@@ -2711,8 +2730,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           if (fresh) {
             const { top, size } = extentOf(slot);
             if (size > 0) found.set(key, { top: top - contentTop, size });
+            // The size the list drew the row with: the one measured, else the one the app's cache kept for this width.
+            // Stryker disable next-line ConditionalExpression: a row with no height measured (so only the cache can have drawn it) at a bucket the heights were not measured for reads the cache's size for this width either way: `sizeOf` falls back to that same cache entry, so whether this row is recorded as moved or left to it changes no size read, and a row with a height measured takes it first here regardless of the bucket.
+            const used = measured.heights.get(key) ?? (measured.bucket === bucket ? cacheRef.current.get(`${key}\0${bucket}`) : undefined);
             cacheRef.current.set(`${key}\0${bucket}`, size);
-            if (measured.heights.get(key) !== size) moved.set(key, size);
+            if (used !== size) moved.set(key, size);
             dirtySlots.current.delete(key);
           }
           // Stryker disable next-line BlockStatement,ConditionalExpression: not fresh, so nothing a resize observer caught or regrouped since the last fresh read: the cached size still holds, the one `sizeOf`'s own cache fallback already reads for this key, and the one real top `tops.current`'s first entry ever needs only ever comes from a fresh read, never from this branch. Forcing the test false skips the block exactly as forcing its body empty does, for the same reason.
@@ -2739,6 +2761,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
             dirtySlots.current.delete(key);
           }
         }
+        // Rows that measure as the cache had them move nothing: the estimate the cache kept for them is the one in use.
+        if (moved.size === 0 && !bucketMoved && cacheRef.current.has(CACHED_ESTIMATE)) estimated.current = true;
         if (bucketMoved || moved.size > 0) {
           // The heights of children gone are forgotten.
           const present = new Set(keys);
@@ -3083,6 +3107,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       },
       jumpToNewest: toNewest,
       holdPlace: () => holdRef.current!(),
+      stay: () => stayRef.current!(),
     }),
   );
 
@@ -3188,9 +3213,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
           continue;
         }
         if (message.getAttribute("data-role") === "user") continue;
-        const author = message.querySelector<HTMLElement>("[data-ouro-message-author]")!.innerText;
+        // An own message component (MessageListRow) tracked for growth but given no author - a thinking step or a
+        // tool call, say - has no [data-ouro-message-author]. It's tracked so the list follows its growth, but never
+        // read aloud: skip it instead of crashing the lookup below.
+        const authorEl = message.querySelector<HTMLElement>("[data-ouro-message-author]");
+        if (!authorEl) continue;
         const text = spokenTextOf(message);
-        fresh.push(labelFor.current(author, text));
+        fresh.push(labelFor.current(authorEl.innerText, text));
       }
       waiting = still;
       publish();

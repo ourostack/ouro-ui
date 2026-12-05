@@ -1,11 +1,13 @@
 /* global fetch, AbortSignal */
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { URL, fileURLToPath } from "node:url";
+import { familyDriftAction } from "./family-drift.mjs";
 
 // The approved Ouro HX logo files the site serves (site/public/brand/): byte-identical copies of the
 // approved artwork, listed with their checksums in provenance.json. A file that is not listed, or
@@ -133,51 +135,68 @@ test("every link-preview card is a 1200x630 JPEG", async () => {
 });
 
 // The family's links (site/src/family.json): a byte-for-byte copy of ourostack/.github's brand/family.json, the one list
-// every Ouro site's family bar and footer show, in its order. Offline, the copy is held to the order and ids it had when
-// it was copied.
+// every Ouro site's family bar and footer show. The shared list may grow without requiring unrelated pull requests to
+// update a frozen copy of its entries.
 const familyCopy = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/family.json"), "utf8");
 const FAMILY_CANONICAL = "https://raw.githubusercontent.com/ourostack/.github/main/brand/family.json";
 
-test("the family links are in the family's order, with its ids, labels and addresses", () => {
-  assert.deepEqual(
-    JSON.parse(familyCopy).links.map((link) => [link.id, link.label, link.href]),
-    [
-      ["ouro", "Ouro", "https://ouroboros.bot/"],
-      ["ouro-ui", "Ouro UI", "https://ui.ouroboros.bot/"],
-      ["spoonjoy", "Spoonjoy", "https://spoonjoy.app/"],
-      ["ari", "Ari Mendelow", "https://mendelow.me/"],
-      ["github", "GitHub (ourostack)", "https://github.com/ourostack"],
-    ],
-  );
+const family = JSON.parse(familyCopy);
+
+test("the family's links have unique ids, labels and secure addresses", () => {
+  const ids = family.links.map((link) => link.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const link of family.links) {
+    assert.ok(link.id);
+    assert.ok(link.label);
+    assert.equal(new URL(link.href).protocol, "https:");
+  }
 });
 
-test("the family's products are pages inside a site, each naming that site as its parent", () => {
-  assert.deepEqual(
-    JSON.parse(familyCopy).products.map((product) => [product.id, product.label, product.href, product.parent]),
-    [
-      ["ouro-md", "Ouro MD", "https://ouroboros.bot/ouro-md/", "ouro"],
-      ["desk", "Desk", "https://ouroboros.bot/desk/", "ouro"],
-      ["shepherd", "Shepherd", "https://ouroboros.bot/shepherd/", "ouro"],
-      ["flow-review", "Flow review", "https://ouroboros.bot/flow-review/", "ouro"],
-      ["apps", "All apps", "https://ouroboros.bot/apps/", "ouro"],
-      ["hackamore", "Hackamore", "https://github.com/ourostack/hackamore", "ouro-ui"],
-    ],
-  );
+test("the family's products have unique ids, secure addresses and a known parent", () => {
+  const links = new Set(family.links.map((link) => link.id));
+  const ids = family.products.map((product) => product.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const product of family.products) {
+    assert.ok(product.label);
+    assert.ok(links.has(product.parent));
+    assert.equal(new URL(product.href).protocol, "https:");
+  }
 });
 
 test("the family links are byte-identical to the canonical brand/family.json, when the network is reachable", async (t) => {
+  const strict = process.env.FAMILY_DRIFT_STRICT === "true";
+  const event = process.env.GITHUB_EVENT_NAME;
+  let changedFiles;
+  if (event === "pull_request") {
+    try {
+      changedFiles = execFileSync("git", ["diff", "--name-only", "HEAD^1", "HEAD"], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+    } catch {
+      changedFiles = null;
+    }
+  }
+  const action = familyDriftAction({ event, changedFiles, strict });
+
   let response;
   try {
     response = await fetch(FAMILY_CANONICAL, { signal: AbortSignal.timeout(15_000) });
   } catch (error) {
+    if (strict) assert.fail(`the canonical file is out of reach: ${error.message}`);
     t.skip(`the canonical file is out of reach: ${error.message}`);
     return;
   }
   // GitHub's own trouble (rate limits, outages) is out of reach too; a missing file is not.
   if (response.status === 429 || response.status >= 500) {
+    if (strict) assert.fail(`${FAMILY_CANONICAL} is out of reach: HTTP ${response.status}`);
     t.skip(`the canonical file is out of reach: HTTP ${response.status}`);
     return;
   }
   assert.equal(response.status, 200, `${FAMILY_CANONICAL} answered ${response.status}`);
-  assert.equal(familyCopy, await response.text(), "site/src/family.json differs from ourostack/.github's brand/family.json: copy it again, byte for byte");
+  const canonical = await response.text();
+  if (familyCopy === canonical) return;
+  const message = "site/src/family.json differs from ourostack/.github's brand/family.json: copy it again, byte for byte";
+  if (action === "warn") {
+    console.warn(`::warning title=Brand data drift::${message}`);
+    return;
+  }
+  assert.equal(familyCopy, canonical, message);
 });

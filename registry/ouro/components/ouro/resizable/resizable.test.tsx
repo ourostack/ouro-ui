@@ -399,17 +399,26 @@ describe("Resizable handle (window splitter)", () => {
     await expect.poll(() => rtl.handles[0]!.getAttribute("aria-valuenow")).toBe("40");
   });
 
-  it("marks the group while a drag is in progress, so text is not selected", async () => {
+  it("selects no text while a drag is in progress, without setting user-select on the group", async () => {
     const screen = await render(<Editor />);
     const handle = screen.handles[0]!;
     const rect = handle.getBoundingClientRect();
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
+    const words = document.createElement("p");
+    words.textContent = "Some words to select";
+    document.body.append(words);
+    window.getSelection()!.selectAllChildren(words);
+    expect(window.getSelection()!.toString()).not.toBe("");
     await commands.drag({ from: [x, y], to: [x + 20, y], steps: 4, durationMs: 80, hold: true });
     expect(screen.group.hasAttribute("data-ouro-resizing")).toBe(true);
-    expect(getComputedStyle(screen.group).userSelect).toBe("none");
+    expect(window.getSelection()!.toString()).toBe("");
+    expect(getComputedStyle(screen.group).userSelect).not.toBe("none");
+    expect(words.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))).toBe(false);
     await commands.pointerPress({ action: "up" });
     await expect.poll(() => screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
+    expect(words.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))).toBe(true);
+    words.remove();
   });
 
   it("stretches the handle with resistance past the end of its range, and springs it back on release", async () => {
@@ -1394,6 +1403,38 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  // 60 starts the panel before the row's middle with its centre past it: the centre, not the start edge, picks the way.
+  it.each([25, 60])("slides a hidden panel in the row's second half out toward the row's end, and back from there, at %i percent of the row", async (size) => {
+    const side = (hidden: boolean) => (
+      <div style={{ width: "100%", height: "100%" }}>
+        <Resizable>
+          <ResizablePanel label="Main">Main</ResizablePanel>
+          <ResizablePanel label="Side" defaultSize={size} hidden={hidden}>
+            Side
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(side(false));
+    await settle();
+    const [, aside] = screen.panels as [HTMLElement, HTMLElement];
+    const row = screen.group;
+    const rowBox = row.getBoundingClientRect();
+    const was = aside.getBoundingClientRect();
+    await screen.rerender(side(true));
+    const [none, away] = slideOf(aside);
+    expect(none).toBe("none");
+    expect(away).toBeCloseTo(row.clientWidth - (was.left - rowBox.left), 2);
+    expect(away as number).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(getComputedStyle(aside).display).toBe("none"), { timeout: 10_000 });
+    await settle();
+    await screen.rerender(side(false));
+    const [from, to] = slideOf(aside);
+    expect(from).toBeCloseTo(row.clientWidth - (was.left - rowBox.left), 2);
+    expect(to).toBe("none");
+    await screen.unmount();
+  });
+
   it("slides the others back in from where the hide left them, even before a frame has passed since it", async () => {
     const screen = await render(tree(false));
     await settle();
@@ -1562,6 +1603,127 @@ describe("Resizable slide", () => {
     await screen.rerender(pair(false));
     expect(screen.panels[0]!.getAnimations()).toHaveLength(1);
     expect(screen.panels[1]!.getAnimations()).toHaveLength(1);
+    await screen.unmount();
+  });
+});
+
+describe("Resizable holdFirst", () => {
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+
+  it("keeps the first panel's width when the group narrows, and the second takes the change", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    const [first, second] = widths(screen.panels) as [number, number];
+    screen.host.style.width = "600px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBe(first);
+    expect(widths(screen.panels)[1]).toBe(second - 300);
+    await screen.unmount();
+  });
+
+  it("never paints the first panel at another width while the group resizes", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    const first = widths(screen.panels)[0]!;
+    const seen: number[] = [];
+    new ResizeObserver((entries) => {
+      // Read at delivery: the group's own observer, made first, has already run, so a stale share is what a frame would paint.
+      for (const entry of entries) seen.push(entry.target.getBoundingClientRect().width);
+    }).observe(screen.panels[0]!);
+    screen.host.style.width = "700px";
+    await settle();
+    screen.host.style.width = "900px";
+    await settle();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((width) => Math.abs(width - first) < 1)).toBe(true);
+    await screen.unmount();
+  });
+
+  it("still yields the first panel under its yieldBelow when the group narrows while holding it", async () => {
+    const screen = await render(
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={20} maxSize={60} yieldBelow={500}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>,
+      { width: 900 },
+    );
+    await settle();
+    expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(false);
+    screen.host.style.width = "400px";
+    await settle();
+    expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(true);
+    await screen.unmount();
+  });
+
+  it("keeps the first panel's width across a narrowing past its maxSize and back", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    const first = widths(screen.panels)[0]!;
+    screen.host.style.width = "400px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(240, -1);
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBe(first);
+    await screen.unmount();
+  });
+
+  it("scales the panels with the group when there are three", async () => {
+    const screen = await render(
+      <Resizable holdFirst>
+        <ResizablePanel label="One" defaultSize={30}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>,
+      { width: 900 },
+    );
+    await settle();
+    screen.host.style.width = "600px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(180, -1);
+    await screen.unmount();
+  });
+
+  it("scales a dragged three-panel group with its length", async () => {
+    const screen = await render(
+      <Resizable holdFirst>
+        <ResizablePanel label="One" defaultSize={30}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>,
+      { width: 900 },
+    );
+    await settle();
+    await dragHandle(screen.handles[0]!, 60, 0);
+    await settle();
+    const dragged = widths(screen.panels)[0]!;
+    screen.host.style.width = "600px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo((dragged * 600) / 900, 0);
+    await screen.unmount();
+  });
+
+  it("holds the width a person dragged the first panel to, not the one it had before", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    screen.host.style.width = "800px";
+    await settle();
+    await dragHandle(screen.handles[0]!, 50, 0);
+    await settle();
+    const dragged = widths(screen.panels)[0]!;
+    screen.host.style.width = "700px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(dragged, 0);
+    await screen.unmount();
+  });
+
+  it("leaves no focus on the handle after a pointer release", async () => {
+    const screen = await render(<Editor />, { width: 900 });
+    screen.handles[0]!.focus();
+    await dragHandle(screen.handles[0]!, 40, 0);
+    await expect.poll(() => document.activeElement === screen.handles[0]).toBe(false);
     await screen.unmount();
   });
 });

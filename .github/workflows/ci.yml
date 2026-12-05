@@ -2440,6 +2440,13 @@ jobs:
       - if: steps.changed.outputs.run == 'true'
         name: Mutation testing
         run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT"
+      - if: always() && steps.changed.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stryker-survivors-${{ matrix.shard }}
+          path: .tmp/stryker-survivors.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
       - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' && needs.mutation-plan.outputs.key != '' && hashFiles('.tmp/stryker-dry-run.json') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

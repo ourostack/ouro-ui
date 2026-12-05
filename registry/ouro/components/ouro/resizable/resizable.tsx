@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import {
   Children,
   createContext,
@@ -101,6 +102,8 @@ export interface ResizableGroupProps {
    * @claim "Each handle's accessible name; `{panel}` is" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable layout > shares the space left over between panels without a defaultSize)
    */
   handleLabel?: string | undefined;
+  /** With a pair of panels: when the group itself grows or shrinks (a window or neighbouring pane opening or closing), the first panel keeps its width in px and the second takes the change, up to the first's maxSize; a wider group does not raise it to minSize. A drag still sets the percent. @default false */
+  holdFirst?: boolean | undefined;
   /** Layout only: the group fills its container; give it a size (`h-96`) or margins. Appearance classes warn in development. */
   className?: string | undefined;
 
@@ -147,6 +150,7 @@ export function ResizableGroupFrame({
   className,
   children,
   direction,
+  holdFirst = false,
 }: ResizablePanelGroupProps & { owner: string }): JSX.Element {
   const orientation = orientations.includes(orientationProp as ResizableOrientation) ? (orientationProp as ResizableOrientation) : "horizontal";
   const items = Children.toArray(children);
@@ -210,14 +214,60 @@ export function ResizableGroupFrame({
   const [own, setOwn] = useState<number[] | null>(null);
   const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
   const [resizing, setResizing] = useState(false);
+  // A drag selects no text: the selection starts are refused for as long as it lasts, and one already made is cleared. `user-select`
+  // inherits, so setting it on the group restyled every element inside for each press and release.
+  useEffect(() => {
+    if (!resizing) return;
+    const frameElement = frame.current;
+    /* istanbul ignore next @preserve -- the frame is mounted whenever a drag has started; the guard only satisfies the type */
+    // Stryker disable next-line ConditionalExpression: the frame is mounted whenever a drag has started, so the guard only satisfies the type.
+    if (!frameElement) return;
+    /* istanbul ignore next @preserve -- a window with a document always has a selection; the optional call only satisfies the type */
+    // Stryker disable next-line OptionalChaining: a window with a document always has a selection; the optional call only satisfies the type.
+    window.getSelection()?.removeAllRanges();
+    const refuse = (event: Event) => event.preventDefault();
+    const doc = frameElement.ownerDocument;
+    doc.addEventListener("selectstart", refuse);
+    return () => doc.removeEventListener("selectstart", refuse);
+  }, [resizing]);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
+  // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
+  const held = useRef({ length: null as number | null, sizes, panels, on: false, anchor: null as { size: number; px: number } | null });
+  useEffect(() => {
+    held.current.sizes = sizes;
+    held.current.panels = panels;
+    held.current.on = holdFirst && panels.length === 2;
+  });
   useEffect(() => {
     const element = frame.current!;
     // The observer reports once on observe, so the mount reads no layout.
     const observer = new ResizeObserver((entries) => {
-      for (const { contentRect } of entries) setLength(orientation === "horizontal" ? contentRect.width : contentRect.height);
+      for (const { contentRect } of entries) {
+        const next = orientation === "horizontal" ? contentRect.width : contentRect.height;
+        const hold = held.current;
+        const was = hold.length;
+        hold.length = next;
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a zero length leaves the same sizes and anchor either way, and a change under half a pixel rescales to the same width from the anchor's px, so neither guard shows.
+        if (!(hold.on && was && next > 0 && Math.abs(was - next) >= 0.5)) setLength(next);
+        else {
+          const first = hold.panels[0]!;
+          // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
+          // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
+          const px = hold.anchor && hold.anchor.size === hold.sizes[0] ? hold.anchor.px : (hold.sizes[0]! * was) / 100;
+          const size = Math.min(first.maxSize, (px * 100) / next);
+          hold.anchor = { size, px };
+          // Read again before the next render, so two reports in one frame do not scale from a stale size.
+          hold.sizes = [size, 100 - size];
+          // Flushed in the observer's frame: a render queued from it is painted a frame late, with the old share.
+          const sizes = hold.sizes;
+          flushSync(() => {
+            setLength(next);
+            setOwn(sizes);
+          });
+        }
+      }
     });
     observer.observe(element);
     // Stryker disable next-line ArrowFunction: disconnecting only releases the observer on unmount, which no test can observe
@@ -618,6 +668,8 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = release(event);
+    // A pointer press leaves no focus ring behind: the purple line clears on release (the keyboard keeps its own).
+    event.currentTarget.blur();
     // A press that ends where it started is not a new layout.
     if (current && current.latest[index] !== current.sizes[index]) commit(current.latest);
   };

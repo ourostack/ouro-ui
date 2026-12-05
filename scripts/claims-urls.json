@@ -223,6 +223,10 @@
     "status": 200,
     "checked": "2026-11-19"
   },
+  "https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41": {
+    "status": 200,
+    "checked": "2026-12-02"
+  },
   "https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/select/trigger/SelectTrigger.tsx": {
     "status": 200,
     "checked": "2026-11-06"
@@ -523,10 +527,6 @@
     "status": 200,
     "checked": "2026-11-21"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/16698c8ec52c6c597d21dae566beecfb3dccfb93/parity.json": {
-    "status": 200,
-    "checked": "2026-11-23"
-  },
   "https://github.com/ourostack/ouro-ui-core/blob/16698c8ec52c6c597d21dae566beecfb3dccfb93/src/chat-approval.mts": {
     "status": 200,
     "checked": "2026-11-22"
@@ -554,6 +554,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/2e8069b82fbcf88ae7fa01f7c409af5c4ae2a5a5/src/composed.mts#L443-L470": {
     "status": 200,
     "checked": "2026-11-18"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/2f4d2b11aa5da1f0efdc43e76169f5b6355cacee/parity.json": {
+    "status": 200,
+    "checked": "2026-12-05"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md": {
     "status": 200,
@@ -711,9 +715,9 @@
     "status": 200,
     "checked": "2026-11-19"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.12.0": {
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.14.0": {
     "status": 200,
-    "checked": "2026-11-23"
+    "checked": "2026-12-05"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/076c29cb1e582ddb902a08cb832aa5a21c65ee3b/src/Ouro.Actions/MessageBoxConfirm.cs": {
     "status": 200,
@@ -963,10 +967,6 @@
     "status": 200,
     "checked": "2026-11-23"
   },
-  "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.444": {
-    "status": 200,
-    "checked": "2026-11-22"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.5": {
     "status": 200,
     "checked": "2026-11-18"
@@ -978,6 +978,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.6": {
     "status": 200,
     "checked": "2026-11-18"
+  },
+  "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.685": {
+    "status": 200,
+    "checked": "2026-12-04"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.7": {
     "status": 200,

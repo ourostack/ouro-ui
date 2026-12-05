@@ -2293,7 +2293,7 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.equal(runStep(changed, { EVENT: "push" }).output.run, "false");
   assert.equal(runStep(changed, { EVENT: "merge_group" }).output.run, "false");
   const later = block.slice(block.indexOf("name: Is any runtime source changed?")).split(/\n {6}- /).slice(1);
-  for (const step of later) assert.match(step, /^(?:if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '')? \}\})$/m, step);
+  for (const step of later) assert.match(step, /^(?:if: always\(\) && steps\.changed\.outputs\.run == 'true'|if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '')? \}\})$/m, step);
   assert.match(block, /^ {8}name: Mutation testing\n {8}run: pnpm mutation HEAD\^1 --shard "\$SHARD\/\$COUNT"$/m);
   assert.match(block, /^ {4}needs: \[plan, mutation-plan\]$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.mutation-plan\.outputs\.shards\) \}\}$/m);
@@ -2305,6 +2305,7 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.equal(block.match(/actions\/cache\/save@/g).length, 1);
   assert.match(block, /actions\/cache\/save@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}path: \.tmp\/stryker-dry-run\.json\n {10}key: stryker-dry-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ matrix\.shard \}\}-\$\{\{ github\.sha \}\}\n/);
   assert.match(block, /uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
+  assert.match(block, /- if: always\(\) && steps\.changed\.outputs\.run == 'true'\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: stryker-survivors-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-survivors\.jsonl\n/);
   assert.match(block, /- uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n(?: {10}#.*\n)* {10}fetch-depth: 2\n/);
 });
 
@@ -4634,6 +4635,29 @@ test("rerun-guard.yml starts on CI going in_progress (requested never fires for 
   assert.match(guard, /RUN_ATTEMPT: \$\{\{ github\.event\.workflow_run\.run_attempt \}\}/);
   assert.match(guard, /RUN_URL: \$\{\{ github\.event\.workflow_run\.html_url \}\}/);
   assert.match(guard, /RUN_ACTOR: \$\{\{ github\.event\.workflow_run\.triggering_actor\.login \}\}/);
+});
+
+test("family drift keeps scheduled and Release checks strict, and dispatches sync from trusted CI", () => {
+  const sync = workflow("sync-brand.yml");
+  assert.match(sync, /schedule:\n\s+- cron: "\*\/10 \* \* \* \*"/);
+  assert.match(sync, /FAMILY_DRIFT_STRICT: "true"\n\s+run: node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
+
+  const release = workflow("release.yml");
+  assert.match(release, /FAMILY_DRIFT_STRICT=true node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
+  assert.match(release, /gh workflow run sync-brand\.yml --repo "\$GITHUB_REPOSITORY" --ref main/);
+  assert.match(release, /Release cannot proceed with stale or unverifiable family data/);
+
+  const drift = workflow("sync-brand-on-drift.yml");
+  assert.match(drift, /workflows: \[CI\]\n\s+types: \[completed\]/);
+  assert.match(drift, /workflow_run\.conclusion == 'success'/);
+  assert.match(drift, /github\.event\.workflow_run\.event == 'pull_request'/);
+  assert.match(drift, /actions: write\n\s+contents: read/);
+  assert.doesNotMatch(drift, /actions\/checkout/);
+  assert.match(drift, /PULL_NUMBER: \$\{\{ github\.event\.workflow_run\.pull_requests\[0\]\.number \}\}/);
+  assert.match(drift, /pulls\/\$PULL_NUMBER" --jq \.merge_commit_sha/);
+  assert.match(drift, /contents\/site\/src\/family\.json\?ref=\$tested_sha/);
+  assert.match(drift, /cmp -s "\$RUNNER_TEMP\/family-tested\.json" "\$RUNNER_TEMP\/family-canonical\.json"/);
+  assert.match(drift, /gh workflow run sync-brand\.yml --repo "\$GH_REPO" --ref main/);
 });
 
 test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, report-only and outside the required ci check", () => {

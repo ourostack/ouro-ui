@@ -42,6 +42,7 @@
 @source not "../../../registry/ouro/components/ouro/mcp-app";
 @source not "../../../registry/ouro/components/ouro/media-tile";
 @source not "../../../registry/ouro/components/ouro/message/attachment.tsx";
+@source not "../../../registry/ouro/components/ouro/message/message-list-row.tsx";
 @source not "../../../registry/ouro/components/ouro/message/thread-summary.tsx";
 @source not "../../../registry/ouro/components/ouro/moment";
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
@@ -85,6 +86,7 @@
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";
+@source not "../../../registry/ouro/components/ouro/update-surface";
 @source not "../../../registry/ouro/ax";
 @source not "../../../registry/ouro/census";
 @source not "../../../registry/ouro/check";
@@ -110,6 +112,7 @@
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
+@source not "../../../registry/ouro/lib/ouro/size-observer.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";

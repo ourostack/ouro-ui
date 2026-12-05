@@ -40,7 +40,7 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
   assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "bdw", "state-wash", "ouro-composer-clip", "ouro-inline-context", "ouro-rich-gap", "ouro-code-gap", "ouro-code-surface", "ouro-code-copy", "ouro-code-text"]);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
-    ["ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-moment-arrive"],
+    ["ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-queue-rise", "ouro-moment-arrive"],
   );
   assert.deepEqual(split.properties, ['@property --ouro-state {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 0%;\n}', '@property --ouro-composer-inset {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0;\n}']);
   for (const property of split.properties) assert.ok(outputs["ouro-base.css"].includes(property), "ouro-base.css carries the registered properties");
@@ -54,7 +54,8 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
   assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, press, ouro-fade-end, ouro-fade-start, ouro-fade-scroll, ouro-theme-picker-spacing, state-layer, bdw, state-wash, ouro-composer-clip, ouro-inline-context, ouro-rich-gap, ouro-code-gap, ouro-code-surface, ouro-code-copy, ouro-code-text."));
   assert.equal(split.supports.length, 1);
   assert.match(split.supports[0], /^@supports \(corner-shape: squircle\) and \(clip-path: shape\(from 0 0, close\)\) \{\n {2}\[data-ouro-bite\] \{/);
-  assert.ok(css.includes(split.supports[0]));
+  for (const text of [...split.supports, ...split.fontFaces]) assert.ok(css.includes(text), text);
+  assert.match(split.fontFaces[0], /^@font-face \{\n {2}font-family: "Ouro Text";/);
   assert.throws(() => baseCss(":root { --a: 1; }"), /no @theme inline block/);
   assert.throws(() => baseCss("@theme inline { --a: 1; }\n.dark { --a: 2; }"), /no :root block/);
 });

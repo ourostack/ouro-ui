@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
+import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { TestStatus } from "@stryker-mutator/api/test-runner";
-import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
+import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
 import { dependencyFiles, dependencyHash, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
 
 test("runtimeSource takes component and lib code, and leaves tests, stories, types and the test kit", () => {
@@ -621,7 +621,10 @@ test("shardUnits drops static-import-only ranges but keeps runtime code on the s
     read: () => text,
     testsFor: () => ({ own: ["button.test.tsx"], wider: [] }),
   });
-  assert.deepEqual(Object.keys(units), [`${file}:5-5`, `${file}:6-6`]);
+  assert.deepEqual(
+    Object.values(units).map(({ range }) => range.join("-")).sort(),
+    ["5-5", "5-5", "6-6", "6-6"],
+  );
 });
 
 test("shardUnits skips comment-only changes without mistaking multiline strings for comments", () => {
@@ -650,11 +653,39 @@ test("shardUnits makes each changed range of runtime source a unit of its own, w
   const changed = { "registry/ouro/components/ouro/sheet/sheet-parts.tsx": [[216, 216], [438, 439]], "registry/ouro/components/ouro/sheet/sheet.stories.tsx": [[1, 3]] };
   const text = ["const a = 1;", ...Array.from({ length: 440 }, (_, index) => (index === 214 ? "const b = x > 1 && y;" : index === 436 ? 'const c = { on: true, label: "x" };' : ""))].join("\n");
   const units = shardUnits(changed, { read: () => text, testsFor: () => ({ own: ["sheet.test.tsx"], wider: [] }) });
-  assert.deepEqual(Object.keys(units), ["registry/ouro/components/ouro/sheet/sheet-parts.tsx:216-216", "registry/ouro/components/ouro/sheet/sheet-parts.tsx:438-439"]);
+  assert.deepEqual(
+    Object.values(units).map(({ range }) => range.join("-")).sort(),
+    ["216-216", "216-216", "438-439"],
+  );
   for (const unit of Object.values(units)) assert.deepEqual(unit.own, ["sheet.test.tsx"]);
-  assert.ok(units["registry/ouro/components/ouro/sheet/sheet-parts.tsx:216-216"].mutants > 0);
+  assert.ok(Object.values(units).some((unit) => unit.range.join("-") === "216-216" && unit.mutants > 0));
   // Back to the changed lines Stryker mutates, by file.
   assert.deepEqual(unitChanges(["registry/ouro/components/ouro/sheet/sheet-parts.tsx:438-439"], units), { "registry/ouro/components/ouro/sheet/sheet-parts.tsx": [[438, 439]] });
+});
+
+test("shardUnits can split a same-line expression into AST-node units and scopes each mutant to exactly one shard", () => {
+  const file = "registry/ouro/components/ouro/big/big.tsx";
+  const text = `const changed = ${Array.from({ length: 20 }, (_, index) => `left > ${index}`).join(" && ")};`;
+  const units = shardUnits({ [file]: [[1, 1]] }, { read: () => text, testsFor: () => ({ own: ["big.test.tsx"], wider: [] }) });
+  const ids = Object.keys(units);
+  assert.ok(ids.length > 1);
+  assert.ok(ids.every((id) => units[id].range.join("-") === "1-1"));
+
+  const measuredSeconds = { "big.test.tsx": 100 };
+  const shards = planShards(units, 3, measuredSeconds);
+  assert.ok(shards.every((shard) => shard.length > 0));
+  assert.ok(Math.max(...shards.map((shard) => shardCost(shard, units, measuredSeconds))) < SHARD_TARGET_SECONDS);
+
+  const mutants = ids.flatMap((id, index) =>
+    units[id].nodes.map((location) => ({ id: `${index}-${location.start.column}`, location })),
+  );
+  const report = { files: { [file]: { mutants } } };
+  const seen = new Map(mutants.map(({ id }) => [id, 0]));
+  for (const id of ids) {
+    const scoped = scopeReport(report, unitChanges([id], units), unitExclusions([id], units), unitNodeExclusions([id], units));
+    for (const mutant of scoped.files[file]?.mutants ?? []) seen.set(mutant.id, seen.get(mutant.id) + 1);
+  }
+  assert.ok([...seen.values()].every((count) => count === 1), "each same-line mutant is assigned to one node unit");
 });
 
 test("splitRange cuts inside one long node once a part has gathered the long limit with no clean cut, and the nodes it crosses make a spanning unit", () => {
@@ -847,6 +878,46 @@ test("a stored dry run is used only under the key it was kept with, and a missin
     keepDryRun([{ id: "t" }], "k", file);
     assert.equal(storedDryRun("k", join(dir, "sub")), null);
   }
+});
+
+test("the node ignorer leaves out only the exact same-line AST node another shard owns", () => {
+  const file = "registry/ouro/components/ouro/big/big.tsx";
+  const before = process.env["OURO_MUTATION_EXCLUDED_NODES"];
+  const excluded = { [file]: [{ start: { line: 1, column: 17 }, end: { line: 1, column: 30 } }] };
+  const node = (start, end) => ({
+    hub: { file: { opts: { filename: join(dirname(fileURLToPath(import.meta.url)), `../${file}`) } } },
+    node: { loc: { start: { line: 1, column: start }, end: { line: 1, column: end } } },
+    isStringLiteral: () => false,
+    isTemplateLiteral: () => false,
+    parentPath: null,
+  });
+  try {
+    process.env["OURO_MUTATION_EXCLUDED_NODES"] = JSON.stringify(excluded);
+    assert.match(ignoreReason(node(17, 30)), /another shard's node/);
+    assert.equal(ignoreReason(node(31, 40)), undefined);
+  } finally {
+    if (before === undefined) delete process.env["OURO_MUTATION_EXCLUDED_NODES"];
+    else process.env["OURO_MUTATION_EXCLUDED_NODES"] = before;
+  }
+});
+
+test("the survivor reporter flushes each surviving mutant as portable JSONL and omits killed mutants", () => {
+  const dir = scratchDir("mutation-survivors-");
+  const file = join(dir, "survivors.jsonl");
+  const reporter = new SurvivorReporter(file);
+  const mutant = {
+    id: "m1",
+    fileName: join(dirname(fileURLToPath(import.meta.url)), "../registry/ouro/components/ouro/button/button.tsx"),
+    location: { start: { line: 12, column: 3 }, end: { line: 12, column: 9 } },
+    mutatorName: "BooleanLiteral",
+    replacement: "false",
+    status: "Survived",
+  };
+  reporter.onMutantTested({ ...mutant, status: "Killed" });
+  assert.equal(existsSync(file), false);
+  reporter.onMutantTested(mutant);
+  const [record] = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(record, { ...mutant, fileName: "registry/ouro/components/ouro/button/button.tsx" });
 });
 
 test("runtimeIdentity changes with the Node version, the runner image or a browser build, so the dry run's key does", () => {
