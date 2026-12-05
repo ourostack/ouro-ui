@@ -2,7 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
-import { loadSheet, useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
+import { loadSheet, useLatchedSheet, useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // This file imports no sheet itself, so the sheet's code arrives only through sheet-loader.ts, as it does in an app whose
@@ -22,11 +22,17 @@ afterEach(async () => {
 
 const popup = () => document.querySelector<HTMLElement>("[data-ouro-presentation]");
 
-function Harness({ open }: { open: boolean | undefined }) {
+function Latched({ wanted }: { wanted: boolean }) {
+  const { asSheet } = useLatchedSheet(wanted, false);
+  return <span data-as-sheet={String(asSheet)} />;
+}
+
+function Harness({ open, wanted }: { open: boolean | undefined; wanted?: boolean }) {
   const { sheet, failed } = useLoadedSheet(false);
   return (
     <>
       <output data-failed={String(failed)} data-loaded={String(sheet !== undefined)} />
+      {wanted !== undefined && <Latched wanted={wanted} />}
       {open !== undefined && (
         <Dialog title="Edit recipe" open={open} onOpenChange={() => {}}>
           <input aria-label="Name" />
@@ -37,13 +43,14 @@ function Harness({ open }: { open: boolean | undefined }) {
 }
 const lastFailed = () => host?.querySelector("output")?.dataset.failed === "true";
 const loaded = () => host?.querySelector("output")?.dataset.loaded === "true";
+const asSheet = () => host?.querySelector("span")?.dataset.asSheet;
 
-async function render(open: boolean | undefined) {
+async function render(open: boolean | undefined, wanted?: boolean) {
   if (!root) {
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
   }
-  await act(async () => root!.render(<Harness open={open} />));
+  await act(async () => root!.render(<Harness open={open} wanted={wanted} />));
 }
 
 describe("the sheet's code loads only once a narrow window could want it", () => {
@@ -53,6 +60,9 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
 
     let fail: (error: Error) => void = () => {};
     const first = loadSheet(() => new Promise((_, reject) => (fail = reject)));
+    // Wanted but not here yet: still the wide form.
+    await render(undefined, true);
+    expect(asSheet()).toBe("false");
     await page.viewport(390, 844);
     await render(true);
     expect(popup()?.getAttribute("data-ouro-presentation")).toBe("dialog");
@@ -88,5 +98,20 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
     await expect.poll(() => popup()).toBeNull();
     await render(true);
     await expect.poll(() => popup()?.getAttribute("data-ouro-presentation")).toBe("sheet");
+  });
+
+  it("loads the code once, and draws a sheet only where one is wanted", async () => {
+    await act(async () => void (await loadSheet()));
+    let calls = 0;
+    await loadSheet(() => {
+      calls++;
+      return Promise.reject(new Error("made-up second load"));
+    });
+    expect(calls).toBe(0);
+
+    await render(undefined, false);
+    expect(asSheet()).toBe("false");
+    await render(undefined, true);
+    expect(asSheet()).toBe("true");
   });
 });

@@ -55,7 +55,7 @@ export function useLoadedSheet(wanted: boolean): { sheet: SheetModule | undefine
   // Stryker disable next-line ArrowFunction,BooleanLiteral: the server snapshot is read only when rendering on a server, where nothing loads.
   const lastFailed = useSyncExternalStore(subscribe, () => failed, () => false);
   useEffect(() => {
-    if (wanted && loaded === undefined) loadSheet().catch(() => {});
+    if (wanted) loadSheet().catch(() => {});
   }, [wanted]);
   return { sheet, failed: lastFailed };
 }
