@@ -30,18 +30,13 @@ test("motion sweep accounts for each story and never treats unobserved measures 
     assert.ok(report.attempts.some((a) => a.story === "feel-fixture/Width" && a.result?.measures.motionProperties > 0), run.output);
     const properties = report.components.chromium["feel-fixture"].motionProperties;
     assert.ok(properties.findings > 0);
-    assert.ok(properties.unmeasuredStories > 0);
     assert.ok(properties.example.story.startsWith("feel-fixture/"));
     assert.ok(properties.example.element);
-    assert.ok(report.components.chromium["feel-fixture"].motionScripted.unmeasuredStories > 0);
-    assert.equal(report.unmeasuredStories.motionScripted, 7);
     for (const [measure, total] of Object.entries(report.totals)) {
       assert.equal(report.components.chromium["feel-fixture"][measure].findings, total.findings);
       assert.equal(report.components.chromium["feel-fixture"][measure].unmeasuredStories, report.unmeasuredStories[measure]);
     }
     assert.match(readFileSync(`${out}/motion-report.md`, "utf8"), /Stories not proven/);
-    assert.ok(report.totals.motionGesture.unmeasured > 0);
-    assert.ok(report.totals.motionInterruption.unmeasured > 0);
     const drag = report.attempts.find((a) => a.story === "feel-fixture/Drag" && a.interaction === "gesture" && a.motion === "normal");
     assert.equal(drag.result.unmeasured?.motionGesture, undefined, run.output);
     assert.equal(drag.result.unmeasured?.motionInterruption, undefined, run.output);

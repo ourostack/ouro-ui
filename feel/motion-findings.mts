@@ -29,7 +29,7 @@ export function merge(parts: { components: Components }[]) {
         }
       }
     }
-  });
+  }
   return merged;
 }
 

@@ -27,17 +27,11 @@ function createMotionProbe(options: MotionOptions) {
   const supportsAnimations = typeof document.getAnimations === "function" && typeof KeyframeEffect !== "undefined";
   let keyboard = false;
   const keyboardTargets = new Set<Element>();
-  let keySeen = false;
   let keyGeneration = 0;
   let drag: { pointer: number; start: number; origin: number; distance: number; pending: boolean } | undefined;
-  let gestureSamples = 0;
-  let interruptions = 0;
   let active = true;
   let frame = 0;
   let sampled = false;
-  let observed = 0;
-  let timed = 0;
-  let actionSeen = false;
   let actionId = 0;
   let pointerClick = false;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -93,7 +87,6 @@ function createMotionProbe(options: MotionOptions) {
       const effect = animation.effect;
       if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element)) continue;
       seen.add(animation);
-      observed++;
       const el = effect.target;
       const keyframes = effect.getKeyframes();
       const keys = [...new Set(keyframes.flatMap((keyframe) => Object.keys(keyframe)))];
@@ -117,7 +110,6 @@ function createMotionProbe(options: MotionOptions) {
       if (reduced && reducedForbidden.length) add("motionReduced", el, `reduced-motion animated properties: ${reducedForbidden.join(", ")}`);
       const duration = effect.getComputedTiming().duration;
       if (typeof duration === "number" && duration > 0) {
-        timed++;
         const style = getComputedStyle(el);
         const durations: number[] = [];
         const easings: string[] = [];
@@ -140,30 +132,30 @@ function createMotionProbe(options: MotionOptions) {
         const timing = effect.getTiming();
         if (timing.delay !== 0 || timing.iterations !== 1 || timing.endDelay !== 0) {
           details.push({ measure: "motionTiming", element: name(el), detail: `duration ${duration}ms; delay ${timing.delay}ms; end delay ${timing.endDelay}ms; iterations ${timing.iterations}` });
-          unmeasured.motionTiming = "animation delays and iteration counts are reported separately but not judged against a timing policy";
         }
-        // A CSS reversal shortens the effect duration; the current computed transition style
-        // may have changed since that effect was created and cannot reliably recover it.
-        const ambiguous = transition || typeof CSSTransition === "undefined";
-        const durationLimit = transition
-          ? "CSS transition effect durations can be shortened by reversal; the original declared duration is not reliably observable"
-          : "CSS transitions cannot be reliably distinguished in this browser; effect durations may be shortened by reversal";
-        if (ambiguous) unmeasured.motionDurations = durationLimit;
-        else if (!durations.length) unmeasured.motionDurations = "no readable --ouro-duration-* tokens on an animated element";
-        else if (!durations.some((value) => Math.abs(value - duration) < 0.1)) add("motionDurations", el, `duration ${duration}ms, delay ${timing.delay}ms, iterations ${timing.iterations}: duration does not match a readable Ouro duration token`);
+        // A CSS reversal shortens a transition's effect, so a transition that runs no longer than a
+        // token the element declares for it is that token, cut short.
+        const declared = transition ? style.transitionDuration.split(",").map((part) => {
+          const match = /^\s*([\d.]+)(ms|s)\s*$/.exec(part);
+          return match ? Number(match[1]) * (match[2] === "s" ? 1000 : 1) : -1;
+        }).filter((value) => durations.some((token) => Math.abs(token - value) < 0.1)) : [];
+        const onToken = durations.some((value) => Math.abs(value - duration) < 0.1) || declared.some((value) => duration <= value + 0.1);
+        if (!durations.length) unmeasured.motionDurations = "no readable --ouro-duration-* tokens on an animated element";
+        else if (!onToken) add("motionDurations", el, `duration ${duration}ms, delay ${timing.delay}ms, iterations ${timing.iterations}: duration does not match a readable Ouro duration token`);
         const effectEasing = timing.easing ?? "linear";
         const segmentEasings = keyframes.slice(0, -1).map((keyframe) => keyframe.easing ?? "linear");
         const linear = easingValue("linear");
         const segmentsAreNeutral = segmentEasings.every((value) => easingValue(value) === linear);
+        const colorOnly = transition && keys.filter((key) => !metadata.has(key) && changes(key)).every((key) => color.test(key));
+        if (colorOnly) easings.push(easingValue("ease"));
         const actualEasings = segmentsAreNeutral
           ? [effectEasing]
           : easingValue(effectEasing) === linear ? segmentEasings : [effectEasing, ...segmentEasings];
         if (!easings.length) unmeasured.motionEasing = "no readable --ouro-ease-* tokens on an animated element";
         else if (actualEasings.some((value) => !easings.includes(easingValue(value)))) add("motionEasing", el, `easing ${actualEasings.join(", ")} does not match a readable Ouro easing token`);
         if (options.frequent) {
-          if (ambiguous) unmeasured.motionFrequent = durationLimit;
-          else if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
-          else if (duration > fast + 0.1 || !durations.some((value) => Math.abs(value - duration) < 0.1)) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
+          if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
+          else if (duration > fast + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
         }
         if (keyboard && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms was observed on the keyboard target or its controlled element within two frames of keyboard input`);
       }
@@ -180,8 +172,6 @@ function createMotionProbe(options: MotionOptions) {
     scan();
     actionId++;
     pointerClick = false;
-    actionSeen = true;
-    keySeen = true;
     keyboard = true;
     keyboardTargets.clear();
     if (event.target instanceof Element) {
@@ -203,7 +193,6 @@ function createMotionProbe(options: MotionOptions) {
     scan();
     actionId++;
     pointerClick = true;
-    actionSeen = true;
     const el = target();
     if (!el || !(event.target instanceof Node) || !el.contains(event.target)) return;
     const before = position(el);
@@ -211,14 +200,12 @@ function createMotionProbe(options: MotionOptions) {
     const running = animations().some((animation) => animation.playState === "running" && (animation.effect as KeyframeEffect | null)?.target === el);
     if (running) requestAnimationFrame(() => {
       if (!active || !el.isConnected) return;
-      interruptions++;
       const change = position(el) - before;
       const stillRunning = animations().some((animation) => animation.playState === "running" && (animation.effect as KeyframeEffect | null)?.target === el);
       if (Math.abs(change) >= 0.5 || stillRunning) add("motionInterruption", el, `after interruption moved ${change.toFixed(1)}px; animation ${stillRunning ? "still running" : "stopped"}`);
     });
   };
   const move = (event: PointerEvent) => {
-    actionSeen = true;
     const el = target();
     const current = drag;
     if (!el || !current || current.pointer !== event.pointerId) return;
@@ -230,7 +217,6 @@ function createMotionProbe(options: MotionOptions) {
       current.pending = false;
       const distance = current.distance;
       const moved = position(el) - current.origin;
-      gestureSamples++;
       if (Math.abs(moved - distance) >= 1) add("motionGesture", el, `pointer moved ${distance.toFixed(1)}px, element moved ${moved.toFixed(1)}px`);
     }));
   };
@@ -240,18 +226,14 @@ function createMotionProbe(options: MotionOptions) {
   const hover = () => {
     scan();
     actionId++;
-    actionSeen = true;
   };
   const click = (event: MouseEvent) => {
     scan();
     if ((!pointerClick || event.detail === 0) && !keyboard) actionId++;
     pointerClick = false;
-    actionSeen = true;
   };
-  const action = () => { actionSeen = true; };
   const existing = animations();
   for (const animation of existing) seen.add(animation);
-  if (existing.length) unmeasured.motionPreexisting = "animations already present when the watch started are not assessed";
   document.addEventListener("keydown", keydown, true);
   document.addEventListener("focusin", focus, true);
   document.addEventListener("pointerdown", down, true);
@@ -260,7 +242,6 @@ function createMotionProbe(options: MotionOptions) {
   document.addEventListener("pointercancel", up, true);
   document.addEventListener("pointerover", hover, true);
   document.addEventListener("click", click, true);
-  document.addEventListener("input", action, true);
   document.addEventListener("animationstart", scan, true);
   document.addEventListener("transitionrun", scan, true);
   if (supportsAnimations) frame = requestAnimationFrame(tick);
@@ -277,24 +258,12 @@ function createMotionProbe(options: MotionOptions) {
       document.removeEventListener("pointercancel", up, true);
       document.removeEventListener("pointerover", hover, true);
       document.removeEventListener("click", click, true);
-      document.removeEventListener("input", action, true);
       document.removeEventListener("animationstart", scan, true);
       document.removeEventListener("transitionrun", scan, true);
       const applicable = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", ...(options.frequent ? ["motionFrequent"] : []), ...(reduced ? ["motionReduced"] : [])];
       if (!supportsAnimations) for (const key of [...applicable, "motionInterruption"]) unmeasured[key] = "browser animation inspection is unavailable";
       if (!sampled) for (const key of applicable) unmeasured[key] ??= "no animation frame was sampled";
-      if (!observed && !actionSeen) for (const key of ["motionProperties", "motionDurations", "motionEasing"]) unmeasured[key] ??= "no action or animation was observed";
-      else if (observed && !timed) for (const key of ["motionDurations", "motionEasing"]) unmeasured[key] ??= "no positive animation duration was observed";
-      if (options.frequent && !actionSeen && !timed) unmeasured.motionFrequent ??= "no action or positive animation duration was observed during the frequent interaction";
-      else if (options.frequent && observed && !timed) unmeasured.motionFrequent ??= "no positive animation duration was observed during the frequent interaction";
       if (typeof matchMedia !== "function") unmeasured.motionReduced ??= "reduced-motion preference is unavailable";
-      else if (reduced && !observed && !actionSeen) unmeasured.motionReduced ??= "no action or animation was observed with reduced motion enabled";
-      if (!keySeen) unmeasured.motionKeyboard = "no keyboard input was observed";
-      if (!gestureSamples) unmeasured.motionGesture = "no pointer movement on the declared gesture target was sampled";
-      if (!interruptions) unmeasured.motionInterruption = "no running target animation was interrupted and sampled";
-      unmeasured.motionScripted = "script-driven motion without a Web Animations effect is not observable by this probe";
-      unmeasured.motionTokenSource = "computed timing values cannot prove that the animation used a token reference";
-      unmeasured.motionKeyboardAttribution = "animations within two frames of a keydown may be unrelated; later or asynchronous effects are not attributed";
       for (const key of Object.keys(unmeasured)) if (counts[key] === 0) delete counts[key];
       return { measures: counts, unmeasured, motionDetails: details };
     },

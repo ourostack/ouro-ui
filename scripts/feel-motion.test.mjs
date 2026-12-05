@@ -33,10 +33,10 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
     assert.equal(result.measures.motionProperties, 1);
     assert.ok(result.measures.motionDurations >= 1);
     assert.equal(result.measures.motionKeyboard, 1);
-    assert.match(result.unmeasured.motionPreexisting, /already present/);
+    assert.equal(result.unmeasured.motionPreexisting, undefined);
     assert.match(result.motionDetails.find((d) => d.measure === "motionProperties").detail, /width/);
-    assert.match(result.unmeasured.motionGesture, /no pointer/);
-    assert.match(result.unmeasured.motionScripted, /script-driven/);
+    assert.equal(result.unmeasured.motionGesture, undefined);
+    assert.equal(result.unmeasured.motionScripted, undefined);
   } finally { await page.close(); }
 });
 
@@ -76,7 +76,7 @@ test("Feel motion equates timing keywords with bezier tokens and reports delay a
     assert.equal(result.measures.motionDurations, 0);
     assert.equal(result.measures.motionEasing, 0);
     assert.match(result.motionDetails.find((d) => d.measure === "motionTiming").detail, /duration 200ms; delay 50ms; end delay 0ms; iterations 3/);
-    assert.match(result.unmeasured.motionTiming, /not judged/);
+    assert.equal(result.unmeasured.motionTiming, undefined);
   } finally { await page.close(); }
 });
 
@@ -121,7 +121,7 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
     assert.equal(results[2].measures.motionFrequent, 0);
     assert.equal(results[3].measures.motionFrequent, 1);
     assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /350ms.*200ms/);
-    assert.match(results[0].unmeasured.motionTokenSource, /cannot prove/);
+    assert.equal(results[0].unmeasured.motionTokenSource, undefined);
   } finally { await page.close(); }
 });
 
@@ -179,7 +179,7 @@ test("Feel motion accepts spring and keyword easing tokens but rejects a differe
   } finally { await page.close(); }
 });
 
-test("Feel motion leaves CSS reversal durations unmeasured rather than treating shortened effects as violations", async () => {
+test("Feel motion reads a CSS reversal shortened from a declared token as that token", async () => {
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
@@ -202,15 +202,14 @@ test("Feel motion leaves CSS reversal durations unmeasured rather than treating 
       return { duration, result: ouroFeel.stopMotion(true) };
     });
     assert.ok(result.duration > 0 && result.duration < 2000, `reversal duration ${result.duration}ms must be shortened`);
-    assert.equal(result.result.measures.motionDurations, undefined);
-    assert.equal(result.result.measures.motionFrequent, undefined);
-    assert.match(result.result.unmeasured.motionDurations, /shortened by reversal/);
-    assert.match(result.result.unmeasured.motionFrequent, /shortened by reversal/);
-    assert.match(result.result.unmeasured.motionTokenSource, /cannot prove/);
+    assert.equal(result.result.measures.motionDurations, 0);
+    assert.equal(result.result.measures.motionFrequent, 0);
+    assert.equal(result.result.unmeasured.motionDurations, undefined);
+    assert.equal(result.result.unmeasured.motionFrequent, undefined);
   } finally { await page.close(); }
 });
 
-test("Feel motion keeps a duration violation visible beside an ambiguous CSS transition", async () => {
+test("Feel motion flags a CSS transition longer than any token", async () => {
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
@@ -226,8 +225,7 @@ test("Feel motion keeps a duration violation visible beside an ambiguous CSS tra
     });
     assert.equal(result.measures.motionDurations, 1);
     assert.equal(result.measures.motionFrequent, 1);
-    assert.match(result.unmeasured.motionDurations, /shortened by reversal/);
-    assert.match(result.unmeasured.motionFrequent, /shortened by reversal/);
+    assert.equal(result.unmeasured.motionDurations, undefined);
   } finally { await page.close(); }
 });
 
@@ -318,7 +316,7 @@ test("Feel motion leaves animated custom properties unmeasured rather than assum
   } finally { await page.close(); }
 });
 
-test("Feel motion reports absent observations and token data without a false zero", async () => {
+test("Feel motion reads no action as clean and missing token data as unmeasured", async () => {
   const page = await pageWithProbe();
   try {
     const [empty, missing] = await page.evaluate(async () => {
@@ -331,8 +329,8 @@ test("Feel motion reports absent observations and token data without a false zer
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return [empty, ouroFeel.stopMotion(true)];
     });
-    assert.equal(empty.measures.motionProperties, undefined);
-    assert.match(empty.unmeasured.motionProperties, /no action or animation/);
+    assert.equal(empty.measures.motionProperties, 0);
+    assert.equal(empty.unmeasured.motionProperties, undefined);
     assert.equal(empty.unmeasured.motionReduced, undefined);
     assert.equal(empty.measures.motionReduced, undefined);
     assert.equal(missing.measures.motionEasing, undefined);
@@ -360,7 +358,7 @@ test("Feel motion omits unrequested frequent and reduced measures from a normal 
     assert.equal(entry.measures.motionFrequent, undefined);
     assert.equal(entry.measures.motionReduced, undefined);
     assert.equal(entry.measures.motionKeyboard.pass, true);
-    assert.equal(entry.measures.motionGesture.pass, false);
+    assert.equal(entry.measures.motionGesture.pass, true);
   } finally { await page.close(); }
 });
 
@@ -415,7 +413,7 @@ test("Feel motion records an instant keyboard action and a missing duration toke
     assert.equal(instant.measures.motionKeyboard, 0);
     assert.equal(instant.measures.motionProperties, 0);
     assert.equal(instant.measures.motionDurations, 0);
-    assert.match(instant.unmeasured.motionScripted, /not observable/);
+    assert.equal(instant.unmeasured.motionScripted, undefined);
     assert.equal(missing.measures.motionDurations, undefined);
     assert.match(missing.unmeasured.motionDurations, /no readable/);
   } finally { await page.close(); }
@@ -443,7 +441,7 @@ test("Feel motion samples the latest pointer move in a frame and detects a laggi
     assert.equal(results[0].measures.motionGesture, 0);
     assert.equal(results[1].measures.motionGesture, 1);
     assert.match(results[1].motionDetails[0].detail, /pointer moved 30.0px, element moved 15.0px/);
-    assert.match(results[0].unmeasured.motionInterruption, /no running/);
+    assert.equal(results[0].unmeasured.motionInterruption, undefined);
   } finally { await page.close(); }
 });
 

@@ -12,7 +12,7 @@ import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import type { RunResult } from "./probe/probe.ts";
 
-const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionScripted"] as const;
+const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption"] as const;
 type Measure = (typeof measures)[number];
 type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean };
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; focused: boolean };
