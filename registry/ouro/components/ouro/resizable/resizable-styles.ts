@@ -49,7 +49,7 @@ const panelClass =
   "forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1";
 
 /**
- * The handle: a 1px line in the border color that turns the ring color on hover, focus
+ * The handle: a 1px line from the border color that turns the ring color on hover, focus
  * and drag. A touch drag across it resizes; along it the touch is the page's, so a scroll
  * that starts on the handle's 44px touch target still scrolls (`touch-pan-y` on a handle
  * between side-by-side panels, `touch-pan-x` on one between stacked panels).
@@ -57,17 +57,19 @@ const panelClass =
  * @internal
  * @claim "A touch drag across it resizes" registry/ouro/components/ouro/resizable/resizable.touch.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.touch.test.tsx::resizes with a touch drag instead of scrolling the page)
  * @claim "A touch drag across it resizes" registry/ouro/components/ouro/resizable/resizable.touch.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.touch.test.tsx::lets a vertical swipe that starts on the handle scroll the page, and leaves the sizes alone)
- * @claim "The handle: a 1px line in" registry/ouro/components/ouro/resizable/resizable-styles.ts verify:fileLine(registry/ouro/components/ouro/resizable/resizable-styles.ts, /bg-border\stouch-pan-y\sselect-none\s/)
- * @claim "The handle: a 1px line in" registry/ouro/components/ouro/resizable/resizable-styles.ts verify:fileLine(registry/ouro/components/ouro/resizable/resizable-styles.ts, / pointer-fine:hover:bg-ring active:bg-ring /)
+ * @claim "The handle: a 1px line from" registry/ouro/components/ouro/resizable/resizable-styles.ts verify:fileLine(registry/ouro/components/ouro/resizable/resizable-styles.ts, /w-px\sshrink-0/)
+ * @claim "The handle: a 1px line from" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > clears the drag highlight on release and restores hover after leaving)
  */
 const handleClass = {
   horizontal:
-    "relative z-1 flex w-px shrink-0 cursor-col-resize items-center justify-center bg-border touch-pan-y select-none " +
-    "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
+    "group relative z-1 flex w-px shrink-0 cursor-col-resize items-center justify-center bg-(--ouro-resizable-border) touch-pan-y select-none " +
+    "[--ouro-resizable-border:var(--border)] dark:[--ouro-resizable-border:color-mix(in_oklab,var(--border)_37%,var(--foreground))] " +
+    "transition-colors duration-(--ouro-duration-fast) ease-[ease] forced-colors:bg-[CanvasText] " +
     "outline-ring outline-offset-[calc(var(--ouro-size-1_5)*0.5)] focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
   vertical:
-    "relative z-1 flex h-px w-full shrink-0 cursor-row-resize items-center justify-center bg-border touch-pan-x select-none " +
-    "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
+    "group relative z-1 flex h-px w-full shrink-0 cursor-row-resize items-center justify-center bg-(--ouro-resizable-border) touch-pan-x select-none " +
+    "[--ouro-resizable-border:var(--border)] dark:[--ouro-resizable-border:color-mix(in_oklab,var(--border)_37%,var(--foreground))] " +
+    "transition-colors duration-(--ouro-duration-fast) ease-[ease] forced-colors:bg-[CanvasText] " +
     "outline-ring outline-offset-[calc(var(--ouro-size-1_5)*0.5)] focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
 } as const;
 
@@ -84,8 +86,8 @@ const hitAreaClass = {
 
 /** The grip on the handle, so it reads as something to drag. @internal */
 const gripClass = {
-  horizontal: "pointer-events-none relative h-ouro-6 w-ouro-1_5 shrink-0 rounded-full border border-solid border-border bg-background",
-  vertical: "pointer-events-none relative h-ouro-1_5 w-ouro-6 shrink-0 rounded-full border border-solid border-border bg-background",
+  horizontal: "pointer-events-none relative h-ouro-6 w-ouro-1_5 shrink-0 rounded-full border border-(--ouro-resizable-border) bg-background group-focus-visible:bg-ring forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:group-focus-visible:bg-[CanvasText]",
+  vertical: "pointer-events-none relative h-ouro-1_5 w-ouro-6 shrink-0 rounded-full border border-(--ouro-resizable-border) bg-background group-focus-visible:bg-ring forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:group-focus-visible:bg-[CanvasText]",
 } as const;
 
 /**
