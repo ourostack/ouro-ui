@@ -117,6 +117,20 @@ describe("Resizable layout", () => {
     await narrow.unmount();
   });
 
+  it("keeps a panel at its minPx whatever the saved layout or the group's width", async () => {
+    const tree = (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={5} minSize={1} minPx={200}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree, { width: 600 });
+    await vi.waitFor(() => expect(widths(screen.panels)[0]).toBeGreaterThanOrEqual(200), { timeout: 10_000 });
+    await screen.unmount();
+  });
+
   it("slides a hidden panel out on transforms, gives its room to the rest, and slides it back", async () => {
     const tree = (hidden: boolean) => (
       <Resizable>
