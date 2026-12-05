@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { cleanupStories, openOverlay, overlayOpeners, renderStory, setScheme, settle, stories } from "./stories.tsx";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -68,6 +68,27 @@ afterEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 
+/**
+ * Waits until Chromium's composited layers have held still for three frames. A finished motion's element stays on its own layer
+ * until the compositor lets it go, and text drawn on a layer loses subpixel antialiasing, so a shot taken before that frame and
+ * one taken after differ. WebKit has no layer tree to read, and its few shots have nothing on a layer of their own to wait for.
+ */
+async function layersHeld(): Promise<void> {
+  if (server.browser !== "chromium") return;
+  let last = "";
+  let same = 0;
+  await vi.waitFor(
+    async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const now = JSON.stringify((await commands.compositedLayers()).map((layer) => layer.element));
+      same = now === last ? same + 1 : 0;
+      last = now;
+      if (same < 2) throw new Error("the composited layers are still changing");
+    },
+    { timeout: 10_000, interval: 0 },
+  );
+}
+
 describe.each(widths)("at $width px", ({ width, height }) => {
   describe.each(modes)("$name", (mode) => {
     it.each(subjects)("$name", async ({ name, id, Story, open, focus }) => {
@@ -91,6 +112,7 @@ describe.each(widths)("at $width px", ({ width, height }) => {
         await expect.poll(() => document.querySelector("[data-open]")).not.toBeNull();
         await settle();
       }
+      await layersHeld();
       await expect(page).toMatchScreenshot(`${name}-${mode.name}-${width}`, {
         screenshotOptions: { animations: "disabled", caret: "hide" },
       });
