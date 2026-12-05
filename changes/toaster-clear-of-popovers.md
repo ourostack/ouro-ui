@@ -1,1 +1,1 @@
-- Fixed: Toaster lifts the toasts above an open popover or suggestion list; the app passes no selector.
+- Fixed: Toaster lifts the toasts above an open popover or suggestion list.
