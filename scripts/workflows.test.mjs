@@ -1241,6 +1241,15 @@ test("Pages names GitHub's newest release before it builds, whatever main's pack
   assert.ok(pages.indexOf("scripts/namespace.sh _site/r") > set, "and before the namespace builds");
 });
 
+test("Pages builds the site, Storybook and the namespace side by side, and fails when any of them does", () => {
+  const script = stepScript(workflow("pages.yml"), "Build the site, Storybook and the namespace together");
+  assert.match(script, /pnpm build-storybook --output-dir _site\/storybook &/);
+  assert.match(script, /scripts\/namespace\.sh _site\/r &/);
+  assert.match(script, /wait "\$storybook" \|\| status=1/);
+  assert.match(script, /wait "\$namespace" \|\| status=1/);
+  assert.match(script, /exit "\$status"/);
+});
+
 test("Pages writes core's newest release into the Platforms pages before it builds, and keeps main's copies when GitHub cannot be read", () => {
   const pages = workflow("pages.yml");
   const write = pages.indexOf("node scripts/platform-versions.mjs --write || code=$?");
