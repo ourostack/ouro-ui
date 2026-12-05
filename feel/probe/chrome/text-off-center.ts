@@ -44,15 +44,19 @@ function textRects(control: Element): { first: Text | null; rects: DOMRect[] } {
   return { first, rects };
 }
 
-// An engine or face that ignores text-box shows no trim in a computed style, so the trim is trusted only when a sample in the same face really shrinks to its cap height.
+// An engine or face that ignores text-box shows no trim in a computed style, so the trim is trusted only when a sample in the same face really shrinks, to about its cap height: a face's cap metric and its canvas ink differ by under a pixel.
 export function trimTakesEffect(textStyle: CSSStyleDeclaration, cap: number): boolean {
-  const sample = document.createElement("span");
-  sample.textContent = "H";
-  sample.style.cssText = `position:fixed;visibility:hidden;display:inline-block;margin:0;padding:0;border:0;white-space:nowrap;font:${textStyle.fontStyle} ${textStyle.fontWeight} ${textStyle.fontSize}/${textStyle.lineHeight === "normal" ? "normal" : textStyle.lineHeight} ${textStyle.fontFamily};text-box:trim-both cap alphabetic`;
-  document.body.append(sample);
-  const height = sample.getBoundingClientRect().height;
-  sample.remove();
-  return Math.abs(height - cap) <= 0.5;
+  const heightOf = (trim: string) => {
+    const sample = document.createElement("span");
+    sample.textContent = "H";
+    sample.style.cssText = `position:fixed;visibility:hidden;display:inline-block;margin:0;padding:0;border:0;white-space:nowrap;font:${textStyle.fontStyle} ${textStyle.fontWeight} ${textStyle.fontSize}/${textStyle.lineHeight === "normal" ? "normal" : textStyle.lineHeight} ${textStyle.fontFamily};text-box:${trim}`;
+    document.body.append(sample);
+    const height = sample.getBoundingClientRect().height;
+    sample.remove();
+    return height;
+  };
+  const trimmed = heightOf("trim-both cap alphabetic");
+  return heightOf("none") - trimmed > 1 && Math.abs(trimmed - cap) <= 1.5;
 }
 
 export function textOffCenter(): ChromeFinding[] {
