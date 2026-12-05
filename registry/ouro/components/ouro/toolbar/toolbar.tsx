@@ -66,9 +66,9 @@ interface ToolbarControlEntry {
   axAction?: string | undefined;
   /**
    * The control's press is still on its way, such as a call's Mute while Teams answers: it is drawn dimmed from the
-   * theme and set `aria-busy="true"`, and its name is unchanged. It stays in place and in the arrow-key row. Set it
+   * theme and marked busy with `aria-busy`, and its name is unchanged. It stays in place and in the arrow-key row. Set it
    * back to `false` when the answer arrives, or fails.
-   * @claim "set `aria-busy=\"true\"`, and its name is unchanged" registry/ouro/components/ouro/toolbar/toolbar.pending.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.pending.test.tsx::Toolbar pending > sets aria-busy, dims the control and keeps its name)
+   * @claim "and its name is unchanged" registry/ouro/components/ouro/toolbar/toolbar.pending.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.pending.test.tsx::Toolbar pending > sets aria-busy, dims the control and keeps its name)
    */
   pending?: boolean | undefined;
 }
