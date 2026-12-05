@@ -2351,6 +2351,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const hold = () => {
       // A list unmounted before this ran has no scroller left to hold.
       if (scrollerRef.current === null) return;
+      // Taken before the anchors block below, which shadows `held` with its own local array of moved anchors: this
+      // is the real hold().current the moved block further down needs, read before that shadow exists to name it.
+      const wasHeld = held.current;
       // Re-centres once real heights replace the estimate open() centred on; keepAnchor() refreshes the baseline so
       // the anchor correction below (same call) finds nothing left to correct.
       if (openTargetRef.current !== null) {
@@ -2421,6 +2424,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
           writeTop(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
           const applied = readTop(scroller) - before;
+          // A redundant, closely-following growth can round its own write away to nothing (applied === 0): that 0 is the
+          // write rounding away, not a new place to echo from, so it must not narrow the range a still-unarrived echo of
+          // the first growth is told apart by. Nor does a further real move while already held move it: a late re-measure
+          // can still move the list again by a few px while the first move's own hold is still armed (#4807), and the
+          // range an echo of any of these chained moves is told apart by starts where the chain itself started, not where
+          // its latest step did.
+          if (applied !== 0 && !wasHeld) heldFrom.current = before;
           armHeld(applied);
           springsRef.current?.moved(applied);
           // What rounding left over, carried: under a pixel. A move the browser did not apply in full (the list's end or start stopped it, smooth scrolling or snapping took it) is not a debt a later write can pay.
@@ -2490,12 +2500,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // of frames (a loaded machine can still be dispatching a split echo well after any fixed window would have given
       // up on it): it stays armed until a write of the list's own clears it (every other write goes through the
       // scrollTop setter above, which does), until the reader's own input (onInput, inputAt) or an active wheel turn
-      // (turning()) is near, or until a scroll this check does not recognise as the hold's own clears it below. By the
-      // time a scroll event reaches here with held.current still true and neither the reader's own input nor a wheel
-      // turn active, nothing else could have moved the list, so it is told apart by that, not by where it landed or
-      // how long ago the write was made.
-      const stray = readTop(scroller) - heldTop.current;
-      if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
+      // (turning()) is near, or until a scroll this check does not recognise as the hold's own clears it below. held.current
+      // alone, with no recent input or wheel turn, is not enough to tell the echo from a scroll code made without ever
+      // asking (scrollIntoView, a direct scrollTop write): those move the list without turning() or inputAt, too. What
+      // tells the echo apart is where it lands: no further from where the write put the place (heldTop) than the write
+      // itself moved the list (the gap from heldFrom to heldTop), in either direction - a split delivery can still be
+      // short of arriving in full, or can overshoot the target by a rounding pixel or two once it does, however many
+      // frames late it comes. A stray that lands farther out than that is a scroll this write never made, and ends the
+      // hold below like any other scroll that is not the echo.
+      const position = readTop(scroller);
+      const stray = position - heldTop.current;
+      const reach = Math.abs(heldTop.current - heldFrom.current);
+      const echo = Math.abs(stray) <= reach;
+      if (stray !== 0 && held.current && echo && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray, true);
         return;
       }
@@ -2673,6 +2690,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Where hold() last put the scroll position to keep the reader's place, and whether a stray scroll just after it is still put back
   // to it (onScroll). Any other write of the list's clears it.
   const heldTop = useRef(0);
+  // Where the scroll position sat right before that write, so onScroll can tell the write's own echo from a later, unrelated
+  // scroll by where it lands (between here and heldTop), not by how long ago the write happened or whether anything else
+  // could plausibly have moved the list meanwhile (code can: scrollIntoView, a test's own scrollTop write).
+  const heldFrom = useRef(0);
   // Stryker disable next-line BooleanLiteral: followEnd (toBottom) runs first, unconditionally, at the top of the mount effect,
   // clearing held before anything can read the ref, so true or false here changes nothing a test can see.
   const held = useRef(false);
