@@ -6,6 +6,8 @@ name: Feel motion
 # feel/motion-findings.json. By hand only, until the sweep reads 0 in both engines.
 on:
   workflow_dispatch:
+  push:
+    branches: [probe/feel-motion-sweep]
 permissions:
   contents: read
 concurrency:
