@@ -794,13 +794,6 @@
   }
 }
 
-/* A button's label is trimmed to its cap height, so the text sits at the middle of the button. */
-@layer base {
-  [data-slot="button-label"] {
-    text-box: trim-both cap alphabetic;
-  }
-}
-
 /*
  * "Ouro Text": the platform's own UI font with its vertical metrics set so the cap height centres in the line
  * box. System fonts carry asymmetric ascent and descent, and the browser rounds them to whole pixels, so 14px
@@ -816,9 +809,10 @@
   line-gap-override: 0%;
 }
 
-/* A field's text is trimmed to its cap height like a button's label, so it sits at the middle of the field in every engine, whether or not the face took effect. */
+/* A button's label and a field's text are trimmed to their cap height, so the text sits at the middle of the button or field in every engine, whether or not the face took effect. */
 @layer base {
-  input[data-ouro-part="input"]:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]) {
+  [data-slot="button-label"],
+  input[data-ouro-part="input"]:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]) {
     text-box: trim-both cap alphabetic;
   }
 }
