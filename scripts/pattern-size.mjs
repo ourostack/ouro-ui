@@ -65,13 +65,14 @@ const prefix = "ourostack/ouro-ui/";
 // dashboard-page's and list-detail-page's JavaScript ceilings set to their measurements (87,468 and 87,661, 6 and 4 over)
 // for Button's label wrapper and end icon that let a shrinking button truncate its label, measured by CI over that pull
 // request's tree (scripts 3/3); main sat within 6 bytes of both ceilings.
-// dashboard-page's JavaScript and CSS ceilings set to their measurements (87,694 and 11,474, 226 and 91 over) for the
-// sideways fade a Table and a ScrollArea show when content runs past their edge, measured by CI over that pull
-// request's tree (scripts 3/3).
+// SegmentedControl's compact count, raw value for screen readers and hydration-safe store: JavaScript ceilings rise by
+// 146, 163 and 67 bytes for dashboard-page, list-detail-page and settings-page, measured by CI over this pull request's tree (scripts 3/3).
+// dashboard-page's JavaScript and CSS ceilings then set over that count (87,846 and 11,529) for the sideways fade a Table and a
+// ScrollArea show when content runs past their edge: the 232 and 146 bytes it measured over its base, added to main's.
 export const CEILINGS = {
-  "dashboard-page": { js: 87_694, css: 11_474 },
-  "list-detail-page": { js: 87_661, css: 10_405 + 512 },
-  "settings-page": { js: 106_403, css: 14_586 + 256 },
+  "dashboard-page": { js: 87_846, css: 11_529 },
+  "list-detail-page": { js: 87_824, css: 10_405 + 512 },
+  "settings-page": { js: 106_470, css: 14_586 + 256 },
 };
 
 /**
