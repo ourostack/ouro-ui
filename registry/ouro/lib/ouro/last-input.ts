@@ -1,7 +1,7 @@
 export { lastInput };
 
 // The keys that move focus, as in Fluent's keyborg. Shift+Tab is Tab with a modifier.
-const focusKeys = /^(Tab|Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down))$/;
+const focusKeys = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 /** The marks ouro-base's keyboard-only focus rings read after a press: on the focused element, and on the elements around it. */
 const PRESSED_FOCUS = "data-ouro-pressed-focus";
@@ -83,7 +83,7 @@ if (typeof document !== "undefined") {
     (event) => {
       input = "keyboard";
       // Only a key that moves focus shows the keyboard is steering: Escape, Enter, a shortcut such as ⌘K or a typed character is not.
-      if (focusKeys.test(event.key)) modality("keyboard");
+      if (focusKeys.has(event.key)) modality("keyboard");
     },
     true,
   );
