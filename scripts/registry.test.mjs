@@ -229,7 +229,7 @@ test("each component has an opt-in -tests item with its tests, type tests, stori
   }
   assert.deepEqual(item("lib-cn-tests").files.map((file) => file.path), ["registry/ouro/lib/ouro/cn.test.ts"]);
   // Playwright comes with ouro-testing: a spec takes test and expect from the app's fixtures file.
-  assert.deepEqual(item("button-tests").devDependencies, ["@storybook/react-vite@10.6.1", "storybook@10.6.1", "vitest@5.0.3"]);
+  assert.deepEqual(item("button-tests").devDependencies, ["@storybook/react-vite@10.6.2", "storybook@10.6.2", "vitest@5.0.5"]);
   assert.deepEqual(item("button-tests").meta.requires, { "@storybook/react-vite": ">=10.2.10", storybook: ">=10.2.10", vitest: ">=4.1.11" });
 });
 
@@ -539,7 +539,7 @@ test("npm dependencies are pinned to the ranges this repository tests", () => {
   assert.equal(item("ouro-lib").dependencies, undefined);
   assert.ok(!JSON.stringify(registry).includes('"motion@'), "no item depends on motion");
   assert.equal(item("button").devDependencies, undefined);
-  assert.deepEqual(item("ouro-testing").devDependencies, ["@playwright/test@1.65.0", "@vitest/browser-playwright@5.0.3", "axe-core@^4.13.0", "playwright@1.65.0", "vitest@5.0.3"]);
+  assert.deepEqual(item("ouro-testing").devDependencies, ["@playwright/test@1.65.0", "@vitest/browser-playwright@5.0.5", "axe-core@^4.13.0", "playwright@1.65.0", "vitest@5.0.5"]);
   for (const entry of registry.items) {
     for (const dependency of entry.dependencies ?? []) {
       assert.doesNotMatch(dependency, /^react(-dom)?@/);

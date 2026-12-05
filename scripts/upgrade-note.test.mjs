@@ -285,15 +285,15 @@ test("step 0 warns that add rewrites the Tailwind CSS file and package.json, and
   assert.match(step0, /Keep the new lines and step 2's deletions, and revert the rest/);
   const step1 = note.slice(note.indexOf("#### 1."), note.indexOf("#### 2."));
   assert.match(step1, /Skipped N files: \(files might be identical, use --overwrite to overwrite\)/);
-  assert.match(step1, /name Vitest, Storybook and Playwright without a version/);
-  assert.match(step1, /restore every test-tool version you had pinned \(`git diff package\.json`\): Vitest and its companions, Playwright and Storybook/);
+  assert.match(step1, /install the test tool versions this repository tests and can change your app's versions/);
+  assert.match(step1, /review `git diff package\.json` and restore your pins if needed/);
 });
 
 test("no doc suggests re-pinning a test tool to a ^ range", () => {
   for (const path of ["README.md", "UPGRADING.md", "site/public/llms.txt"]) {
     assert.doesNotMatch(read(path), /(add -D|install -D) [^`]*@\^/, `${path} re-pins to a range`);
   }
-  assert.match(read("README.md"), /after `add`, restore every test-tool version you had pinned \(`git diff package\.json`\)/);
+  assert.match(read("README.md"), /review `git diff package\.json` after an add/);
 });
 
 test("step 5 requires a verified app-wide reference audit before deleting historical helpers", () => {
