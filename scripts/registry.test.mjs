@@ -134,6 +134,8 @@ test("the registry is named ouro and lists every item", () => {
     "ouro-check",
     "ouro-images",
     "ouro-feel-probe",
+    "ouro-feel-judge",
+    "ouro-feel-limits",
     ...readdirSync(join(root, "registry/ouro/patterns")).sort(),
     ...axRuntime,
     ...axRuntime.filter((name) => name !== "ax-example").map((name) => `${name}-tests`),
