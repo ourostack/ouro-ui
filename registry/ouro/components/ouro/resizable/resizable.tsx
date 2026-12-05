@@ -219,6 +219,22 @@ export function ResizableGroupFrame({
   const [own, setOwn] = useState<number[] | null>(null);
   const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
   const [resizing, setResizing] = useState(false);
+  // A drag selects no text: the selection starts are refused for as long as it lasts, and one already made is cleared. `user-select`
+  // inherits, so setting it on the group restyled every element inside for each press and release.
+  useEffect(() => {
+    if (!resizing) return;
+    const frameElement = frame.current;
+    /* istanbul ignore next @preserve -- the frame is mounted whenever a drag has started; the guard only satisfies the type */
+    // Stryker disable next-line ConditionalExpression: the frame is mounted whenever a drag has started, so the guard only satisfies the type.
+    if (!frameElement) return;
+    /* istanbul ignore next @preserve -- a window with a document always has a selection; the optional call only satisfies the type */
+    // Stryker disable next-line OptionalChaining: a window with a document always has a selection; the optional call only satisfies the type.
+    window.getSelection()?.removeAllRanges();
+    const refuse = (event: Event) => event.preventDefault();
+    const doc = frameElement.ownerDocument;
+    doc.addEventListener("selectstart", refuse);
+    return () => doc.removeEventListener("selectstart", refuse);
+  }, [resizing]);
   const frame = useRef<HTMLDivElement>(null);
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
   const held = useRef({ length: null as number | null, sizes, panels, on: false, anchor: null as { size: number; px: number } | null });
