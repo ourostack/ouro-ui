@@ -136,6 +136,12 @@ jobs:
           # Every run of ouro-current.yml writes current.json to the adoption-data branch, so /current/ opens on the last
           # run's releases and repositories rather than on the copy committed on main.
           node scripts/adoption/take-newest.mjs "https://api.github.com/repos/$REPO/contents/current.json?ref=adoption-data" site/src/current/current.json
+      - name: Fetch the newest release's tag once
+        # The site build and the namespace build both read the tag's files, and two fetches into one .git collide on
+        # shallow.lock, so the tag comes in here, before they run side by side, and each finds it already there.
+        run: |
+          tag=$(node scripts/latest-release.mjs)
+          git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
       - name: Build the site, Storybook and the namespace together
         # The three read nothing from one another and write apart (site/dist, _site/storybook, _site/r), so they run
         # side by side; the step fails if any of them does.
