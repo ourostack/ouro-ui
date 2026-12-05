@@ -103,6 +103,38 @@ describe("ConversationList section reorder", () => {
     expect(host.querySelector("[data-drop]")).toBeNull();
   });
 
+  it("springs a dropped header from where the pointer let it go into its new place, then lets go of it at rest", async () => {
+    const { host } = await render(list({ onSectionsReorder: () => {} }));
+    const [, favorites, , work] = headers(host);
+    await dragOnto(favorites!, work!, { release: false, below: true });
+    const wrapper = favorites!.closest<HTMLElement>('[data-slot="conversation-list-section-header"]')!;
+    const letGo = wrapper.getBoundingClientRect().top;
+    await pointer(window, "pointerup", 0, 0);
+    expect(order(host)).toEqual(["Pinned", "Clubs", "Work", "Favorites"]);
+    const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+    // Still where it was let go, now in its new place in the list, and on its way there.
+    expect(Math.abs(moved.getBoundingClientRect().top - letGo)).toBeLessThan(1);
+    expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+    await expect.poll(() => [moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
+  });
+
+  it("holds a header springing into place under a new press, and lets it go on into place when the press lifts without a drag", async () => {
+    const { host } = await render(list({ onSectionsReorder: () => {} }));
+    const [, favorites, , work] = headers(host);
+    await dragOnto(favorites!, work!, { below: true });
+    const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+    const grip = handle(host, "favorites");
+    const [x, y] = middle(grip);
+    await pointer(grip, "pointerdown", x, y);
+    const caught = moved.getBoundingClientRect().top;
+    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
+    expect(moved.getBoundingClientRect().top).toBe(caught);
+    expect(moved.hasAttribute("data-ouro-settling")).toBe(false);
+    await pointer(window, "pointerup", x, y);
+    expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+    await expect.poll(() => moved.style.transform).toBe("");
+  });
+
   it("leaves a section with no reorder flag where it is: it has no handle and a drag on its header does nothing", async () => {
     const onSectionsReorder = vi.fn();
     const { host } = await render(list({ onSectionsReorder }));
