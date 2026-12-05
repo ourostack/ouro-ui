@@ -440,6 +440,21 @@ describe("Toolbar", () => {
 });
 
 describe("Toolbar overflow", () => {
+  it("keeps More at every width when it has a menu, with the menu's entries after the overflowed controls", async () => {
+    const view = await render(<Toolbar label="Call" size="sm" items={formatting} menu={[{ label: "Print", onClick: () => {} }]} />, 900);
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
+    expect(view.host.querySelectorAll("[data-ouro-toolbar-entry]")).toHaveLength(formatting.length);
+    view.host.style.width = "130px";
+    await frames();
+    const more = view.host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!;
+    expect(more).not.toBeNull();
+    await userEvent.click(more);
+    await expect.element(page.getByRole("menuitem", { name: "Print" })).toBeVisible();
+    const items = page.getByRole("menuitem").all();
+    expect(items.length).toBeGreaterThan(1);
+    expect(items.at(-1)!.element().textContent).toBe("Print");
+  });
+
   it("draws no end slot for an end that is null or left out", async () => {
     const slot = (host: HTMLElement) => host.querySelector('[data-slot="toolbar-end"]');
     const left = await render(<Toolbar label="Call" items={formatting} />, 900);
