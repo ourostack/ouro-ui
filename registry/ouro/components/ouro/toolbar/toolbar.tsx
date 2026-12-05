@@ -64,6 +64,13 @@ interface ToolbarControlEntry {
    * finds its control wherever it shows: `axAction: "mute"`.
    */
   axAction?: string | undefined;
+  /**
+   * The control's press is still on its way, such as a call's Mute while Teams answers: it is drawn dimmed from the
+   * theme and marked busy with `aria-busy`, and its name is unchanged. It stays in place and in the arrow-key row. Set it
+   * back to `false` when the answer arrives, or fails.
+   * @claim "and its name is unchanged" registry/ouro/components/ouro/toolbar/toolbar.pending.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.pending.test.tsx::Toolbar pending > sets aria-busy, dims the control and keeps its name)
+   */
+  pending?: boolean | undefined;
 }
 
 /** A toolbar entry: a command, such as Insert link. The default `type`. */
@@ -996,8 +1003,9 @@ function plainControl(entry: ToolbarButtonEntry | ToolbarToggleEntry, context: C
     "data-ouro-toolbar-entry": index,
     "aria-keyshortcuts": shortcut && ariaKeyShortcuts(shortcut, platform),
     "data-ax-action": entry.axAction,
+    "aria-busy": entry.pending || undefined,
     onMouseDown: keepFocus ? keepFocusOnPress : undefined,
-    className: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+    className: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-busy:opacity-55",
   };
   const element =
     entry.type === "toggle" ? (
