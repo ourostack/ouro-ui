@@ -89,7 +89,7 @@ const rootClass =
 
 // A separate shadow plane keeps the native squircle and the fallback's holding circle
 // from drawing different shadows. The surface still draws its own squircle border.
-const shadowClass = "pointer-events-none absolute -inset-px -z-1 shadow-(--shadow-lg)";
+const shadowClass = "pointer-events-none absolute -inset-px -z-1 rounded-ouro-lg shadow-(--shadow-lg)";
 
 /**
  * The toast's content. Toasts behind the front one hide theirs until the stack fans out.
