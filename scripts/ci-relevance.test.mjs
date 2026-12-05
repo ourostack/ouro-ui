@@ -98,6 +98,7 @@ test("Screens runs for what the site build and Ouro check read, for a path nobod
     "feel/probe/chrome/index.ts",
     "site/e2e/voyage-presets.spec.ts",
     "site/src/voyage/home.tsx",
+    "feel/probe/inspection.ts",
     "docs/Dialog.md",
     "docs/guides/testing.md",
     "scripts/gen-docs.mts",
