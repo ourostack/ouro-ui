@@ -56,7 +56,7 @@
  * and screenshots have always used; the components inherit it.
  */
 @theme {
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Ouro Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 @layer base {
