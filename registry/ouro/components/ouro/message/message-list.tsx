@@ -2331,7 +2331,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // machine, and a scroll later is another's.
     let disarm = 0;
     const armHeld = (applied: number) => {
-      held.current = applied !== 0;
+      // Called only once a correction of half a pixel or more was due (hold()'s own gate). WebKit keeps scrollTop
+      // in whole pixels, so a second, redundant call for the same growth (childList and characterData can each
+      // open their own hold() for one change) can round its own write away to nothing: that zero is the write's
+      // rounding, not proof nothing is left to protect, so it must not clear a hold a moment ago already armed.
+      if (applied !== 0) held.current = true;
       // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
       cancelAnimationFrame(disarm);
       disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
