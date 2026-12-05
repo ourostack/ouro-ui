@@ -119,11 +119,12 @@ describe("PaneHeader floating", () => {
     );
     for (const width of [900, 360, 610]) {
       host.style.width = `${width}px`;
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      const edge = header.getBoundingClientRect().right;
       const actions = header.querySelector<HTMLElement>("[data-slot=actions]")!;
-      expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5);
-      expect(Math.max(...[...actions.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right))).toBeLessThanOrEqual(edge + 0.5);
+      await vi.waitFor(() => {
+        const edge = header.getBoundingClientRect().right;
+        expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5);
+        expect(Math.max(...[...actions.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right))).toBeLessThanOrEqual(edge + 0.5);
+      }, { timeout: 2000 });
     }
   });
 });
