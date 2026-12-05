@@ -18,6 +18,7 @@ const notify = () => listeners.forEach((l) => l());
  */
 export function loadSheet(load: () => Promise<SheetModule> = () => import("@/registry/ouro/components/ouro/sheet/sheet")): Promise<SheetModule> {
   if (loading === undefined) {
+    // Stryker disable next-line ConditionalExpression: when nothing failed, clearing it changes no snapshot, so React draws nothing new.
     if (failed) {
       failed = false;
       notify();
@@ -41,15 +42,17 @@ export function loadSheet(load: () => Promise<SheetModule> = () => import("@/reg
 
 const subscribe = (l: () => void) => {
   listeners.add(l);
+  // Stryker disable next-line ArrowFunction: React ignores a store change for an unmounted component, so a listener left behind costs memory and nothing a test can see.
   return () => void listeners.delete(l);
 };
 
 /**
  * The sheet's module once it is here, loading it while `wanted`. Until it arrives, and after a failed load, the caller
- * keeps its wide form. `failed` says the last load failed, for a caller with no wide form of its own.
+ * keeps its wide form. `failed` says the last load failed, for a caller that draws something else then.
  */
 export function useLoadedSheet(wanted: boolean): { sheet: SheetModule | undefined; failed: boolean } {
   const sheet = useSyncExternalStore(subscribe, () => loaded, () => undefined);
+  // Stryker disable next-line ArrowFunction,BooleanLiteral: the server snapshot is read only when rendering on a server, where nothing loads.
   const lastFailed = useSyncExternalStore(subscribe, () => failed, () => false);
   useEffect(() => {
     if (wanted && loaded === undefined) loadSheet().catch(() => {});
@@ -59,8 +62,8 @@ export function useLoadedSheet(wanted: boolean): { sheet: SheetModule | undefine
 
 /**
  * The form an overlay draws in: a sheet once the sheet's code is here. An overlay that opened wanting a sheet before the
- * code came keeps the form it opened with until it closes, so the code arriving never swaps an open dialog for a sheet;
- * a resize across 640px still switches an open overlay, as it always has.
+ * code came keeps the form it opened with until it closes, so an open dialog stays a dialog when the code arrives;
+ * a resize across the sheet's breakpoint still switches an open overlay, as before.
  */
 export function useLatchedSheet(wanted: boolean, isOpen: boolean): { sheet: SheetModule | undefined; asSheet: boolean } {
   const { sheet } = useLoadedSheet(wanted);

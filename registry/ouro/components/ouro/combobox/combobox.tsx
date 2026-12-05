@@ -8,7 +8,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
-import { useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
+import { useLatchedSheet, useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
@@ -376,6 +376,8 @@ interface Option {
 /** What the field shows inside it, from the props, for either way of picking. */
 interface ControlProps {
   sheet: boolean;
+  /** A coarse pointer on a narrow screen, which wants the sheet, whether or not its code is here yet. */
+  phone: boolean;
   onReset: (() => void) | undefined;
   label: string;
   items: readonly ComboboxItem[];
@@ -591,6 +593,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   };
   // A sheet once its code is here (loaded while a phone could want it); until then, the popup.
   const phone = usePickerSheet();
+  // Stryker disable next-line ConditionalExpression: the change matters only on a coarse-pointer phone before the code arrives, and the Chromium project mutation runs in cannot be a phone.
   const sheet = useLoadedSheet(phone).sheet !== undefined && phone;
   const custom = allowCustomValue && !multiple;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
@@ -626,6 +629,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
 
   const control: ControlProps = {
     sheet,
+    phone,
     onReset: resetCustom,
     label,
     items,
@@ -931,8 +935,12 @@ function SelectionDetails({ id, label, values, show }: { id: string; label: stri
 /** A Combobox that picks one item or several, on Base UI Combobox. */
 function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
-  const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, sheet, searchPlaceholder } = props;
-  const SheetFrame = useLoadedSheet(false).sheet?.SheetFrame;
+  const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, phone, searchPlaceholder } = props;
+  const [open, setOpen] = useState(false);
+  // A field opened as the popup while the sheet's code was on its way stays the popup until it closes.
+  const latched = useLatchedSheet(phone, open);
+  const sheet = latched.asSheet;
+  const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
   const field = useField()!;
   // Ouro's own invalid state (the error prop or the Form's error for this name), not Base UI's,
@@ -991,7 +999,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const listed = stale || (queryAware && loading) ? [] : offerTyped ? [{ value: typed, label: customValueLabel(typed), custom: true }, ...available] : available;
   const shown = (option: Option) => (option.custom ? option.value : option.label);
 
-  const [open, setOpen] = useState(false);
   const [showSelections, setShowSelections] = useState(false);
   const changeOpen = (next: boolean) => {
     // Stryker disable next-line ConditionalExpression: the selection list is already closed whenever the field opens, so clearing it again changes nothing.
@@ -1298,6 +1305,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
 
   const directed = (
     <BaseCombobox.Root
+      // Base UI remembers where the last input was; a field that becomes a sheet once the sheet's code arrives starts afresh,
+      // so its trigger is the combobox, as it is when the sheet was there from the first draw. Its value lives here.
+      // Stryker disable next-line StringLiteral: only that the two keys differ matters, and emptying either keeps them apart
+      key={sheet ? "sheet" : "field"}
       items={listed}
       multiple={multiple}
       isItemEqualToValue={(item: Option, picked: Option) => item.value === picked.value}
