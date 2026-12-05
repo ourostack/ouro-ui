@@ -59,6 +59,9 @@ describe("MessageListRow", () => {
     expect(sent.getAttribute("aria-posinset")).toBe("1");
     expect(sent.getAttribute("aria-setsize")).toBe("2");
     expect(sent.getAttribute("tabindex")).toBe("-1");
+    // Keyboard focus needs a visible ring; a class list missing it is a silent accessibility regression.
+    expect(sent.className).toMatch(/\bfocus-visible:outline-2\b/);
+    expect(sent.className).toMatch(/\boutline-offset-2\b/);
     const thinking = host.querySelector("#thinking")!;
     expect(thinking.getAttribute("data-role")).toBe("assistant");
     expect(thinking.getAttribute("aria-busy")).toBe("true");
