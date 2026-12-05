@@ -292,7 +292,6 @@
   src: local("system-ui"), local("-apple-system"), local("Segoe UI");
   ascent-override: 85.25%;
   descent-override: 14.75%;
-  line-gap-override: 0%;
 }
 
 @supports (corner-shape: squircle) and (clip-path: shape(from 0 0, close)) {
