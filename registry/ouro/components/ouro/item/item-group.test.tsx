@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -111,7 +112,8 @@ describe("ItemGroup", () => {
     );
     const row = group.querySelector<HTMLElement>('[data-ouro="item"]')!;
     const link = row.querySelector<HTMLAnchorElement>("a")!;
-    await act(async () => link.focus({ focusVisible: true } as FocusOptions));
+    await pressTab();
+    expect(document.activeElement).toBe(link);
     const edge = parseFloat(getComputedStyle(row).outlineWidth);
     expect(edge).toBeGreaterThan(0);
     const bounds = row.getBoundingClientRect();

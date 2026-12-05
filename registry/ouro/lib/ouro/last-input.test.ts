@@ -1,8 +1,81 @@
 import { expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const move = (pointerType: string) => document.dispatchEvent(new PointerEvent("pointermove", { pointerType }));
 const press = (pointerType: string) => document.dispatchEvent(new PointerEvent("pointerdown", { pointerType }));
+
+// First in this file's fresh page: no earlier test may establish an input modality.
+it("hides the ring on script focus before any input, shows it on the first Tab, and hides it on script focus after a press", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.innerHTML = '<button data-ouro="button" data-variant="plain" class="outline-ring focus-visible:outline-2 focus-visible:outline-solid">First</button><button data-ouro="button" class="outline-ring focus-visible:outline-2 focus-visible:outline-solid">Second</button>';
+  const [first, second] = [...host.children] as HTMLElement[];
+  const direct = host.appendChild(document.createElement("div"));
+  direct.setAttribute("data-ouro-input-group", "");
+  direct.className = "outline-2 outline-solid";
+  direct.innerHTML = "<input>";
+  const nested = host.appendChild(document.createElement("div"));
+  nested.setAttribute("data-ouro-composer-frame", "");
+  nested.className = "outline-2 outline-solid";
+  nested.innerHTML = "<span><textarea></textarea></span>";
+  const marks = new MutationObserver(() => {});
+  marks.observe(host, { attributes: true, subtree: true, attributeFilter: ["data-ouro-pressed-focus", "data-ouro-pressed-within"] });
+  try {
+    expect(modality()).toBeNull();
+    expect(lastInput()).toBe("");
+    first!.focus();
+    expect(document.activeElement).toBe(first);
+    expect(first!.matches(":focus-visible")).toBe(true);
+    expect(pressedFocus(first!)).toBe(false);
+    expect(host.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    expect(getComputedStyle(first!).outlineStyle).toBe("none");
+    for (const group of [direct, nested]) {
+      const input = group.querySelector("input, textarea") as HTMLElement;
+      input.focus();
+      expect(input.matches(":focus-visible")).toBe(true);
+      expect(getComputedStyle(group).outlineStyle).toBe("none");
+    }
+    expect(marks.takeRecords()).toEqual([]);
+    marks.disconnect();
+    first!.focus();
+    await userEvent.keyboard("a");
+    expect(modality()).toBeNull();
+    expect(getComputedStyle(first!).outlineStyle).toBe("none");
+    await pressTab();
+    expect(modality()).toBe("keyboard");
+    expect(document.activeElement).toBe(second);
+    expect(pressedFocus(second!)).toBe(false);
+    expect(host.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    expect(getComputedStyle(second!).outlineStyle).toBe("solid");
+    expect(getComputedStyle(second!).outlineWidth).toBe("2px");
+    first!.focus();
+    expect(getComputedStyle(first!).outlineStyle).toBe("solid");
+    const rootWrites: string[] = [];
+    const observer = new MutationObserver((records) => records.forEach((record) => rootWrites.push(record.attributeName ?? "")));
+    observer.observe(document.documentElement, { attributes: true });
+    for (const group of [direct, nested]) {
+      (group.querySelector("input, textarea") as HTMLElement).focus();
+      expect(getComputedStyle(group).outlineStyle).toBe("solid");
+    }
+    await userEvent.click(second!);
+    expect(modality()).toBe("pointer");
+    first!.focus();
+    expect(document.activeElement).toBe(first);
+    expect(pressedFocus(first!)).toBe(true);
+    expect(getComputedStyle(first!).outlineStyle).toBe("none");
+    for (const group of [direct, nested]) {
+      (group.querySelector("input, textarea") as HTMLElement).focus();
+      expect(getComputedStyle(group).outlineStyle).toBe("none");
+    }
+    await Promise.resolve();
+    observer.disconnect();
+    expect(rootWrites).toEqual(["data-ouro-modality"]);
+  } finally {
+    marks.disconnect();
+    host.remove();
+  }
+});
 
 it("records the pointer type of a press, and keyboard after a key press", () => {
   press("touch");

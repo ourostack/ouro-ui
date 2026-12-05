@@ -41,6 +41,10 @@ test.describe("restyle scope of an input switch", () => {
       // with a text field focused, then a press, which moves focus nowhere. A restyle of the page the switch causes comes
       // with every switch, and the page's own work (a late image, a font) with only some, so the fewest of three counts, each net of the page's own restyles in an idle window.
       await page.locator("input").first().focus();
+      expect(await page.locator("html").getAttribute("data-ouro-modality")).toBeNull();
+      const initialIdle = await restyled(page, async () => undefined);
+      const initialPress = await restyled(page, () => page.evaluate(() => void document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))));
+      console.log(`${path} first press: ${Math.max(0, initialPress - initialIdle)} elements (switch bound ${SCOPE})`);
       const counts: number[] = [];
       for (let round = 0; round < 3; round++) {
         await page.evaluate(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })));
