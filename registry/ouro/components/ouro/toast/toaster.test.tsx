@@ -1041,7 +1041,9 @@ describe("toast()", () => {
     await act(async () => dismiss("Older").focus());
     await until(() => viewport()!.hasAttribute("data-expanded"), true);
     const folds: string[] = [];
-    const watch = new MutationObserver(() => seen.add(viewport()!.getAttribute("data-ouro-toaster-moved")));
+    const watch = new MutationObserver(() => {
+      if (!viewport()!.hasAttribute("data-expanded")) folds.push("folded");
+    });
     watch.observe(viewport()!, { attributes: true, attributeFilter: ["data-expanded"] });
     await act(async () => dismiss("Newer").focus());
     await elapse(200);
