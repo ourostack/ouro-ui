@@ -2185,13 +2185,21 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,CallExpression: the keepAnchor that follows every change of the space moves the mark to the content's end as well.
       if (moved) holdEnd(contentEnd());
     };
-    // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went.
-    const scrollOwn = (by: number) => {
+    // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went. `keepHeld`
+    // is for a stray that is the hold's own write still settling (onScroll below): that is not the reader
+    // ending the hold, so it is re-armed for the three frames a stray still has left to arrive in, rather than
+    // cleared as release() and pay() clear it for a scroll that is genuinely theirs to make.
+    const scrollOwn = (by: number, keepHeld = false) => {
       const before = readTop(scroller);
       writeTop(scroller, before + by);
       ownTop.current = readTop(scroller);
-      held.current = false;
       const applied = readTop(scroller) - before;
+      if (keepHeld) {
+        heldTop.current = ownTop.current;
+        armHeld(applied);
+      } else {
+        held.current = false;
+      }
       springsRef.current?.moved(applied);
       return applied;
     };
@@ -2475,11 +2483,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const onScroll = (event: Event) => {
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
-      // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
-      // its own scroll event, for three frames; input, focus and explicit writes always end it first.
+      // chosen by the reader or code. Chromium can coalesce several pixels of it into one event; WebKit can split it
+      // into more than one, an earlier one still short of where hold() wrote (ourostack/ouro-ui#5247). Putting that
+      // back is the hold's own write still arriving, not the reader ending the hold, so it stays armed for a growth
+      // right behind this one, the same three frames a stray still has left to arrive in.
       const stray = readTop(scroller) - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
-        scrollOwn(-stray);
+        scrollOwn(-stray, true);
         return;
       }
       // Any other move ends it: a scroll after that is the reader's or the app's, judged from where that move left the list.
