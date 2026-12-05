@@ -779,11 +779,10 @@ describe("MessageList", () => {
 
   /** Arms the held place, as a message above the reader moving to the end does, and reads where it holds once the mutation
    * observer that applies the hold has run. That observer's own callback is real and load-sensitive, so a real poll (not a fixed
-   * number of frames) waits for it, however long a loaded runner takes to reach it. But hold()'s own three-frame put-back window
-   * (armHeld, message-list.tsx) runs on requestAnimationFrame, and freezing that here, before the write, is what keeps the window
-   * open for as long as the real poll above takes: without it, a loaded runner's own real frames could spend the window before
-   * the poll even notices the write, as they did once in CI (#3204). The caller re-arms real frames once its own assertions
-   * against the still-held place are done. */
+   * number of frames) waits for it, however long a loaded runner takes to reach it. Animation frames are frozen here, before the
+   * write, so a caller can advance them under its own control afterward (to show the hold still arms, and stays armed, no matter
+   * how many frames a loaded machine takes to reach it). The caller re-arms real frames once its own assertions against the
+   * still-held place are done. */
   async function armHeld(scroller: HTMLElement, items: Item[], rerender: (next: ReactNode) => Promise<void>) {
     const before = scroller.scrollTop;
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
@@ -828,10 +827,10 @@ describe("MessageList", () => {
     expect(scroller.scrollTop).toBe(heldAt);
   });
 
-  chromiumOnly.each([
-    [2, true],
-    [3, false],
-  ])("holds a stray after %i frames only while the three-frame window is open", async (frames, held) => {
+  chromiumOnly("holds a stray no matter how many frames a loaded machine takes to dispatch it (ourostack/ouro-ui#5247)", async () => {
+    // The hold used to give up after a fixed three-frame window; a loaded machine can still be delivering the stray
+    // well past that, so held.current no longer expires on a timer and this stays armed indefinitely, until something
+    // else (a real write, the reader's input, or a wheel turn) ends it.
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat items={items} />);
     scroller.scrollTop -= 400;
@@ -839,11 +838,11 @@ describe("MessageList", () => {
     await settle(scroller);
     const heldAt = await armHeld(scroller, items, rerender);
     await act(async () => {
-      for (let frame = 0; frame < frames; frame++) vi.advanceTimersToNextFrame();
+      for (let frame = 0; frame < 50; frame++) vi.advanceTimersToNextFrame();
       Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 4);
       scroller.dispatchEvent(new Event("scroll"));
     });
-    expect(scroller.scrollTop).toBe(held ? heldAt : heldAt - 4);
+    expect(scroller.scrollTop).toBe(heldAt);
   });
 
   it.each([2, 50])("lets an explicit scrollTop write of %i px end the hold, so a native move right after stays where it left the list", async (distance) => {

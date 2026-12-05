@@ -2187,8 +2187,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went. `keepHeld`
     // is for a stray that is the hold's own write still settling (onScroll below): that is not the reader
-    // ending the hold, so it is re-armed for the three frames a stray still has left to arrive in, rather than
-    // cleared as release() and pay() clear it for a scroll that is genuinely theirs to make.
+    // ending the hold, so it stays armed for a growth right behind this one, rather than cleared as release()
+    // and pay() clear it for a scroll that is genuinely theirs to make.
     const scrollOwn = (by: number, keepHeld = false) => {
       const before = readTop(scroller);
       writeTop(scroller, before + by);
@@ -2335,18 +2335,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     asked("scrollTo");
     asked("scrollBy");
-    // hold()'s write is put back to only for three frames: a stray can arrive in the frame after it or the one after that on a loaded
-    // machine, and a scroll later is another's.
-    let disarm = 0;
     const armHeld = (applied: number) => {
       // Called only once a correction of half a pixel or more was due (hold()'s own gate). WebKit keeps scrollTop
       // in whole pixels, so a second, redundant call for the same growth (childList and characterData can each
       // open their own hold() for one change) can round its own write away to nothing: that zero is the write's
       // rounding, not proof nothing is left to protect, so it must not clear a hold a moment ago already armed.
       if (applied !== 0) held.current = true;
-      // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
-      cancelAnimationFrame(disarm);
-      disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
     };
     const hold = () => {
       // A list unmounted before this ran has no scroller left to hold.
@@ -2484,9 +2478,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event; WebKit can split it
-      // into more than one, an earlier one still short of where hold() wrote (ourostack/ouro-ui#5247). Putting that
-      // back is the hold's own write still arriving, not the reader ending the hold, so it stays armed for a growth
-      // right behind this one, the same three frames a stray still has left to arrive in.
+      // into more than one, arriving as more than one scroll, one of them still short of or past where hold() wrote
+      // (ourostack/ouro-ui#5247). Putting that back is the hold's own write still arriving, not the reader ending the
+      // hold, so it stays armed for a growth right behind this one. held.current is not timed out after a fixed number
+      // of frames (a loaded machine can still be dispatching a split echo well after any fixed window would have given
+      // up on it): it stays armed until a write of the list's own clears it (every other write goes through the
+      // scrollTop setter above, which does), until the reader's own input (onInput, inputAt) or an active wheel turn
+      // (turning()) is near, or until a scroll this check does not recognise as the hold's own clears it below. By the
+      // time a scroll event reaches here with held.current still true and neither the reader's own input nor a wheel
+      // turn active, nothing else could have moved the list, so it is told apart by that, not by where it landed or
+      // how long ago the write was made.
       const stray = readTop(scroller) - heldTop.current;
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray, true);
@@ -2557,7 +2558,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
+    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
   }, [toBottom]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
