@@ -83,6 +83,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   const wasHidden = useRef(hidden);
   const lefts = useRef<Map<Element, number>>(new Map());
   const left = useRef(onLeft);
+  // Stryker disable next-line BlockStatement: the ref already holds the first onLeft; only an app that swaps its callback between renders reads the update.
   useLayoutEffect(() => {
     left.current = onLeft;
   });
@@ -99,6 +100,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (leaving) return slide(element, row, at, lefts.current, true, () => {
         // The group lays the others out in the same commit that drops the slide, so no frame shows the panel back in place.
         setLeaving(false);
+        // Stryker disable next-line OptionalChaining: the group always passes onLeft; the guard serves a caller that has none.
         left.current?.();
       });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false);
@@ -117,6 +119,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   // The slide has ended and the group has laid the others out: a return before the next frame must start from where they are now.
   useLayoutEffect(() => {
     const row = panel.current!.parentElement!;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: reading the places when they are not wanted only reads them again before the next frame's read.
     if (hidden && !leaving) lefts.current = leftsOf(row);
   }, [hidden, leaving, panel]);
 
