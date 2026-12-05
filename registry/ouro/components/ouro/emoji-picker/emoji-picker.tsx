@@ -942,6 +942,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
  * @claim "each labelled by its heading" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
  */
 function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving, onMeasureHeadings }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean; onMeasureHeadings: ((heights: { total: number; maximum: number }) => void) | undefined }) {
+  // Stryker disable next-line ArrayDeclaration: every rendered heading's ref overwrites its slot before the effect reads it, so the initial contents never show
   const headingRefs = useRef<(HTMLDivElement | null)[]>([]);
   useLayoutEffect(() => {
     if (!onMeasureHeadings) return;

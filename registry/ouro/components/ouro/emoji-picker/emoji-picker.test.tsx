@@ -141,6 +141,30 @@ describe("EmojiPicker surfaces", () => {
     expect(measured()).toBe("60px");
   });
 
+  it("measures headings on mount without waiting for a resize, counting padding and borders outside a content box", async () => {
+    const observed: { target: Element; callback: ResizeObserverCallback }[] = [];
+    class SilentResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) { observed.push({ target, callback: this.callback }); }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", SilentResizeObserver);
+    const { host } = await render(picker());
+    await userEvent.click(trigger(host));
+    await settled();
+    const measured = () => panel()!.style.getPropertyValue("--ouro-emoji-heading-height");
+    expect(measured()).toMatch(/^\d+(\.\d+)?px$/);
+    const elements = [...panel()!.querySelectorAll('[role="grid"]')].map((grid) =>
+      document.getElementById(grid.getAttribute("aria-labelledby")!)!,
+    );
+    for (const element of elements) {
+      Object.assign(element.style, { boxSizing: "content-box", height: "20px", paddingTop: "1px", paddingBottom: "2px", borderTopWidth: "4px", borderBottomWidth: "8px", borderStyle: "solid" });
+    }
+    await act(() => observed.find((entry) => entry.target === elements[0])!.callback([], {} as ResizeObserver));
+    expect(measured()).toBe("35px");
+  });
+
   it.each([390, 1280])("remeasures returned category headings while choosing a tone at %s px", async (width) => {
     await page.viewport(width, 844);
     try {
