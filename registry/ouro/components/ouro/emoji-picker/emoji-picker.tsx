@@ -303,6 +303,11 @@ export type EmojiPickerControlledOpening = {
   onOpenChange: (open: boolean) => void;
   /** The element the picker points at, usually the button that toggles it: `anchor={buttonRef}`. */
   anchor: RefObject<HTMLElement | null>;
+  /**
+   * Where focus returns on close when the anchor is not the opening button, such as a message bubble.
+   * @claim "Where focus returns on close" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > keeps a message anchor visible across window sizes and positions)
+   */
+  finalFocus?: RefObject<HTMLElement | null> | undefined;
   /** Not with `open`. Remove `open`, `onOpenChange` and `anchor` to let a trigger open the picker. */
   trigger?: never;
 };
@@ -357,11 +362,13 @@ const controlFix = "<EmojiPicker open={open} onOpenChange={setOpen} anchor={butt
  * A closed picker makes nothing from its emoji, so one in each conversation's reply box costs
  * next to nothing to mount; the first to open makes what it shows from a catalogue, once for every
  * picker given that catalogue.
+ * The popover stays outside its anchor; for a reaction, pass the message as `anchor`.
  *
  * Use `ReactionBar` instead to show a message's reactions and its few quick ones, with an
  * EmojiPicker beside it for the rest. Use `Command` instead for a searchable list of actions.
  *
  * @claim "A closed picker makes nothing from its" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open)
+ * @claim "The popover stays outside its anchor" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > keeps a message anchor visible across window sizes and positions)
  * @group Chat
  * @see https://ui.ouroboros.bot/docs/emoji-picker
  *
@@ -426,6 +433,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
     open,
     onOpenChange,
     anchor,
+    finalFocus,
     // Guard props (hint types), dropped here so they never reach the DOM.
     onEmojiSelect,
     onEmojiClick,
@@ -444,6 +452,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
     anchor?: RefObject<HTMLElement | null>;
+    finalFocus?: RefObject<HTMLElement | null>;
   };
 
   checkOpenMode("EmojiPicker", "emoji picker", trigger !== undefined, open, onOpenChange);
@@ -522,10 +531,12 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
+        avoidAnchorOverlap
         className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))] [&_[data-ouro-popover-close]:focus-visible]:me-1"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
+        {...(finalFocus ? { finalFocus } : {})}
       >
         <PickerPanel
           source={{ catalogue, categories, frequent, quick, renderEmoji, placeholder }}

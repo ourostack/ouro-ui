@@ -99,6 +99,47 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it("keeps a message anchor visible across window sizes and positions", async () => {
+    function Message({ left, top }: { left: number; top: number }) {
+      const anchor = useRef<HTMLDivElement>(null);
+      const opener = useRef<HTMLButtonElement>(null);
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <div ref={anchor} style={{ position: "fixed", left, top, width: 240, height: 100 }}>
+            Message
+            <button ref={opener} onClick={() => setOpen(true)}>React</button>
+          </div>
+          <EmojiPicker label="Add a reaction" categories={categories} presentation="popover" align="end" open={open} onOpenChange={setOpen} anchor={anchor} finalFocus={opener} onSelect={() => {}} />
+        </>
+      );
+    }
+
+    try {
+      for (const [width, height] of [[1440, 912], [390, 800]] as const) {
+        await page.viewport(width, height);
+        for (const left of [8, (width - 240) / 2, width - 248]) {
+          for (const top of [8, (height - 100) / 2, height - 108]) {
+            const view = await render(<Message left={left} top={top} />);
+            const anchor = view.host.querySelector("div")!;
+            const opener = view.host.querySelector("button")!;
+            opener.focus();
+            await userEvent.keyboard("{Enter}");
+            await settled();
+            const a = anchor.getBoundingClientRect();
+            const b = popup()!.getBoundingClientRect();
+            expect(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom, `${width}x${height} at ${left},${top}: ${JSON.stringify({ a, b })}`).toBe(true);
+            await userEvent.keyboard("{Escape}");
+            await closed();
+            expect(document.activeElement).toBe(opener);
+          }
+        }
+      }
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   it("keeps an empty search result from gaining a one-pixel scrollbar", async () => {
     await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
     await userEvent.fill(search(), "no matching emoji");

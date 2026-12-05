@@ -25,6 +25,7 @@ expectTypeOf<{
   closeLabel: "Done";
   side: "top";
   align: "start";
+  avoidAnchorOverlap: true;
   presentation: "auto";
   className: "w-96";
   children: "Body";

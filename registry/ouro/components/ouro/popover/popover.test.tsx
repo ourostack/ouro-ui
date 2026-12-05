@@ -1185,6 +1185,32 @@ describe("Popover dev messages", () => {
 });
 
 describe("Popover parts", () => {
+  it.each([undefined, -100, () => -100])("keeps the anchor clear when sticky positioning would shift the surface over it (offset %s)", async (sideOffset) => {
+    await render(
+      <PopoverRoot>
+        <PopoverTrigger render={<Button>Open</Button>} />
+        <PopoverPortal>
+          <PopoverPositioner side="bottom" sticky sideOffset={sideOffset} avoidAnchorOverlap>
+            <PopoverPopup className="h-[700px] max-h-none">
+              <PopoverTitle>Parts</PopoverTitle>
+            </PopoverPopup>
+          </PopoverPositioner>
+        </PopoverPortal>
+      </PopoverRoot>,
+    );
+    const button = trigger();
+    button.style.position = "fixed";
+    button.style.top = "250px";
+    button.style.left = "90px";
+    button.style.width = "1100px";
+    button.style.height = "300px";
+    await userEvent.click(button);
+    await expect.poll(() => entranceDone(popoverPopup())).toBe(true);
+    const a = button.getBoundingClientRect();
+    const b = popoverPopup()!.getBoundingClientRect();
+    expect(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom).toBe(true);
+  });
+
   it("mark the buttons they render as the popover's, and leave a rendered Button its own marker", async () => {
     await render(
       <PopoverRoot>
