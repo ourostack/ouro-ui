@@ -53,21 +53,22 @@ describe("overlay origins prove they can fail", () => {
   });
 
   /** A trigger at the top left, and a popup below it that animates in and out as `enter` and `exit` say, from `origin`. */
-  async function popupCase(enter: Keyframe[], exit: Keyframe[], origin: string): Promise<OriginFinding[]> {
+  async function popupCase(enter: Keyframe[], exit: Keyframe[], origin: string, aligned = true): Promise<OriginFinding[]> {
     const trigger = document.createElement("button");
     trigger.textContent = "Open";
     trigger.style.cssText = "position:fixed;left:40px;top:40px;width:80px;height:32px";
     const popup = document.createElement("div");
     popup.dataset["side"] = "bottom";
+    if (aligned) popup.dataset["align"] = "start";
     popup.style.cssText = `position:fixed;left:40px;top:80px;width:200px;height:120px;background:#eee;transform-origin:${origin}`;
     document.body.append(trigger);
     const entering = motionEnds(() => (popup.isConnected ? popup : null));
     document.body.append(popup);
-    popup.animate(enter, { duration: 200 });
+    popup.animate(enter, { duration: 2000 });
     const entrance = await entering;
     const rest = frameOf(popup);
     const leaving = motionEnds(() => popup);
-    popup.animate(exit, { duration: 150 });
+    popup.animate(exit, { duration: 2000 });
     const departure = await leaving;
     return judgeOrigin({ overlay: describeOverlay(popup), rest, enter: entrance, exit: departure, trigger: anchored(popup) ? frameOf(trigger) : null });
   }
@@ -94,6 +95,13 @@ describe("overlay origins prove they can fail", () => {
   it("finds an exit that leaves another way than the entrance came", async () => {
     const away = [{ transform: "none" }, { transform: "translateY(16px)" }];
     expect((await popupCase(grow, away, "60px -8px")).map((finding) => finding.measure)).toEqual(["exitMismatch"]);
+  });
+
+  it("leaves a sheet's edge alone: an overlay marked with a side but no alignment is anchored to the screen, not a trigger", async () => {
+    const fromBelow = [{ transform: "translateY(120px)" }, { transform: "none" }];
+    const back = [{ transform: "none" }, { transform: "translateY(120px)" }];
+    const findings = await popupCase(fromBelow, back, "center", false);
+    expect(findings).toEqual([]);
   });
 
   it("finds an exit that shrinks to its centre after growing from its trigger", async () => {

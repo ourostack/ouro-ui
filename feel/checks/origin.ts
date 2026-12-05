@@ -2,7 +2,8 @@
 // and where it goes. It freezes each entrance and exit at its first and last frame (the running animations paused and set to
 // their ends, so no frame timing decides it) and reads the overlay's box:
 //
-// - origin mismatch: a popup anchored to its trigger (Base UI marks it with `data-side`) that moves or grows as it enters must do
+// - origin mismatch: a popup anchored to its trigger (Base UI marks it with `data-side` and `data-align`; a sheet's own
+//   `data-side` names the screen edge it comes from) that moves or grows as it enters must do
 //   so from the trigger's side, its box starting nearer the trigger than it ends. One that grows from its own centre, or
 //   travels in from elsewhere, reads as unrelated to what opened it.
 // - exit mismatch: an exit that moves must leave the way the entrance came, toward the same side, not off in another direction
@@ -98,8 +99,9 @@ const round = (value: number) => Math.round(value * 100) / 100;
 export function judgeOrigin(input: { overlay: string; rest: Frame; enter: { first: Frame; last: Frame } | null; exit: { first: Frame; last: Frame } | null; trigger: Frame | null }): OriginFinding[] {
   const { overlay, rest, enter, exit, trigger } = input;
   const findings: OriginFinding[] = [];
-  // Where the entrance came from, as the step from its resting centre to its first frame's.
-  const came = enter && moved(enter.first, rest) ? { x: enter.first.x - rest.x, y: enter.first.y - rest.y } : null;
+  // Where the entrance came from: the step from its last frame's centre to its first frame's. Each motion is read from its own
+  // frozen ends, so a box that moved between them (a popup placed again once open) does not count as motion.
+  const came = enter && moved(enter.first, enter.last) ? { x: enter.first.x - enter.last.x, y: enter.first.y - enter.last.y } : null;
   if (came && trigger) {
     const toward = { x: trigger.x - rest.x, y: trigger.y - rest.y };
     // A popup laid over its trigger (a Select lined up on its chosen item) has no side to come from.
@@ -107,8 +109,8 @@ export function judgeOrigin(input: { overlay: string; rest: Frame; enter: { firs
     const facing = cosine(came, toward);
     if (!over && facing <= 0.2) findings.push({ measure: "originMismatch", overlay, measurements: { cosineToTrigger: round(facing), startOffsetPx: round(Math.hypot(came.x, came.y)), limit: 0.2 } });
   }
-  if (came && exit && moved(exit.last, rest)) {
-    const went = { x: exit.last.x - rest.x, y: exit.last.y - rest.y };
+  if (came && exit && moved(exit.last, exit.first)) {
+    const went = { x: exit.last.x - exit.first.x, y: exit.last.y - exit.first.y };
     const centred = Math.hypot(came.x, came.y) > 0.5 && Math.hypot(went.x, went.y) <= 0.5;
     const facing = cosine(went, came);
     if (centred || (Math.hypot(went.x, went.y) > 0.5 && facing <= 0.2)) {
@@ -125,6 +127,6 @@ export function describeOverlay(element: Element): string {
 }
 
 /** Whether a popup is anchored to its trigger: Base UI positions it beside the trigger and marks the side. */
-export const anchored = (popup: Element) => popup.closest("[data-side]") !== null || popup.querySelector(":scope > [data-side]") !== null;
+export const anchored = (popup: Element) => popup.closest("[data-side][data-align]") !== null;
 
 export { frameOf };
