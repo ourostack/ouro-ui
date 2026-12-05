@@ -58,6 +58,8 @@
  *   scroll fade drawn with no script.
  * - The shadow under each side of a sheet, --ouro-shadow-sheet-<side>, which shadcn's
  *   --shadow-* scale has no upward or sideways step for, with a hairline on the open edge.
+ * - The shadow under a surface that floats over scrolling content (a glass pill, a composer), --ouro-shadow-float: a
+ *   half-pixel edge and a close and a wide soft shadow, stronger on .dark.
  * Ouro's states as classes for markup that is not an Ouro component are in ouro-plain.css, which
  * only an app with such markup adds.
  *
@@ -229,6 +231,8 @@
   --ouro-shadow-sheet-top: 0 1px 0 var(--border), 0 8px 32px rgb(0 0 0 / 0.12);
   --ouro-shadow-sheet-left: 1px 0 0 var(--border), 8px 0 32px rgb(0 0 0 / 0.12);
   --ouro-shadow-sheet-right: -1px 0 0 var(--border), -8px 0 32px rgb(0 0 0 / 0.12);
+  /* The shadow under a surface that floats over content: an edge, then a close and a wide soft shadow. */
+  --ouro-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.08);
   /*
    * The stacking level of sheet and dialog portals, 50 as in shadcn's overlays. To raise
    * it, add a :root rule of your own after the Ouro tokens, outside any @layer, such as
@@ -258,6 +262,7 @@
 }
 
 .dark {
+  --ouro-shadow-float: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 2px 6px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
   /*
    * --ouro-row-radius, --ouro-row-selected*, and --ouro-row-hover-shadow
    * are not repeated here: their formulas already read theme-dependent variables (or are fixed

@@ -259,17 +259,27 @@ describe("the stage's controls", () => {
     const stepping = () => scene().hasAttribute("data-stepping");
     const settle = () => new Promise((resolve) => setTimeout(resolve, 800));
     (depth.element() as HTMLElement).focus();
-    // The first press down also starts the first stream of bubbles, so it is no plain step, and what it fades in is let finish.
-    await userEvent.keyboard("{ArrowRight}");
-    await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.017");
-    await expect.poll(stepping).toBe(false);
-    await userEvent.keyboard("{ArrowRight}");
-    await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.033");
-    await expect.poll(stepping).toBe(false);
-    await settle();
-    await userEvent.keyboard("{ArrowRight}");
-    await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.050");
-    expect(stepping()).toBe(true);
+    // Both presses must be inside the first fade, even if the runner takes longer than the fade to show the picture.
+    const now = performance.now();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(now);
+    try {
+      // The first press also starts bubbles, so it is no plain step.
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.017");
+      expect(stepping()).toBe(false);
+      // Wait for the first press's lazy import before testing the next change.
+      await import("./stepping");
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.033");
+      expect(stepping()).toBe(false);
+      // The same step after the fade window is marked, even if the runner has not waited in real time.
+      clock.mockReturnValue(now + 800);
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("0.050");
+      expect(stepping()).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
     // A jump fades, and so does a step into the next water, which would cut the band's fade short.
     await userEvent.keyboard("{End}");
     await expect.poll(() => scene().style.getPropertyValue("--d")).toBe("1.000");
