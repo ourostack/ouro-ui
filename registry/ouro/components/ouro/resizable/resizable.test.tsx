@@ -1630,6 +1630,24 @@ describe("Resizable holdFirst", () => {
     await screen.unmount();
   });
 
+  it("still yields the first panel under its yieldBelow when the group narrows while holding it", async () => {
+    const screen = await render(
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={20} maxSize={60} yieldBelow={500}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>,
+      { width: 900 },
+    );
+    await settle();
+    expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(false);
+    screen.host.style.width = "400px";
+    await settle();
+    expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(true);
+    await screen.unmount();
+  });
+
   it("keeps the first panel's width across a narrowing past its maxSize and back", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
     await settle();
