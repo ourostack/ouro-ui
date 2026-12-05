@@ -1,1 +1,1 @@
-- Fixed: TimeGrid all-day event buttons are tall enough to press, as every other target is.
+- Fixed: TimeGrid all-day event buttons are tall enough to press with a finger.
