@@ -500,6 +500,7 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
 }
 
 /** The widths of the labels shown, in the font they are set in, as one string; it changes when a font loads that sets them wider or narrower. */
+// Stryker disable all: a page tells a changed string from a same one, as the guard test and the font tests show, but not the string's parts (separator, fallbacks, font).
 function labelWidths(list: HTMLUListElement): string {
   const labels = [...list.querySelectorAll<HTMLElement>("[data-ouro-navigation-rail-label]")];
   const context = document.createElement("canvas").getContext("2d");
@@ -508,6 +509,7 @@ function labelWidths(list: HTMLUListElement): string {
   context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
   return labels.map((label) => context.measureText(label.textContent).width).join(",");
 }
+// Stryker restore all
 
 /** The rail's keys: Up and Down move along its shown stops, wrapping, and Home and End go to the ends. */
 function moveAlongRail(event: KeyboardEvent<HTMLUListElement>) {
