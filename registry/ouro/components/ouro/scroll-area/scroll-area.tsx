@@ -190,7 +190,7 @@ function useUnnamedRegionCheck(viewportRef: { current: HTMLDivElement | null }, 
  * while that edge hides content, and sets `--scroll-area-overflow-y-start` and `--scroll-area-overflow-y-end`
  * (pixels hidden), so a parent can draw a hairline once it is scrolled from the start. A horizontal or
  * both-ways area does the same sideways (`data-overflow-x-start`, `data-overflow-x-end`) and fades the edge that hides
- * content, up to 32 px, until it is scrolled to the end: no ring, no motion, so it is the same under reduced motion. Its focus ring
+ * content until it is scrolled to the end. The fade is static, so reduced motion sees the same. Its focus ring
  * is drawn over the content, so a header that sticks to the top never hides an edge of it.
  *
  * The viewport paints `--ouro-scroller-surface`, falling back to its local `--muted`; Card, Popover,
