@@ -803,7 +803,7 @@
  */
 @font-face {
   font-family: "Ouro Text";
-  src: local("-apple-system"), local("Segoe UI");
+  src: local("system-ui");
   ascent-override: 85.25%;
   descent-override: 14.75%;
 }
