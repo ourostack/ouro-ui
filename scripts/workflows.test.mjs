@@ -1262,7 +1262,7 @@ test("the namespace build fetches a release tag again when another fetch holds .
 case "$3" in
   rev-parse) grep -q ok "${counts}" ;;
   fetch) echo try >> "${counts}"; [ "$(wc -l < "${counts}")" -ge "$FETCHES_FAIL" ] && { echo ok >> "${counts}"; exit 0; }; echo "fatal: Unable to create shallow.lock" >&2; exit 128 ;;
-  archive) exit 7 ;;
+  archive) echo reached >> "${counts}"; exit 7 ;;
 esac
 `,
   );
@@ -1270,10 +1270,11 @@ esac
   const run = (fail) => {
     writeFileSync(counts, "");
     const result = spawnSync("bash", [join(root, "scripts/namespace.sh"), join(scratch, "out"), "v0.0.0-test", join(scratch, "src")], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FETCHES_FAIL: String(fail) } });
-    return { status: result.status, tries: readFileSync(counts, "utf8").split("\n").filter((line) => line === "try").length };
+    // The status after the archive differs by tar (git's 7 or tar's 2), so only a stop at the fetch is read from it.
+    return { stopped: result.status === 1, tries: readFileSync(counts, "utf8").split("\n").filter((line) => line === "try").length, archived: readFileSync(counts, "utf8").includes("reached") };
   };
-  assert.deepEqual(run(2), { status: 7, tries: 2 }, "the second fetch brings the tag, and the build goes on to read it");
-  assert.deepEqual(run(99), { status: 1, tries: 4 }, "four failed fetches stop the build");
+  assert.deepEqual(run(2), { stopped: false, tries: 2, archived: true }, "the second fetch brings the tag, and the build goes on to read it");
+  assert.deepEqual(run(99), { stopped: true, tries: 4, archived: false }, "four failed fetches stop the build");
 });
 
 test("Pages writes core's newest release into the Platforms pages before it builds, and keeps main's copies when GitHub cannot be read", () => {
@@ -1563,7 +1564,8 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
       encoding: "utf8",
       env: sandboxEnv({ DIR: dir, LOG: log, CONCLUSION: conclusion, RUNS: runs, TAG: "v9.9.9", EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), PAGES_RUN: pagesRun, LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
     });
-    return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
+    // The status after the archive differs by tar (git's 7 or tar's 2), so only a stop at the fetch is read from it.
+    return { stopped: result.status === 1, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -3877,7 +3879,8 @@ test("Release auto starts nothing for a commit that only points the docs at a re
       env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: "workflow_run", RUN_EVENT: "push", RUN_SHA: sha, AFTER: "", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md") }),
     });
     const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
-    return { status: result.status, output: result.stdout + result.stderr, calls, sha };
+    // The status after the archive differs by tar (git's 7 or tar's 2), so only a stop at the fetch is read from it.
+    return { stopped: result.status === 1, output: result.stdout + result.stderr, calls, sha };
   };
   const pin = releaseFor({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" });
   assert.equal(pin.status, 0, pin.output);
@@ -4223,7 +4226,8 @@ test("The pin workflows push through push-pin-branch.sh: a push refused because 
     const output = join(dir, "output.txt");
     writeFileSync(output, "");
     const result = spawnSync("bash", [join(root, "scripts/push-pin-branch.sh"), "docs/point-at-release"], { encoding: "utf8", env: sandboxEnv({ GITHUB_OUTPUT: output, ...env }, [bin]) });
-    return { status: result.status, output: readFileSync(output, "utf8") };
+    // The status after the archive differs by tar (git's 7 or tar's 2), so only a stop at the fetch is read from it.
+    return { stopped: result.status === 1, output: readFileSync(output, "utf8") };
   };
   assert.deepEqual(run({}), { status: 0, output: "" });
   const queued = run({ GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed.\nremote:   are queued for merging cannot be updated. To modify this branch, dequeue the" });
@@ -4350,7 +4354,8 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
       env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", BRANCH: "docs/point-at-release", GITHUB_OUTPUT: output, ...env }),
     });
     const outputs = Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").filter(Boolean).map((line) => line.split(/=(.*)/).slice(0, 2)));
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, outputs };
+    // The status after the archive differs by tar (git's 7 or tar's 2), so only a stop at the fetch is read from it.
+    return { stopped: result.status === 1, stdout: result.stdout, stderr: result.stderr, outputs };
   };
   const pinned = Buffer.from(JSON.stringify({ ouro: { latestRelease: "v9.9.9" } })).toString("base64");
   // An open pull request: the refresh reads its tag, and the check takes it over main's, even when main's docs are stale.
