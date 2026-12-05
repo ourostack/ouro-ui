@@ -44,6 +44,17 @@ function textRects(control: Element): { first: Text | null; rects: DOMRect[] } {
   return { first, rects };
 }
 
+// An engine or face that ignores text-box shows no trim in a computed style, so the trim is trusted only when a sample in the same face really shrinks to its cap height.
+export function trimTakesEffect(textStyle: CSSStyleDeclaration, cap: number): boolean {
+  const sample = document.createElement("span");
+  sample.textContent = "H";
+  sample.style.cssText = `position:fixed;visibility:hidden;display:inline-block;margin:0;padding:0;border:0;white-space:nowrap;font:${textStyle.fontStyle} ${textStyle.fontWeight} ${textStyle.fontSize}/${textStyle.lineHeight === "normal" ? "normal" : textStyle.lineHeight} ${textStyle.fontFamily};text-box:trim-both cap alphabetic`;
+  document.body.append(sample);
+  const height = sample.getBoundingClientRect().height;
+  sample.remove();
+  return Math.abs(height - cap) <= 0.5;
+}
+
 export function textOffCenter(): ChromeFinding[] {
   const threshold = 0.5;
   const scale = window.devicePixelRatio || 1;
@@ -87,7 +98,7 @@ export function textOffCenter(): ChromeFinding[] {
         ? contentTop + (contentHeight / 2 + (ascent - descent) / 2) * elementScale
         : contentTop + ((lineHeight - ascent - descent) / 2 + ascent) * elementScale;
       const fieldTrim = style.getPropertyValue("text-box-trim") || (style as CSSStyleDeclaration & { textBoxTrim?: string }).textBoxTrim || "";
-      trimmed = control.matches("input") && Boolean(fieldTrim && fieldTrim !== "none");
+      trimmed = control.matches("input") && Boolean(fieldTrim && fieldTrim !== "none") && trimTakesEffect(textStyle, cap);
       if (trimmed) baseline = contentTop + (contentHeight / 2 + cap / 2) * elementScale;
       inkCenter = baseline - cap * elementScale / 2;
       inkTop = baseline - cap * elementScale;
@@ -111,7 +122,7 @@ export function textOffCenter(): ChromeFinding[] {
         trim ||= ancestorStyle.getPropertyValue("text-box-trim") || (ancestorStyle as CSSStyleDeclaration & { textBoxTrim?: string }).textBoxTrim || "";
         if (ancestor === control) break;
       }
-      trimmed = Boolean(trim && trim !== "none");
+      trimmed = Boolean(trim && trim !== "none") && trimTakesEffect(ownerStyle, context.measureText("H").actualBoundingBoxAscent);
       const frame = contentFrame(control, first);
       const frameBox = frame.getBoundingClientRect();
       const frameElement = frame as HTMLElement;

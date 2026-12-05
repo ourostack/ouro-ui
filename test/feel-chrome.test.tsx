@@ -5,6 +5,7 @@ import { TextField } from "../registry/ouro/components/ouro/text-field/text-fiel
 import { tokenPx } from "../feel/probe/chrome/common";
 import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
 import { chromeChecks, measureChrome } from "../feel/probe/chrome/index.ts";
+import { trimTakesEffect } from "../feel/probe/chrome/text-off-center.ts";
 import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-grouping.ts";
 import { act } from "../registry/ouro/lib/ouro/testing/act";
 import { cleanupStories, renderStory, selectedStories, settle } from "./stories";
@@ -101,6 +102,19 @@ describe("chrome check fixtures", () => {
       </div>,
     ));
     expect(chromeChecks.textOffCenter()).toEqual([]);
+  });
+
+  it.skipIf(!CSS.supports("text-box", "trim-both cap alphabetic"))("trusts a text trim only when a sample in that face shrinks to its cap height", () => {
+    const host = document.createElement("div");
+    host.style.font = "14px/20px system-ui";
+    document.body.append(host);
+    hosts.push(host);
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.font = "14px system-ui";
+    const cap = canvas.measureText("H").actualBoundingBoxAscent;
+    const style = getComputedStyle(host);
+    expect(trimTakesEffect(style, cap)).toBe(true);
+    expect(trimTakesEffect(style, cap + 3)).toBe(false);
   });
 
   it("keeps a label that left its item on any frame, though it is back by the last", async () => {
