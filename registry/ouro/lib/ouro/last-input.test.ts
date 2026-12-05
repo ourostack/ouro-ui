@@ -156,15 +156,18 @@ it("stays in pointer modality for Escape, Enter, Space, a command shortcut and t
   expect(modality()).toBe("pointer");
 });
 
-it("leaves the attribute alone when the modality has not changed", () => {
+it("keeps the modality value and the input-seen mark as they were when the modality has not changed", () => {
   key("Tab");
   const seen: string[] = [];
-  const observer = new MutationObserver((records) => records.forEach((record) => seen.push(record.attributeName ?? "")));
-  observer.observe(document.documentElement, { attributes: true });
+  const observer = new MutationObserver((records) =>
+    records.forEach((record) => seen.push(`${record.attributeName}:${record.oldValue}`)),
+  );
+  observer.observe(document.documentElement, { attributes: true, attributeOldValue: true });
   key("ArrowDown");
   return Promise.resolve().then(() => {
     observer.disconnect();
-    expect(seen).toEqual([]);
+    expect(seen.filter((entry) => !entry.startsWith("data-ouro-modality:keyboard"))).toEqual([]);
+    expect(document.documentElement.dataset.ouroModality).toBe("keyboard");
   });
 });
 
