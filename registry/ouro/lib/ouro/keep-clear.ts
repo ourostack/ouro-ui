@@ -30,6 +30,7 @@ function keepClear(element: HTMLElement, selector: string): () => void {
     // (and any other observer) measures again on, which writes again: a lift that holds is left alone.
     const held = element.style.bottom;
     const lift = lifts(element.getBoundingClientRect(), height);
+    // Stryker disable next-line EqualityOperator,ConditionalExpression: a gap equal to the tolerance puts the lift where it already is, and with nothing held a lift of 0 falls through to the same no-op.
     if (held ? Math.abs(parseFloat(held) - lift) < 0.01 : lift === 0) return;
     // Stryker disable next-line ConditionalExpression: removing a property the element does not have changes nothing.
     if (held) element.style.removeProperty("bottom");
