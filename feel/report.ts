@@ -2,7 +2,7 @@
 // and HTML. It holds counts, timings and bounded element geometry, never page content.
 import { basename } from "node:path";
 import type { FeelCaseSpec } from "./cases.ts";
-import type { RunResult } from "./probe/probe.ts";
+import type { ReadingChromeFinding, RunResult } from "./probe/probe.ts";
 
 export type Engine = "wkwebview" | "webkit" | "chromium";
 
@@ -44,6 +44,8 @@ export interface ReportEntry {
   evidenceOmitted: NonNullable<RunResult["evidenceOmitted"]>[];
   pass: boolean;
   shots: string[];
+  /** Unjudged geometry details retain the run that produced them; the named counts above are judged. */
+  chrome?: (ReadingChromeFinding & { run: number })[];
 }
 
 /**
@@ -103,6 +105,7 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
     evidenceOmitted: runs.map((run) => run.evidenceOmitted ?? {}),
     pass: settled && Object.values(measures).every((entry) => entry.pass !== false),
     shots: runs.map((run) => basename(run.shot)),
+    ...(runs.some((run) => run.chrome !== undefined) ? { chrome: runs.flatMap((run, index) => (run.chrome ?? []).map((finding) => ({ ...finding, run: index + 1 }))) } : {}),
   };
 }
 
@@ -135,6 +138,8 @@ export const LABELS: Record<string, string> = {
   inputToMotionMaxFrames: "Frames from a wheel event to the one that moved, at most",
   inputNeverMoved: "Wheel events the list never moved for",
   inputAtEdge: "Wheel events at the end of the list they turned toward",
+  chromeBudgetOver: "Reading panes with chrome over 25% of their visible height",
+  chromeOcclusion: "Chrome/content pairs with positive-area overlap",
   paneEdgeMismatch: "Pane edges or facing corners differ",
   nestedSurface: "Nested surface, unbalanced divider or empty chrome band",
   labelGrouping: "A label is nearer another control's icon",
@@ -142,6 +147,16 @@ export const LABELS: Record<string, string> = {
   textOffCenter: "Text ink is not vertically centred",
   agentPresence: "Presence indicator on an agent identity",
 };
+
+function chromeLines(entry: ReportEntry): string[] {
+  return (entry.chrome ?? []).map((finding) =>
+    `Run ${finding.run}, ${finding.measure}: ${finding.element} in ${finding.pane}; pane ${finding.paneHeightPx}px; ${
+      finding.measure === "chromeBudgetOver"
+        ? `chrome ${finding.chromeHeightPx}px (${(finding.share! * 100).toFixed(2)}%, limit 25%)`
+        : `content ${finding.content}; overlap ${finding.overlapWidthPx} × ${finding.overlapHeightPx}px`
+    }`,
+  );
+}
 
 const ENGINES: Record<Engine, string> = { wkwebview: "WKWebView", webkit: "Playwright's WebKit", chromium: "Playwright's Chromium" };
 
@@ -201,6 +216,8 @@ export function markdown(entries: ReportEntry[], does: Record<string, string> = 
       "| --- | --- | --- | --- | --- |",
       ...judged.map(([name, measure]) => `| ${LABELS[name] ?? name} | \`${name}\` | ${shown(measure)} | ${value(measure, measure.limit)} | ${result(measure)} |`),
       "",
+      ...chromeLines(entry).map((line) => `- ${line}`),
+      "",
       ...(reported.length ? ["| Reported | Measure | Value |", "| --- | --- | --- |", ...reported.map(([name, measure]) => `| ${LABELS[name] ?? name} | \`${name}\` | ${shown(measure)} |`), ""] : []),
       `Values are the median of the runs, with the range in brackets. A count or a distance fails if any run is over its limit; a time, on the median.`,
       "",
@@ -233,6 +250,7 @@ ${reported.length ? `<table><caption>Reported</caption><thead><tr><th>Measure</t
 ${reported.map(row).join("\n")}
 </tbody></table>` : ""}
 <p class="note">Values are the median of the runs, with the range in brackets. A count or a distance fails if any run is over its limit; a time, on the median.</p>
+${entry.chrome?.length ? `<ul>${chromeLines(entry).map((line) => `<li>${escape(line)}</li>`).join("")}</ul>` : ""}
 </div>
 <figure><img src="${escape(entry.shots.at(-1)!)}" alt="${escape(caption(entry, does[entry.case]))}"><figcaption>${escape(caption(entry, does[entry.case]))}</figcaption></figure></div>
 </section>`;
