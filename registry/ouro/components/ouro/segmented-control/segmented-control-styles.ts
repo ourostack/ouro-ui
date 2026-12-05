@@ -48,13 +48,13 @@ const groupClass =
 
 /**
  * The raised thumb behind the pressed segment, whose edges it takes by CSS anchor positioning
- * (the pressed segment is the anchor, Baseline since January 2026): no measuring, and server
- * HTML already has it right.
- * It slides on the ease-in-out token; with reduced motion, or on an arrow key, it moves at once.
+ * (the pressed segment is the anchor), including in server HTML. Ouro Base transitions both
+ * edges together where anchors and spring easing are supported; with reduced motion, or on an
+ * arrow key, it moves at once.
  *
  * @internal
- * @claim "no measuring, and server HTML already has it right" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > slides the thumb under the pressed segment with a transition)
- * @claim "no measuring, and server HTML already has it right" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
+ * @claim "Ouro Base transitions both edges together where anchors and spring easing are supported" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > slides the thumb on the spring token, and moves it at once on an arrow key)
+ * @claim "including in server HTML" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
  */
 const thumbClass =
   "pointer-events-none absolute top-0.5 bottom-0.5 -z-1 rounded-ouro-control-md " +
@@ -63,9 +63,7 @@ const thumbClass =
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.
   "forced-colors:bg-[Highlight] forced-colors:dark:bg-[Highlight] " +
-  "shadow-(--shadow-sm) " +
-  "[transition:inset-inline-start_var(--ouro-duration-base)_var(--ouro-ease-in-out),inset-inline-end_var(--ouro-duration-base)_var(--ouro-ease-in-out),opacity_var(--ouro-duration-fast)_ease] " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
+  "shadow-(--shadow-sm)";
 
 /**
  * A segment: muted text, the foreground when pressed. The muted text is mixed 20% toward the
