@@ -395,6 +395,15 @@ describe("sheet shadows", () => {
   });
 });
 
+describe("float shadow", () => {
+  it("--ouro-shadow-float draws three layers, deeper under .dark", () => {
+    const host = mount('<i style="box-shadow: var(--ouro-shadow-float)"></i><div class="dark"><i style="box-shadow: var(--ouro-shadow-float)"></i></div>');
+    const [light, dark] = [...host.querySelectorAll("i")].map((element) => getComputedStyle(element).boxShadow);
+    expect(light!.split(/,\s*(?![^(]*\))/)).toHaveLength(3);
+    expect(dark).not.toBe(light);
+  });
+});
+
 describe("motion tokens", () => {
   const root = () => getComputedStyle(document.documentElement);
 

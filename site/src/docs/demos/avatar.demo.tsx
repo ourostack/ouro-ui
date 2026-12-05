@@ -17,7 +17,7 @@ export default function AvatarDemo(): JSX.Element {
         <Avatar name="Grace Hopper" presence="busy" presenceLabel="In a meeting" />
         <Avatar name="Alan Turing" size="lg" presence="away" presenceLabel="Away" />
         <Avatar name="Design reviews" size="lg" shape="square" />
-        <Avatar name="Halden" size="lg" shape="agent" presence="available" presenceLabel="Available" />
+        <Avatar name="Halden" size="lg" shape="agent" />
         <Avatar name="Platform" size="lg" shape="square" src={coverArt} />
       </div>
       <div className="flex items-center gap-3">

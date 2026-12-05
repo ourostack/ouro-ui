@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import {
   Children,
   createContext,
@@ -248,9 +249,9 @@ export function ResizableGroupFrame({
         const hold = held.current;
         const was = hold.length;
         hold.length = next;
-        setLength(next);
         // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a zero length leaves the same sizes and anchor either way, and a change under half a pixel rescales to the same width from the anchor's px, so neither guard shows.
-        if (hold.on && was && next > 0 && Math.abs(was - next) >= 0.5) {
+        if (!(hold.on && was && next > 0 && Math.abs(was - next) >= 0.5)) setLength(next);
+        else {
           const first = hold.panels[0]!;
           // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
           // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
@@ -259,7 +260,12 @@ export function ResizableGroupFrame({
           hold.anchor = { size, px };
           // Read again before the next render, so two reports in one frame do not scale from a stale size.
           hold.sizes = [size, 100 - size];
-          setOwn(hold.sizes);
+          // Flushed in the observer's frame: a render queued from it is painted a frame late, with the old share.
+          const sizes = hold.sizes;
+          flushSync(() => {
+            setLength(next);
+            setOwn(sizes);
+          });
         }
       }
     });
