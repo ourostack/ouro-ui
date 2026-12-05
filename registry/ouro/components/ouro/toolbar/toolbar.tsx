@@ -120,8 +120,8 @@ export interface ToolbarProps {
    */
   end?: ReactNode | undefined;
   /**
-   * Entries that always sit in the More menu, after the controls that do not fit, such as a pane's rarer actions. The row
-   * always keeps the More button and leaves room for it, so with `menu` every control is reachable at any width.
+   * Entries that sit in the More menu, after the controls that do not fit, such as a pane's rarer actions. With `menu`, the row
+   * keeps the More button and leaves room for it, so the controls stay reachable at any width.
    */
   menu?: readonly MenuEntry[] | undefined;
   /** The name of the button that opens the controls that do not fit, and its tooltip. @default "More" */

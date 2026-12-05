@@ -21,7 +21,7 @@ export interface PaneHeaderOwnProps {
   actions?: ReactNode;
   /** More in the row, after the controls and before the actions. */
   children?: ReactNode;
-  /** Float the title (with the controls) and the actions as two glass pills, each 12 from the edge, the title's at the start and the actions' at the end, as a chat's header does. Off, the row is flat. */
+  /** Float the title (with the controls) and the actions as glass pills inset from the edge, the title's at the start and the actions' at the end, as a chat's header does. Off, the row is flat. */
   floating?: boolean | undefined;
   /** Layout only: margins, padding, width (`px-4 py-2`). Appearance classes warn in development. */
   className?: string | undefined;
