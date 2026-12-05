@@ -95,7 +95,7 @@ const popupBase =
   "relative box-border flex min-h-0 flex-col outline-none touch-none " +
   "bg-popover text-popover-foreground [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] [-webkit-tap-highlight-color:transparent] " +
   "[transition:transform_calc(var(--ouro-sheet-duration,var(--ouro-duration-sheet))*var(--drawer-swipe-strength,1))_var(--ouro-sheet-ease,var(--ouro-ease-drawer))] " +
-  "will-change-transform [transform:var(--ouro-sheet-transform)] data-swiping:select-none " +
+  "[transform:var(--ouro-sheet-transform)] data-swiping:will-change-transform data-swiping:select-none " +
   // While a finger is down, Base UI also writes the raw damped offset as an inline
   // transform. The stretched transform has to win over it, so it is important here.
   "data-swiping:[transform:var(--ouro-sheet-transform)]! " +
