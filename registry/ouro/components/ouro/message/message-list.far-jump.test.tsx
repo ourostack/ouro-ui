@@ -109,6 +109,55 @@ it("draws the view first when a reader scrolls past every drawn row", async () =
   frames.release();
 });
 
+it("paints a partially overlapping reader scroll before drawing its overscan in view-sized steps", async () => {
+  const scroller = await open();
+  const rows = () => [...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")];
+  const before = new Set(rows().map((row) => row.id));
+  const first = rows()[0]!;
+  const view = scroller.getBoundingClientRect();
+  const top = scroller.scrollTop + first.getBoundingClientRect().top - view.bottom + 20;
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1000 }));
+  flushSync(() => jump(scroller, top));
+  const visible = (row: HTMLElement) => {
+    const box = row.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    return box.bottom > view.top && box.top < view.bottom;
+  };
+  const added = rows().filter((row) => !before.has(row.id));
+  expect(rows().filter((row) => before.has(row.id) && visible(row))).toHaveLength(1);
+  expect(added.some(visible)).toBe(true);
+  expect(added.filter((row) => !visible(row))).toHaveLength(0);
+  const afterView = new Set(rows().map((row) => row.id));
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  const overscan = rows().filter((row) => !afterView.has(row.id));
+  expect(overscan.length).toBeGreaterThan(0);
+  expect(overscan.reduce((height, row) => height + row.getBoundingClientRect().height, 0)).toBeLessThanOrEqual(scroller.clientHeight);
+  let total = overscan.length;
+  for (let frame = 0; frame < 5; frame++) {
+    const beforeFrame = new Set(rows().map((row) => row.id));
+    flushSync(() => {
+      frames.step();
+      vi.runOnlyPendingTimers();
+    });
+    const next = rows().filter((row) => !beforeFrame.has(row.id));
+    expect(next.reduce((height, row) => height + row.getBoundingClientRect().height, 0)).toBeLessThanOrEqual(scroller.clientHeight);
+    total += next.length;
+  }
+  expect(total).toBeGreaterThan(overscan.length);
+  const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+  const children = vi.spyOn(content, "children", "get");
+  flushSync(() => roots.at(-1)!.render(list("m")));
+  expect(children).not.toHaveBeenCalled();
+  children.mockRestore();
+  vi.useRealTimers();
+  frames.release();
+});
+
 it("draws the view before the overscan after a far jump toward newer messages", async () => {
   const scroller = await open();
   flushSync(() => jump(scroller, 0));
@@ -234,7 +283,18 @@ it("does not ask for another widening frame after the far-jump band widens", asy
       vi.runOnlyPendingTimers();
     });
     expect(outsideView(scroller).length).toBeGreaterThan(0);
-    expect(requests).toBe(1);
+    for (let frame = 0; frame < 5; frame++) {
+      flushSync(() => {
+        frames.step();
+        vi.runOnlyPendingTimers();
+      });
+    }
+    const settledRequests = requests;
+    flushSync(() => {
+      frames.step();
+      vi.runOnlyPendingTimers();
+    });
+    expect(requests).toBe(settledRequests);
   } finally {
     window.requestAnimationFrame = request;
     vi.useRealTimers();
@@ -284,6 +344,15 @@ it("does not treat the list's own scroll confirmation as another far jump", asyn
   const scroller = await open(undefined, 8, false, actions);
   flushSync(() => jump(scroller, 0));
   await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(10);
+  let last = "";
+  let stable = 0;
+  await expect.poll(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const now = [...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")].map((row) => row.id).join(",");
+    stable = now === last ? stable + 1 : 0;
+    last = now;
+    return stable;
+  }).toBeGreaterThanOrEqual(3);
   const frames = holdFrames();
   flushSync(() => {
     actions.current!.jumpToNewest();
@@ -355,7 +424,30 @@ it("keeps the overscan on a scroll that still meets the drawn band", async () =>
   frames.release();
 });
 
-it("keeps the overscan when a jump lands on the newest row kept drawn", async () => {
+it("keeps a streaming row without drawing the gap to it at rest", async () => {
+  const baseline = await open();
+  const ids = (scroller: HTMLElement) => [...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")].map((row) => row.id);
+  const expected = ids(baseline);
+  const streaming = Number(expected[0]!.slice(1)) - 3;
+  const scroller = await open(undefined, 400, false, undefined, streaming);
+  expect(ids(scroller)).toEqual([`m${streaming}`, ...expected]);
+});
+
+it("keeps a streaming row without drawing the gap on a reader scroll within the band", async () => {
+  const baseline = await open();
+  const ids = (scroller: HTMLElement) => [...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")].map((row) => row.id);
+  const streaming = Number(ids(baseline)[0]!.slice(1)) - 3;
+  const scroller = await open(undefined, 400, false, undefined, streaming);
+  const frames = holdFrames();
+  for (const list of [baseline, scroller]) {
+    list.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 }));
+    flushSync(() => jump(list, list.scrollTop - 30));
+  }
+  expect(ids(scroller)).toEqual([`m${streaming}`, ...ids(baseline)]);
+  frames.release();
+});
+
+it("draws the view first when a jump lands on the newest row kept drawn", async () => {
   const scroller = await open();
   flushSync(() => jump(scroller, 0));
   await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(10);
@@ -363,7 +455,9 @@ it("keeps the overscan when a jump lands on the newest row kept drawn", async ()
   const frames = holdFrames();
   flushSync(() => jump(scroller, scroller.scrollHeight));
   expect(newest.isConnected).toBe(true);
-  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  expect(outsideView(scroller)).toHaveLength(0);
+  flushSync(() => frames.step());
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
   frames.release();
 });
 
@@ -377,6 +471,7 @@ it.each(["above", "below", "inside"] as const)("checks a separately kept row %s 
   const box = retained.getBoundingClientRect();
   const delta = position === "below" ? box.top - gap - bottom : box.bottom - top - (position === "inside" ? 2 : 0);
   const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   flushSync(() => jump(scroller, scroller.scrollTop + delta));
   const after = retained.getBoundingClientRect();
   if (position === "below") expect(after.top - gap - bottom).toBeCloseTo(0, 0);
@@ -388,23 +483,26 @@ it.each(["above", "below", "inside"] as const)("checks a separately kept row %s 
         const row = message.getBoundingClientRect();
         return row.bottom < top - gap || row.top > bottom + gap;
       });
-  if (position === "inside") {
-    expect(beyond().length).toBeGreaterThan(0);
-  } else {
-    expect(beyond()).toHaveLength(0);
-    flushSync(() => frames.step());
-    await expect.poll(() => beyond().length).toBeGreaterThan(0);
-  }
+  expect(beyond()).toHaveLength(0);
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+  expect(beyond().length).toBeGreaterThan(0);
+  vi.useRealTimers();
   frames.release();
 });
 
-it("keeps the overscan when a jump reaches the first row kept drawn", async () => {
+it("draws the view first when a jump reaches the first row kept drawn", async () => {
   const scroller = await open(undefined, 400, false, undefined, 0);
   const frames = holdFrames();
   flushSync(() => jump(scroller, 0));
   expect(scroller.querySelector("#m0")).not.toBeNull();
   const bottom = scroller.getBoundingClientRect().top + scroller.clientHeight;
-  expect(outsideView(scroller).some((message) => message.getBoundingClientRect().top > bottom + 100)).toBe(true);
+  expect(outsideView(scroller).some((message) => message.getBoundingClientRect().top > bottom + 100)).toBe(false);
+  flushSync(() => frames.step());
+  await expect.poll(() => outsideView(scroller).some((message) => message.getBoundingClientRect().top > bottom + 100)).toBe(true);
   frames.release();
 });
 
@@ -469,8 +567,36 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   expect(Math.abs(reading.getBoundingClientRect().top - top)).toBeLessThanOrEqual(8);
 });
 
-// A scroll that leaves one separately kept row (the focused one) at the view's edge, by the pixel: the view is drawn first
-// only when that row is not in it. The model puts the next row's top 16px (the content's padding) above where the page has it.
+it("keeps the reader's row when removing newest messages draws an older user message at the end", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const conversation = (count: number) => (
+    <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+      {Array.from({ length: count }, (_, id) => (
+        <Message key={id} id={`m${id}`} role={id === 294 ? "user" : "assistant"} name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+          {`Message ${id}`}
+        </Message>
+      ))}
+    </MessageList>
+  );
+  await act(async () => root.render(conversation(300)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  flushSync(() => jump(scroller, 6000));
+  await expect.poll(() => scroller.querySelector("#m110") !== null).toBe(true);
+  const reading = scroller.querySelector<HTMLElement>("#m110")!;
+  const top = reading.getBoundingClientRect().top;
+  expect(scroller.querySelector("#m294")).toBeNull();
+  await act(async () => root.render(conversation(295)));
+  expect(scroller.querySelector("#m294")).not.toBeNull();
+  expect(reading.isConnected).toBe(true);
+  expect(Math.abs(reading.getBoundingClientRect().top - top)).toBeLessThanOrEqual(1);
+});
+
+// A scroll that leaves one separately kept row (the focused one) at the view's edge, by the pixel.
+// The model puts the next row's top 16px (the content's padding) above where the page has it.
 async function pastFocused(edge: (box: DOMRect, view: DOMRect) => number) {
   const scroller = await open();
   flushSync(() => jump(scroller, 6000));
@@ -492,16 +618,16 @@ it("draws the view first when the kept row ends exactly at the view's top", asyn
   expect(await pastFocused((box, view) => box.bottom - view.top)).toBeLessThan(5);
 });
 
-it("keeps the drawn band when the kept row reaches one pixel into the view's top", async () => {
-  expect(await pastFocused((box, view) => box.bottom - view.top - 1)).toBeGreaterThan(10);
+it("draws the view first when the kept row reaches one pixel into the view's top", async () => {
+  expect(await pastFocused((box, view) => box.bottom - view.top - 1)).toBeLessThan(5);
 });
 
 it("draws the view first when the kept row starts exactly at the view's bottom", async () => {
   expect(await pastFocused((box, view) => box.top - view.bottom - 16)).toBeLessThan(5);
 });
 
-it("keeps the drawn band when the kept row starts one pixel inside the view's bottom", async () => {
-  expect(await pastFocused((box, view) => box.top - view.bottom - 15)).toBeGreaterThan(10);
+it("draws the view first when the kept row starts one pixel inside the view's bottom", async () => {
+  expect(await pastFocused((box, view) => box.top - view.bottom - 15)).toBeLessThan(5);
 });
 
 it("draws a reader's scroll that leaves a drawn row in view as the view first, then the overscan", async () => {

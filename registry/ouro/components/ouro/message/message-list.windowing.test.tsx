@@ -40,12 +40,14 @@ interface Item {
 }
 
 /** Messages `from` to `from + count - 1`; with `varied`, of five lengths, else all one line. */
-const conversation = (count: number, from = 0, varied = false): Item[] =>
+const conversation = (count: number, from = 0, varied = false, wordsPerLine = 4): Item[] =>
   Array.from({ length: count }, (_, offset) => {
     const id = from + offset;
     const lines = varied ? ((id % 5) + 5) % 5 : 0;
-    return { id, text: `Message ${id}${" more words in this message".repeat(lines * 4)}` };
+    return { id, text: `Message ${id}${" more words in this message".repeat(lines * wordsPerLine)}` };
   });
+
+const fittingConversation = (count: number, from = 0): Item[] => conversation(count, from, true, 2);
 
 function Chat({
   items,
@@ -402,6 +404,13 @@ describe("MessageList windowing", () => {
     } finally {
       host.remove();
     }
+  });
+
+  it("keeps the varied conversation fixture at five heights that each fit the view", async () => {
+    const { scroller } = await render(<Chat items={fittingConversation(5, 995)} />);
+    const heights = messages(scroller).map((message) => message.getBoundingClientRect().height);
+    expect(new Set(heights).size).toBe(5);
+    expect(Math.max(...heights)).toBeLessThan(scroller.clientHeight - 2 * 16);
   });
 
   it("draws only the messages near the view of a long conversation, in a list as tall as all of them", async () => {
@@ -3128,7 +3137,7 @@ describe("MessageList windowing", () => {
     const cache = new Map<string, number>();
     const first = await render(list(cache));
     // Scrolled through, so every row has been drawn and measured once.
-    for (let top = first.scroller.scrollHeight; top > 0; top -= 1200) await scrollTo(first.scroller, top);
+    for (let top = first.scroller.scrollHeight; top > 0; top -= first.scroller.clientHeight) await scrollTo(first.scroller, top);
     await scrollTo(first.scroller, 0);
     const known = first.scroller.scrollHeight;
     expect(cache.size).toBeGreaterThan(300);
@@ -3426,7 +3435,7 @@ describe("MessageList windowing", () => {
 
   it("jumps to the newest message from far up, and follows new messages again", async () => {
     const actions = createRef<MessageListActions>();
-    let items = conversation(1000, 0, true);
+    let items = fittingConversation(1000);
     const { scroller, rerender } = await render(<Chat items={items} actionsRef={actions} />);
     await scrollTo(scroller, 0);
     await act(async () => actions.current!.jumpToNewest());
@@ -3456,6 +3465,67 @@ describe("MessageList windowing", () => {
     await settle(scroller);
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
     expect(document.activeElement).toBe(document.getElementById("m1000"));
+  });
+
+  it("aligns the newest row after a far jump with fractional content height", async () => {
+    const actions = createRef<MessageListActions>();
+    const { scroller } = await render(<Chat items={fittingConversation(1000)} actionsRef={actions} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    content.style.paddingTop = "16.9375px";
+    await settle(scroller);
+    await scrollTo(scroller, 0);
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    const newest = document.getElementById("m999")!.getBoundingClientRect();
+    expect(newest.bottom).toBeCloseTo(scroller.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom), 0);
+  });
+
+  it.each([40.25, 40.5, 40.75])("aligns a far jump with rows of %s pixels", async (height) => {
+    const actions = createRef<MessageListActions>();
+    const { host, scroller } = await render(
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions} springy={false}>
+        {Array.from({ length: 101 }, (_, index) => (
+          <article key={index} id={`fraction-${index}`} data-ouro-message-list-item="" style={{ height, flexShrink: 0 }}>
+            Message {index}
+          </article>
+        ))}
+      </MessageList>,
+    );
+    await scrollTo(scroller, 0);
+    await act(async () => actions.current!.jumpToNewest());
+    await settle(scroller);
+    const newest = host.querySelector<HTMLElement>("#fraction-100")!.getBoundingClientRect();
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    expect(newest.bottom).toBeCloseTo(scroller.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom), 2);
+  });
+
+  it("restores the first row's margin when leaving a fractional-height end", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(
+      <MessageList label="Conversation" style={{ height: 300 }} windowing={false} springy={false}>
+        {Array.from({ length: 13 }, (_, index) => (
+          <article key={index} data-ouro-message-list-item="" style={{ height: 41.5, flexShrink: 0, marginTop: index === 0 ? 3 : 0 }}>
+            Message {index}
+          </article>
+        ))}
+      </MessageList>,
+    ));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const first = scroller.querySelector<HTMLElement>("article")!;
+    expect(parseFloat(first.style.marginTop)).toBeGreaterThan(3);
+    await scrollTo(scroller, 100);
+    expect(first.style.marginTop).toBe("3px");
+    await scrollTo(scroller, scroller.scrollHeight);
+    await expect.poll(() => parseFloat(first.style.marginTop)).toBeGreaterThan(3);
+    first.style.setProperty("margin-top", "9px", "important");
+    await scrollTo(scroller, 100);
+    expect(first.style.marginTop).toBe("9px");
+    expect(first.style.getPropertyPriority("margin-top")).toBe("important");
   });
 
   it("reveals a message that is not drawn, by its id, in the middle of the view, and focuses it when asked", async () => {
@@ -3775,7 +3845,7 @@ describe("MessageList windowing", () => {
   });
 
   it("moves focus to the first message with Home and back to the newest with End, drawing the message it reaches", async () => {
-    const { scroller } = await render(<Chat items={conversation(1000, 0, true)} first={<p>The start of your conversation with Ouro.</p>} />);
+    const { scroller } = await render(<Chat items={fittingConversation(1000)} first={<p>The start of your conversation with Ouro.</p>} />);
     await act(async () => document.getElementById("m999")!.focus());
     await userEvent.keyboard("{Home}");
     await settle(scroller);
@@ -3801,7 +3871,7 @@ describe("MessageList windowing", () => {
   });
 
   it("walks up past the messages first drawn with the Up arrow, each one drawn and shown as focus reaches it", async () => {
-    const { scroller } = await render(<Chat items={conversation(400, 0, true)} />);
+    const { scroller } = await render(<Chat items={fittingConversation(400)} />);
     await act(async () => document.getElementById("m399")!.focus());
     for (let step = 1; step <= 40; step++) {
       await userEvent.keyboard("{ArrowUp}");
@@ -3941,7 +4011,7 @@ describe("MessageList windowing", () => {
     mounted.push(panel);
     const root = createRoot(panel);
     roots.push(root);
-    await act(async () => root.render(<Chat items={conversation(500, 0, true)} />));
+    await act(async () => root.render(<Chat items={fittingConversation(500)} />));
     const scroller = panel.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await act(async () => void scroller.dispatchEvent(new Event("scroll")));
     expect(messages(scroller).length).toBeLessThan(40);
