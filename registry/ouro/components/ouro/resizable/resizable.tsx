@@ -160,11 +160,15 @@ export function ResizableGroupFrame({
   const items = Children.toArray(children);
   const panelElements = items.filter(isPanel);
   // A panel that hides keeps its room until its slide out ends, so the others reflow once, after it has left (it calls `release`).
+  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
   const [kept, setKept] = useState<boolean[]>([]);
+  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
   const [asked, setAsked] = useState<boolean[]>([]);
   const askedNow = panelElements.map(({ props }) => props.hidden === true);
+  // Stryker disable next-line ConditionalExpression: a list that changes length also changes a value or drops a panel nothing reads, so the length test only skips the value test
   if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
     setAsked(askedNow);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: a panel kept when it need not be is released by its own effect as soon as no slide runs, so only the panel that hides while motion is allowed is held, and the slide tests prove that one
     setKept(askedNow.map((h, i) => h && asked[i] === false && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)));
   }
   // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference

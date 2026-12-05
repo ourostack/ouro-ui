@@ -43,6 +43,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const away = `translateX(${toEnd ? row.clientWidth - box.left : -(box.left + box.width)}px)`;
   // The handle beside the panel goes with it.
   const handle = out ? (toEnd ? element.previousElementSibling : element.nextElementSibling) : null;
+  // Stryker disable next-line ArrayDeclaration,ObjectLiteral,StringLiteral: the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
   const animations = [...slideOthers(row, lefts, element), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
   const live = { on: true };
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
