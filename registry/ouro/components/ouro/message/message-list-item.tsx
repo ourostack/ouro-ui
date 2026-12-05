@@ -35,6 +35,8 @@ const focusRing = "outline-ring outline-offset-2 focus-visible:outline-2 focus-v
  * thinking step or a tool call: give it a `role`, and an `author` only for the kind of item a
  * screen reader should hear.
  *
+ * Use `Message` instead for a reply that needs its own bubble, avatar or action bar.
+ *
  * @group Chat
  * @see https://ui.ouroboros.bot/docs/message-list
  *
