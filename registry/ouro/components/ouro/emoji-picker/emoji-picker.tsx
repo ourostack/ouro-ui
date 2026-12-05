@@ -950,7 +950,8 @@ function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving, 
     const headings = headingRefs.current.slice(0, sections.length).map((heading) => heading!);
     const measure = () => {
       // Bounding rectangles follow the opening popover's scale; computed heights do not.
-      const heights = headings.map((heading) => {
+      const heights = headings.map((heading, i) => {
+        if (!heading) console.error(`PROBE heading ${i} missing: sections=${sections.length} refs=${headingRefs.current.length} labels=${sections.map((x) => x.label).join('|')} connected=${headingRefs.current.map((h) => h?.isConnected)}`);
         const style = getComputedStyle(heading);
         const extra = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
         return parseFloat(style.height) + extra;
