@@ -804,7 +804,7 @@ describe("MessageList", () => {
     return seen;
   }
 
-  chromiumOnly("puts a stray back to the place a message moving to the end held, once, and lets the next stray there be, its hold spent", async () => {
+  chromiumOnly("puts a stray back to the place a message moving to the end held, and keeps the hold armed for a later stray right behind it (ourostack/ouro-ui#5247)", async () => {
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat items={items} />);
     // Scrolled by a write, not a wheel: a stray within INPUT_MS of the reader's input is theirs and stays, and a fast runner
@@ -822,9 +822,10 @@ describe("MessageList", () => {
       Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 4);
       scroller.dispatchEvent(new Event("scroll"));
     });
-    // Correcting a stray lets the hold go, as any other move does: a second one so close after is the reader's or the browser's,
-    // and stays where it left the list.
-    expect(scroller.scrollTop).toBe(heldAt - 4);
+    // Correcting a stray is the hold's own write still arriving, not the reader ending the hold, so a later stray close
+    // behind it (standing in for a growth, or the rest of a write WebKit split across more than one event) is still
+    // put back too, not left where a spent hold would leave it.
+    expect(scroller.scrollTop).toBe(heldAt);
   });
 
   chromiumOnly.each([
