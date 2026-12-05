@@ -1,0 +1,1 @@
+- Changed: Dialog, Popover, Command and Combobox load the sheet's code on a dynamic import, once a window could draw a sheet, so an app that splits its bundle can leave the sheet out of its first load.

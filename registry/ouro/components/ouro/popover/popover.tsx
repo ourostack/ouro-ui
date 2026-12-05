@@ -10,7 +10,7 @@ import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
-import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import {
   PopoverClose,
   PopoverDescription,
@@ -287,7 +287,8 @@ export function Popover(props: PopoverProps): JSX.Element {
   const isOpenNow = controlled ? open : ownOpen;
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
 
-  const asSheet = useSheetPresentation(presentation);
+  const { sheet, asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const SheetFrame = sheet?.SheetFrame;
   const hasHeader = !hideTitle || description !== undefined;
   const hasDescriptionRow = !hideTitle && description !== undefined;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -382,7 +383,7 @@ export function Popover(props: PopoverProps): JSX.Element {
           </PopoverPopupUnchecked>
         </PopoverPositionerUnchecked>
       </PopoverPortal>
-      {asSheet && (
+      {asSheet && SheetFrame && (
         <SheetFrame
           title={title}
           hideTitle={hideTitle}
