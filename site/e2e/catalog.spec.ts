@@ -266,7 +266,9 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // Raised docs by exactly the measured remainder, 64,100 to 64,224 gzip bytes (docs demo page; main measured 64,098): the eight components'
 // arrival fades (QueueDock, PermissionPrompt, PlanApproval, Alert, AttentionCard, ConversationFind, PreviewBar, PaneHeader) are part of the
 // experience, and all share one ouro-arrive class in ouro-base, which already saved 94 bytes of the 318 the separate strings cost.
-const CSS_CEILINGS = { voyage: 63200, docs: 64304, docsPage: 43900, docsShell: 32700 } as const;
+// Raised docs to 64,352 with side sheets' column motion (#5278, CI run 47541309252: 75 gzip bytes over main's 64,277): the column
+// duration and ease tokens, and the left and right sheets' rules that read them.
+const CSS_CEILINGS = { voyage: 63200, docs: 64352, docsPage: 43900, docsShell: 32700 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
