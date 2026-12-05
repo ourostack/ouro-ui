@@ -330,10 +330,19 @@ function createWatch(hooks: Hooks): LayoutWatch {
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
     const named = new Map([...after.keys()].map((element) => [describe(element), element]));
-    const inside = (element: Element) => phase === "panel-toggle" && intended !== undefined && intended.contains(element);
+    const panelBefore = intended && before.get(intended);
+    const panelAfter = intended && after.get(intended);
+    const panelDh = panelBefore && panelAfter ? panelAfter.height - panelBefore.height : 0;
+    // The panel's own subtree, the elements that wrap it (they grow with it) and the ones after it that its height pushes down are the toggle working.
+    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+      if (phase !== "panel-toggle" || intended === undefined) return false;
+      if (intended.contains(element) || element.contains(intended)) return true;
+      const follows = Boolean(intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return follows && Math.abs(dx) < 1 && Math.abs(dw) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1;
+    };
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
       const element = named.get(move.element);
-      if (!element || inside(element)) continue;
+      if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
