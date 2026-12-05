@@ -56,7 +56,8 @@ const items = [
 ];
 
 async function settled(element: Element) {
-  await expect.poll(() => element.getAnimations({ subtree: true }).length).toBe(0);
+  await expect.poll(() => element.getAnimations({ subtree: true }).length +
+    (element.closest('[data-ouro="segmented-control"]')?.querySelectorAll("[data-ouro-settling]").length ?? 0)).toBe(0);
 }
 
 describe("SegmentedControl", () => {
@@ -413,7 +414,9 @@ describe("SegmentedControl", () => {
 
   it("gives every segment the same width", async () => {
     const { segments } = await render(
-      <SegmentedControl label="View" items={[{ value: "a", label: "A" }, { value: "b", label: "A much longer label" }]} />,
+      <div style={{ width: 640 }}>
+        <SegmentedControl label="View" items={[{ value: "a", label: "A" }, { value: "b", label: "A much longer label" }]} />
+      </div>,
     );
     const [a, b] = segments.map((segment) => segment.getBoundingClientRect().width);
     expect(Math.abs(a! - b!)).toBeLessThan(1);
@@ -498,19 +501,9 @@ describe("SegmentedControl", () => {
     const offset = (segment: HTMLElement) => Math.round(thumb.getBoundingClientRect().left - segment.getBoundingClientRect().left) + 0;
     // Within a pixel: the thumb's width is a fraction of the track, and WebKit rounds it.
     expect(Math.abs(offset(r.segments[0]!))).toBeLessThanOrEqual(1);
-    // The thumb's edges follow the pressed segment (CSS anchor positioning), so its sides slide.
-    let slideStarted = false;
-    const record = (event: TransitionEvent) => {
-      if (event.target === thumb && /^(left|right)$/.test(event.propertyName)) slideStarted = true;
-    };
-    thumb.addEventListener("transitionrun", record);
-    try {
-      await userEvent.click(r.segments[2]!);
-      await settled(thumb);
-      await expect.poll(() => slideStarted).toBe(true);
-    } finally {
-      thumb.removeEventListener("transitionrun", record);
-    }
+    // The spring owns both edges until it rests, then CSS anchors own them again.
+    await act(() => r.segments[2]!.click());
+    expect(thumb.parentElement!.hasAttribute("data-ouro-settling")).toBe(true);
     await settled(thumb);
     expect(Math.abs(offset(r.segments[2]!))).toBeLessThanOrEqual(1);
     expect(Math.abs(thumb.getBoundingClientRect().width - r.segments[2]!.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
@@ -615,19 +608,21 @@ describe("SegmentedControl", () => {
     }
   });
 
-  it("slides the thumb on the ease-in-out token, and moves it at once on an arrow key", async () => {
+  it("springs the thumb, and moves it at once on an arrow key", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const style = () => getComputedStyle(r.thumb);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
-    expect(style().transitionDuration).toBe("0.2s, 0.2s, 0.15s");
-    expect(style().transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1), cubic-bezier(0.77, 0, 0.175, 1), ease");
+    expect(style().transitionProperty).toBe("opacity");
     r.segments[0]!.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(true);
     expect(style().transitionProperty).toBe("none");
-    await userEvent.click(r.segments[2]!);
+    await act(() => {
+      r.segments[2]!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      r.segments[2]!.click();
+    });
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(false);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
+    expect(r.thumb.parentElement!.hasAttribute("data-ouro-settling")).toBe(true);
+    expect(style().transitionProperty).toBe("opacity");
   });
 
   it("moves the thumb without a transition under reduced motion", async () => {
