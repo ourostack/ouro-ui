@@ -75,6 +75,24 @@ const appPackages = new Set(["react", "react-dom"]);
 const companions: Record<string, string[]> = { "@storybook/react-vite": ["storybook"] };
 
 /**
+ * Animation and gesture libraries no shipped item may depend on (MC-16 in ouro-ui-core's standard/hx/motion-craft.md): Ouro's
+ * motion is CSS transitions on the theme's tokens, and its gesture settles are lib/ouro/spring.ts and lib/ouro/use-drag.ts, so a
+ * library added to make motion pass is a dependency every app pays for. A scope (`@react-spring/`) covers each package in it.
+ */
+export const animationLibraries = [
+  "motion", "framer-motion", "@motionone/", "gsap", "@gsap/", "react-spring", "@react-spring/", "animejs", "popmotion", "@formkit/auto-animate",
+  "react-transition-group", "react-motion", "velocity-animate", "@use-gesture/", "lottie-web", "lottie-react", "@lottiefiles/", "@rive-app/", "theatre", "@theatre/",
+];
+
+/** The animation or gesture libraries (`animationLibraries`) among an item's dependencies, as the item names them. */
+export function animationDependencies(item: { dependencies?: string[] | undefined }): string[] {
+  return (item.dependencies ?? []).filter((dependency) => {
+    const name = dependency.replace(/(?<=.)@[^@/]*$/, "");
+    return animationLibraries.some((library) => (library.endsWith("/") ? name.startsWith(library) : name === library));
+  });
+}
+
+/**
  * The files an app adds to run the shipped tests and specs, exactly as the ouro-testing
  * docs message prints them. test/install-fixture-tests holds these files verbatim (the registry
  * test checks), so the install test proves the docs work.
