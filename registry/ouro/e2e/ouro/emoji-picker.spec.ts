@@ -62,6 +62,8 @@ test.describe("by touch on a phone", () => {
 
   test("the sheet's search field, panel and top stay put on every frame as a search starts and narrows", async ({ page }) => {
     await openStory(page, "chat-emojipicker--reactions");
+    // The sheet's code loads once the page is up; a tap before it arrives opens the popover form, which stays until it closes.
+    await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Add a reaction" }).tap();
     const sheet = page.getByRole("dialog", { name: "Add a reaction" });
     const searchbox = sheet.getByRole("searchbox", { name: "Search emoji" });

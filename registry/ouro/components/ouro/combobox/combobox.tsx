@@ -597,6 +597,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   // in keeps its popup until it loses focus, so the code arriving never swaps the input from under the person typing.
   const phone = usePickerSheet();
   const custom = allowCustomValue && !multiple;
+  // Stryker disable next-line BooleanLiteral: only a phone's custom field, never focused, differs, and mutation's Chromium project cannot be a phone; combobox.custom-unfocused.touch.test.tsx holds it.
   const [typing, setTyping] = useState(false);
   const sheet = useLatchedSheet(phone, custom && typing).asSheet;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
