@@ -21,6 +21,23 @@ const registry = buildRegistry(root);
 const item = (name) => registry.items.find((entry) => entry.name === name);
 const repo = (name) => `ourostack/ouro-ui/${name}`;
 
+test("test items and ouro-testing use the repository's tested dev dependency versions", () => {
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const tested = { ...pkg.dependencies, ...pkg.devDependencies };
+  let seen = 0;
+  for (const entry of registry.items.filter((entry) => entry.name.endsWith("-tests") || entry.name === "ouro-testing")) {
+    for (const spec of entry.devDependencies ?? []) {
+      const separator = spec.indexOf("@", 1);
+      assert.notEqual(separator, -1, `${entry.name}: ${spec} has no version`);
+      const name = spec.slice(0, separator);
+      assert.ok(tested[name], `${entry.name}: ${name} is not tested by this repository`);
+      assert.equal(spec, `${name}@${tested[name]}`, `${entry.name}: ${name} differs from package.json`);
+      seen++;
+    }
+  }
+  assert.ok(seen > 0);
+});
+
 test("the committed registry.json is up to date", () => {
   const result = run("--check");
   assert.equal(result.status, 0, result.stderr);
