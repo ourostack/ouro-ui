@@ -1,0 +1,1 @@
+- Sheet asks for its own compositing layer only while it is dragged, and X-ray's outlines ask for none, so neither holds a layer once it rests (Ouro Feel's new resting-layer check, feel/README.md#resting-layers).
