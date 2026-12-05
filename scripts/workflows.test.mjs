@@ -1241,6 +1241,15 @@ test("Pages names GitHub's newest release before it builds, whatever main's pack
   assert.ok(pages.indexOf("scripts/namespace.sh _site/r") > set, "and before the namespace builds");
 });
 
+test("Pages builds the site, Storybook and the namespace side by side, and fails when any of them does", () => {
+  const script = stepScript(workflow("pages.yml"), "Build the site, Storybook and the namespace together");
+  assert.match(script, /pnpm build-storybook --output-dir _site\/storybook &/);
+  assert.match(script, /scripts\/namespace\.sh _site\/r &/);
+  assert.match(script, /wait "\$storybook" \|\| status=1/);
+  assert.match(script, /wait "\$namespace" \|\| status=1/);
+  assert.match(script, /exit "\$status"/);
+});
+
 test("Pages writes core's newest release into the Platforms pages before it builds, and keeps main's copies when GitHub cannot be read", () => {
   const pages = workflow("pages.yml");
   const write = pages.indexOf("node scripts/platform-versions.mjs --write || code=$?");
@@ -3276,9 +3285,9 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
-  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 58\n *else\n +node scripts\/design-pages\.mjs --full 6/);
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 58/);
-  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 58/);
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 116\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 116/);
+  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 116/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
