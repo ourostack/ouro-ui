@@ -100,6 +100,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   const boxRef = useRef<Box | null>(null);
   const wasHidden = useRef(hidden);
   const lefts = useRef<Map<Element, number>>(new Map());
+  const left = useRef(onLeft);
+  useLayoutEffect(() => {
+    left.current = onLeft;
+  });
   if (seen !== hidden) {
     setSeen(hidden);
     setLeaving(hidden && box !== null && !reduced() && !!panel.current?.getClientRects().length);
@@ -117,7 +121,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The group lays the others out in the same commit that drops the slide, so no frame shows the panel back in place.
         setLeaving(false);
-        onLeft?.();
+        left.current?.();
       });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
   }, [hidden, leaving, panel, duration, ease]);
