@@ -1,0 +1,1 @@
+- New: Ouro Feel's chrome measures report pane edges, nested surfaces, label grouping, elevation, generic titles and badge placement from [the story-wide run](test/feel-chrome-craft.test.tsx "verify:testExists(test/feel-chrome-craft.test.tsx::chrome measures prove they can fail > reads every measure as 0 on a clean page)").

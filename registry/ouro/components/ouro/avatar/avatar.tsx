@@ -29,7 +29,8 @@ export type AvatarPresence = "available" | "busy" | "away" | "do-not-disturb" | 
 
 /**
  * Avatar's shapes: a squircle for a person, a squircle with a second edge behind it for a team,
- * a channel, an app or a bot, and a less-rounded app tile for an AI agent.
+ * a channel, an app or a bot, and a less-rounded app tile for an AI agent, never with human presence.
+ * @claim "never with human presence" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar shapes and icons > does not give an agent a human presence indicator, and names the fix)
  */
 export type AvatarShape = "circle" | "square" | "agent";
 
@@ -111,9 +112,10 @@ export interface AvatarOwnProps {
   /**
    * `"circle"` for a person (a squircle), `"square"` for a team, a channel, an app or a bot (a
    * squircle with a second edge peeking out behind it, and no presence dot), `"agent"` for an AI
-   * agent (a less-rounded tile, white in light mode, with the glyph in its own color and a
-   * presence dot). The initials, icon or picture fill the shape, centered. @default "circle"
-   * @claim "a presence dot" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar shapes and icons > shows no presence on a square, and names the fix)
+   * agent (a less-rounded tile, white in light mode, with the glyph in its own color and no
+   * presence indicator). The initials, icon or picture fill the shape, centered. @default "circle"
+   * @claim "no presence dot" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar shapes and icons > shows no presence on a square, and names the fix)
+   * @claim "no presence indicator" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar shapes and icons > does not give an agent a human presence indicator, and names the fix)
    */
   shape?: AvatarShape | (string & { 'Use "circle", "square" or "agent"; rounded is "square", hexagon is "agent", a group chat is members': never }) | undefined;
   /**
@@ -670,7 +672,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const agent = group ? undefined : oneOf(agentKinds, agentProp);
   const color = oneOf(colors, colorProp);
   // A team has no presence: a square draws no dot and says none; nor does a group.
-  const presence = shape === "square" || group ? undefined : oneOf(presences, presenceProp);
+  const presence = shape === "square" || shape === "agent" || group ? undefined : oneOf(presences, presenceProp);
   const image = useImageStatus(src);
   useAppearanceClassNameCheck(
     "Avatar",
@@ -713,8 +715,11 @@ export function Avatar(props: AvatarProps): JSX.Element {
             ],
           misnamedMembers !== undefined && [`${misnamedMembers} is not a prop; a group chat's people are members`, '<Avatar name="Crew" members={[{ name: "Ana Lind", src: ana }]} />'],
           !group &&
-            shape === "square" &&
-            presenceProp !== undefined && ["a team shows no presence, so a square draws no dot", `<Avatar name="${name}" shape="square" />`],
+            (shape === "square" || shape === "agent") &&
+            presenceProp !== undefined && [
+              shape === "square" ? "a team shows no presence, so a square draws no dot" : "an agent has no human presence indicator",
+              `<Avatar name="${name}" shape="${shape}" />`,
+            ],
           colorProp !== undefined &&
             !oneOf(colors, colorProp) && [`color="${String(colorProp)}" is not a color; use "colorful", "brand", "neutral"`, '<Avatar color="colorful">'],
           group &&
@@ -726,6 +731,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
             ],
           presenceProp !== undefined &&
             shape !== "square" &&
+            shape !== "agent" &&
             !presence && [
               `presence="${String(presenceProp)}" is not a presence; use ${presences.map((value) => `"${value}"`).join(", ")}`,
               '<Avatar presence="do-not-disturb" presenceLabel="Do not disturb">',
