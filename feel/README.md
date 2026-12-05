@@ -122,6 +122,13 @@ node feel/critic/critic.mts recording.mov --every 2 --out critic --note "what th
 
 It frames a video with `ffmpeg`, and asks the model through the Copilot CLI, or through `--cmd`, a shell command that reads the prompt on stdin and the image paths from `OURO_FEEL_CRITIC_IMAGES`. A recording may show real data, so keep its output out of any repository: use made-up data for what you commit. The exit code says what happened: clean, findings, bad input or incomplete.
 
+## Gestures
+
+The gesture check ([`checks/gesture.ts`](checks/gesture.ts)) holds MC-06 in Ouro UI core's [motion standard](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/motion-craft.md) on every surface whose `touch-action` takes a drag, closed and with each overlay open.[^gesture-sweep] It drives touch pointer events one move a frame and reads the part that moved with the finger: a slow 24px drag that then holds still must stop within two frames (`chase`), some direction must follow the finger at 0.9 or better (`notOneToOne`), a grab two frames into the settle must hold it where it shows (`catchJump`), and a quick flick must not turn back on its first frames (`dropsVelocity`).[^gesture] The events are dispatched in the page, so it judges Chromium and WebKit alike, with no list of known findings ([`test/feel-gesture.test.tsx`](../test/feel-gesture.test.tsx)).[^gesture-sweep]
+
+[^gesture-sweep]: test:test/feel-gesture.test.tsx::gestures in every story > $id follows the finger and keeps its speed when let go verify:testExists(test/feel-gesture.test.tsx::gestures in every story > $id follows the finger and keeps its speed when let go) verify:fileLine(scripts/shard.mjs, /"test\/feel-gesture\.test\.tsx",/)
+[^gesture]: test:test/feel-gesture.test.tsx::gestures prove they can fail > reads every measure as 0 on a card that follows the finger and springs back from where it is, at its speed verify:testExists(test/feel-gesture.test.tsx::gestures prove they can fail > finds a card that eases after the finger, a transition left on while it drags) verify:testExists(test/feel-gesture.test.tsx::gestures prove they can fail > finds a card that moves half as far as the finger) verify:testExists(test/feel-gesture.test.tsx::gestures prove they can fail > finds a card that jumps back to rest when caught mid-settle) verify:testExists(test/feel-gesture.test.tsx::gestures prove they can fail > finds a card that settles from rest, throwing the finger's speed away)
+
 ## Running it
 
 The runner builds what it needs, opens the page, and writes `feel-report.json`, `feel-report.md`, `feel-report.html` and a picture of the page at the end of a run to `.tmp/feel/report/`.

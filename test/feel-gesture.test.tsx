@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
+import { measureGestures, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
+import { sliced } from "./slice.ts";
+import { cleanupStories, closeOverlay, openOverlay, openPopup, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
+import type { StoryEntry } from "./stories.tsx";
+
+// Ouro Feel's gesture check (MC-06): every surface a finger drags follows it 1:1 with no chase, holds where it shows when caught
+// mid-settle, and keeps the finger's speed when let go (feel/checks/gesture.ts). It reads 0 in every story, with no list of
+// known findings.
+
+const lines = (reports: GestureReport[], state: string) =>
+  reports.flatMap((report) => report.findings.map((finding) => `${state}: ${finding.measure} ${finding.direction} ${JSON.stringify(finding.measurements)} on ${finding.surface}`));
+
+async function gesturesOf({ id, Story, parameters }: StoryEntry): Promise<string[]> {
+  const host = await renderStory(Story);
+  await settle();
+  const problems = lines(await measureGestures(), "closed");
+  await settle();
+  for (const opener of overlayOpeners(id, host, parameters)) {
+    if (!opener.trigger?.isConnected && opener.trigger !== undefined) continue;
+    const popup = await openOverlay(opener);
+    const scope = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
+    problems.push(...lines(await measureGestures(scope), `"${opener.name}" open`));
+    // A drag may have closed the overlay already (a sheet flicked down).
+    if (openPopup()) await closeOverlay();
+    else await settle();
+  }
+  return problems;
+}
+
+describe("gestures in every story", () => {
+  beforeEach(async () => {
+    await page.viewport(1280, 800);
+  });
+  afterEach(cleanupStories);
+
+  it.each(sliced(selectedStories, "feel: gestures"))("$id follows the finger and keeps its speed when let go", async (entry) => {
+    expect((await gesturesOf(entry)).join("\n")).toBe("");
+  });
+});
+
+/** How a made-up drag surface goes wrong, or `clean` when it does not. */
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest";
+
+/**
+ * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
+ * except for its one fault.
+ */
+function mountSurface(fault: Fault): HTMLElement {
+  const surface = document.createElement("div");
+  surface.dataset["ouro"] = "feel-fixture";
+  surface.style.cssText = "position:fixed;left:200px;top:200px;width:240px;height:120px;touch-action:pan-y";
+  const card = document.createElement("div");
+  card.textContent = "Card";
+  card.style.cssText = `width:240px;height:120px;background:#ddd;${fault === "chase" ? "transition:transform 120ms ease-out;" : ""}`;
+  surface.append(card);
+  document.body.append(surface);
+
+  const stiffness = (2 * Math.PI / 0.4) ** 2;
+  let offset = 0;
+  let velocity = 0;
+  let spring = 0;
+  let grab: { x: number; from: number } | null = null;
+  let samples: { t: number; x: number }[] = [];
+  const draw = () => (card.style.transform = `translateX(${offset}px)`);
+  const settle = (last: number) => (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    velocity += (-stiffness * offset - 2 * Math.sqrt(stiffness) * velocity) * dt;
+    offset += velocity * dt;
+    if (Math.abs(offset) < 0.1 && Math.abs(velocity) < 1) {
+      offset = 0;
+      draw();
+      return;
+    }
+    draw();
+    spring = requestAnimationFrame(settle(now));
+  };
+  surface.addEventListener("pointerdown", (event) => {
+    cancelAnimationFrame(spring);
+    if (fault === "jumpOnCatch") offset = 0;
+    draw();
+    grab = { x: event.clientX, from: offset };
+    samples = [{ t: event.timeStamp, x: event.clientX }];
+  });
+  surface.addEventListener("pointermove", (event) => {
+    if (!grab) return;
+    offset = grab.from + (event.clientX - grab.x) * (fault === "half" ? 0.5 : 1);
+    samples.push({ t: event.timeStamp, x: event.clientX });
+    draw();
+  });
+  surface.addEventListener("pointerup", (event) => {
+    if (!grab) return;
+    grab = null;
+    const recent = samples.filter((sample) => event.timeStamp - sample.t <= 100);
+    const first = recent[0];
+    const last = recent.at(-1);
+    velocity = fault !== "settleFromRest" && first && last && last.t > first.t ? ((last.x - first.x) / (last.t - first.t)) * 1000 : 0;
+    spring = requestAnimationFrame(settle(performance.now()));
+  });
+  return surface;
+}
+
+const measures = (reports: GestureReport[]) => {
+  const counts: Record<GestureMeasure, number> = { chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 };
+  for (const finding of reports.flatMap((report) => report.findings)) counts[finding.measure]++;
+  return counts;
+};
+
+describe("gestures prove they can fail", () => {
+  beforeEach(async () => {
+    await page.viewport(1280, 800);
+  });
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("reads every measure as 0 on a card that follows the finger and springs back from where it is, at its speed", async () => {
+    mountSurface("clean");
+    const reports = await measureGestures();
+    expect(reports.map((report) => report.measured)).toEqual([true]);
+    expect(measures(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+  });
+
+  it("finds a card that eases after the finger, a transition left on while it drags", async () => {
+    mountSurface("chase");
+    expect(measures(await measureGestures()).chase).toBeGreaterThan(0);
+  });
+
+  it("finds a card that moves half as far as the finger", async () => {
+    mountSurface("half");
+    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 1, catchJump: 0, dropsVelocity: 0 });
+  });
+
+  it("finds a card that jumps back to rest when caught mid-settle", async () => {
+    mountSurface("jumpOnCatch");
+    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 2, dropsVelocity: 0 });
+  });
+
+  it("finds a card that settles from rest, throwing the finger's speed away", async () => {
+    mountSurface("settleFromRest");
+    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
+  });
+
+  it("judges no catch and no speed where motion is reduced, whose settle is immediate, but still the 1:1", async () => {
+    const reduced = document.createElement("div");
+    reduced.dataset["motion"] = "reduced";
+    reduced.style.display = "contents";
+    document.body.append(reduced);
+    reduced.append(mountSurface("settleFromRest"));
+    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+    reduced.replaceChildren(mountSurface("half"));
+    expect(measures(await measureGestures()).notOneToOne).toBe(1);
+  });
+
+  it("leaves out a surface that nothing under the finger follows, and a scroller that takes both pans", async () => {
+    const still = document.createElement("div");
+    still.dataset["ouro"] = "feel-fixture";
+    still.style.cssText = "position:fixed;left:20px;top:20px;width:100px;height:40px;touch-action:pan-y";
+    const pans = document.createElement("div");
+    pans.dataset["ouro"] = "feel-fixture";
+    pans.style.cssText = "position:fixed;left:20px;top:100px;width:100px;height:40px;touch-action:pan-x pan-y";
+    document.body.append(still, pans);
+    expect((await measureGestures()).map((report) => report.measured)).toEqual([false]);
+  });
+});
