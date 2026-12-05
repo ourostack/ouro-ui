@@ -1,7 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
-import { MessageListItem } from "@/registry/ouro/components/ouro/message/message-list-item";
+import { MessageListRow } from "@/registry/ouro/components/ouro/message/message-list-row";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -38,16 +38,16 @@ function recordAnnouncements(live: HTMLElement): { spoken: string[]; stop: () =>
   return { spoken, stop: () => observer.disconnect() };
 }
 
-describe("MessageListItem", () => {
+describe("MessageListRow", () => {
   it("marks its root for MessageList, with the reader's own role and a streaming item busy", async () => {
     const { host } = await render(
       <MessageList label="Conversation" style={{ height: 300 }}>
-        <MessageListItem id="sent" role="user">
+        <MessageListRow id="sent" role="user">
           On my way.
-        </MessageListItem>
-        <MessageListItem id="thinking" role="assistant" streaming>
+        </MessageListRow>
+        <MessageListRow id="thinking" role="assistant" streaming>
           Looking that up…
-        </MessageListItem>
+        </MessageListRow>
       </MessageList>,
     );
     const sent = host.querySelector("#sent")!;
@@ -68,12 +68,12 @@ describe("MessageListItem", () => {
   it("carries no data-ouro-message-author when author is omitted, so MessageList tracks it without announcing it", async () => {
     const { host } = await render(
       <MessageList label="Conversation" style={{ height: 300 }}>
-        <MessageListItem id="reply" role="assistant" author="Ouro">
+        <MessageListRow id="reply" role="assistant" author="Ouro">
           See you at six.
-        </MessageListItem>
-        <MessageListItem id="tool" role="assistant">
+        </MessageListRow>
+        <MessageListRow id="tool" role="assistant">
           Checked the calendar.
-        </MessageListItem>
+        </MessageListRow>
       </MessageList>,
     );
     expect(host.querySelector("#reply [data-ouro-message-author]")?.textContent).toBe("Ouro");
@@ -84,12 +84,12 @@ describe("MessageListItem", () => {
   it("is announced once, by its author and text, only after streaming clears; an item with no author never is", async () => {
     const Turn = ({ thinkingDone, replyDone }: { thinkingDone: boolean; replyDone: boolean }) => (
       <MessageList label="Conversation" style={{ height: 300 }}>
-        <MessageListItem id="thinking" role="assistant" streaming={!thinkingDone}>
+        <MessageListRow id="thinking" role="assistant" streaming={!thinkingDone}>
           Looking that up…
-        </MessageListItem>
-        <MessageListItem id="reply" role="assistant" author="Ouro" streaming={!replyDone}>
+        </MessageListRow>
+        <MessageListRow id="reply" role="assistant" author="Ouro" streaming={!replyDone}>
           See you at six.
-        </MessageListItem>
+        </MessageListRow>
       </MessageList>
     );
     const { live, rerender } = await render(<Turn thinkingDone={false} replyDone={false} />);

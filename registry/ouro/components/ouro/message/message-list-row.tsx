@@ -5,15 +5,15 @@ import type { MessageRole } from "@/registry/ouro/components/ouro/message/messag
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useMessageListItem } from "@/registry/ouro/lib/ouro/message-list-item";
 
-/** `MessageListItem`'s own props; the rest are its root element's (`id`, `className`, ...). */
-export interface MessageListItemProps extends Omit<HTMLAttributes<HTMLElement>, "role"> {
+/** `MessageListRow`'s own props; the rest are its root element's (`id`, `className`, ...). */
+export interface MessageListRowProps extends Omit<HTMLAttributes<HTMLElement>, "role"> {
   /** Who it's from, as `Message`'s `role` and `MessageList`'s `data-role` take it. */
   role: MessageRole;
   /**
    * Read aloud once the item stops streaming, as `Message`'s own `name` is. Omit it for an item
    * `MessageList` should track for growth but never announce - a thinking step or a tool call,
    * say - instead of giving it a name nothing shows.
-   * @claim "track for growth but never announce" registry/ouro/components/ouro/message/message-list-item.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-item.test.tsx::MessageListItem > is announced once, by its author and text, only after streaming clears; an item with no author never is)
+   * @claim "track for growth but never announce" registry/ouro/components/ouro/message/message-list-row.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-row.test.tsx::MessageListRow > is announced once, by its author and text, only after streaming clears; an item with no author never is)
    */
   author?: string;
   /** Marked `aria-busy`, so `MessageList` tracks it without reading it back until it clears. */
@@ -43,21 +43,21 @@ const focusRing = "outline-ring outline-offset-2 focus-visible:outline-2 focus-v
  * @example
  * <MessageList label="Team chat" className="flex-1">
  *   {posts.map((post) => (
- *     <MessageListItem key={post.id} id={post.id} role={post.mine ? "user" : "assistant"} author={post.author}>
+ *     <MessageListRow key={post.id} id={post.id} role={post.mine ? "user" : "assistant"} author={post.author}>
  *       {post.text}
- *     </MessageListItem>
+ *     </MessageListRow>
  *   ))}
  * </MessageList>
  * @example
  * // A thinking step: tracked for growth, never read aloud (no `author`).
- * <MessageListItem role="assistant" streaming={thinking.streaming}>
+ * <MessageListRow role="assistant" streaming={thinking.streaming}>
  *   <ThinkingBlock>{thinking.text}</ThinkingBlock>
- * </MessageListItem>
- * @claim "carrying the list's own `tabindex`, `aria-posinset`," registry/ouro/components/ouro/message/message-list-item.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-item.test.tsx::MessageListItem > marks its root for MessageList, with the reader's own role and a streaming item busy)
- * @claim "an `author` only for the kind of item a" registry/ouro/components/ouro/message/message-list-item.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-item.test.tsx::MessageListItem > carries no data-ouro-message-author when author is omitted, so MessageList tracks it without announcing it)
- * @claim "announces it once, when `streaming` clears" registry/ouro/components/ouro/message/message-list-item.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-item.test.tsx::MessageListItem > is announced once, by its author and text, only after streaming clears; an item with no author never is)
+ * </MessageListRow>
+ * @claim "carrying the list's own `tabindex`, `aria-posinset`," registry/ouro/components/ouro/message/message-list-row.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-row.test.tsx::MessageListRow > marks its root for MessageList, with the reader's own role and a streaming item busy)
+ * @claim "an `author` only for the kind of item a" registry/ouro/components/ouro/message/message-list-row.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-row.test.tsx::MessageListRow > carries no data-ouro-message-author when author is omitted, so MessageList tracks it without announcing it)
+ * @claim "announces it once, when `streaming` clears" registry/ouro/components/ouro/message/message-list-row.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-row.test.tsx::MessageListRow > is announced once, by its author and text, only after streaming clears; an item with no author never is)
  */
-export function MessageListItem({ role, author, streaming, children, className, ...props }: MessageListItemProps): JSX.Element {
+export function MessageListRow({ role, author, streaming, children, className, ...props }: MessageListRowProps): JSX.Element {
   const item = useMessageListItem();
   return (
     <article data-ouro-message-list-item="" {...item} {...props} data-role={role} aria-busy={streaming || undefined} className={cn(focusRing, className)}>

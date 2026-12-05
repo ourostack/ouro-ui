@@ -1,11 +1,11 @@
 import { useEffect, useState, type JSX } from "react";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
-import { MessageListItem } from "@/registry/ouro/components/ouro/message/message-list-item";
+import { MessageListRow } from "@/registry/ouro/components/ouro/message/message-list-row";
 
-// The live demo at the top of docs/message-list-item/: a transcript an app builds itself, mixing MessageListItem (a
+// The live demo at the top of docs/message-list-row/: a transcript an app builds itself, mixing MessageListRow (a
 // thinking step and a tool call, both untracked for announcement) with a reply that gets an author and is announced once.
 
-export default function MessageListItemDemo(): JSX.Element {
+export default function MessageListRowDemo(): JSX.Element {
   const [stage, setStage] = useState<"thinking" | "tool" | "replying" | "done">("thinking");
   const [replyText, setReplyText] = useState("");
   const fullReply = "The dough needs about an hour, covered, somewhere warm.";
@@ -27,21 +27,21 @@ export default function MessageListItemDemo(): JSX.Element {
 
   return (
     <MessageList label="Conversation with Ouro" className="h-72">
-      <MessageListItem key="q" role="user" author="Ana Lind">
+      <MessageListRow key="q" role="user" author="Ana Lind">
         How long should the dough rest?
-      </MessageListItem>
-      <MessageListItem key="thinking" role="assistant" streaming={stage === "thinking"}>
+      </MessageListRow>
+      <MessageListRow key="thinking" role="assistant" streaming={stage === "thinking"}>
         Thinking: checking the recipe's proofing time…
-      </MessageListItem>
+      </MessageListRow>
       {(stage === "tool" || stage === "replying" || stage === "done") && (
-        <MessageListItem key="tool" role="assistant" streaming={stage === "tool"}>
+        <MessageListRow key="tool" role="assistant" streaming={stage === "tool"}>
           Tool call: lookup_recipe("sourdough proofing time")
-        </MessageListItem>
+        </MessageListRow>
       )}
       {(stage === "replying" || stage === "done") && (
-        <MessageListItem key="reply" role="assistant" author="Ouro" streaming={stage === "replying"}>
+        <MessageListRow key="reply" role="assistant" author="Ouro" streaming={stage === "replying"}>
           {replyText}
-        </MessageListItem>
+        </MessageListRow>
       )}
     </MessageList>
   );

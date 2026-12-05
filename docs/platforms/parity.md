@@ -94,7 +94,7 @@ Gap cells: 406.[^matrix]
 | [chart](https://ui.ouroboros.bot/docs/chart/) | `chart` | Not yet | Not yet | Not yet |
 | [message](https://ui.ouroboros.bot/docs/message/) | `message` | Not yet | `OuroMessage` | `OuroMessage` |
 | [message-list](https://ui.ouroboros.bot/docs/message-list/) | `message-list` | Not yet | `OuroMessageList` | `OuroMessageList` |
-| [message-list-item](https://ui.ouroboros.bot/docs/message-list-item/) | `message-list-item` | Not yet | Not yet | Not yet |
+| [message-list-row](https://ui.ouroboros.bot/docs/message-list-row/) | `message-list-row` | Not yet | Not yet | Not yet |
 | [attachment](https://ui.ouroboros.bot/docs/attachment/) | `attachment` | Not yet | Not yet | Not yet |
 | [thread-summary](https://ui.ouroboros.bot/docs/thread-summary/) | `thread-summary` | Not yet | Not yet | Not yet |
 | [checklist](https://ui.ouroboros.bot/docs/checklist/) | `checklist` | Not yet | Not yet | Not yet |
