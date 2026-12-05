@@ -1,0 +1,1 @@
+- Fixed: A code or reader scroll before the first hold [keeps its chosen place instead of re-centring the initial anchor](registry/ouro/components/ouro/message/message-list.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps a %s scroll chosen before the first hold instead of re-centering the initialAnchor)").
