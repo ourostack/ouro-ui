@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { createRoot, type Root } from "react-dom/client";
+import { TextField } from "../registry/ouro/components/ouro/text-field/text-field";
+import { tokenPx } from "../feel/probe/chrome/common";
 import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
 import { chromeChecks, measureChrome } from "../feel/probe/chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-grouping.ts";
@@ -72,6 +74,33 @@ describe("chrome check fixtures", () => {
       await act(async () => root.unmount());
       hosts.pop()!.remove();
     }
+  });
+
+  it("resolves the surface radius when the app never emits --radius-ouro-sm on :root", () => {
+    const root = document.documentElement;
+    root.style.setProperty("--radius", "10px");
+    root.style.setProperty("--radius-ouro-sm", "initial");
+    try {
+      expect(tokenPx("--radius-ouro-sm")).toBeCloseTo(6, 1);
+    } finally {
+      root.style.removeProperty("--radius");
+      root.style.removeProperty("--radius-ouro-sm");
+    }
+  });
+
+  it("finds no off-centre text in a text field whose text is trimmed to its cap height", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(
+      <div style={{ font: "14px system-ui" }}>
+        <TextField label="Search" hideLabel size="sm" defaultValue="Search" />
+        <TextField label="Name" hideLabel defaultValue="Ari" />
+      </div>,
+    ));
+    expect(chromeChecks.textOffCenter()).toEqual([]);
   });
 
   it("keeps a label that left its item on any frame, though it is back by the last", async () => {

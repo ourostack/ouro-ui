@@ -79,13 +79,16 @@ export function textOffCenter(): ChromeFinding[] {
     let cap = context.measureText("H").actualBoundingBoxAscent;
     let inkTop: number;
     let inkBottom: number;
-    let trimmed = false;
+    let trimmed: boolean;
     if (field) {
       if (!value) continue;
       const contentTop = rect.top + borderTop * elementScale + paddingTop * elementScale;
       baseline = control.matches("input")
         ? contentTop + (contentHeight / 2 + (ascent - descent) / 2) * elementScale
         : contentTop + ((lineHeight - ascent - descent) / 2 + ascent) * elementScale;
+      const fieldTrim = style.getPropertyValue("text-box-trim") || (style as CSSStyleDeclaration & { textBoxTrim?: string }).textBoxTrim || "";
+      trimmed = control.matches("input") && Boolean(fieldTrim && fieldTrim !== "none");
+      if (trimmed) baseline = contentTop + (contentHeight / 2 + cap / 2) * elementScale;
       inkCenter = baseline - cap * elementScale / 2;
       inkTop = baseline - cap * elementScale;
       inkBottom = baseline;
