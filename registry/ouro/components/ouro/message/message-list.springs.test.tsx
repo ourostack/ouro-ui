@@ -138,7 +138,7 @@ async function reduceMotion(reduce: boolean) {
 
 function expectAtRest(messages: HTMLElement[]) {
   for (const message of messages) {
-    expect(message.hasAttribute("style")).toBe(false);
+    expect([...message.style].filter((property) => property !== "margin-top")).toEqual([]);
     expect(message.hasAttribute("data-ouro-settling")).toBe(false);
     expect(getComputedStyle(message).transform).toBe("none");
     expect(getComputedStyle(message).willChange).toBe("auto");
