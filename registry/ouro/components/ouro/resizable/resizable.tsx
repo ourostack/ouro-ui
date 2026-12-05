@@ -61,6 +61,10 @@ interface GroupState {
   ids: string[];
   /** Which panels are giving way because the group is narrower than their `yieldBelow`. */
   yielded: boolean[];
+  /** Which panels are hidden but still laid out, sliding out. */
+  kept: boolean[];
+  /** A hidden panel's slide out has ended: the group lays it out of the row. */
+  release: (index: number) => void;
   /** Shows sizes during a drag, without reporting or saving them. */
   preview: (sizes: number[]) => void;
   /** Sets sizes the user settled on: reports them with `onLayout` and saves them with `autoSaveId`. */
@@ -155,13 +159,22 @@ export function ResizableGroupFrame({
   const orientation = orientations.includes(orientationProp as ResizableOrientation) ? (orientationProp as ResizableOrientation) : "horizontal";
   const items = Children.toArray(children);
   const panelElements = items.filter(isPanel);
-  const panels: PanelLimits[] = panelElements.map(({ props }) => ({
+  // A panel that hides keeps its room until its slide out ends, so the others reflow once, after it has left (it calls `release`).
+  const [kept, setKept] = useState<boolean[]>([]);
+  const [asked, setAsked] = useState<boolean[]>([]);
+  const askedNow = panelElements.map(({ props }) => props.hidden === true);
+  if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
+    setAsked(askedNow);
+    setKept(askedNow.map((h, i) => h && asked[i] === false && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)));
+  }
+  const release = useCallback((index: number) => setKept((now) => (now[index] ? now.map((k, i) => k && i !== index) : now)), []);
+  const panels: PanelLimits[] = panelElements.map(({ props }, index) => ({
     defaultSize: props.defaultSize,
     minSize: props.minSize ?? 10,
     maxSize: props.maxSize ?? 100,
     collapsible: props.collapsible === true,
     yieldBelow: props.yieldBelow,
-    hidden: props.hidden === true,
+    hidden: props.hidden === true && kept[index] !== true,
   }));
   const defaults = initialSizes(panels);
   const defined = panels.filter((panel) => panel.defaultSize !== undefined);
@@ -308,11 +321,13 @@ export function ResizableGroupFrame({
       labels: stableLabels,
       ids: stableIds,
       yielded,
+      kept,
+      release,
       preview: setOwn,
       commit,
       setResizing,
     }),
-    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, commit],
+    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, kept, release, commit],
   );
 
   let panelIndex = -1;
@@ -470,7 +485,12 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const yielded = group.yielded[index] === true;
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
-  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase });
+  const { release } = group;
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, () => release(index));
+  const kept = group.kept[index] === true;
+  useEffect(() => {
+    if (kept && !slide.leaving) release(index);
+  }, [kept, slide.leaving, release, index]);
   const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.
