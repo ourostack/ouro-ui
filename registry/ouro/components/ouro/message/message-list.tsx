@@ -730,6 +730,17 @@ const INPUT_MS = 1000;
 const WHEEL_GAP = 4 * WHEEL_REST;
 /** How long, in ms, after a wheel turn the browser's first scroll is still the wheel's: a loaded machine begins an animated wheel scroll a frame or more after the turn, past the rest. */
 const WHEEL_START = 1000;
+/**
+ * How long, in ms, after hold()'s own write a scroll landing within its range (heldFrom to heldTop) is still that write's
+ * echo, not a later, unrelated scroll that happens to land nearby. A fixed three-frame window (under 50ms) used to time
+ * this out, and a loaded CI runner's WebKit could still be dispatching a split echo of the write well past it
+ * (ourostack/ouro-ui#5247); this matches the other windows this file already gives a loaded machine (SCROLL_QUIET,
+ * INPUT_MS, WHEEL_START), rather than inventing a shorter one with no evidence behind it.
+ */
+const ECHO_MS = 1000;
+/** How far past heldTop, in px, in the direction the write moved the list, still counts as the write's echo: a rounding
+ * pixel or two a split delivery can land past its target once it finishes arriving, not a later scroll of its own. */
+const ECHO_ROUNDING = 2;
 /** A message this close to its place, in px, and this slow, in px/ms, is at rest, once the reader's scroll has ended. */
 const REST = 0.25;
 const REST_SPEED = 0.01;
@@ -1835,9 +1846,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const before = readTop(scroller);
     writeTop(scroller, scroller.scrollHeight);
     ownTop.current = readTop(scroller);
-    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own three-frame window (armHeld,
-    // message-list.test.tsx) already puts a hold back on its own, and a loaded runner can spend that window on the click and the scroll it
-    // reads here before this line even runs, leaving nothing left for this write to be seen changing.
+    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own echo window (ECHO_MS,
+    // onScroll) already ends on its own, and a loaded runner can spend that window on the click and the scroll it reads here
+    // before this line even runs, leaving nothing left for this write to be seen changing.
     held.current = false;
     springsRef.current?.moved(readTop(scroller) - before);
   }, []);
@@ -2346,7 +2357,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // in whole pixels, so a second, redundant call for the same growth (childList and characterData can each
       // open their own hold() for one change) can round its own write away to nothing: that zero is the write's
       // rounding, not proof nothing is left to protect, so it must not clear a hold a moment ago already armed.
-      if (applied !== 0) held.current = true;
+      if (applied !== 0) {
+        held.current = true;
+        heldAt.current = performance.now();
+      }
     };
     const hold = () => {
       // A list unmounted before this ran has no scroller left to hold.
@@ -2496,22 +2510,25 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event; WebKit can split it
       // into more than one, arriving as more than one scroll, one of them still short of or past where hold() wrote
       // (ourostack/ouro-ui#5247). Putting that back is the hold's own write still arriving, not the reader ending the
-      // hold, so it stays armed for a growth right behind this one. held.current is not timed out after a fixed number
-      // of frames (a loaded machine can still be dispatching a split echo well after any fixed window would have given
-      // up on it): it stays armed until a write of the list's own clears it (every other write goes through the
-      // scrollTop setter above, which does), until the reader's own input (onInput, inputAt) or an active wheel turn
-      // (turning()) is near, or until a scroll this check does not recognise as the hold's own clears it below. held.current
-      // alone, with no recent input or wheel turn, is not enough to tell the echo from a scroll code made without ever
-      // asking (scrollIntoView, a direct scrollTop write): those move the list without turning() or inputAt, too. What
-      // tells the echo apart is where it lands: no further from where the write put the place (heldTop) than the write
-      // itself moved the list (the gap from heldFrom to heldTop), in either direction - a split delivery can still be
-      // short of arriving in full, or can overshoot the target by a rounding pixel or two once it does, however many
-      // frames late it comes. A stray that lands farther out than that is a scroll this write never made, and ends the
-      // hold below like any other scroll that is not the echo.
+      // hold, so it stays armed for a growth right behind this one. held.current alone, with no recent input or wheel
+      // turn, is not enough to tell the echo from a scroll code made without ever asking (scrollIntoView, a direct
+      // scrollTop write): those move the list without turning() or inputAt, too, and so can a native scroll with
+      // nothing behind it at all (find-in-page, VoiceOver, focus()). What tells the echo apart is both where it
+      // lands and when: no farther from the write's target (heldTop) than the write's own range, from heldFrom to
+      // heldTop, extended by ECHO_ROUNDING past heldTop in the direction the write moved the list (a split delivery
+      // can still be short of arriving in full, or overshoot the target by a rounding pixel or two once it does) -
+      // and within ECHO_MS of when hold() armed it (heldAt), a loaded machine's own generous allowance for a split
+      // echo arriving late, not an unbounded one: past ECHO_MS, a scroll landing in that same range is no longer
+      // presumed the write's, and is treated like any other scroll this check does not recognise as the hold's own,
+      // below. A stray that lands outside that range, or inside it but past ECHO_MS, is not the echo, and ends the
+      // hold below like any other scroll that is not.
       const position = readTop(scroller);
       const stray = position - heldTop.current;
-      const reach = Math.abs(heldTop.current - heldFrom.current);
-      const echo = Math.abs(stray) <= reach;
+      const toward = Math.sign(heldTop.current - heldFrom.current) || 1;
+      const past = heldTop.current + toward * ECHO_ROUNDING;
+      const lo = Math.min(heldFrom.current, past);
+      const hi = Math.max(heldFrom.current, past);
+      const echo = position >= lo && position <= hi && performance.now() - heldAt.current <= ECHO_MS;
       if (stray !== 0 && held.current && echo && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray, true);
         return;
@@ -2691,9 +2708,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // to it (onScroll). Any other write of the list's clears it.
   const heldTop = useRef(0);
   // Where the scroll position sat right before that write, so onScroll can tell the write's own echo from a later, unrelated
-  // scroll by where it lands (between here and heldTop), not by how long ago the write happened or whether anything else
-  // could plausibly have moved the list meanwhile (code can: scrollIntoView, a test's own scrollTop write).
+  // scroll by where it lands (between here and heldTop, extended a little past heldTop by ECHO_ROUNDING) and by when
+  // (within ECHO_MS of heldAt below) - not by whether anything else could plausibly have moved the list meanwhile
+  // (code can: scrollIntoView, a test's own scrollTop write).
   const heldFrom = useRef(0);
+  // When hold() last armed the place above, in ms (performance.now()): onScroll treats a scroll landing in the held
+  // range (heldFrom to heldTop) as that write's echo only within ECHO_MS of this, so a later native scroll with no
+  // input of its own (find-in-page, VoiceOver, focus(), scrollIntoView) that happens to land near heldTop is not
+  // mistaken for the write's own echo.
+  const heldAt = useRef(Number.NEGATIVE_INFINITY);
   // Stryker disable next-line BooleanLiteral: followEnd (toBottom) runs first, unconditionally, at the top of the mount effect,
   // clearing held before anything can read the ref, so true or false here changes nothing a test can see.
   const held = useRef(false);

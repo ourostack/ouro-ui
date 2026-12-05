@@ -812,13 +812,15 @@ describe("MessageList", () => {
     scroller.dispatchEvent(new Event("scroll"));
     await settle(scroller);
     const heldAt = await armHeld(scroller, items, rerender);
+    // Short of the target, as a split delivery that has not yet arrived in full lands - not past it, which a later test
+    // (below) shows is no longer put back.
     await act(async () => {
-      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 4);
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
       scroller.dispatchEvent(new Event("scroll"));
     });
     expect(scroller.scrollTop).toBe(heldAt);
     await act(async () => {
-      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 4);
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
       scroller.dispatchEvent(new Event("scroll"));
     });
     // Correcting a stray is the hold's own write still arriving, not the reader ending the hold, so a later stray close
@@ -827,10 +829,57 @@ describe("MessageList", () => {
     expect(scroller.scrollTop).toBe(heldAt);
   });
 
-  chromiumOnly("holds a stray no matter how many frames a loaded machine takes to dispatch it (ourostack/ouro-ui#5247)", async () => {
+  chromiumOnly("holds a stray that lands within ECHO_MS of the write, however many frames a loaded machine takes to dispatch it (ourostack/ouro-ui#5247)", async () => {
     // The hold used to give up after a fixed three-frame window; a loaded machine can still be delivering the stray
-    // well past that, so held.current no longer expires on a timer and this stays armed indefinitely, until something
-    // else (a real write, the reader's input, or a wheel turn) ends it.
+    // well past that, so ECHO_MS gives it a second of real time, not a frame count, to arrive.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const heldAt = await armHeld(scroller, items, rerender);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      // Just inside ECHO_MS (1000ms) after the write armed the hold: still well within a loaded machine's allowance.
+      clock.mockReturnValue(performance.now() + 900);
+      await act(async () => {
+        for (let frame = 0; frame < 50; frame++) vi.advanceTimersToNextFrame();
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  chromiumOnly("leaves a native scroll inside the held range where it lands, once ECHO_MS has passed since the write armed it (ourostack/ouro-ui#5247)", async () => {
+    // Past ECHO_MS, a scroll landing in the same range as the write's own echo is no longer presumed to be it: a
+    // native scroll with no input of its own (find-in-page, VoiceOver, focus(), scrollIntoView) that happens to land
+    // there later must not be fought.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const heldAt = await armHeld(scroller, items, rerender);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      // Past ECHO_MS (1000ms) after the write armed the hold.
+      clock.mockReturnValue(performance.now() + 1200);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt + 4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  chromiumOnly("leaves a native scroll past the held range's rounding tolerance where it lands, even within ECHO_MS of the write (ourostack/ouro-ui#5247)", async () => {
+    // Within ECHO_MS, but farther past the target than a rounding pixel or two (ECHO_ROUNDING): a scroll this write
+    // never made, not a split delivery of it still arriving.
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat items={items} />);
     scroller.scrollTop -= 400;
@@ -838,11 +887,10 @@ describe("MessageList", () => {
     await settle(scroller);
     const heldAt = await armHeld(scroller, items, rerender);
     await act(async () => {
-      for (let frame = 0; frame < 50; frame++) vi.advanceTimersToNextFrame();
       Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 4);
       scroller.dispatchEvent(new Event("scroll"));
     });
-    expect(scroller.scrollTop).toBe(heldAt);
+    expect(scroller.scrollTop).toBe(heldAt - 4);
   });
 
   it.each([2, 50])("lets an explicit scrollTop write of %i px end the hold, so a native move right after stays where it left the list", async (distance) => {
