@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
-import { announceUpdated, toast } from "@/registry/ouro/lib/ouro/toast";
+import { announceUpdated } from "@/registry/ouro/lib/ouro/toast";
 import { UpdateChit, UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { updateStates } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
 
