@@ -1,0 +1,1 @@
+- Fix: Ouro AX's X-ray [counts the commands a `help all` page lists as listed](registry/ouro/ax/xray.test.mts "verify:testExists(registry/ouro/ax/xray.test.mts::an overview that points at `help all` counts every command that page lists as listed)"), when the overview points at it, so a terse overview no longer fails `cli.named-is-listed` for every command it leaves to that page.

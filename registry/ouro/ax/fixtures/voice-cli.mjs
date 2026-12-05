@@ -28,9 +28,14 @@ if (cmd === "help" && json) {
   out(JSON.stringify({ tool: "loud", commands: COMMANDS, exitCodes: [{ code: 0, name: "ok" }, { code: 1, name: "error" }, { code: 2, name: "usage" }], voice: [VOICE, 3, " "] }));
   process.exit(0);
 }
+const HELP_ALL = process.env.LOUD_HELP_ALL === "1";
+if (cmd === "help" && rest[0] === "all" && HELP_ALL) {
+  out(["loud: every command", "", ...COMMANDS.map((c) => `  ${c.name}   ${c.usage}`)].join("\n"));
+  process.exit(0);
+}
 if (!cmd && argv.includes("--help")) {
   // No EPIPE handler: into a closed pipe this ends in Node's stack trace.
-  out(["loud: a fixture with a voice", "", "  list    The items.", "  flaky   Items, JSON only.", "  noisy   Items, chatty.", "  big     Items, long help.", "  send    Send to a room.", "  ping    Ping a room.", "", "Exit codes: 0 ok, 1 error, 2 usage", VOICE].join("\n"));
+  out(["loud: a fixture with a voice", "", "  list    The items.", "  flaky   Items, JSON only.", "  noisy   Items, chatty.", "  big     Items, long help.", "  send    Send to a room.", "  ping    Ping a room.", ...(HELP_ALL ? ["", "Every command: loud help all"] : []), "", "Exit codes: 0 ok, 1 error, 2 usage", VOICE].join("\n"));
   process.exitCode = 0;
 } else if (argv.includes("--help")) {
   if (cmd === "big") out(Array.from({ length: 100 }, (_, i) => `  line ${String(i).padStart(3, "0")} of a help page that says far more than one call needs to know`).join("\n"));
