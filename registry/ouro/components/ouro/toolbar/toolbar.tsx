@@ -522,13 +522,13 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
 }
 
 /** The widths of the labels in the font a control is set in, as one string; it changes when a font loads that sets the labels wider or narrower. */
-// Stryker disable next-line BlockStatement: equivalent in a row; a face that changes the labels' widths changes the shown buttons too, and the stale observer below measures again.
 function labelWidths(root: HTMLElement, labels: readonly string[]): string {
   const context = document.createElement("canvas").getContext("2d");
   // Stryker disable next-line StringLiteral: equivalent; a canvas of a browser that draws has a 2d context, and without one the widths read as one value either way.
   if (!context) return "";
   const style = getComputedStyle(root.querySelector("button, [role=button]") ?? root);
   context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  // Stryker disable next-line StringLiteral: equivalent; the separator only keeps the widths apart, and any one changes when a width does.
   return labels.map((label) => context.measureText(label).width).join(",");
 }
 
@@ -661,11 +661,9 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // out with a face it already has, and a measure draws every entry and takes More away, so the button a person
     // is pressing would be replaced under the click.
     const fonts = root.ownerDocument.fonts;
-    // Stryker disable next-line ArrowFunction: equivalent in a row; a face that changes the labels' widths changes the shown buttons too, and the stale observer measures again.
     const loading = () =>
       void fonts.ready.then(() => {
         const now = labelWidths(root, labels.current);
-        // Stryker disable next-line ConditionalExpression: equivalent in a row; a face that changes the labels' widths changes the shown buttons too, and the stale observer below measures again.
         if (now === known.current) return;
         known.current = now;
         // Stryker disable next-line ArithmeticOperator: equivalent; the epoch is only compared for difference, so count - 1 forces a measure just as count + 1 does.

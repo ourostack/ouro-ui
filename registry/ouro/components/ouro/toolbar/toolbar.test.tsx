@@ -751,6 +751,33 @@ describe("Toolbar overflow", () => {
     }
   });
 
+  it("measures again for each face that changes the widths of labels no button shows, so a menu entry's room follows the font", async () => {
+    const wide = fontFace("OuroToolbarLabelWide", "300%");
+    const narrow = fontFace("OuroToolbarLabelNarrow", "50%");
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label, icon: Icon, hideLabel: true }));
+    await render(
+      <div lang="zxx" style={{ fontFamily: "OuroToolbarLabelNarrow, OuroToolbarLabelWide, sans-serif" }}>
+        <Toolbar label="Formatting" size="sm" items={items} />
+      </div>,
+      560,
+    );
+    await frames();
+    const load = async (face: FontFace) => {
+      document.fonts.add(face);
+      return measuredWhile(() => act(async () => {
+        await face.load();
+        await document.fonts.ready;
+      }));
+    };
+    try {
+      expect(await load(wide)).toBeGreaterThan(0);
+      expect(await load(narrow)).toBeGreaterThan(0);
+    } finally {
+      document.fonts.delete(wide);
+      document.fonts.delete(narrow);
+    }
+  });
+
   it("waits for its first measure when a font starts loading before the first frame", async () => {
     const host = document.createElement("div");
     host.style.width = "130px";
