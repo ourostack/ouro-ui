@@ -736,10 +736,15 @@ const WHEEL_START = 1000;
  * this out, and a loaded CI runner's WebKit could still be dispatching a split echo of the write well past it
  * (ourostack/ouro-ui#5247); this matches the other windows this file already gives a loaded machine (SCROLL_QUIET,
  * INPUT_MS, WHEEL_START), rather than inventing a shorter one with no evidence behind it.
+ *
+ * @claim "this matches the other windows this file already gives a loaded machine" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const SCROLL_QUIET = 1000/)
  */
 const ECHO_MS = 1000;
 /** How far past heldTop, in px, in the direction the write moved the list, still counts as the write's echo: a rounding
- * pixel or two a split delivery can land past its target once it finishes arriving, not a later scroll of its own. */
+ * pixel or two a split delivery can land past its target once it finishes arriving, not a later scroll of its own.
+ *
+ * @claim "a rounding pixel or two" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const ECHO_ROUNDING = 2/)
+ */
 const ECHO_ROUNDING = 2;
 /** A message this close to its place, in px, and this slow, in px/ms, is at rest, once the reader's scroll has ended. */
 const REST = 0.25;
@@ -2367,7 +2372,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (scrollerRef.current === null) return;
       // Taken before the anchors block below, which shadows `held` with its own local array of moved anchors: this
       // is the real hold().current the moved block further down needs, read before that shadow exists to name it.
-      const wasHeld = held.current;
+      // Bounded by ECHO_MS, the same generous allowance onScroll's own echo match gives a late split delivery: without
+      // it, a hold a loaded machine never got around to ending (no stray yet landed outside its range) would read as
+      // still "the same growth" indefinitely, letting heldFrom pin to a correction from long before and the accepted
+      // echo range (heldFrom to heldTop) widen across an entire slow carry of many corrections rather than just the
+      // one closely following it.
+      const wasHeld = held.current && performance.now() - heldAt.current <= ECHO_MS;
       // Re-centres once real heights replace the estimate open() centred on; keepAnchor() refreshes the baseline so
       // the anchor correction below (same call) finds nothing left to correct.
       if (openTargetRef.current !== null) {
