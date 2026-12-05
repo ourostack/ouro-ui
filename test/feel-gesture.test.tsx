@@ -142,6 +142,17 @@ describe("gestures prove they can fail", () => {
     expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
   });
 
+  it("judges no catch and no speed where motion is reduced, whose settle is immediate, but still the 1:1", async () => {
+    const reduced = document.createElement("div");
+    reduced.dataset["motion"] = "reduced";
+    reduced.style.display = "contents";
+    document.body.append(reduced);
+    reduced.append(mountSurface("settleFromRest"));
+    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+    reduced.replaceChildren(mountSurface("half"));
+    expect(measures(await measureGestures()).notOneToOne).toBe(1);
+  });
+
   it("leaves out a surface that nothing under the finger follows, and a scroller that takes both pans", async () => {
     const still = document.createElement("div");
     still.dataset["ouro"] = "feel-fixture";

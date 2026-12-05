@@ -9,8 +9,11 @@
 //   fine; a surface that only ever moves part of the way is not.
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
 //   going or where it started.
-// - drops velocity: a quick 24px flick, let go mid-move. Its first frames must not turn back against the finger: a settle that
+// - drops velocity: a quick 24px flick, let go mid-move. Its first frame must not turn back against the finger: a settle that
 //   starts from rest throws the finger's speed away.
+//
+// Catching and the flick are judged only in a direction the surface follows (not against a rubber band), and not where motion is
+// reduced, where a settle is immediate (MC-03).
 //
 // The events are dispatched in the page, so it runs the same in Chromium and WebKit; test/feel-gesture.test.tsx runs it over
 // every story, closed and with each overlay open.
@@ -81,6 +84,9 @@ export function gestureSurfaces(scope: ParentNode = document.body): { surface: H
     const { x, y } = centre(element);
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
     if (surfaceAround(document.elementFromPoint(x, y)) !== element) continue;
+    // A grip inside a surface that drags the same ways (a sheet's handle) moves what the surface moves: the surface is measured.
+    const outer = surfaceAround(element.parentElement);
+    if (outer && axes.every((axis) => axesOf(getComputedStyle(outer).touchAction).includes(axis))) continue;
     found.push({ surface: element, axes });
   }
   return found;
@@ -112,6 +118,16 @@ function finger(x: number, y: number) {
 }
 
 const along = (axis: "x" | "y", box: DOMRect) => (axis === "x" ? box.left : box.top);
+
+/**
+ * Whether motion is reduced where `element` is: an OuroProvider's `motion` around it, or else the system setting. A settle there is
+ * immediate (MC-03), so there is no flight to catch and no speed to keep; the finger is still followed 1:1, with no chase.
+ */
+function reducedAt(element: Element): boolean {
+  const marked = element.closest("[data-motion]");
+  if (marked) return marked.getAttribute("data-motion") === "reduced";
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 /** Whether anything still runs: a finite animation or transition, or a spring Ouro marks while it runs. */
 const running = () =>
@@ -182,13 +198,13 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
     if (chased > 1) findings.push({ measure: "chase", surface: name, direction, measurements: { movedAfterFingerStoppedPx: Math.round(chased * 10) / 10, limitPx: 1 } });
     press.up();
 
-    // Let go; grab it again two frames into its settle.
+    // Let go; grab it again two frames into its settle, where it follows the finger (not against a rubber band).
     const carried = carrier;
     const letGo = carried.getBoundingClientRect();
     await frame();
     await frame();
     const now = carried.getBoundingClientRect();
-    if (Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
+    if (ratio >= 0.5 && !reducedAt(surface) && Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
       const grab = { x: start.x + (now.left - before[at]!.left), y: start.y + (now.top - before[at]!.top) };
       if (carried.contains(document.elementFromPoint(grab.x, grab.y))) {
         // Where it shows the moment the finger lands: from then on it holds there.
@@ -237,7 +253,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): P
     await rest(surface);
     return null;
   }
-  await frame();
+  // The first frame after the lift: a settle that kept the finger's speed still goes its way; one from rest has turned back.
   await frame();
   const back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
   await rest(carrier);
@@ -259,6 +275,7 @@ export async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[]):
       measured = true;
       best = Math.max(best, stroke.ratio);
       findings.push(...stroke.findings);
+      if (stroke.ratio < 0.5 || reducedAt(surface)) continue;
       const flick = await flickOnce(surface, axis, sign);
       if (flick) findings.push(flick);
     }
