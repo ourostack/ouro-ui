@@ -626,6 +626,7 @@ export function Command(props: CommandProps): JSX.Element {
   // A sheet once its code is here, and while open, the form the palette opened with (sheet-loader.ts).
   const { sheet: sheetCode, asSheet } = useLatchedSheet(useSheetPresentation("auto"), isOpenNow);
   const SheetFrame = sheetCode?.SheetFrame;
+  // Stryker disable next-line ConditionalExpression: asSheet is true only once the sheet's module is here (useLatchedSheet), so SheetFrame is too; the check narrows its type.
   const sheet = asSheet && SheetFrame !== undefined;
   // A phone sheet is sized to its palette once, as it opens. Until it is measured it fits its content (no snap points);
   // then its one snap point holds that size, so filtering never moves the search input. The size is kept on close, so
