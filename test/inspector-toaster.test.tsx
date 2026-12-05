@@ -30,6 +30,39 @@ function stack() {
 }
 
 describe("Inspector over a Toaster", () => {
+  it("settles with a kept-clear Toaster and an obstruction", async () => {
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () =>
+      root!.render(
+        <>
+          <button data-obstruction="" style={{ position: "fixed", bottom: 16, right: 16, width: 140, height: 44 }}>Join</button>
+          <Toaster avoid="[data-obstruction]" />
+          <Inspector open onOpenChange={() => {}} />
+        </>,
+      ),
+    );
+    await act(async () => {
+      toast("Recipe saved", { duration: Infinity });
+    });
+    await expect.poll(() => document.querySelector<HTMLElement>('[data-ouro="toaster"]')?.style.bottom || "").not.toBe("");
+    await expect.poll(names).toContain("toaster");
+    const inspector = document.querySelector<HTMLElement>('[data-ouro="inspector"]')!;
+    await expect.poll(() => inspector.hasAttribute("data-ouro-settling")).toBe(false);
+    const toaster = document.querySelector<HTMLElement>('[data-ouro="toaster"]')!;
+    const mutations: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => mutations.push(...records));
+    observer.observe(toaster, { attributes: true, attributeFilter: ["style"] });
+    try {
+      document.querySelector("[data-obstruction]")!.setAttribute("data-changed", "");
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await expect.poll(() => inspector.hasAttribute("data-ouro-settling")).toBe(false);
+      expect(mutations).toHaveLength(0);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
   it("outlines a Toaster only while it shows a toast, around its toasts", async () => {
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
