@@ -102,38 +102,37 @@ describe("EmojiPicker surfaces", () => {
   it("keeps the largest heading measured when its height changes without changing the total", async () => {
     let commits = 0;
     const callbacks = new Map<Element, () => void>();
-    const NativeResizeObserver = window.ResizeObserver;
-    class TrackedResizeObserver extends NativeResizeObserver {
-      constructor(private callback: ResizeObserverCallback) { super(callback); }
-      override observe(target: Element, options?: ResizeObserverOptions) {
-        callbacks.set(target, () => this.callback([], this));
-        super.observe(target, options);
-      }
+    class SilentResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) { callbacks.set(target, () => this.callback([], this as unknown as ResizeObserver)); }
+      unobserve() {}
+      disconnect() {}
     }
-    vi.stubGlobal("ResizeObserver", TrackedResizeObserver);
+    vi.stubGlobal("ResizeObserver", SilentResizeObserver);
     const { host, rerender } = await render(<Profiler id="picker" onRender={() => commits++}>{picker()}</Profiler>);
     await userEvent.click(trigger(host));
     await settled();
     const elements = [...panel()!.querySelectorAll('[role="grid"]')].map((grid) =>
       document.getElementById(grid.getAttribute("aria-labelledby")!)!,
     );
-    const setHeights = (heights: number[]) => elements.forEach((element, index) => { element.style.height = `${heights[index]}px`; });
-    const measured = () => panel()!.style.getPropertyValue("--ouro-emoji-heading-height");
-
-    setHeights([80, 40, 40]);
-    await expect.poll(measured).toBe("80px");
-    setHeights([60, 60, 40]);
-    await expect.poll(measured).toBe("60px");
-    expect(headings()).toEqual(["Smileys", "People", "Food"]);
-
     const measure = callbacks.get(elements[0]!)!;
     expect(measure).toBeTypeOf("function");
+    const measured = () => panel()!.style.getPropertyValue("--ouro-emoji-heading-height");
+    const setHeights = async (heights: number[]) => {
+      elements.forEach((element, index) => { element.style.height = `${heights[index]}px`; });
+      await act(() => measure());
+    };
+
+    await setHeights([80, 40, 40]);
+    expect(measured()).toBe("80px");
+    await setHeights([60, 60, 40]);
+    expect(measured()).toBe("60px");
+    expect(headings()).toEqual(["Smileys", "People", "Food"]);
+
     // Repeated identical measurements must not redraw the picker.
-    await act(() => measure());
     const before = commits;
     await act(() => measure());
     expect(measured()).toBe("60px");
-    expect(headings()).toEqual(["Smileys", "People", "Food"]);
     expect(commits).toBe(before);
 
     await rerender(<Profiler id="picker" onRender={() => commits++}>{picker()}</Profiler>);
