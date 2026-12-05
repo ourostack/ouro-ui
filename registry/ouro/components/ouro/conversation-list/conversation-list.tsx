@@ -1323,27 +1323,14 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const reduced = useReducedMotion();
   const settling = useRef<{ el: HTMLElement; handle: SpringHandle } | null>(null);
   const settleHeader = (el: HTMLElement, from: number, velocity: number) => {
-    const handle = spring({
-      from,
-      to: 0,
-      velocity,
-      reduced,
-      element: el,
-      onUpdate: (value) => (el.style.transform = value === 0 ? "" : `translateY(${value}px)`),
-      onRest: () => {
-        if (settling.current?.el === el) settling.current = null;
-      },
-    });
-    // With reduced motion the spring was a jump, and the header is in its place already.
-    if (!handle.running) return;
-    el.style.transform = `translateY(${from}px)`;
-    settling.current = { el, handle };
+    // The first frame draws before the page paints, so the header never shows in its place before the spring starts.
+    // With reduced motion the spring jumps there at once.
+    settling.current = { el, handle: spring({ from, to: 0, velocity, reduced, element: el, onUpdate: (value) => (el.style.transform = value === 0 ? "" : `translateY(${value}px)`) }) };
   };
-  /** Stops a header still springing into place, where it shows, and says how far from its place that is. */
+  /** Stops a header still springing into place, where it shows, and says how far from its place that is (0 once at rest). */
   const catchHeader = (el: HTMLElement): number => {
     const held = settling.current;
     if (held?.el !== el) return 0;
-    settling.current = null;
     return held.handle.stop().value;
   };
   type Held = { own: HTMLElement; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
@@ -1374,15 +1361,15 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const el = (event.target as Element).closest("[data-ouro-reorder]")!;
       // A finger or pen scrolls from the header; a mouse drags by it, and anything by the grip.
       const movable = event.pointerType === "mouse" || el.hasAttribute("data-ouro-reorder-handle");
-      // Stryker disable next-line ArrayDeclaration: a press ends a drag only once it has started, which finds the spots.
       const own = el.closest<HTMLElement>("[data-ouro-section-header]")!;
+      // Stryker disable next-line ArrayDeclaration: a press ends a drag only once it has started, which finds the spots.
       drag.current = { id: el.getAttribute("data-ouro-reorder")!, movable, own, spots: [], from: 0, to: 0, base: catchHeader(own), cancelled: false };
     },
     onPressEnd: () => {
       // Only pressed: a header caught on its way goes on into its place.
-      const held = drag.current;
+      const held = drag.current!;
       drag.current = null;
-      if (held && held.base !== 0) settleHeader(held.own, held.base, 0);
+      if (held.base !== 0) settleHeader(held.own, held.base, 0);
     },
     onStart: () => {
       const held = drag.current!;
@@ -1397,8 +1384,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const held = drag.current!;
       if (held.cancelled) return;
       held.own.style.transform = `translateY(${held.base + delta}px)`;
-      // A header caught on its way is drawn base px from its place, so its spot's top already holds that.
-      const to = dropIndex(held.spots.map((spot) => spot.top - (spot.el === held.own ? held.base : 0)), held.from, held.spots[held.from]!.top + delta);
+      // A header caught on its way is drawn base px from its place, as its spot's top was read; dropIndex leaves its own out.
+      const to = dropIndex(held.spots.map((spot) => spot.top), held.from, held.spots[held.from]!.top + delta);
       held.to = to;
       // Stryker disable next-line EqualityOperator: the line shows only where it would land is not where it began, where > and >= agree.
       held.spots.forEach((spot, at) => (at === to && to !== held.from ? spot.el.setAttribute("data-drop", to > held.from ? "after" : "before") : spot.el.removeAttribute("data-drop")));
@@ -1412,8 +1399,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const shown = held.own.getBoundingClientRect().top;
       clearDrag(held);
       if (!cancelled) flushSync(() => land(held.id, ids, moveItem(ids, ids.indexOf(held.id), ids.indexOf(held.spots[held.to]!.id))));
-      const header = listRef.current?.querySelector<HTMLElement>(`[data-ouro-section-header="${CSS.escape(held.id)}"]`);
-      if (header) settleHeader(header, shown - header.getBoundingClientRect().top, cancelled ? 0 : velocity);
+      const header = listRef.current!.querySelector<HTMLElement>(`[data-ouro-section-header="${CSS.escape(held.id)}"]`)!;
+      settleHeader(header, shown - header.getBoundingClientRect().top, cancelled ? 0 : velocity);
     },
   });
   // The header takes a mouse's drag only, so a finger's touch moves on it stay the page's scroll.
