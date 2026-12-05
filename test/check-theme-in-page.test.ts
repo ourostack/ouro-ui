@@ -28,6 +28,26 @@ const of = (rule: string, options?: Parameters<typeof findThemeIssues>[0]) => fi
 const reset = "<style>.t :focus-visible { outline: none; }</style>";
 
 describe("findThemeIssues: focus-ring", () => {
+  it("judges keyboard focus before the first input and restores the initial mark", () => {
+    const root = document.documentElement;
+    const modality = root.getAttribute("data-ouro-modality");
+    root.removeAttribute("data-ouro-modality");
+    try {
+      render(`${reset}<div class="t">
+        <style>
+          :root:not([data-ouro-modality]) .quiet:focus-visible { outline: none !important; }
+          .quiet:focus-visible { outline: 2px solid #36f; }
+        </style>
+        <button class="quiet">Save</button>
+        <button id="bare">Cancel</button>
+      </div>`);
+      expect(of("focus-ring").map(({ element }) => element)).toEqual(['button#bare "Cancel"']);
+      expect(root.hasAttribute("data-ouro-modality")).toBe(false);
+    } finally {
+      if (modality !== null) root.setAttribute("data-ouro-modality", modality);
+    }
+  });
+
   it("judges a control Ouro marked as pressed-focused as a keyboard user sees it (#2524)", () => {
     // Ouro's last-input tracker marks focus that lands after a press, and the elements around it; this stands in for it.
     const press = (event: FocusEvent) => {

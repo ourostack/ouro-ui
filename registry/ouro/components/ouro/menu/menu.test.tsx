@@ -112,6 +112,27 @@ const menus = () => [...document.querySelectorAll<HTMLElement>('[data-ouro="menu
 const menu = () => menus()[0] ?? null;
 const trigger = () => document.querySelector<HTMLElement>('[data-ouro="button"]')!;
 
+// First in this file's fresh page, before any focus key or pointer press.
+it("keeps an Enter-opened menu highlighted before a focus key and rings its item on the first arrow", async () => {
+  expect(document.documentElement.hasAttribute("data-ouro-modality")).toBe(false);
+  await render(<Menu trigger={<Button>Account</Button>}><MenuItem onClick={() => {}}>Edit</MenuItem><MenuItem onClick={() => {}}>Duplicate</MenuItem></Menu>);
+  trigger().focus();
+  await userEvent.keyboard("{Enter}");
+  const edit = page.getByRole("menuitem", { name: "Edit", exact: true });
+  await expect.element(edit).toHaveAttribute("data-highlighted");
+  await expect.poll(() => document.activeElement).toBe(edit.element());
+  expect(edit.element().hasAttribute("data-ouro-pressed-focus")).toBe(false);
+  expect(getComputedStyle(edit.element()).outlineStyle).toBe("none");
+  expect(getComputedStyle(edit.element()).backgroundColor).not.toBe(behind(edit.element()));
+  await userEvent.keyboard("{ArrowDown}");
+  const duplicate = page.getByRole("menuitem", { name: "Duplicate", exact: true });
+  await expect.element(duplicate).toHaveAttribute("data-highlighted");
+  await expect.poll(() => document.activeElement).toBe(duplicate.element());
+  expect(duplicate.element().hasAttribute("data-ouro-pressed-focus")).toBe(false);
+  expect(getComputedStyle(duplicate.element()).outlineStyle).toBe("solid");
+  expect(getComputedStyle(duplicate.element()).outlineWidth).toBe("2px");
+});
+
 describe("Menu current-page forced colors", () => {
   afterEach(() => document.documentElement.removeAttribute("dir"));
   /** The highlighted item's fill against its popup's, under forced colours, which paint plain fills in the canvas colour. */

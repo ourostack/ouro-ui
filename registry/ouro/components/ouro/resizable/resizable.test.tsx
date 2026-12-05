@@ -277,6 +277,7 @@ describe("Resizable handle (window splitter)", () => {
     const screen = await render(<Editor orientation={orientation} />);
     const handle = screen.handles[0]!;
     const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    await userEvent.keyboard("{ArrowDown}");
     handle.focus({ focusVisible: true } as FocusOptions);
     for (const size of ["6px", "12px"]) {
       screen.host.style.setProperty("--ouro-size-1_5", size);
