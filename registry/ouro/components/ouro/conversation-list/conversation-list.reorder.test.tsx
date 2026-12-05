@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { ConversationList, type ConversationListItem, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -107,14 +107,23 @@ describe("ConversationList section reorder", () => {
     const { host } = await render(list({ onSectionsReorder: () => {} }));
     const [, favorites, , work] = headers(host);
     await dragOnto(favorites!, work!, { release: false, below: true });
+    // Carried on past the end of the list, so it is let go well away from the place it lands in.
+    const [x, y] = middle(work!);
+    await pointer(window, "pointermove", x, y + 80);
     const wrapper = favorites!.closest<HTMLElement>('[data-slot="conversation-list-section-header"]')!;
     const letGo = wrapper.getBoundingClientRect().top;
-    await pointer(window, "pointerup", 0, 0);
+    // Held still past the drag's velocity window, so it is let go at rest: these moves came microseconds apart.
+    await new Promise((done) => setTimeout(done, 150));
+    await pointer(window, "pointerup", x, y + 80);
     expect(order(host)).toEqual(["Pinned", "Clubs", "Work", "Favorites"]);
     const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
-    // Still where it was let go, now in its new place in the list, and on its way there.
-    expect(Math.abs(moved.getBoundingClientRect().top - letGo)).toBeLessThan(1);
+    // A frame on, it shows near where it was let go, now in its new place in the list, on its way there.
+    await new Promise((done) => requestAnimationFrame(done));
     expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+    const shown = moved.getBoundingClientRect().top;
+    const slot = shown - Number(/translateY\((-?[\d.]+)px\)/.exec(moved.style.transform)?.[1]);
+    expect(Math.abs(slot - letGo)).toBeGreaterThan(20);
+    expect(Math.abs(shown - letGo)).toBeLessThan(Math.abs(slot - letGo) / 2);
     await expect.poll(() => [moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
   });
 
@@ -133,6 +142,35 @@ describe("ConversationList section reorder", () => {
     await pointer(window, "pointerup", x, y);
     expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
     await expect.poll(() => moved.style.transform).toBe("");
+  });
+
+  it("starts no settle for a tap on a resting grip, and leaves a header springing into place alone when another is pressed", async () => {
+    const { host } = await render(list({ onSectionsReorder: () => {} }));
+    const [x, y] = middle(handle(host, "club"));
+    await pointer(handle(host, "club"), "pointerdown", x, y);
+    await pointer(window, "pointerup", x, y);
+    expect(host.querySelector("[data-ouro-settling]")).toBeNull();
+    const [, favorites, , work] = headers(host);
+    await dragOnto(favorites!, work!, { below: true });
+    const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+    const [cx, cy] = middle(handle(host, "club"));
+    await pointer(handle(host, "club"), "pointerdown", cx, cy);
+    await pointer(window, "pointerup", cx, cy);
+    expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+    await expect.poll(() => moved.style.transform).toBe("");
+  });
+
+  it("lands a dropped header in its place at once with reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { host } = await render(list({ onSectionsReorder: () => {} }));
+      const [, favorites, , work] = headers(host);
+      await dragOnto(favorites!, work!, { below: true });
+      const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+      expect([moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 
   it("leaves a section with no reorder flag where it is: it has no handle and a drag on its header does nothing", async () => {
