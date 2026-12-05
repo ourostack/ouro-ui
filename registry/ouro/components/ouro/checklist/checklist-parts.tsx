@@ -105,6 +105,9 @@ export function ChecklistRootUnchecked({ label, hideLabel, description, actions,
         aria-labelledby={`${id}-label`}
         aria-describedby={description !== undefined ? `${id}-description` : undefined}
         className={cn(rootClass, className)}
+        // A key checks a row at once; only a pointer animates the tick and the strike.
+        onKeyDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", true)}
+        onPointerDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", false)}
       >
         {header ? (
           <div className={headerClass}>
