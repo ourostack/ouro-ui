@@ -612,7 +612,9 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   // Stryker disable next-line BooleanLiteral: equivalent; the measure's effect sets it before any observer reports.
   const pending = useRef(true);
   const alwaysMoreRef = useRef(alwaysMore);
-  alwaysMoreRef.current = alwaysMore;
+  useLayoutEffect(() => {
+    alwaysMoreRef.current = alwaysMore;
+  }, [alwaysMore]);
   const measured = useRef(false);
   useLayoutEffect(() => {
     const root = rootRef.current!;
