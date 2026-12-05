@@ -60,4 +60,5 @@ it("counts a list back at the end it was last measured at as at the bottom, thou
   flushSync(() => scroller.dispatchEvent(new Event("scroll")));
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeGreaterThan(100);
   expect(jump()).toBe(false);
+  await expect.poll(() => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(1);
 });

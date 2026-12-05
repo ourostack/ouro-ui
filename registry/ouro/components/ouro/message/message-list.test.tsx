@@ -1569,6 +1569,23 @@ describe("MessageList", () => {
     expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
   });
 
+  it("follows a new user message added inside an existing windowed slot", async () => {
+    const { scroller } = await render(<Chat items={history(200)} />);
+    await settle(scroller);
+    await act(async () => void (scroller.scrollTop = 1000));
+    await settle(scroller);
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(1);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const slot = content.querySelector<HTMLElement>("[data-ouro-message-list-slot]:last-child")!;
+    const note = document.createElement("span");
+    const message = document.createElement("article");
+    message.setAttribute("data-ouro-message-list-item", "");
+    message.setAttribute("data-role", "user");
+    message.textContent = "On my way.";
+    await act(async () => void slot.append(note, message));
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
   it("follows to the end when the reader's own message arrives beside another added node in the same change, since any match counts", async () => {
     // One browser mutation can add several siblings at once (a batched insert): the reader's own message must still
     // be found and followed even when it sits beside a node that is not it, so the list reads any match, not every one.
@@ -2822,6 +2839,30 @@ describe("MessageList keyboard", () => {
     near(bottom, 8);
   });
 
+  it("finishes scrolling a tall message when its end is just over a pixel beyond the ring", async () => {
+    const { scroller } = await render(
+      <Channel height={240}>
+        <Message role="assistant" name="Grace" id="long">
+          {"A long post that runs on. ".repeat(60)}
+        </Message>
+        <Message role="user" name="Ana" id="short">Thanks</Message>
+      </Channel>,
+    );
+    const long = document.getElementById("long")!;
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{ArrowUp}");
+    await act(async () => void (scroller.scrollTop += long.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 8));
+    long.style.position = "relative";
+    long.style.top = `${inView(scroller, long).bottom - 6.25}px`;
+    expect(inView(scroller, long).bottom).toBeCloseTo(6.25, 1);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedId()).toBe("long");
+    near(inView(scroller, long).bottom, 8);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedId()).toBe("short");
+  });
+
   it("goes into the focused message's toolbar with the right arrow, else its first control, and the left arrow right to left", async () => {
     const thread = (
       <>
@@ -3606,11 +3647,14 @@ describe("MessageList keyboard", () => {
     button("Before").focus();
     await pressTab();
     await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    const focused = focusedId();
+    expect(scroller.querySelector(`[id="${focused}"]`)).toBe(document.activeElement);
     const top = scroller.scrollTop;
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(button("Before"));
     expect(scroller.scrollTop).toBe(top);
     await pressTab();
+    expect(focusedId()).toBe(focused);
     await pressTab();
     const jump = scroller.closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>("[data-ouro-message-list-jump]");
     if (jump) {

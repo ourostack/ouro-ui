@@ -1,0 +1,1 @@
+- Fixed: [MessageList aligns the newest row after a far jump with fractional content height](registry/ouro/components/ouro/message/message-list.windowing.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > aligns the newest row after a far jump with fractional content height)").

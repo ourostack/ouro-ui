@@ -1,0 +1,1 @@
+- Fixed: [MessageList paints a reader's newly exposed view before mounting overscan in view-sized steps](registry/ouro/components/ouro/message/message-list.far-jump.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.far-jump.test.tsx::paints a partially overlapping reader scroll before drawing its overscan in view-sized steps)").
