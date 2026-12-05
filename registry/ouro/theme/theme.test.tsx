@@ -474,6 +474,13 @@ describe("fixed sizes", () => {
   });
 });
 
+describe("default transition easing", () => {
+  it("is ease inside an Ouro component, so Tailwind's transition utilities leave its own curve out of the page", () => {
+    const inside = mount('<div data-ouro="x"><span class="transition-colors"></span></div>').querySelector("span")!;
+    expect(getComputedStyle(inside).transitionTimingFunction).toBe("ease");
+  });
+});
+
 describe("press utility", () => {
   it("scales in and out in 160ms on the ease-out token, and changes colors at once", () => {
     const style = getComputedStyle(mount('<button class="press"></button>').firstElementChild!);
