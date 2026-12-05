@@ -806,13 +806,11 @@
   src: local("system-ui"), local("-apple-system"), local("Segoe UI");
   ascent-override: 85.25%;
   descent-override: 14.75%;
-  line-gap-override: 0%;
 }
 
-/* A button's label and a field's text are trimmed to their cap height, so the text sits at the middle of the button or field in every engine, whether or not the face took effect. */
+/* A field's text is trimmed to its cap height like a button's label, so it sits at the middle of the field in every engine, whether or not the face took effect. */
 @layer base {
-  [data-slot="button-label"],
-  input[data-ouro-part="input"]:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]) {
+  input[data-ouro-part="input"] {
     text-box: trim-both cap alphabetic;
   }
 }
