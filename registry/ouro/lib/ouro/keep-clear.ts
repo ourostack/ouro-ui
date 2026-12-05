@@ -15,8 +15,30 @@ const KEEP_CLEAR_GAP = 8;
  * @claim "Returns what lets go of the" registry/ouro/lib/ouro/keep-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-clear.test.ts::keepClear > lets go of the page and the window when released)
  */
 function keepClear(element: HTMLElement, selector: string): () => void {
-  const place = () => {
-    element.style.removeProperty("bottom");
+  const tolerance = 0.01;
+  const probes = new WeakSet<Node>();
+  const measureRest = () => {
+    if (!element.style.bottom) return document.documentElement.clientHeight - element.getBoundingClientRect().bottom;
+    const probe = element.cloneNode(false) as HTMLElement;
+    probe.style.removeProperty("bottom");
+    probe.style.setProperty("visibility", "hidden", "important");
+    probes.add(probe);
+    const parent = element.parentNode;
+    if (!parent) return document.documentElement.clientHeight - element.getBoundingClientRect().bottom;
+    parent.insertBefore(probe, element.nextSibling);
+    try {
+      return document.documentElement.clientHeight - probe.getBoundingClientRect().bottom;
+    } finally {
+      probe.remove();
+    }
+  };
+  let rest = 0;
+  let measured = false;
+  const place = (refreshRest = false) => {
+    if (!measured || refreshRest || !element.style.bottom) {
+      rest = measureRest();
+      measured = true;
+    }
     const column = element.getBoundingClientRect();
     const height = document.documentElement.clientHeight;
     let lift = 0;
@@ -25,18 +47,50 @@ function keepClear(element: HTMLElement, selector: string): () => void {
       if (!control.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || box.top < height / 2 || box.right <= column.left || box.left >= column.right) continue;
       lift = Math.max(lift, height - box.top + KEEP_CLEAR_GAP);
     }
-    // Stryker disable next-line EqualityOperator: at equal values the lift puts the element where it already is.
-    if (lift > height - column.bottom) element.style.bottom = `${lift}px`;
+    const wanted = lift > rest ? lift : null;
+    const held = element.style.bottom ? Number.parseFloat(element.style.bottom) : null;
+    if (wanted !== null && (held === null || Math.abs(held - wanted) >= tolerance)) {
+      element.style.bottom = `${wanted}px`;
+    } else if (wanted === null && held !== null) {
+      element.style.removeProperty("bottom");
+    }
   };
   // The element's own changes, its lift among them, are not the page's: measuring on them would never end.
   const page = new MutationObserver((records) => {
-    if (records.some((record) => !element.contains(record.target))) place();
+    const changedRestingPosition = records.some((record) => {
+      const target = record.target instanceof Element ? record.target : record.target.parentElement;
+      if (target?.closest("style, link[rel~='stylesheet']")) return true;
+      if (
+        record.type === "attributes" &&
+        (record.attributeName === "class" || (record.attributeName === "style" && record.target !== element)) &&
+        record.target instanceof Element &&
+        (record.target === element || record.target.contains(element))
+      ) return true;
+      return [...record.addedNodes, ...record.removedNodes].some(
+        (node) => node instanceof Element && (node.matches("style, link[rel~='stylesheet']") || node.querySelector("style, link[rel~='stylesheet']")),
+      );
+    });
+    if (changedRestingPosition) place(true);
+    if (
+      records.some((record) => {
+        const nodes = [...record.addedNodes, ...record.removedNodes];
+        const probeMutation = record.type === "childList" && nodes.length > 0 && nodes.every((node) => probes.has(node));
+        return !element.contains(record.target) && !probeMutation;
+      })
+    ) place();
   });
+  const stylesheetLoaded = (event: Event) => {
+    if (!(event.target instanceof HTMLLinkElement) || !event.target.relList.contains("stylesheet")) return;
+    place(true);
+  };
+  const resized = () => place(true);
   page.observe(document.body, { childList: true, subtree: true, attributes: true });
-  addEventListener("resize", place);
+  document.addEventListener("load", stylesheetLoaded, true);
+  addEventListener("resize", resized);
   place();
   return () => {
     page.disconnect();
-    removeEventListener("resize", place);
+    document.removeEventListener("load", stylesheetLoaded, true);
+    removeEventListener("resize", resized);
   };
 }

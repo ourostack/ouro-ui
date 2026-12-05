@@ -72,6 +72,15 @@ describe("keepClear", () => {
     expect(above(high)).toBe(8);
   });
 
+  it("follows a changed resting position while an obstruction remains", async () => {
+    control();
+    start();
+    expect(bottom()).toBe(68);
+    const sheet = add(document.createElement("style"));
+    sheet.textContent = ".kept { bottom: 120px; }";
+    await expect.poll(bottom).toBe(120);
+  });
+
   it("measures to the pixel: a control that ends where the column starts, starts where it ends, can't be seen or sits in the window's top half is clear of it, and one at the window's middle is under it", async () => {
     const clear = [
       control("right: auto; left: 756px"),
@@ -99,6 +108,67 @@ describe("keepClear", () => {
     element.setAttribute("data-seen", "");
     join.style.display = "";
     await expect.poll(() => above(join)).toBe(8);
+  });
+
+  it("writes the lift only when an obstruction changes it", async () => {
+    const join = control();
+    start();
+    const mutations: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => mutations.push(...records));
+    observer.observe(element, { attributes: true, attributeFilter: ["style"] });
+    try {
+      join.setAttribute("data-unrelated", "");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mutations).toHaveLength(0);
+
+      join.style.bottom = "100px";
+      await expect.poll(() => above(join)).toBe(8);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mutations).toHaveLength(1);
+
+      join.setAttribute("data-unrelated", "again");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mutations).toHaveLength(1);
+      const part = join.parentElement!;
+      join.remove();
+      await expect.poll(bottom).toBe(24);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mutations).toHaveLength(2);
+      part.setAttribute("data-unrelated", "clear");
+      dispatchEvent(new Event("resize"));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(mutations).toHaveLength(2);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("keeps a fractional lift stable across repeated measurements", async () => {
+    const sheet = add(document.createElement("style"));
+    sheet.textContent = ".kept { bottom: 0; }";
+    const join = control();
+    const box = join.getBoundingClientRect();
+    let offset = 4.345;
+    join.getBoundingClientRect = () => new DOMRect(box.x, document.documentElement.clientHeight - offset, box.width, box.height);
+    start();
+    expect(parseFloat(element.style.bottom)).toBeCloseTo(12.345, 3);
+    const mutations: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => mutations.push(...records));
+    observer.observe(element, { attributes: true, attributeFilter: ["style"] });
+    try {
+      for (let i = 0; i < 3; i++) {
+        offset += 0.001;
+        join.setAttribute("data-unrelated", String(i));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      expect(mutations).toHaveLength(0);
+      offset += 0.02;
+      join.setAttribute("data-unrelated", "changed");
+      await expect.poll(() => parseFloat(element.style.bottom)).toBeCloseTo(8 + offset, 3);
+      expect(mutations).toHaveLength(1);
+    } finally {
+      observer.disconnect();
+    }
   });
 
   it("measures again when the window resizes", async () => {
