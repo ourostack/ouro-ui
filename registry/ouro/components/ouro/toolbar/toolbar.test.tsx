@@ -794,6 +794,17 @@ describe("Toolbar overflow", () => {
     }
   });
 
+  it("keeps its row when a font loads and the row holds no button", async () => {
+    await render(<Toolbar label="Formatting" size="sm" items={[]} />, 560);
+    await frames();
+    await act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    await frames();
+    expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
+  });
+
   it("waits for its first measure when a font starts loading before the first frame", async () => {
     const host = document.createElement("div");
     host.style.width = "130px";
