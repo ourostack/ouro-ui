@@ -567,6 +567,7 @@ Components:
 `menu`,
 `message`,
 `message-list`,
+`message-list-item`,
 `moment`,
 `native-select`,
 `navbar`,
@@ -1013,6 +1014,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Markdown** — An agent's reply, written in Markdown, drawn with Ouro's own parts: headings, paragraphs, lists, quotes, tables and rules, with bold, italic, strikethrough, inline code and links; fenced code is a CodeBlock with Copy. [Docs](docs/Markdown.md)
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
+- **MessageListItem** — The headless building block behind `MessageList`'s "your own message components": one item marked `data-ouro-message-list-item` and carrying the list's own `tabindex`, `aria-posinset`, `aria-setsize` and the rest from its first render (via `useMessageListItem()`), so the list tracks its place and its growth the way it does its own `Message`, follows it live without a frame of visual lag, keeps the reader's place among them on a re-key, and announces it once, when `streaming` clears - the same contract `Message` has, without `Message`'s own bubble, avatar or action bar. [Docs](docs/MessageListItem.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
 - **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)
