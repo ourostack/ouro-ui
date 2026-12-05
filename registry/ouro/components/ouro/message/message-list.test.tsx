@@ -1588,6 +1588,35 @@ describe("MessageList", () => {
     expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
   });
 
+  it("follows the end in the same pass when a message's own text node grows in place, not only when nodes are added or removed", async () => {
+    // A message can hold a single, growing text node (a loading placeholder shown before its real content loads, or any
+    // plain-text child an app swaps piece by piece): React rewrites the Text node's own data instead of adding or
+    // removing elements, so only a characterData mutation fires, never a childList one. The list must still follow it
+    // without waiting for the slower resize-observer pass, or a reader at the bottom sees a frame where the newest
+    // text has grown past the view before the list catches up.
+    const items = history(20);
+    const { host, scroller } = await render(<Chat items={items} />);
+    await settle(scroller);
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    // Role "user" only: an "assistant" fakeSlot has no author element, which the live announcer (unrelated to this
+    // follow fix) assumes every assistant message has.
+    const slot = fakeSlot("zz-grow", "user", "Short");
+    await act(async () => void content.append(slot));
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    const text = slot.querySelector("[data-ouro-message-list-item]")!.firstChild as Text;
+    const before = scroller.scrollTop;
+    // Mutating the text node's own data directly (not through childList) is exactly what a raw-text streaming
+    // placeholder does; this must grow where this message was, not inside the action bar's own slot (barOnly must
+    // never mistake a characterData record, whose addedNodes/removedNodes are always empty, for the bar moving).
+    await act(async () => void (text.data = "Short step ".repeat(80)));
+    // No extra animation frame: were the fix to regress (the observer stopped watching characterData, or barOnly
+    // started treating every characterData record as the bar moving and so filtered it out), this would only grow
+    // past the view, caught one frame later by the resize observer's own, separate pass - after this assertion.
+    expect(scroller.scrollTop).toBeGreaterThan(before);
+    expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
   it("follows to the end when the reader's own message is nested inside a newly added node, not added on its own", async () => {
     // An app may add a wrapper around its own message (a group, a thread) rather than the message node itself: the
     // list must still find it by what the wrapper contains, not only by the exact node a mutation adds.
