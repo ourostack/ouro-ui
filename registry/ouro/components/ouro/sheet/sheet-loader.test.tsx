@@ -27,7 +27,7 @@ function Latched({ wanted }: { wanted: boolean }) {
   return <span data-as-sheet={String(asSheet)} />;
 }
 
-function Harness({ open, wanted }: { open: boolean | undefined; wanted?: boolean }) {
+function Harness({ open, wanted }: { open: boolean | undefined; wanted?: boolean | undefined }) {
   const { sheet, failed } = useLoadedSheet(false);
   return (
     <>
