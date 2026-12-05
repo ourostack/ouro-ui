@@ -298,6 +298,15 @@ describe("HoverCard", () => {
     await expect.poll(() => card()).toBeNull();
   });
 
+  it("closes when its link stops being laid out, so the card is not left in the window's corner", async () => {
+    await render(<div id="pane"><HoverCard trigger={<a href="#cooks/ari">Ari Mendelow</a>}>Preview</HoverCard></div>);
+    // Not the real pointer: the browser would send the card a leave once the link is gone, and the card must close without one.
+    await act(async () => link().dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
+    await shown();
+    document.getElementById("pane")!.style.display = "none";
+    await expect.poll(() => card()).toBeNull();
+  });
+
   it("takes the first Escape itself, so what holds the link sees only the next", async () => {
     const seen: string[] = [];
     await render(

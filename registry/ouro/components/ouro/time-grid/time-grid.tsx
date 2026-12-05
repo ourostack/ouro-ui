@@ -22,6 +22,7 @@ import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-a
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { observeSize } from "@/registry/ouro/lib/ouro/size-observer";
 import { navigationKey } from "@/registry/ouro/lib/ouro/navigation-key";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { renamedTones } from "@/registry/ouro/lib/ouro/tones";
@@ -794,10 +795,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     if (!hasLane) return;
     const lane = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-background]")!;
     const measure = () => setLaneWidth(lane.getBoundingClientRect().width);
-    const observer = new ResizeObserver(measure);
-    observer.observe(lane);
-    // Stryker disable next-line ArrowFunction: once the lane is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize(lane, measure);
   }, [hasLane]);
 
   const dayKey = days.join();
@@ -816,10 +814,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // now decides the fold before that paint. A grid with no events has nothing to fold, so it
     // keeps forcing no layout while it mounts.
     if (timed.some((placements) => placements.length > 0)) measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(day);
-    // Stryker disable next-line ArrowFunction: once the day is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize(day, measure);
     // The day column is replaced when the dates change, so the observer follows it; a change to the
     // events alone still measures, once the ResizeObserver's own notification lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -847,14 +842,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // Measure after the day's width and before the first paint, so all layout reads precede the sizing writes.
     // A grid with no events forces no layout while it mounts.
     if (timed.some((placements) => placements.length > 0)) fill();
-    const observer = new ResizeObserver(fill);
-    // Stryker disable next-line CallExpression: a change that resizes the room in a test resizes the header's sticky box with it, which measures again.
-    observer.observe(viewport);
-    observer.observe(head);
     // The hour drawn changes with the fill, a touch screen's pointer and hourHeight.
-    observer.observe(body);
-    // Stryker disable next-line ArrowFunction: once the grid is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize([viewport, head, body], fill);
     // The events only decide whether the first measure runs before the first paint; the observer keeps it after.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaries]);

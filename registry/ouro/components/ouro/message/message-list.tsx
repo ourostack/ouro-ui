@@ -2724,8 +2724,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           if (fresh) {
             const { top, size } = extentOf(slot);
             if (size > 0) found.set(key, { top: top - contentTop, size });
+            // The size the list drew the row with: the one measured, else the one the app's cache kept for this width.
+            // Stryker disable next-line ConditionalExpression: a row with no height measured (so only the cache can have drawn it) at a bucket the heights were not measured for reads the cache's size for this width either way: `sizeOf` falls back to that same cache entry, so whether this row is recorded as moved or left to it changes no size read, and a row with a height measured takes it first here regardless of the bucket.
+            const used = measured.heights.get(key) ?? (measured.bucket === bucket ? cacheRef.current.get(`${key}\0${bucket}`) : undefined);
             cacheRef.current.set(`${key}\0${bucket}`, size);
-            if (measured.heights.get(key) !== size) moved.set(key, size);
+            if (used !== size) moved.set(key, size);
             dirtySlots.current.delete(key);
           }
           // Stryker disable next-line BlockStatement,ConditionalExpression: not fresh, so nothing a resize observer caught or regrouped since the last fresh read: the cached size still holds, the one `sizeOf`'s own cache fallback already reads for this key, and the one real top `tops.current`'s first entry ever needs only ever comes from a fresh read, never from this branch. Forcing the test false skips the block exactly as forcing its body empty does, for the same reason.
@@ -2752,6 +2755,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
             dirtySlots.current.delete(key);
           }
         }
+        // Rows that measure as the cache had them move nothing: the estimate the cache kept for them is the one in use.
+        if (moved.size === 0 && !bucketMoved && cacheRef.current.has(CACHED_ESTIMATE)) estimated.current = true;
         if (bucketMoved || moved.size > 0) {
           // The heights of children gone are forgotten.
           const present = new Set(keys);
