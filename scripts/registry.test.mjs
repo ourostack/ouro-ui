@@ -973,7 +973,7 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    await page.setContent(`<div id="list" style="height:200px;overflow:auto">${'<div class="row" style="height:48px"></div>'.repeat(10)}</div>`);
+    await page.setContent(`<div id="list" style="height:200px;overflow:auto">${'<div class="row" style="height:48px"></div>'.repeat(10)}</div><div role="menu" style="position:fixed;left:-50px;top:0;width:40px;height:40px"></div>`);
     await page.addScriptTag({ content: shipped });
     const result = await page.evaluate(async () => {
       const { ouroFeel } = globalThis;
@@ -983,6 +983,8 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     });
     assert.equal(result.version, 1);
     assert.ok(result.result.measures.frames >= 1);
+    assert.equal(result.result.measures.offscreenOverlays, 1);
+    assert.ok(result.result.details.some((detail) => detail.measure === "offscreenOverlays"));
     for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]) {
       assert.equal(result.result.measures[name], 0);
     }
