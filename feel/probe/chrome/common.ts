@@ -10,6 +10,10 @@ export interface ChromeFinding {
 export type ChromeCheck = () => ChromeFinding[];
 
 const tokenNames = ["--ouro-size-0_5", "--ouro-size-2", "--ouro-size-8", "--radius-ouro-sm"];
+// A token an app declares only under Tailwind's `@theme inline` is never emitted on :root, so it falls back to its definition.
+const tokenFallbacks: Record<string, string> = {
+  "--radius-ouro-sm": "calc(var(--radius, 0.625rem) * var(--ouro-radius-scale, 1) * 0.6)",
+};
 const tokenProbes = new Map<string, HTMLElement>();
 
 export function prepareChromeTokens(): void {
@@ -18,7 +22,7 @@ export function prepareChromeTokens(): void {
     const probe = document.createElement("span");
     probe.dataset["ouroFeelInternal"] = token;
     probe.setAttribute("aria-hidden", "true");
-    probe.style.cssText = `position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;margin:0;padding:0;border:0;height:0;overflow:hidden;width:var(${token})`;
+    probe.style.cssText = `position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;margin:0;padding:0;border:0;height:0;overflow:hidden;width:var(${token}${tokenFallbacks[token] ? `, ${tokenFallbacks[token]}` : ""})`;
     document.documentElement.append(probe);
     tokenProbes.set(token, probe);
   }
