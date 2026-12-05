@@ -1,0 +1,282 @@
+// Ouro Feel's gesture check (MC-06 in ouro-ui-core's standard/hx/motion-craft.md): a surface a finger drags moves with the finger,
+// 1:1 and with no chase, and its release keeps going from where it is, at the speed it had. It finds every element whose
+// `touch-action` takes a drag (`none`, `pan-y` for a sideways drag, `pan-x` for an upright one), and for each axis and
+// direction it drags drives real pointer events, the touch kind, one move a frame, as a finger does:
+//
+// - chase: a slow 24px drag, then the finger holds still. The part that moved with it (its carrier) must stop within two frames:
+//   one that keeps moving is easing or chasing the finger (a CSS transition left on while it drags).
+// - not 1:1: in no direction it drags does the carrier move at least 0.9 of the finger's travel. A rubber band past an edge is
+//   fine; a surface that only ever moves part of the way is not.
+// - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
+//   going or where it started.
+// - drops velocity: a quick 24px flick, let go mid-move. Its first frames must not turn back against the finger: a settle that
+//   starts from rest throws the finger's speed away.
+//
+// The events are dispatched in the page, so it runs the same in Chromium and WebKit; test/feel-gesture.test.tsx runs it over
+// every story, closed and with each overlay open.
+
+/** What the check counts. */
+export type GestureMeasure = "chase" | "notOneToOne" | "catchJump" | "dropsVelocity";
+
+/** One fault, on one surface, in one direction. */
+export interface GestureFinding {
+  measure: GestureMeasure;
+  /** The surface's component and part markers and the start of its tag. */
+  surface: string;
+  /** The drag: `+x`, `-x`, `+y` or `-y`. */
+  direction: string;
+  measurements: Record<string, number>;
+}
+
+/** What the check read of one surface. */
+export interface GestureReport {
+  surface: string;
+  /** Whether a drag moved anything under the finger, so the surface was judged at all. */
+  measured: boolean;
+  findings: GestureFinding[];
+}
+
+/** A surface's drag axes, from its `touch-action`: the axis the browser does not keep for scrolling. */
+function axesOf(touchAction: string): ("x" | "y")[] {
+  const values = touchAction.split(/\s+/);
+  if (values.includes("none")) return ["x", "y"];
+  const panX = values.includes("pan-x");
+  const panY = values.includes("pan-y");
+  if (panY && !panX) return ["x"];
+  if (panX && !panY) return ["y"];
+  return [];
+}
+
+function describe(element: Element): string {
+  const marked = element.closest("[data-ouro]");
+  const name = marked ? `${marked.getAttribute("data-ouro")}${element.getAttribute("data-ouro-part") ? `/${element.getAttribute("data-ouro-part")}` : ""}` : "unmarked";
+  return `${name} ${element.outerHTML.slice(0, 100)}`;
+}
+
+/** The nearest element at or around `element` whose `touch-action` takes a drag. */
+function surfaceAround(element: Element | null): HTMLElement | null {
+  for (let node = element; node && node !== document.body; node = node.parentElement) {
+    if (node instanceof HTMLElement && axesOf(getComputedStyle(node).touchAction).length > 0) return node;
+  }
+  return null;
+}
+
+const centre = (element: Element) => {
+  const box = element.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+};
+
+/**
+ * The drag surfaces in `scope` a finger can reach: drawn, at least 8px square, enabled, inside an Ouro component, and the first
+ * surface under their own centre (so a sheet's full-screen viewport, whose centre is its popup, is left to the popup).
+ */
+export function gestureSurfaces(scope: ParentNode = document.body): { surface: HTMLElement; axes: ("x" | "y")[] }[] {
+  const found: { surface: HTMLElement; axes: ("x" | "y")[] }[] = [];
+  for (const element of scope.querySelectorAll<HTMLElement>("[data-ouro] *, [data-ouro]")) {
+    const axes = axesOf(getComputedStyle(element).touchAction);
+    if (axes.length === 0) continue;
+    const box = element.getBoundingClientRect();
+    if (box.width < 8 || box.height < 8 || !element.checkVisibility({ visibilityProperty: true })) continue;
+    if (element.closest(':disabled, [aria-disabled="true"], [data-disabled]')) continue;
+    const { x, y } = centre(element);
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    if (surfaceAround(document.elementFromPoint(x, y)) !== element) continue;
+    found.push({ surface: element, axes });
+  }
+  return found;
+}
+
+const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+
+const POINTER_ID = 4127;
+
+/** A finger: down on the element under a point, then every move and the lift on that element, as touch pointers are captured. */
+function finger(x: number, y: number) {
+  const target = document.elementFromPoint(x, y) ?? document.body;
+  const fire = (type: string, at: { x: number; y: number }, buttons: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: POINTER_ID, pointerType: "touch", isPrimary: true, button: type === "pointermove" ? -1 : 0, buttons, clientX: at.x, clientY: at.y, width: 12, height: 12, pressure: buttons ? 0.5 : 0 }),
+    );
+  let at = { x, y };
+  fire("pointerdown", at, 1);
+  return {
+    target,
+    move(to: { x: number; y: number }) {
+      at = to;
+      fire("pointermove", at, 1);
+    },
+    up() {
+      fire("pointerup", at, 0);
+    },
+  };
+}
+
+const along = (axis: "x" | "y", box: DOMRect) => (axis === "x" ? box.left : box.top);
+
+/** Whether anything still runs: a finite animation or transition, or a spring Ouro marks while it runs. */
+const running = () =>
+  document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && (animation.playState === "running" || animation.pending)) ||
+  document.querySelector("[data-ouro-settling]") !== null;
+
+/** Waits until `element` has held still for three frames and nothing runs, or two seconds. */
+async function rest(element: Element): Promise<void> {
+  const begin = performance.now();
+  let quiet = 0;
+  let last = "";
+  while (quiet < 3 && performance.now() - begin < 2000) {
+    await frame();
+    const box = element.getBoundingClientRect();
+    const now = `${box.left},${box.top},${box.width},${box.height}`;
+    quiet = now === last && !running() ? quiet + 1 : 0;
+    last = now;
+  }
+}
+
+/** The step a drag takes each frame and how many: a slow drag and a flick both travel 24px. */
+const SLOW = { step: 4, frames: 6 };
+const FLICK = { step: 8, frames: 3 };
+const TRAVEL = 24;
+
+/** Drags one surface one way and reads the four measures. Returns null when nothing moved under the finger. */
+async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): Promise<{ ratio: number; findings: GestureFinding[] } | null> {
+  const direction = `${sign > 0 ? "+" : "-"}${axis}`;
+  const name = describe(surface);
+  const findings: GestureFinding[] = [];
+  const offset = (step: number) => (axis === "x" ? { x: step * sign, y: 0 } : { x: 0, y: step * sign });
+
+  // The slow drag, then the finger holds still.
+  const start = centre(surface);
+  const press = finger(start.x, start.y);
+  const chain: Element[] = [];
+  for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
+  const before = chain.map((element) => element.getBoundingClientRect());
+  let carrier: Element | null = null;
+  try {
+    await frame();
+    for (let step = 1; step <= SLOW.frames; step++) {
+      const { x, y } = offset(step * SLOW.step);
+      press.move({ x: start.x + x, y: start.y + y });
+      await frame();
+    }
+    const held: DOMRect[][] = [];
+    for (let index = 0; index < 10; index++) {
+      await frame();
+      held.push(chain.map((element) => element.getBoundingClientRect()));
+    }
+    // The carrier is whatever around the finger moved furthest along the axis; the outermost of equals.
+    let furthest = 0;
+    let at = -1;
+    for (const [index] of chain.entries()) {
+      const moved = Math.abs(along(axis, held.at(-1)![index]!) - along(axis, before[index]!));
+      if (moved >= furthest && moved >= 2) {
+        furthest = moved;
+        at = index;
+      }
+    }
+    if (at < 0) return null;
+    carrier = chain[at]!;
+    const ratio = ((along(axis, held.at(-1)![at]!) - along(axis, before[at]!)) * sign) / TRAVEL;
+    // Two frames for the last move to land; after that the carrier stands still.
+    const settled = along(axis, held[1]![at]!);
+    const chased = Math.max(...held.slice(2).map((boxes) => Math.abs(along(axis, boxes[at]!) - settled)));
+    if (chased > 1) findings.push({ measure: "chase", surface: name, direction, measurements: { movedAfterFingerStoppedPx: Math.round(chased * 10) / 10, limitPx: 1 } });
+    press.up();
+
+    // Let go; grab it again two frames into its settle.
+    const carried = carrier;
+    const letGo = carried.getBoundingClientRect();
+    await frame();
+    await frame();
+    const now = carried.getBoundingClientRect();
+    if (Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
+      const grab = { x: start.x + (now.left - before[at]!.left), y: start.y + (now.top - before[at]!.top) };
+      if (carried.contains(document.elementFromPoint(grab.x, grab.y))) {
+        // Where it shows the moment the finger lands: from then on it holds there.
+        const caught = along(axis, carried.getBoundingClientRect());
+        const catcher = finger(grab.x, grab.y);
+        let jump = Math.abs(along(axis, carried.getBoundingClientRect()) - caught);
+        for (let index = 0; index < 8; index++) {
+          await frame();
+          // The frame already on its way when the finger landed may still show the settle's next step.
+          if (index >= 1) jump = Math.max(jump, Math.abs(along(axis, carried.getBoundingClientRect()) - caught));
+        }
+        catcher.up();
+        if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
+      }
+    }
+    await rest(carried);
+    return { ratio, findings };
+  } finally {
+    // A drag that threw stops here, with the finger lifted.
+    if (carrier === null) {
+      press.up();
+      await rest(surface);
+    }
+  }
+}
+
+/** A quick flick one way from rest, let go mid-move: its first frames must not turn back against the finger. */
+async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): Promise<GestureFinding | null> {
+  if (!surface.isConnected) return null;
+  const start = centre(surface);
+  const press = finger(start.x, start.y);
+  const chain: Element[] = [];
+  for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
+  const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
+  await frame();
+  for (let step = 1; step <= FLICK.frames; step++) {
+    press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
+    await frame();
+  }
+  const moved = chain.map((element, index) => (along(axis, element.getBoundingClientRect()) - before[index]!) * sign);
+  const furthest = Math.max(...moved);
+  const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
+  const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
+  press.up();
+  if (carrier === null) {
+    await rest(surface);
+    return null;
+  }
+  await frame();
+  await frame();
+  const back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
+  await rest(carrier);
+  if (back <= 0.5) return null;
+  return { measure: "dropsVelocity", surface: describe(surface), direction: `${sign > 0 ? "+" : "-"}${axis}`, measurements: { turnedBackPx: Math.round(back * 10) / 10, limitPx: 0.5 } };
+}
+
+/** Drags one surface every way its axes allow, and reads the measures. */
+export async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[]): Promise<GestureReport> {
+  const name = describe(surface);
+  const findings: GestureFinding[] = [];
+  let measured = false;
+  for (const axis of axes) {
+    let best = -Infinity;
+    for (const sign of [1, -1] as const) {
+      if (!surface.isConnected) break;
+      const stroke = await strokeOnce(surface, axis, sign);
+      if (stroke === null) continue;
+      measured = true;
+      best = Math.max(best, stroke.ratio);
+      findings.push(...stroke.findings);
+      const flick = await flickOnce(surface, axis, sign);
+      if (flick) findings.push(flick);
+    }
+    if (best > -Infinity && best < 0.9) findings.push({ measure: "notOneToOne", surface: name, direction: axis, measurements: { bestRatio: Math.round(best * 100) / 100, limit: 0.9 } });
+  }
+  return { surface: name, measured, findings };
+}
+
+/** Drags every surface in `scope` and reads the measures, each surface as the page shows it once the last has settled. */
+export async function measureGestures(scope: ParentNode = document.body): Promise<GestureReport[]> {
+  const reports: GestureReport[] = [];
+  const seen = new WeakSet<HTMLElement>();
+  for (let index = 0; ; index++) {
+    // Found afresh each time: a drag may have moved, closed or replaced what it dragged.
+    const next = gestureSurfaces(scope).find(({ surface }) => !seen.has(surface));
+    if (!next || index > 40) break;
+    seen.add(next.surface);
+    reports.push(await measureGesture(next.surface, next.axes));
+  }
+  return reports;
+}
