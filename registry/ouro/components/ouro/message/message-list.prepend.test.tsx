@@ -207,6 +207,239 @@ async function messagesAddedPerFrame(windowing?: boolean): Promise<number[]> {
 }
 
 describe("MessageList prepending older history", () => {
+  it("keeps the newest row on the same whole pixel in every frame as fractional-height older rows are prepended at the end", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let older = 0;
+    const draw = () =>
+      act(async () =>
+        root.render(
+          <MessageList label="Conversation" style={{ height: 300, width: 400 }} hasOlder springy={false}>
+            {Array.from({ length: 60 + older }, (_, index) => {
+              const id = index - older;
+              return (
+                <article key={id} id={`fraction-${id}`} data-ouro-message-list-item="" style={{ height: id === 59 ? 40 : 41.5, flexShrink: 0 }}>
+                  Message {id}
+                </article>
+              );
+            })}
+          </MessageList>,
+        ),
+      );
+    await draw();
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    await frames(3);
+    const newest = host.querySelector<HTMLElement>("#fraction-59")!;
+    const top = newest.getBoundingClientRect().top;
+    const positions = [top];
+    let watching = true;
+    const watch = () => {
+      positions.push(newest.getBoundingClientRect().top);
+      if (watching) requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+    older = 60;
+    await draw();
+    positions.push(newest.getBoundingClientRect().top);
+    await settle(scroller);
+    await frames(10);
+    const row = scroller.querySelector<HTMLElement>("article")!;
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    const heights: number[] = [];
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop.get!.call(scroller),
+      set: (value: number) => {
+        heights.push(parseFloat(getComputedStyle(content).height));
+        scrollTop.set!.call(scroller, value);
+      },
+    });
+    try {
+      row.style.height = "42.203125px";
+      await frames(5);
+      await settle(scroller);
+    } finally {
+      Reflect.deleteProperty(scroller, "scrollTop");
+    }
+    watching = false;
+    expect(scroller.scrollTop).toBe(scroller.scrollHeight - scroller.clientHeight);
+    expect(top).toBe(Math.round(top));
+    expect(positions.length).toBeGreaterThan(2);
+    expect(positions).toEqual(positions.map(() => top));
+    expect(heights.length).toBeGreaterThan(0);
+    expect(heights).toEqual(heights.map(Math.round));
+  });
+
+  it("rounds a whole list past a hidden first row and restores the first visible row's own margin when it changes", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const style = document.createElement("style");
+    style.textContent = "#whole--1 { margin-top: 2px !important; }";
+    document.head.append(style);
+    mounted.push(style);
+    const root = createRoot(host);
+    roots.push(root);
+    let older = 0;
+    let margin = 3;
+    const draw = () =>
+      act(async () =>
+        root.render(
+          <MessageList label="Conversation" style={{ height: 300 }} windowing={false} springy={false}>
+            <article key="hidden" hidden data-ouro-message-list-item="">Hidden</article>
+            {Array.from({ length: 12 + older }, (_, index) => {
+              const id = index - older;
+              return (
+                <article key={id} id={`whole-${id}`} data-ouro-message-list-item="" style={{ height: id === 11 ? 40 : id === -1 ? 41.25 : 41.5, flexShrink: 0, ...(id === 0 ? { marginTop: margin } : {}) }}>
+                  Message {id}
+                </article>
+              );
+            })}
+          </MessageList>,
+        ),
+      );
+    await draw();
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    await frames(3);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const height = () => parseFloat(getComputedStyle(content).height);
+    const first = host.querySelector<HTMLElement>("#whole-0")!;
+    expect(height()).toBe(Math.round(height()));
+    margin = 7;
+    await draw();
+    await settle(scroller);
+    await frames(3);
+    expect(height()).toBe(Math.round(height()));
+    expect(parseFloat(first.style.marginTop)).toBeGreaterThanOrEqual(7);
+    older = 1;
+    await draw();
+    await settle(scroller);
+    await frames(3);
+    expect(height()).toBe(Math.round(height()));
+    expect(first.style.marginTop).toBe("7px");
+  });
+
+  it("restores the first row's margin when the reader leaves the end", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <MessageList label="Conversation" style={{ height: 300 }} windowing={false} springy={false}>
+          {Array.from({ length: 13 }, (_, index) => (
+            <article key={index} data-ouro-message-list-item="" style={{ height: 41.5, flexShrink: 0, marginTop: index === 0 ? 3 : 0 }}>
+              Message {index}
+            </article>
+          ))}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const first = scroller.querySelector<HTMLElement>("article")!;
+    expect(parseFloat(first.style.marginTop)).toBeGreaterThan(3);
+    scroller.scrollTop = 100;
+    await expect.poll(() => first.style.marginTop).toBe("3px");
+    scroller.scrollTop = scroller.scrollHeight;
+    await expect.poll(() => parseFloat(first.style.marginTop)).toBeGreaterThan(3);
+  });
+
+  it.each(["", "important"])("restores an inline margin with priority %s when a fractional row becomes whole", async (priority) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <MessageList label="Conversation" style={{ height: 300 }} windowing={false} springy={false}>
+          {Array.from({ length: 13 }, (_, index) => (
+            <article key={index} data-ouro-message-list-item="" ref={index === 0 ? (node) => { node?.style.setProperty("margin-top", "3px", priority); } : undefined} style={{ height: 41.5, flexShrink: 0 }}>
+              Message {index}
+            </article>
+          ))}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const rows = scroller.querySelectorAll<HTMLElement>("article");
+    expect(rows[0]!.style.marginTop).toBe("3.5px");
+    rows[1]!.style.height = "42px";
+    await expect.poll(() => rows[0]!.style.marginTop).toBe("3px");
+    expect(rows[0]!.style.getPropertyPriority("margin-top")).toBe(priority);
+  });
+
+  it.each([
+    { margin: "9px", priority: "important" },
+    { margin: "3.5px", priority: "" },
+  ])("keeps an app's changed inline margin when leaving the end: $margin $priority", async ({ margin, priority }) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <MessageList label="Conversation" style={{ height: 300 }} windowing={false} springy={false}>
+          {Array.from({ length: 13 }, (_, index) => (
+            <article key={index} data-ouro-message-list-item="" style={{ height: 41.5, flexShrink: 0, marginTop: index === 0 ? 3 : 0 }}>
+              Message {index}
+            </article>
+          ))}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const first = scroller.querySelector<HTMLElement>("article")!;
+    expect(first.style.marginTop).toBe("3.5px");
+    first.style.setProperty("margin-top", margin, priority);
+    scroller.scrollTop = 100;
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(first.style.marginTop).toBe(margin);
+    expect(first.style.getPropertyPriority("margin-top")).toBe(priority);
+  });
+
+  it("does not rewrite an unchanged whole-pixel correction when the list is measured again", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <MessageList label="Conversation" style={{ height: 300 }} windowing={false} springy={false}>
+          {Array.from({ length: 13 }, (_, index) => (
+            <article key={index} data-ouro-message-list-item="" style={{ height: 41.5, flexShrink: 0 }}>
+              Message {index}
+            </article>
+          ))}
+        </MessageList>,
+      ),
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    const first = scroller.querySelector<HTMLElement>("article")!;
+    expect(parseFloat(first.style.marginTop)).toBeGreaterThan(0);
+    const setProperty = vi.spyOn(first.style, "setProperty");
+    try {
+      scroller.dispatchEvent(new Event("scroll"));
+      await frames(2);
+      expect(setProperty).not.toHaveBeenCalled();
+    } finally {
+      setProperty.mockRestore();
+    }
+  });
+
   for (const reduced of [false, true]) {
     const motion = reduced ? "reduced motion" : "full motion";
     chromiumOnly(`keeps layout still as three pages of older messages go in above a scrolled-up reader, with no layout shift, at ${motion}`, async () => {
@@ -374,7 +607,7 @@ describe("MessageList prepending older history", () => {
       act(async () =>
         root.render(
           <MessageList label="Conversation" style={{ height: 740, width: 420 }} hasOlder={older === 0} loadingOlder={loadingOlder}>
-            {rows(-older, older + 12)}
+            {rows(-older, older + 6)}
           </MessageList>,
         ),
       );
@@ -401,13 +634,14 @@ describe("MessageList prepending older history", () => {
       } catch (error) {
         throw new Error(`The fling never ended at the top: ${where()}`, { cause: error });
       }
+      expect(steps).toBeGreaterThan(1);
       // Paid in a write once it has rested, or held by drawing the content down until it does.
       if (rested) await settleCarry(scroller);
       // The premise: the fling reached the top, with older messages to come.
       expect(scroller.scrollTop).toBe(0);
       const reading = firstVisible(scroller);
       // The page goes in above the reader, the last there is.
-      older = 120;
+      older = PAGE;
       await draw(false);
       await settleCarry(scroller);
       // The premise: the older page went in above the reader.
