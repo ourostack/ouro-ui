@@ -39,6 +39,7 @@ export const slicedSuites = [
   "test/controls.touch.test.tsx",
   "test/first-frame.test.tsx",
   "test/stories.test.tsx",
+  "test/feel-origin.test.tsx",
   "test/text-size.touch.test.tsx",
   "test/theme-tokens.test.tsx",
   "test/themes/cookbook-dark.test.ts",
