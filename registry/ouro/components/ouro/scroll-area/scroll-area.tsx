@@ -80,7 +80,7 @@ const fadeWidth = 32;
 // Fades the edge that hides content sideways with a mask, so nothing lies over the content (a contrast check sees its own
 // background) and nothing takes focus or a ring. Drawn only while content is hidden sideways, so a region that fits stays unmasked.
 const fade =
-  "[&:is([data-overflow-x-start],[data-overflow-x-end])]:[mask-image:linear-gradient(to_right,transparent,#000_var(--scroll-area-fade-left,0px),#000_calc(100%-var(--scroll-area-fade-right,0px)),transparent)]";
+  "[&:is([data-overflow-x-start],[data-overflow-x-end])]:[mask-image:linear-gradient(to_right,transparent,#000_var(--scroll-area-fade-left,0px),#000_calc(100%-var(--scroll-area-fade-right,0px)),transparent)]"; // fade-ok: fades the edge of scrolled content, not a picture; gradient-ok: a mask that says more content is cut off past this edge, not a drawn gradient
 
 function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void {
   // Watching starts in the commit, not after paint: the resize observer's first report comes before the first frame is drawn,

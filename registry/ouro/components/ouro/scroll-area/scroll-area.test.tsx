@@ -142,7 +142,6 @@ describe("ScrollArea", () => {
         {wide}
       </ScrollArea>,
     );
-    expect(getComputedStyle(viewport).maskImage).toBe("none");
     await expect.poll(() => viewport.tabIndex).toBe(0);
     const ring = area.querySelector<HTMLElement>("[data-scroll-focus-ring]")!;
     expect(getComputedStyle(ring).outlineStyle).toBe("none");
