@@ -734,15 +734,75 @@ describe("Toolbar overflow", () => {
     }
   };
 
-  it("measures its entries again when a font starts loading, even when no entry changes size", async () => {
+  it("does not measure again, nor replace its More button, when a font starts loading that changes no label's width", async () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
-    await render(<Toolbar label="Formatting" size="sm" items={items} />, 560);
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 260);
     await frames();
-    const measured = await measuredWhile(() => act(async () => {
+    const more = view.more;
+    expect(more).not.toBeNull();
+    // WebKit reports a font loading again and again; each report used to unmount the More button, so a click on it was lost.
+    for (let load = 0; load < 3; load++) {
+      const measured = await measuredWhile(() => act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      }));
+      expect(measured).toBe(0);
+      expect(view.more).toBe(more);
+    }
+  });
+
+  it("measures again for each face that changes the widths of labels no button shows, so a menu entry's room follows the font", async () => {
+    const wide = fontFace("OuroToolbarLabelWide", "300%");
+    const narrow = fontFace("OuroToolbarLabelNarrow", "50%");
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label, icon: Icon, hideLabel: true }));
+    await render(
+      <div lang="zxx" style={{ fontFamily: "OuroToolbarLabelNarrow, OuroToolbarLabelWide, sans-serif" }}>
+        <Toolbar label="Formatting" size="sm" items={items} />
+      </div>,
+      560,
+    );
+    await frames();
+    const load = async (face: FontFace) => {
+      document.fonts.add(face);
+      return measuredWhile(() => act(async () => {
+        await face.load();
+        await document.fonts.ready;
+      }));
+    };
+    try {
+      expect(await load(wide)).toBeGreaterThan(0);
+      expect(await load(narrow)).toBeGreaterThan(0);
+    } finally {
+      document.fonts.delete(wide);
+      document.fonts.delete(narrow);
+    }
+  });
+
+  it("keeps its row when a font loads in a browser whose canvas draws nothing", async () => {
+    await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 560);
+    await frames();
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      await act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      });
+      await frames();
+      expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps its row when a font loads and the row holds no button", async () => {
+    await render(<Toolbar label="Formatting" size="sm" items={[]} />, 560);
+    await frames();
+    await act(async () => {
       document.fonts.dispatchEvent(new Event("loading"));
       await document.fonts.ready;
-    }));
-    expect(measured).toBeGreaterThan(0);
+    });
+    await frames();
+    expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   });
 
   it("waits for its first measure when a font starts loading before the first frame", async () => {
@@ -831,9 +891,13 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline"].map((label) => ({ label }));
     items.push({ label: "Strike", onClick: () => requestAnimationFrame(() => outside.focus()) });
     const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    const wider = document.createElement("style");
     try {
       await userEvent.click(more!);
       await expect.element(page.getByRole("menu")).toBeVisible();
+      // The face that loads sets the labels wider, so the font's loading does ask for a measure.
+      wider.textContent = "[data-ouro-toolbar-entry], [data-ouro-toolbar-entry] button { font-size: 20px !important; }";
+      document.head.append(wider);
       await act(async () => {
         document.fonts.dispatchEvent(new Event("loading"));
         await document.fonts.ready;
@@ -845,6 +909,7 @@ describe("Toolbar overflow", () => {
       expect(document.activeElement).toBe(outside);
       expect(host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
     } finally {
+      wider.remove();
       outside.remove();
     }
   });
@@ -857,7 +922,7 @@ describe("Toolbar overflow", () => {
       await userEvent.click(more!);
       await expect.element(page.getByRole("menu")).toBeVisible();
       // The face that finished loading is narrower: every entry now fits beside the others.
-      narrow.textContent = "[data-ouro-toolbar-entry] { width: 8px !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }";
+      narrow.textContent = "[data-ouro-toolbar-entry], [data-ouro-toolbar-entry] button { font-size: 6px !important; } [data-ouro-toolbar-entry] { width: 8px !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }";
       document.head.append(narrow);
       await act(async () => {
         document.fonts.dispatchEvent(new Event("loading"));
@@ -960,19 +1025,6 @@ describe("Toolbar overflow", () => {
       await expect.poll(() => view.more).not.toBeNull();
     } finally {
       document.documentElement.style.fontSize = "";
-    }
-  });
-
-  it("measures its entries again for every font that starts loading, not only the first", async () => {
-    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
-    await render(<Toolbar label="Formatting" size="sm" items={items} />, 560);
-    await frames();
-    for (let load = 0; load < 2; load++) {
-      const measured = await measuredWhile(() => act(async () => {
-        document.fonts.dispatchEvent(new Event("loading"));
-        await document.fonts.ready;
-      }));
-      expect(measured).toBeGreaterThan(0);
     }
   });
 

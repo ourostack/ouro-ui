@@ -1,0 +1,1 @@
+- Changed: Ouro Feel's probe reports chrome check counts with element-level device-pixel evidence ([the fixture and report test](test/feel-chrome.test.tsx "verify:testExists(test/feel-chrome.test.tsx::chrome check fixtures > reports all six counts and the element-level evidence)")).

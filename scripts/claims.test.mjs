@@ -131,6 +131,11 @@ test("triggers: no longer and hyphenated no-compounds are not universal negative
   assert.deepEqual(kinds("None of the tests fail."), ["no"]);
 });
 
+test("triggers: all-day and other hyphenated all-compounds are not universal claims, but all is", () => {
+  assert.deepEqual(kinds("An all-day event is tall enough to press."), []);
+  assert.deepEqual(kinds("All tests pass."), ["all"]);
+});
+
 test("the lint command takes a pull request's title and body as options, and reads the body from a file", () => {
   const root = fixture({ "body.md": "Moves focus back to the trigger.\n", "claim.md": "Every test passes now.\n" });
   const lint = (args) => spawnSync(process.execPath, [join(repo, "registry/ouro/lib/ouro/claims-check.mjs"), "lint", "--pr", "--root", root, ...args], { encoding: "utf8", cwd: root });
