@@ -25,13 +25,24 @@ function readingPanes(scope: ParentNode, pagePanes: ReadonlySet<HTMLElement> = n
   );
 }
 
+// A scroll starts no stories' own animations, so only its own frame has to land; the full settle() ran three times per pane.
+async function scrollSettled(): Promise<void> {
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await vi.waitFor(() => {
+    const running = document.getAnimations().some((animation) =>
+      Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
+    );
+    if (running) throw new Error("an animation is still running after the scroll");
+  }, waitOptions);
+}
+
 async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number) => void, pagePanes?: ReadonlySet<HTMLElement>): Promise<void> {
   const panes = readingPanes(scope, pagePanes);
   const positions = panes.map((pane) => pane.scrollTop);
   try {
     for (const fraction of panes.length > 0 ? [0, 0.5, 1] : [0]) {
       for (const pane of panes) pane.scrollTop = fraction * (pane.scrollHeight - pane.clientHeight);
-      if (panes.length > 0) await settle();
+      if (panes.length > 0) await scrollSettled();
       capture(fraction);
     }
   } finally {
