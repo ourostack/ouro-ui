@@ -129,7 +129,8 @@ describe("EmojiPicker surfaces", () => {
     expect(measured()).toBe("60px");
     expect(headings()).toEqual(["Smileys", "People", "Food"]);
 
-    // Repeated identical measurements must not redraw the picker.
+    // React renders a component once more before it settles on an unchanged state; repeats after that must not redraw the picker.
+    await act(() => measure());
     const before = commits;
     await act(() => measure());
     expect(measured()).toBe("60px");
