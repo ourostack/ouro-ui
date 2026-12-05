@@ -204,7 +204,7 @@ async function settle(scroller: HTMLElement) {
  * list has taken the scroll, as a drag holds it across frames: the scroll event lands while the press holds it, however late.
  */
 async function scrollTo(scroller: HTMLElement, top: number) {
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", clientX: scroller.getBoundingClientRect().right - 1 })));
   const before = scroller.scrollTop;
   const taken = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
   await act(async () => void (scroller.scrollTop = top));
@@ -892,6 +892,50 @@ describe("MessageList windowing", () => {
     await settle(scroller);
     // The content's 16px padding below the last message, and not the 39px the shorter row left.
     expect(scroller.getBoundingClientRect().bottom - messages(scroller).at(-1)!.getBoundingClientRect().bottom).toBeLessThanOrEqual(16 + ROUNDING);
+  });
+
+  it("holds the released depth through a native scrollbar drag until the reader scrolls back", async () => {
+    let items = conversation(500).map((item) => ({ ...item, tall: 60 }));
+    const { scroller, root } = await render(<Chat items={items} springy={false} />);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const range = scroller.scrollHeight - scroller.clientHeight;
+    const draggedTop = range - 80;
+    await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", clientX: scroller.getBoundingClientRect().right - 1, clientY: 10 })));
+    const scrolled = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+    await act(async () => void (scroller.scrollTop = draggedTop));
+    await scrolled;
+
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    let writes = 0;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => own.get!.call(scroller),
+      set: (value: number) => (writes++, own.set!.call(scroller, value)),
+    });
+    onTestFinished(() => void delete (scroller as { scrollTop?: number }).scrollTop);
+
+    items = items.map((item) => (item.id >= 488 ? { ...item, tall: 10 } : item));
+    await act(async () => root.render(<Chat items={items} springy={false} />));
+    await rafs(2);
+    expect(writes).toBe(0);
+    expect(scroller.scrollTop).toBe(draggedTop);
+    expect(content.offsetTop + content.offsetHeight).toBeLessThan(draggedTop + scroller.clientHeight - 100);
+
+    await act(async () => void document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse", clientY: 20 })));
+    await rafs(3);
+    const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
+    expect(scroller.scrollTop).toBe(draggedTop);
+    expect(scroller.scrollHeight - scroller.clientHeight).toBeGreaterThanOrEqual(draggedTop - ROUNDING);
+    expect(floor.style.display).toBe("block");
+
+    // A wheel or key can scroll back after the release without starting a second scrollbar drag.
+    const scrolledBack = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+    await act(async () => void (scroller.scrollTop = draggedTop - 500));
+    await scrolledBack;
+    await expect.poll(() => scroller.scrollHeight - (content.offsetTop + content.offsetHeight)).toBeLessThanOrEqual(ROUNDING);
+    expect(floor.style.display).toBe("");
+    await scrollTo(scroller, draggedTop - 600);
+    expect(floor.style.display).toBe("");
   });
 
   it("lets the hold on the end go at a change once the reader has left it with no wheel turning, so a last message that comes in shorter leaves no room past it", async () => {
@@ -1810,12 +1854,12 @@ describe("MessageList windowing", () => {
     expect(ids(scroller)).not.toContain(drawn[0]);
   });
 
-  it("keeps a message drawn while code brings the messages after it into view, until it is twice the overscan from the view", async () => {
-    const { scroller } = await render(<Chat items={conversation(1000, 0, true)} />);
+  async function checkKeptDistance(fontFamily?: string) {
+    const { scroller } = await render(<Chat items={conversation(1000, 0, true)} style={{ height: 400, width: 360, fontFamily }} />);
     await scrollTo(scroller, scroller.scrollHeight / 2);
     const keep = 2 * Math.max(800, scroller.clientHeight);
     // The list places messages by their slots, each with the gap before it: the edge is good to a gap.
-    const slack = 16;
+    const slack = parseFloat(getComputedStyle(scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!).rowGap);
     // The first message drawn while the reader goes down, then the last while they go up (not the newest, which always draws).
     const newest = messages(scroller).at(-1)!;
     for (const down of [true, false]) {
@@ -1833,14 +1877,22 @@ describe("MessageList windowing", () => {
       for (let step = 0; edge.isConnected; step++) {
         expect(step).toBeLessThan(40);
         expect(distance).toBeLessThan(keep + slack);
-        const before = scroller.scrollTop;
-        await scrollTo(scroller, before + (down ? 10 : -10));
-        distance = edge.isConnected ? past() : distance + Math.abs(scroller.scrollTop - before);
+        // The scroll position alone does not measure a row's movement when estimated heights change during a drag.
+        const anchor = firstVisible(scroller).message;
+        const anchorTop = anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        await scrollTo(scroller, scroller.scrollTop + (down ? 10 : -10));
+        expect(anchor.isConnected).toBe(true);
+        const moved = anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top - anchorTop;
+        distance = edge.isConnected ? past() : distance + (down ? -moved : moved);
       }
       // It goes once it is twice the overscan away, not before.
       expect(distance).toBeGreaterThan(keep - slack);
     }
-  });
+  }
+
+  it("keeps a message drawn while code brings the messages after it into view, until it is twice the overscan from the view", () => checkKeptDistance());
+
+  it("keeps the same overscan distance with different font metrics", () => checkKeptDistance("Arial"));
 
   it.each([
     ["from the moment the list opens", codeScrollTo],
@@ -1869,9 +1921,14 @@ describe("MessageList windowing", () => {
     it(`keeps no more messages drawn than the reader's scroll would, while ${by} keeps a live conversation at its end through 200 new messages`, async () => {
       let items = conversation(100, 0, true);
       const { scroller, root } = await render(<Chat items={items} />);
-      let most = 0;
-      for (let next = 100; next < 300; next++) {
-        items = [...items, { id: next, text: `Message ${next}${" and more".repeat(next % 7)}` }];
+      for (let next = 100; next < 300;) {
+        // Exercise single arrivals first, then batches: both keep the conversation live without 200 forced layouts.
+        const batch = next < 120 ? 1 : 4;
+        items = [...items, ...Array.from({ length: batch }, (_, offset) => {
+          const id = next + offset;
+          return { id, text: `Message ${id}${" and more".repeat(id % 7)}` };
+        })];
+        next += batch;
         await act(() => {
           flushSync(() => root.render(<Chat items={items} />));
           // A chat that sticks to the bottom itself, on top of the list's own following.
@@ -1879,27 +1936,37 @@ describe("MessageList windowing", () => {
         });
         // The window syncs in a useLayoutEffect, flushed inside the act() above: the count read here already reflects
         // it, so settling for real animation frames on the way through buys nothing but turns the loop into real time.
-        most = Math.max(most, messages(scroller).length);
+        expect(messages(scroller).length).toBeLessThan(40);
       }
       await settle(scroller);
       expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
-      expect(most).toBeLessThan(40);
     });
   }
 
-  it("lets the far messages go while the reader holds the scrollbar, through pauses in the drag", async () => {
-    const { scroller } = await render(<Chat items={conversation(1000, 0, true)} />);
+  async function checkHeldDrag(fontFamily?: string) {
+    const { scroller } = await render(<Chat items={conversation(1000, 0, true)} style={{ height: 400, width: 360, fontFamily }} />);
     const start = messages(scroller).filter((message) => message.id !== "m999");
-    await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+    await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", clientX: scroller.getBoundingClientRect().right - 1 })));
     // Up in steps, each one ended before the next, as a drag that stops and goes on does.
-    for (let step = 0; step < 8; step++) await codeScrollTo(scroller, scroller.scrollTop - 400);
+    const slack = parseFloat(getComputedStyle(scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!).rowGap);
+    for (let step = 0; step < 20 && (step < 8 || start.some((message) => message.isConnected)); step++) {
+      await codeScrollTo(scroller, scroller.scrollTop - 400);
+      const bottom = scroller.getBoundingClientRect().bottom;
+      for (const message of start.filter((node) => node.isConnected)) {
+        expect(message.getBoundingClientRect().top - bottom).toBeLessThan(2 * Math.max(800, scroller.clientHeight) + slack);
+      }
+    }
     // The drag ends as the browser takes the pointer (a cancel), and code's scrolls after it keep what is drawn again.
     await act(async () => void document.dispatchEvent(new PointerEvent("pointercancel", { pointerType: "mouse" })));
     expect(start.filter((message) => message.isConnected)).toEqual([]);
     const drawn = messages(scroller)[0]!;
     for (let step = 0; step < 4; step++) await codeScrollTo(scroller, scroller.scrollTop + 500);
     expect(drawn.isConnected).toBe(true);
-  });
+  }
+
+  it("lets the far messages go while the reader holds the scrollbar, through pauses in the drag", () => checkHeldDrag());
+
+  it("lets far messages go during a held scrollbar drag with different font metrics", () => checkHeldDrag("Arial"));
 
   it("lets the far messages go as the reader turns the wheel up through them", async () => {
     const { scroller } = await render(<Chat items={conversation(1000, 0, true)} />);
