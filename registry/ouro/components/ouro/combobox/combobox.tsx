@@ -8,7 +8,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
-import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
@@ -589,7 +589,9 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     if (name !== undefined) form?.clear(name);
     onValueChange?.(next);
   };
-  const sheet = usePickerSheet();
+  // A sheet once its code is here (loaded while a phone could want it); until then, the popup.
+  const phone = usePickerSheet();
+  const sheet = useLoadedSheet(phone).sheet !== undefined && phone;
   const custom = allowCustomValue && !multiple;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
   const resetCustom = customProps && customProps.value === undefined ? () => {
@@ -930,6 +932,7 @@ function SelectionDetails({ id, label, values, show }: { id: string; label: stri
 function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
   const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, sheet, searchPlaceholder } = props;
+  const SheetFrame = useLoadedSheet(false).sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
   const field = useField()!;
   // Ouro's own invalid state (the error prop or the Form's error for this name), not Base UI's,
@@ -1354,7 +1357,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           }
         : {})}
     >
-      {sheet ? (
+      {sheet && SheetFrame ? (
         <div data-ouro-combobox-field="" className={multiple ? sheetChipsFieldClass : sheetFieldClass}>
           <BaseCombobox.Trigger
             ref={triggerRef}
