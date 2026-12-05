@@ -213,6 +213,18 @@ export function ResizableGroupFrame({
   const [own, setOwn] = useState<number[] | null>(null);
   const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
   const [resizing, setResizing] = useState(false);
+  // A drag selects no text: the selection starts are refused for as long as it lasts, and one already made is cleared. `user-select`
+  // inherits, so setting it on the group restyled every element inside for each press and release.
+  useEffect(() => {
+    if (!resizing) return;
+    const frameElement = frame.current;
+    if (!frameElement) return;
+    window.getSelection()?.removeAllRanges();
+    const refuse = (event: Event) => event.preventDefault();
+    const doc = frameElement.ownerDocument;
+    doc.addEventListener("selectstart", refuse);
+    return () => doc.removeEventListener("selectstart", refuse);
+  }, [resizing]);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
