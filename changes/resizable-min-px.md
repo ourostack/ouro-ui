@@ -1,0 +1,1 @@
+- New: ResizablePanel takes minPx, a room in px it keeps when the saved layout or the group's width would take it lower, and a drag or key stops at.

@@ -117,6 +117,35 @@ describe("Resizable layout", () => {
     await narrow.unmount();
   });
 
+  it("keeps a panel at its minPx whatever the saved layout or the group's width", async () => {
+    const tree = (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={5} minSize={1} minPx={200}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree, { width: 600 });
+    await vi.waitFor(() => expect(widths(screen.panels)[0]).toBeGreaterThanOrEqual(200), { timeout: 10_000 });
+    await screen.unmount();
+  });
+
+  it("holds a minPx panel to that room and no more", async () => {
+    const tree = (minPx: number) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={5} minSize={1} minPx={minPx}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>
+    );
+    const room = await render(tree(200), { width: 600 });
+    await vi.waitFor(() => expect(widths(room.panels)[0]).toBeGreaterThanOrEqual(200), { timeout: 10_000 });
+    expect(widths(room.panels)[0]).toBeLessThan(210);
+    await room.unmount();
+  });
+
   it("slides a hidden panel out on transforms, gives its room to the rest, and slides it back", async () => {
     const tree = (hidden: boolean) => (
       <Resizable>
