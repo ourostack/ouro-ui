@@ -388,6 +388,9 @@ const placeOf = (viewport: HTMLElement) =>
  * Scrolls a grid's viewport to `top` for the page's own layout (a band above the grid came, went or changed height), not
  * the reader: the grid still opens again at an earlier event that arrives later. `from` is where the scroll was before
  * the page's change, when the browser has already clamped it. A grid that has not opened yet is left alone.
+ * @group Data
+ * @example
+ * scrollTimeGrid(viewport, viewport.scrollTop + bandHeight);
  */
 export function scrollTimeGrid(viewport: HTMLElement, top: number, from = viewport.scrollTop): void {
   const opened = openedAt.get(viewport);
