@@ -58,12 +58,16 @@ test("the script tests that drive a browser are those that import Playwright's r
   assert.equal(drivesBrowser("scripts/feel-stability.test.mjs"), true);
   assert.equal(drivesBrowser("scripts/adoption/ledger.test.mjs"), true);
   assert.ok(browserlessScriptTests.includes("scripts/adoption/ledger.test.mjs"));
+  assert.equal(drivesBrowser("scripts/feel-motion-sweep.test.mjs"), true);
+  assert.equal(drivesBrowser("scripts/feel-motion-timeout.test.mjs"), true);
   assert.equal(drivesBrowser("scripts/touch-kit-frames.test.mjs"), false);
   const cli = (...args) => spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), ...args], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
   const browser = cli("scripts-browser");
   assert.ok(browser.includes("scripts/agent-usability/score.test.mjs"));
   assert.ok(browser.includes("scripts/feel-stability.test.mjs"));
   assert.ok(!browser.includes("scripts/adoption/ledger.test.mjs"));
+  assert.ok(browser.includes("scripts/feel-motion-sweep.test.mjs"));
+  assert.ok(browser.includes("scripts/feel-motion-timeout.test.mjs"));
 });
 
 test("with groups, each group's files spread as evenly as the shards allow, then the least in all", () => {
