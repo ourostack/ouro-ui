@@ -1,5 +1,5 @@
 import { createRef, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -507,6 +507,18 @@ describe("Composer", () => {
     const onControl = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     send.dispatchEvent(onControl);
     expect(document.activeElement).not.toBe(textarea);
+  });
+
+  it("leaves a press in a portaled popup alone, though React bubbles it through the composer", async () => {
+    const popup = document.createElement("div");
+    document.body.append(popup);
+    const { textarea } = await render(<Composer label="Message" onSend={() => {}} context={createPortal(<span data-testid="popup-text">Menu</span>, popup)} />);
+    textarea.blur();
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    popup.querySelector("span")?.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(textarea);
+    popup.remove();
   });
 
   it("keeps the send button icon-only without showSendLabel", async () => {
