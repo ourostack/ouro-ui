@@ -1,11 +1,11 @@
 /** A motion finding contains no page text or user input. */
-interface MotionDetail {
+export interface MotionDetail {
   measure: string;
   element: string;
   detail: string;
 }
 
-interface MotionOptions {
+export interface MotionOptions {
   case: string;
   /** Element that follows the pointer during a drag. */
   gesture?: string;
@@ -16,9 +16,7 @@ interface MotionOptions {
 }
 
 /** Watches browser animations and, when requested, a drag target. */
-// Used by probe.ts after both sources are combined into the shipped script.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function createMotionProbe(options: MotionOptions) {
+export function createMotionProbe(options: MotionOptions) {
   const details: MotionDetail[] = [];
   const seen = new WeakSet<Animation>();
   const findings = new WeakMap<Element, Map<string, { action: number; index: number }>>();

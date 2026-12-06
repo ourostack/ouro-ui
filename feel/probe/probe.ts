@@ -5,6 +5,7 @@
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
 import type { ChromeFinding } from "./chrome/common.ts";
+import { createMotionProbe, type MotionDetail, type MotionOptions } from "./motion.ts";
 
 import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
