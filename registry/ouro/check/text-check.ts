@@ -7,10 +7,7 @@ import type { PageIssue } from "./size-check.ts";
 // and aria-label. Code (code, pre, kbd, samp, var), scripts, editable text and anything not drawn are left out.
 //
 //   leaked-value   a value the program meant for itself: [object Object], an unfilled template ({{name}}, ${name}), a
-//                  GUID or a hex id of 24 characters or more (one in a monospace font, or a GUID or a hash of 40 or 64
-//                  after its label, "Tenant", "ID", "commit", "SHA-256", "digest", "@", or in a link's text, is shown on
-//                  purpose), a translation key
-//                  (settings.profile.saveButton), lorem ipsum, a developer's note (TODO:, TODO(, FIXME, XXX:; a bare
+//                  translation key (settings.profile.saveButton), lorem ipsum, a developer's note (TODO:, TODO(, FIXME, XXX:; a bare
 //                  TODO is a board's column), console.log, NaN, and undefined or null where a value goes: alone, after a
 //                  label ("Owner: null"), twice ("undefined undefined"), after a greeting's comma ("Hello, undefined"),
 //                  or beside a number or a currency ("$null", "undefined%"); in a sentence ("returns null") it is a word
@@ -21,6 +18,12 @@ import type { PageIssue } from "./size-check.ts";
 //                  minutes ago", "in -2 days"). No date is judged against the clock, so a run gives the same answer on
 //                  any day.
 //
+//   machine-id     an identifier a machine reads and no person can: a GUID, a hex run of 7 or more characters with a
+//                  letter and a digit (a commit hash, a record id), or a token of 20 or more letters and digits that
+//                  switches between them as a random string does (base64). Shown nowhere a person reads, a monospace
+//                  font and a label ("commit") included: a person is shown a name, a title, a time or plain words, and
+//                  an id belongs in code, a log, or behind a developer's copy button. Words, dates, versions (1.3.881),
+//                  colours (#ff00aa80), CamelCase names and hyphenated slugs of real words pass.
 //   unknown-value  "unknown" shown where a value goes: after a label ("Owner: unknown"), as a status ("Status unknown"), or
 //                  twice ("unknown unknown"); in a sentence ("the unknown") it is a word. A page that means it says so
 //                  with data-ouro-allow.
@@ -65,8 +68,6 @@ function findTextIssues(): PageIssue[] {
     "leaked-value": [
       ["an object's default string", /\[object [A-Z]\w*\]/],
       ["an unfilled template", /\{\{[^{}]*\}\}|\$\{[^{}]*\}/],
-      ["a GUID", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i],
-      ["an id", /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{24,}\b/i],
       // The whole text is the key: dotted names, with a capital or an underscore that a domain or a file name lacks.
       ["a translation key", new RegExp(`^(?!.*\\.(?:${files})$)(?=[\\w:.]*[A-Z_])(?:[a-z]\\w*:)?[a-z]\\w*(?:\\.\\w+){2,}$`)],
       ["lorem ipsum", /\blorem ipsum\b/i],
@@ -94,39 +95,54 @@ function findTextIssues(): PageIssue[] {
   const sources: { el: Element; text: string; where: string }[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) sources.push({ el: node.parentElement!, text: node.textContent!, where: "" });
-  for (const el of document.body.querySelectorAll("[title], [aria-label]")) {
-    for (const name of ["title", "aria-label"]) sources.push({ el, text: el.getAttribute(name) ?? "", where: ` in its ${name}` });
+  for (const el of document.body.querySelectorAll("[title], [aria-label], img[alt], [placeholder]")) {
+    for (const name of ["title", "aria-label", "alt", "placeholder"]) sources.push({ el, text: el.getAttribute(name) ?? "", where: ` in its ${name}` });
   }
   const skip = 'code, pre, kbd, samp, var, script, style, noscript, template, textarea, [contenteditable]:not([contenteditable="false"])';
-  // An id shown on purpose: in a monospace font, as data is; or a GUID or a hash of 40 or 64 characters in a link's text,
-  // or after its label ("Tenant", "SHA-256") in the same text or the text just before it.
-  const label = /(?:\b(?:commit|sha(?:-?(?:1|256|512))?|hash|digest|checksum|build|revision|rev|tenant|id|guid|uuid)\b:?|@) ?$/i;
-  const onPurpose = (index: number, words: string, el: Element) => {
-    if (/mono|courier|consolas|menlo/i.test(getComputedStyle(el).fontFamily)) return true;
-    const hash = /\b(?:[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i.exec(words);
-    if (!hash || words.match(/\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,})\b/gi)!.length > 1) return false;
-    const before = words.slice(0, hash.index);
-    const previous = sources.slice(0, index).reduce((last, source) => (source.where || !source.text.trim() ? last : source.text.trim()), "");
-    return Boolean(el.closest("a")) || label.test(before) || (!before && label.test(previous));
+  // The first machine id in the words, and what kind it is.
+  const guid = /(?<![\w-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\w-])/i;
+  const hex = /(?<![\w#])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,}(?!\w)/i;
+  const token = /(?<![\w+/=-])[A-Za-z0-9+/_-]{20,}={0,2}(?![\w+/=-])/g;
+  const machineId = (words: string): [string, string] | null => {
+    const g = guid.exec(words);
+    if (g) return ["a GUID", g[0]];
+    const h = hex.exec(words);
+    if (h) return ["a hex id", h[0]];
+    for (const [t] of words.matchAll(token)) {
+      if (!/\d/.test(t) || !/[a-z]/.test(t) || !/[A-Z]/.test(t)) continue;
+      if (t.includes("/") && !/[+=]/.test(t)) continue;
+      if (/[-_]/.test(t) && t.split(/[-_]/).some((part) => /^[A-Za-z]{4,}$/.test(part))) continue;
+      const kind = (c: string) => (/\d/.test(c) ? 0 : /[a-z]/.test(c) ? 1 : /[A-Z]/.test(c) ? 2 : 3);
+      let switches = 0;
+      for (let i = 1; i < t.length; i++) if (kind(t[i]) !== kind(t[i - 1])) switches++;
+      if (switches >= 6 && switches / t.length >= 0.3) return ["a token", t];
+    }
+    return null;
   };
   const found = new Map<Element, Set<string>>();
   const drawn = new Map<Element, boolean>();
-  for (const [index, { el, text, where }] of sources.entries()) {
+  for (const { el, text, where } of sources) {
     const words = text.trim().replace(/\s+/g, " ");
     if (!words || el.closest(skip)) continue;
     if (!drawn.has(el)) drawn.set(el, el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
     if (!drawn.get(el)) continue;
     const done = found.get(el) ?? new Set<string>();
-    for (const [rule, list] of Object.entries(kinds)) {
-      if (done.has(rule) || optedOut(el, rule)) continue;
-      const hit = list.find(([kind, pattern]) => pattern.test(words) && !((kind === "an id" || kind === "a GUID") && onPurpose(index, words, el)));
-      if (!hit) continue;
+    const report = (rule: string, kind: string, shown: string) => {
       done.add(rule);
       found.set(el, done);
-      const shown = hit[1].exec(words)![0].replace(/^[^\w[{$€£¥#−-]/, "").trim().replace(/[.,!?;:]$/, "");
       // Named by the words a person sees, so a finding in its title or aria-label names it as one in its text does.
-      const name = (el.textContent!.trim() || el.getAttribute("aria-label") || el.getAttribute("title")!).replace(/\s+/g, " ");
-      issues.push({ ref: ref(el), rule, element: `${describe(el)} "${name.slice(0, 40)}${name.length > 40 ? "…" : ""}"`, detail: `shows ${hit[0]}${where}: "${shown}"` });
+      const name = (el.textContent!.trim() || el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("alt") || el.getAttribute("placeholder")!).replace(/\s+/g, " ");
+      issues.push({ ref: ref(el), rule, element: `${describe(el)} "${name.slice(0, 40)}${name.length > 40 ? "…" : ""}"`, detail: `shows ${kind}${where}: "${shown}"` });
+    };
+    if (!done.has("machine-id") && !optedOut(el, "machine-id")) {
+      const id = machineId(words);
+      if (id) report("machine-id", id[0], id[1]);
+    }
+    for (const [rule, list] of Object.entries(kinds)) {
+      if (done.has(rule) || optedOut(el, rule)) continue;
+      const hit = list.find(([, pattern]) => pattern.test(words));
+      if (!hit) continue;
+      report(rule, hit[0], hit[1].exec(words)![0].replace(/^[^\w[{$€£¥#−-]/, "").trim().replace(/[.,!?;:]$/, ""));
     }
   }
   return issues;
