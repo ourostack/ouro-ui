@@ -1043,7 +1043,7 @@ describe("MessageList", () => {
     scroller.dispatchEvent(new Event("scroll"));
     await settle(scroller);
     const before1 = scroller.scrollTop;
-    const heldAt1 = await armHeld(scroller, items, rerender);
+    await armHeld(scroller, items, rerender);
     // Reverts the first growth's own reorder: armHeld renders `[...items.slice(1), items[0]]`, so passing the
     // array rotated the other way round renders the original `items` back, the exact inverse move.
     const reverted = [items.at(-1)!, ...items.slice(0, -1)];
