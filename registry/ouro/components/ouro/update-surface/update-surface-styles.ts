@@ -18,7 +18,7 @@ const stateInfo: Readonly<Record<UpdateState, { label: string; tone: "secondary"
   updateAvailable: { label: "Available", tone: "warning", progress: false, wash: "bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))]" },
   installing: { label: "Installing", tone: "secondary", progress: true, wash: "" },
   readyToRelaunch: { label: "Ready", tone: "warning", progress: false, wash: "bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))]" },
-  installed: { label: "Installed", tone: "success", progress: false, wash: "bg-[color-mix(in_oklab,var(--success)_8%,var(--card))]" },
+  installed: { label: "Installed", tone: "success", progress: false, wash: "" },
   unavailable: { label: "Unavailable", tone: "secondary", progress: false, wash: "" },
   failed: { label: "Failed", tone: "destructive", progress: false, wash: "bg-[color-mix(in_oklab,var(--destructive)_8%,var(--card))]" },
 };
