@@ -373,9 +373,10 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   await frame();
   const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
   const began = performance.now();
+  // A finger lifts as it moves, not a frame after its last move: one that stood still first would slow the release itself.
   for (let step = 1; step <= FLICK.frames; step++) {
+    if (step > 1) await frame();
     press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
-    await frame();
   }
   const moved = chain.map((element, index) => (along(axis, element.getBoundingClientRect()) - before[index]!) * sign);
   const furthest = Math.max(...moved);
