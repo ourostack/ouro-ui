@@ -749,7 +749,9 @@ describe("MessageList", () => {
     const before = firstVisible(scroller);
     await rerender(<Chat items={[...history(10), ...items.slice(1), items[0]!]} />);
     await settle(scroller);
-    expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+    const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].map((n) => `${n.textContent!.slice(0, 12)}@${n.getBoundingClientRect().top}h${n.getBoundingClientRect().height}`);
+    throw new Error(`DIAG before=${before.top} now=${before.message.getBoundingClientRect().top} st=${scroller.scrollTop} tr=${content.style.translate} mb=${content.style.marginBlockStart} lh=${getComputedStyle(before.message.querySelector("[data-ouro-message-content],article")!).lineHeight} rows=${rows.join("|")}`);
   });
 
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
