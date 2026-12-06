@@ -51,6 +51,12 @@ describe("findTextIssues: machine-id", () => {
     ]);
   });
 
+  it("finds a hash in a sentence's inline code, which a person reads", () => {
+    render(`<p>Built from <code>${H}</code> today. Call <code>format(undefined)</code>.</p>`);
+    expect(of("machine-id").map((issue) => issue.detail)).toEqual([`shows a hex id: "${H}"`]);
+    expect(of("leaked-value")).toEqual([]);
+  });
+
   it("finds an id in an alt, a title and an aria-label", () => {
     render(`<img alt="Avatar ${H}" width="10" height="10"><span title="Run 3f2504e0-4f89-11d3-9a0c-0305e82c3301">Run</span>`);
     expect(of("machine-id").map((issue) => issue.detail)).toEqual([`shows a hex id in its alt: "${H}"`, `shows a GUID in its title: "3f2504e0-4f89-11d3-9a0c-0305e82c3301"`]);
@@ -62,7 +68,7 @@ describe("findTextIssues: machine-id", () => {
       <p>Version 1.3.881 on 2026-11-03, colour #ff00aa80, order 1234567.</p>
       <p>ImplementationOfTheAbstractFactoryPattern and a-very-long-hyphenated-slug-of-real-words-2026</p>
       <p>docs/guides/design-craft/the-beauty-gate and Report.Q3.Final.docx</p>
-      <p><code>${H}</code> <kbd>${H}</kbd> <pre>${H}</pre></p>
+      <kbd>${H}</kbd><pre><code>${H}</code></pre><div data-ouro="code-block"><code>${H}</code></div>
       <p data-ouro-allow="machine-id" data-ouro-allow-why="a page that teaches what a hash looks like">${H}</p>
       <p data-ouro-allow="machine-id">${H}</p>`);
     expect(of("machine-id").map((issue) => issue.detail)).toEqual([`shows a hex id: "${H}"`]);

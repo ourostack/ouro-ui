@@ -23,7 +23,8 @@ import type { PageIssue } from "./size-check.ts";
 //                  switches between them as a random string does (base64). Shown nowhere a person reads, a monospace
 //                  font and a label ("commit") included: a person is shown a name, a title, a time or plain words, and
 //                  an id belongs in code, a log, or behind a developer's copy button. Words, dates, versions (1.3.881),
-//                  colours (#ff00aa80), CamelCase names and hyphenated slugs of real words pass.
+//                  colours (#ff00aa80), CamelCase names and hyphenated slugs of real words pass. Code in a <pre> or a CodeBlock is code and passes; a hash in a sentence's
+//                  inline <code> is read by a person and is a finding.
 //   unknown-value  "unknown" shown where a value goes: after a label ("Owner: unknown"), as a status ("Status unknown"), or
 //                  twice ("unknown unknown"); in a sentence ("the unknown") it is a word. A page that means it says so
 //                  with data-ouro-allow.
@@ -123,7 +124,11 @@ function findTextIssues(): PageIssue[] {
   const drawn = new Map<Element, boolean>();
   for (const { el, text, where } of sources) {
     const words = text.trim().replace(/\s+/g, " ");
-    if (!words || el.closest(skip)) continue;
+    if (!words) continue;
+    const skipped = el.closest(skip);
+    // Code in a block is code; a hash in a sentence's inline <code> is still read by a person, so only machine-id judges it.
+    const inline = skipped?.tagName === "CODE" && !skipped.closest('pre, [data-ouro="code-block"]') && !el.closest(skip.replace("code, ", ""));
+    if (skipped && !inline) continue;
     if (!drawn.has(el)) drawn.set(el, el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
     if (!drawn.get(el)) continue;
     const done = found.get(el) ?? new Set<string>();
@@ -138,6 +143,7 @@ function findTextIssues(): PageIssue[] {
       const id = machineId(words);
       if (id) report("machine-id", id[0], id[1]);
     }
+    if (inline) continue;
     for (const [rule, list] of Object.entries(kinds)) {
       if (done.has(rule) || optedOut(el, rule)) continue;
       const hit = list.find(([, pattern]) => pattern.test(words));
