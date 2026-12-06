@@ -41,18 +41,18 @@ const NO_FIXED_VIEWPORT_FALLBACK: ViewportSize = { width: 1280, height: 720 };
 const resizedViewport = new WeakMap<object, ViewportSize>();
 
 /**
- * A project (`ouro-chromium`, `ouro-webkit`) that leaves `browser.viewport` unset defers to
- * Playwright's own context default. Rather than guess that value, this reads the page's real size
- * the first time a file in its worker asks for it, before this kit has resized it, and keeps that
- * reading as the default for a later file sharing the same page.
+ * The page's own size before this kit resized it: the Playwright context's viewport (the `page`
+ * option of `ouroTestProjects`, or Playwright's default). This reads the page's real size the first
+ * time a file in its worker asks for it, before this kit has resized it, and keeps that reading as
+ * the default for a later file sharing the same page. Vitest's `browser.viewport` is not it: Vitest
+ * always resolves one (414x896 when unset), and it sizes the test frame, not the page.
  *
  * @claim "Rather than guess that value, this reads the page's real size the first time a file in its worker asks for it" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::projectDefaultViewport reads the page's own unconfigured viewport instead of a hardcoded guess)
+ * @claim "Vitest's `browser.viewport` is not it" scripts/reset-viewport-page.test.mjs verify:testExists(scripts/reset-viewport-page.test.mjs::a test that resizes the page is put back to the context's size, not the frame's)
  */
 const originalViewport = new WeakMap<object, ViewportSize>();
 
 function projectDefaultViewport(ctx: Parameters<BrowserCommand<[]>>[0]): ViewportSize {
-  const configured = ctx.project.config.browser?.viewport;
-  if (configured) return configured;
   let original = originalViewport.get(ctx.page);
   if (!original) {
     original = ctx.page.viewportSize() ?? NO_FIXED_VIEWPORT_FALLBACK;
