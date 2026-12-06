@@ -6,7 +6,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 /** Code inside running text. */
 export function InlineCode({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <code className="rounded-[calc(var(--radius)*0.267)] bg-muted px-[0.3em] py-[0.1em] font-mono [font-size-adjust:0.46] text-foreground [overflow-wrap:anywhere]">
+    <code className="rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono [font-size-adjust:0.46] text-foreground [overflow-wrap:anywhere]">
       {children}
     </code>
   );
@@ -15,7 +15,7 @@ export function InlineCode({ children }: { children: ReactNode }): JSX.Element {
 /** A file path inside running text: it breaks after a slash (never after the first, so a short top folder is not left alone on a line), and inside a name only when the name alone is wider than the line. */
 export function InlinePath({ path }: { path: string }): JSX.Element {
   return (
-    <code data-site-path className="rounded-[calc(var(--radius)*0.267)] bg-muted px-[0.3em] py-[0.1em] font-mono [font-size-adjust:0.46] text-foreground [overflow-wrap:break-word]">
+    <code data-site-path className="rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono [font-size-adjust:0.46] text-foreground wrap-break-word">
       {path.split("/").map((part, index, parts) => (
         <span key={index}>
           {part}

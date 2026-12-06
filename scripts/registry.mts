@@ -440,6 +440,7 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/pane-edge-mismatch.ts",
   "feel/probe/chrome/text-off-center.ts",
   "feel/probe/chrome/index.ts",
+  "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];
 const sourceRulesDir = "registry/ouro/source-rules/";

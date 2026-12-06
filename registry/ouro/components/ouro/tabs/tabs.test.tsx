@@ -68,6 +68,7 @@ describe("Tabs", () => {
     const r = await render(<Tabs label="Recipe" items={items} orientation={orientation} />);
     await expect.poll(() => r.indicator).not.toBeNull();
     await settled(r.indicator!);
+    await userEvent.keyboard("{ArrowDown}");
     for (const spacing of [2, 4, 6]) {
       r.host.style.setProperty("--spacing", `${spacing}px`);
       const tab = r.tabs[0]!;
