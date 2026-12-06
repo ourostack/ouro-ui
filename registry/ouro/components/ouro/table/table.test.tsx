@@ -280,6 +280,25 @@ describe("Table scrolling", () => {
     expect(table.querySelector("thead")!.contains(hit)).toBe(true);
   });
 
+  it("can bring every row fully below the sticky header and inside the scroll viewport", async () => {
+    const { viewport, table } = await render(
+      <Table caption="Prep log" stickyHeader className="max-h-64" columns={wideColumns} rows={manyRows} />,
+      358,
+    );
+    const rows = [...table.querySelectorAll<HTMLElement>("tbody tr")];
+    expect(rows).toHaveLength(manyRows.length);
+    for (const row of rows) {
+      const bounds = viewport.getBoundingClientRect();
+      const header = table.querySelector("thead th")!.getBoundingClientRect();
+      const target = row.getBoundingClientRect();
+      viewport.scrollTop += target.top - header.bottom;
+      await frame();
+      const shown = row.getBoundingClientRect();
+      expect(shown.top).toBeGreaterThanOrEqual(header.bottom - 1);
+      expect(shown.bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+    }
+  });
+
   it("uses the nested dark theme's muted surface for its sticky header", async () => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");

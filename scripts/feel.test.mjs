@@ -71,9 +71,13 @@ test("Ouro Feel's report leads with a pass line, names units by suffix and shows
 
 test("Ouro Feel's report keeps chrome evidence in run order without page text", () => {
   const evidence = { textOffCenter: [{ element: "button[data-ouro-control=button]", bounds: { x: 1, y: 2, width: 40, height: 24 }, measurements: { centerDelta: 1.2, threshold: 0.5 } }] };
-  const entry = judge(spec, "webkit", [{ ...run({ jumps: 0, longestFrameMs: 10 }), evidence, evidenceOmitted: { textOffCenter: 2 } }]);
+  const motionDetails = [{ measure: "motionProperties", element: "button", detail: "animated properties: width" }];
+  const entry = judge(spec, "webkit", [{ ...run({ jumps: 0, longestFrameMs: 10, motionProperties: 1 }), evidence, evidenceOmitted: { textOffCenter: 2 }, motionDetails }]);
   assert.deepEqual(entry.evidence, [evidence]);
   assert.deepEqual(entry.evidenceOmitted, [{ textOffCenter: 2 }]);
+  assert.deepEqual(entry.motionDetails, [motionDetails]);
+  assert.equal(entry.measures.motionProperties.limit, 0);
+  assert.equal(entry.measures.motionProperties.pass, false);
   assert.doesNotMatch(JSON.stringify(entry.evidence), /Continue/);
 });
 
@@ -299,6 +303,32 @@ test("Ouro Feel's probe asks for no frames while it watches nothing and nothing 
     assert.deepEqual(counts, { loaded: 0, stopped: 0 });
   } finally {
     await browser.close();
+  }
+});
+
+test("Ouro Feel's probe answers a call after the page's module scripts have defined it, though the runner asks the moment the probe says hello", async () => {
+  const dir = scratchDir("feel-call");
+  writeFileSync(join(dir, "index.html"), '<!doctype html><html><head></head><body><script type="module" src="/late.js"></script></body></html>');
+  writeFileSync(join(dir, "late.js"), "window.ouroFeelCalls = { info: () => 7 };");
+  writeFileSync(join(dir, "probe.js"), probeScript());
+  const service = await serveWithProbe(dir, join(dir, "probe.js"));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.route("**/late.js", async (route) => {
+      await new Promise((resume) => globalThis.setTimeout(resume, 500));
+      await route.continue();
+    });
+    const hello = service.hello();
+    const loaded = page.goto(service.url);
+    await hello;
+    const info = service.send({ type: "call", name: "info", args: [] });
+    await loaded;
+    assert.deepEqual(await info, { ok: true, value: 7 });
+    assert.match((await service.send({ type: "call", name: "nope", args: [] })).error, /defines no call "nope"/);
+  } finally {
+    await browser.close();
+    service.close();
   }
 });
 

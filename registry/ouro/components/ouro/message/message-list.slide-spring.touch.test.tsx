@@ -8,7 +8,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
 // The mocks name their modules with import(), which an app's install rewrites to its own aliases; a plain string it leaves alone.
-const held = vi.hoisted(() => ({ springs: [] as { velocity?: number | undefined; stop: ReturnType<typeof vi.fn> }[], ends: [] as ((state: { velocity: number }) => void)[] }));
+const held = vi.hoisted(() => ({ springs: [] as { from: number; velocity?: number | undefined; stop: ReturnType<typeof vi.fn>; rest: () => void }[], ends: [] as ((state: { velocity: number }) => void)[] }));
 // The spring never rests here, so it is still running when the next drag begins; the drag's own end is called by hand, with a speed the test names.
 vi.mock(import("@/registry/ouro/lib/ouro/spring"), async (original) => {
   const real = await original();
@@ -16,7 +16,7 @@ vi.mock(import("@/registry/ouro/lib/ouro/spring"), async (original) => {
     ...real,
     spring: (options: Parameters<typeof real.spring>[0]) => {
       const stop = vi.fn(() => ({ value: 5, velocity: 0 }));
-      held.springs.push({ velocity: options.velocity, stop });
+      held.springs.push({ from: options.from, velocity: options.velocity, stop, rest: () => options.onRest?.() });
       return { stop, retarget: () => {}, running: true };
     },
   };
@@ -102,6 +102,35 @@ describe("MessageList slide to see times, springing back", () => {
     expect(held.springs.length).toBeGreaterThan(0);
     await fling(x, y, -1);
     expect(held.springs.at(-1)!.stop).toHaveBeenCalled();
+  });
+
+  it("holds the slide under a finger that comes down on it as it springs back, and springs back from there when it lifts without a drag", async () => {
+    const [x, y] = await render();
+    await fling(x, y, -1);
+    await commands.touchStep({ type: "touchEnd" });
+    const settling = held.springs.at(-1)!;
+    await commands.touchStep({ type: "touchStart", x, y });
+    expect(settling.stop).toHaveBeenCalled();
+    expect(held.springs.at(-1)).toBe(settling);
+    await commands.touchStep({ type: "touchEnd" });
+    expect(held.springs.at(-1)).not.toBe(settling);
+    expect(held.springs.at(-1)).toMatchObject({ from: 5, velocity: 0 });
+  });
+
+  it("starts no spring for a tap on a list at rest, nor for one after a caught slide has come to rest", async () => {
+    const [x, y] = await render();
+    await commands.touchStep({ type: "touchStart", x, y });
+    await commands.touchStep({ type: "touchEnd" });
+    expect(held.springs).toHaveLength(0);
+    await fling(x, y, -1);
+    await commands.touchStep({ type: "touchEnd" });
+    await commands.touchStep({ type: "touchStart", x, y });
+    await commands.touchStep({ type: "touchEnd" });
+    const after = held.springs.length;
+    await act(async () => held.springs.at(-1)!.rest());
+    await commands.touchStep({ type: "touchStart", x, y });
+    await commands.touchStep({ type: "touchEnd" });
+    expect(held.springs).toHaveLength(after);
   });
 
   it("stops the spring still running when the list goes away", async () => {

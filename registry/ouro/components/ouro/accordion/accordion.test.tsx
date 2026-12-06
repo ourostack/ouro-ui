@@ -181,6 +181,7 @@ describe("Accordion", () => {
       />,
     );
     const trigger = triggers[0]!;
+    await userEvent.keyboard("{ArrowDown}");
     await act(async () => trigger.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
     const range = document.createRange();
     range.selectNodeContents(host.querySelector("p")!);
