@@ -124,15 +124,15 @@ export function stopGestures(): void {
 }
 
 /** The page's clock while a flick's first frame is read: `requestAnimationFrame` and `performance.now`, which the check moves. */
-let held: { advance(ms: number): void; release(): void } | null = null;
+let held: { advance(ms: number): Promise<void>; release(): void } | null = null;
 
 /**
  * Holds the page's frame clock, so the first frame after a lift is one 60 Hz frame of the page's own time however long the
  * machine takes: a busy runner's slow frame is no fault of the page, and the page's settle is read where it is one frame in.
- * Frames the page asks for wait until `advance`, which runs them at the clock's new time; `release` hands the ones left to
- * the browser and puts the clock back.
+ * Frames the page asks for wait until `advance`, which runs them at the clock's new time, each followed by the work it
+ * queued, as a browser does; `release` hands the ones left to the browser and puts the clock back.
  */
-function holdClock(): { advance(ms: number): void; release(): void } {
+function holdClock(): { advance(ms: number): Promise<void>; release(): void } {
   const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
   let now = performance.now();
   let next = 0;
@@ -144,11 +144,15 @@ function holdClock(): { advance(ms: number): void; release(): void } {
   window.cancelAnimationFrame = (handle) => (handle < 0 ? void waiting.delete(-handle) : real.cancel.call(window, handle));
   Object.defineProperty(performance, "now", { configurable: true, value: () => now });
   const clock = {
-    advance(ms: number) {
+    async advance(ms: number) {
       now += ms;
       const due = [...waiting.values()];
       waiting.clear();
-      for (const callback of due) callback(now);
+      // As a browser runs a frame: each callback, then what it queued (a promise, a mutation observer), before the next.
+      for (const callback of due) {
+        callback(now);
+        await Promise.resolve();
+      }
     },
     release() {
       if (held !== clock) return;
@@ -442,7 +446,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
     await Promise.resolve();
     // A settle the release started in CSS or the Web Animations API runs one frame; one a frame callback starts, from there.
     const atLift = document.getAnimations().filter((animation) => !earlier.has(animation));
-    clock.advance(FRAME_MS);
+    await clock.advance(FRAME_MS);
     const fresh = document.getAnimations().filter((animation) => !earlier.has(animation));
     for (const animation of fresh) {
       animation.pause();
