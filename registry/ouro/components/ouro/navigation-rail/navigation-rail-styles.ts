@@ -1,4 +1,4 @@
-export { countClass, footerClass, headerClass, hoverClass, iconClass, indicatorClass, itemClass, labelClass, listClass, menuCountClass, railClass, separatorClass, shownCount, spokenCountClass };
+export { countClass, drawnCountClass, footerClass, headerClass, hoverClass, iconClass, indicatorClass, itemClass, labelClass, listClass, menuCountClass, railClass, separatorClass, shownCount, spokenCountClass };
 
 // Class strings are literal so the app's Tailwind finds them when it compiles.
 
@@ -99,6 +99,12 @@ const labelClass = {
 const countClass =
   "absolute -end-ouro-2_5 -top-ouro-1 box-border flex h-ouro-4 min-w-ouro-4 items-center justify-center rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-none font-semibold text-destructive-foreground tabular-nums " +
   "forced-colors:border forced-colors:border-solid";
+
+/**
+ * The count drawn from its `data-count` attribute instead of written as text, so the badge adds no
+ * visible text the item's name lacks (axe's label-content-name-mismatch counts hidden text as visible).
+ */
+const drawnCountClass = countClass + " after:content-[attr(data-count)]";
 
 /**
  * The count in words after the label, ", 5 new", for screen readers only: inline text of zero size in
