@@ -777,6 +777,13 @@ describe("MessageList", () => {
   // unmount, long after this test's own assertion runs, so the hold this test checks for never arms in time there.
   const chromiumOnly = it.skipIf(server.browser !== "chromium");
 
+  // When armHeld() last saw the write land (set inside it, read by the echo tests below): the hold's own ECHO_MS
+  // window starts there, not after armHeld()'s own settle poll, which has no bound on how long it may run for real
+  // on a loaded machine (see armHeld()'s own doc comment). A test that measured its offset from performance.now()
+  // taken after that poll was adding however long the poll itself took, for real, to its own "+900ms" margin - on a
+  // loaded runner that could already spend most or all of the 1000ms ECHO_MS window before the test's own write.
+  let armedAt = Number.NEGATIVE_INFINITY;
+
   /** Arms the held place, as a message above the reader moving to the end does, and reads where it holds once the mutation
    * observer that applies the hold has run. That observer's own callback is real and load-sensitive, so a real poll (not a fixed
    * number of frames) waits for it, however long a loaded runner takes to reach it. Animation frames are frozen here, before the
@@ -788,6 +795,8 @@ describe("MessageList", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
     await rerender(<Chat items={[...items.slice(1), items[0]!]} />);
     await expect.poll(() => scroller.scrollTop !== before).toBe(true);
+    // Taken as soon as the write is visible, not after the settle poll below, whose own real-time length is unbounded.
+    armedAt = performance.now();
     // The first move can be one step of several (a late re-measure moves the list again by a few px, #4807), so the place
     // it holds is read once three reads, a timer apart (animation frames are frozen here), agree.
     let seen = scroller.scrollTop;
@@ -841,7 +850,10 @@ describe("MessageList", () => {
     const clock = vi.spyOn(performance, "now");
     try {
       // Just inside ECHO_MS (1000ms) after the write armed the hold: still well within a loaded machine's allowance.
-      clock.mockReturnValue(performance.now() + 900);
+      // Measured from armedAt (when the write actually landed), not a fresh performance.now() here - this runs after
+      // armHeld()'s own settle poll, whose real-time length is unbounded on a loaded machine (see its doc comment),
+      // so a fresh call here could already be most or all of the way through the 1000ms window before this write.
+      clock.mockReturnValue(armedAt + 900);
       await act(async () => {
         for (let frame = 0; frame < 50; frame++) vi.advanceTimersToNextFrame();
         Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
@@ -865,8 +877,8 @@ describe("MessageList", () => {
     const heldAt = await armHeld(scroller, items, rerender);
     const clock = vi.spyOn(performance, "now");
     try {
-      // Past ECHO_MS (1000ms) after the write armed the hold.
-      clock.mockReturnValue(performance.now() + 1200);
+      // Past ECHO_MS (1000ms) after the write armed the hold. Measured from armedAt, as above, for the same reason.
+      clock.mockReturnValue(armedAt + 1200);
       await act(async () => {
         Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
         scroller.dispatchEvent(new Event("scroll"));
