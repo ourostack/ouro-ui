@@ -150,7 +150,7 @@ const softens =
   "motion-safe:[transition:color_var(--ouro-duration-fast)_ease] " +
   "motion-safe:group-data-checked/row:[transition:color_var(--ouro-duration-draw)_ease_calc(var(--ouro-duration-fast)*2)] " +
   "motion-reduce:[transition:color_var(--ouro-duration-fast)_ease] " +
-  "in-data-ouro-keyboard:[transition:none]!";
+  "keyboard-quiet";
 
 /** The label's text, as wide as its words so the strike ends where they do. @internal */
 const labelClass = "relative w-fit max-w-full text-base leading-6 sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [overflow-wrap:anywhere] " + softens;
@@ -170,7 +170,7 @@ const strikeClass =
   "motion-safe:[transition:scale_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
   "motion-safe:group-data-checked/row:[transition:scale_var(--ouro-duration-draw)_var(--ouro-ease-out)_calc(var(--ouro-duration-fast)*2)] " +
   "motion-reduce:[scale:none] motion-reduce:opacity-0 motion-reduce:group-data-checked/row:opacity-100 motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] " +
-  "in-data-ouro-keyboard:[transition:none]!";
+  "keyboard-quiet";
 
 /**
  * The box of a row ticked out of order (`Checklist`'s `ordered`): the warning tone in place of
