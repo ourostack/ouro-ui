@@ -756,8 +756,16 @@ describe("dragging (Chromium)", () => {
     // A frame after the lift it is still going down, at about the finger's speed: not turning back, and not flung off.
     expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
     expect(sheet.getBoundingClientRect().top - letGo).toBeLessThan(24);
+    // Read a frame into the settle on the animation's own time, not the runner's: at the finger's speed it has gone a few
+    // pixels further, never the sheet's length in one frame.
+    const settle = sheet.getAnimations()[0]!;
+    settle.pause();
+    settle.currentTime = 1000 / 60;
+    expect(sheet.getBoundingClientRect().top - letGo).toBeGreaterThan(0);
+    expect(sheet.getBoundingClientRect().top - letGo).toBeLessThan(24);
+    settle.play();
     // On a spring, which takes the time it takes to rest: longer than a fixed tenth of a second.
-    const timing = sheet.getAnimations()[0]!.effect!.getTiming();
+    const timing = settle.effect!.getTiming();
     expect(String(timing.easing)).toMatch(/^linear\(/);
     expect(Number(timing.duration)).toBeGreaterThan(300);
     await expect.poll(() => isIdentity(sheet)).toBe(true);
