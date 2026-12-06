@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type JSX, type Key, type ReactElement, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 
@@ -165,7 +165,9 @@ const waiting = (count: number) => `${count} ${count === 1 ? "suggestion" : "sug
 
 /**
  * The cards of the suggestions waiting for the person, under a count that is also a polite live region, so a screen
- * reader hears "2 suggestions waiting" when one is decided.
+ * reader hears "2 suggestions waiting" when one is decided. A card you drop eases closed so the others glide up, and
+ * focus that was inside it moves to the next card's Accept (Reject when it is stale), else the previous card's, else
+ * the list. Give each card a `key`, so the right card is the one that goes.
  *
  * Use `SuggestedEdit` instead for a single suggestion.
  *
@@ -179,19 +181,114 @@ const waiting = (count: number) => `${count} ${count === 1 ? "suggestion" : "sug
  */
 export function SuggestedEdits(props: SuggestedEditsProps): JSX.Element {
   const { count, countLabel = waiting, children, className, ...rest } = props;
-  if (count <= 0) {
-    return (
-      <p role="status" data-ouro="suggested-edits" className="sr-only">
-        {countLabel(0)}
-      </p>
-    );
+  const sectionRef = useRef<HTMLElement>(null);
+  const current = Children.toArray(children).filter(isValidElement);
+  const latest = useRef<ReactElement[]>(current);
+  const [leaving, setLeaving] = useState<Leaving[]>([]);
+  // A card the parent dropped stays, as it was, until its height has eased closed.
+  const keys = new Set(current.map((card) => card.key));
+  const dropped = latest.current.filter((card) => !keys.has(card.key) && !leaving.some((gone) => gone.card.key === card.key));
+  const stillHere = leaving.filter((gone) => !keys.has(gone.card.key));
+  if (dropped.length > 0 || stillHere.length !== leaving.length) {
+    const was = latest.current;
+    const added = dropped.map((card) => ({ card, after: was[was.indexOf(card) - 1]?.key ?? null }));
+    setLeaving([...stillHere, ...added]);
   }
+  const shown = showing(current, leaving);
+  useLayoutEffect(() => {
+    latest.current = current;
+  });
+  // Focus left inside a card that is going moves to the next card's decision, the previous card's, or the list.
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    const focused = document.activeElement;
+    if (!section || !focused) return;
+    const cards = [...section.querySelectorAll<HTMLElement>(":scope > [data-slot='card']")];
+    const at = cards.findIndex((card) => card.contains(focused) && card.hasAttribute("data-leaving"));
+    if (at < 0) return;
+    const live = (card: HTMLElement) => !card.hasAttribute("data-leaving");
+    const target = cards.slice(at + 1).find(live) ?? cards.slice(0, at).reverse().find(live);
+    const decision = target?.querySelector<HTMLElement>("[data-ouro-part='accept']") ?? target?.querySelector<HTMLElement>("[data-ouro-part='reject']");
+    (decision ?? section).focus();
+  });
+  const none = count <= 0 && shown.length === 0;
   return (
-    <section {...rest} data-ouro="suggested-edits" aria-label={countLabel(count)} className={cn("grid min-w-0 gap-2", className)}>
-      <p role="status" data-slot="count" className="m-0 text-(length:--text-sm) font-semibold text-muted-foreground">
-        {countLabel(count)}
+    <section
+      {...rest}
+      ref={sectionRef}
+      tabIndex={-1}
+      data-ouro="suggested-edits"
+      aria-label={countLabel(Math.max(count, 0))}
+      className={cn("grid min-w-0 gap-0 outline-none", none ? "sr-only" : undefined, className)}
+    >
+      <p role="status" data-slot="count" className={cn("m-0 text-(length:--text-sm) font-semibold text-muted-foreground", none && "sr-only")}>
+        {countLabel(Math.max(count, 0))}
       </p>
-      {children}
+      {shown.map(({ card, gone }) => (
+        <CardSlot key={card.key} gone={gone} onGone={() => setLeaving((now) => now.filter((one) => one.card.key !== card.key))}>
+          {card}
+        </CardSlot>
+      ))}
     </section>
+  );
+}
+
+interface Leaving {
+  card: ReactElement;
+  /** The key of the card above it when it was dropped, or null for the first. */
+  after: Key | null;
+}
+
+/** The cards in order, with each dropped card back in below the card it followed. */
+function showing(current: ReactElement[], leaving: Leaving[]): { card: ReactElement; gone: boolean }[] {
+  const out = current.map((card) => ({ card, gone: false }));
+  for (const one of leaving) {
+    const above = out.findIndex((shown) => shown.card.key === one.after);
+    out.splice(above + 1, 0, { card: one.card, gone: true });
+  }
+  return out;
+}
+
+/** A card's place in the list: its height eases closed when it goes, so the cards below glide up instead of jumping. */
+function CardSlot({ gone, onGone, children }: { gone: boolean; onGone: () => void; children: ReactNode }): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  const done = useRef(onGone);
+  useLayoutEffect(() => {
+    done.current = onGone;
+  });
+  useEffect(() => {
+    const slot = ref.current;
+    if (!gone || !slot) return;
+    // With reduced motion the transition is off, so nothing is left to wait for.
+    if (slot.getAnimations().length === 0) {
+      done.current();
+      return;
+    }
+    const end = (event: Event) => {
+      if (event.target === slot) done.current();
+    };
+    slot.addEventListener("transitionend", end);
+    slot.addEventListener("transitioncancel", end);
+    return () => {
+      slot.removeEventListener("transitionend", end);
+      slot.removeEventListener("transitioncancel", end);
+    };
+  }, [gone]);
+  return (
+    <div
+      ref={ref}
+      data-slot="card"
+      data-leaving={gone ? "" : undefined}
+      inert={gone}
+      aria-hidden={gone ? true : undefined}
+      className={
+        "grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
+        "data-leaving:grid-rows-[0fr] data-leaving:opacity-0 motion-reduce:transition-none"
+      }
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div className="pt-2">{children}</div>
+      </div>
+    </div>
   );
 }

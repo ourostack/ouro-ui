@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { SuggestedEdit, SuggestedEdits, SuggestionMark } from "@/registry/ouro/components/ouro/suggested-edit/suggested-edit";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -122,7 +122,76 @@ describe("SuggestedEdits", () => {
     );
     await expect.element(page.getByRole("status")).toHaveTextContent("1 suggestion waiting");
     await rerender(<SuggestedEdits count={0} />);
-    expect(host.querySelector('[data-ouro="suggested-edit"]')).toBeNull();
+    await vi.waitFor(() => expect(host.querySelector('[data-ouro="suggested-edit"]')).toBeNull());
     await expect.element(page.getByRole("status")).toHaveTextContent("0 suggestions waiting");
+  });
+
+  const cards = (props: { stale?: boolean } = {}) =>
+    ["a", "b", "c"].map((word) => <SuggestedEdit key={word} by="Copilot" old={word} text={word.toUpperCase()} stale={word === "b" && props.stale} />);
+  const list = (words: string[], props: { stale?: boolean } = {}) => (
+    <SuggestedEdits count={words.length}>{cards(props).filter((card) => words.includes(String(card.key)))}</SuggestedEdits>
+  );
+  const accept = (host: Element, at: number) => host.querySelectorAll<HTMLElement>("[data-ouro-part='accept']")[at]!;
+
+  it("moves focus to the next card's Accept when the focused card is decided", async () => {
+    const { host, rerender } = await render(list(["a", "b", "c"]));
+    accept(host, 0).focus();
+    await rerender(list(["b", "c"]));
+    expect(document.activeElement).toBe(accept(host, 1));
+  });
+
+  it("moves focus to the previous card's Accept when the last card is decided, and to Reject when that card is stale", async () => {
+    const { host, rerender } = await render(list(["a", "b", "c"]));
+    accept(host, 2).focus();
+    await rerender(list(["a", "b"]));
+    expect(document.activeElement).toBe(accept(host, 1));
+    const stale = await render(list(["b", "c"], { stale: true }));
+    accept(stale.host, 0).focus();
+    await stale.rerender(list(["b"], { stale: true }));
+    expect(document.activeElement).toBe(stale.host.querySelector("[data-ouro-part='reject']"));
+  });
+
+  it("moves focus to the list itself when the last card is decided", async () => {
+    const { host, rerender } = await render(list(["a"]));
+    accept(host, 0).focus();
+    await rerender(list([]));
+    expect(document.activeElement).toBe(host.querySelector("[data-ouro='suggested-edits']"));
+    await vi.waitFor(() => expect(host.querySelector("[data-ouro='suggested-edit']")).toBeNull());
+    expect(document.activeElement).toBe(host.querySelector("[data-ouro='suggested-edits']"));
+  });
+
+  it("leaves focus alone when a card that does not have it is removed", async () => {
+    const { host, rerender } = await render(list(["a", "b", "c"]));
+    accept(host, 2).focus();
+    await rerender(list(["a", "c"]));
+    expect(document.activeElement).toBe(accept(host, 2));
+  });
+
+  it("eases a leaving card closed so the next card glides up over several frames", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const { host, rerender } = await render(list(["a", "b", "c"]));
+    const second = host.querySelectorAll<HTMLElement>("[data-ouro='suggested-edit']")[1]!;
+    const start = second.getBoundingClientRect().top;
+    await rerender(list(["b", "c"]));
+    const seen = new Set<number>();
+    for (let frame = 0; frame < 120 && host.querySelectorAll("[data-slot='card']").length > 2; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      seen.add(Math.round(second.getBoundingClientRect().top));
+    }
+    const end = second.getBoundingClientRect().top;
+    expect(end).toBeLessThan(start - 40);
+    const between = [...seen].filter((top) => top < start - 1 && top > end + 1);
+    expect(between.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("closes at once under reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { host, rerender } = await render(list(["a", "b"]));
+      await rerender(list(["b"]));
+      await vi.waitFor(() => expect(host.querySelectorAll("[data-slot='card']").length).toBe(1), { timeout: 200 });
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 });
