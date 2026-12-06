@@ -3705,8 +3705,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           {Layer && !hydrating && <Layer scroller={scrollerRef} layer={layer} />}
           {/* The slide draws nothing until a press, so it can hydrate with the list: server HTML has nothing of it either. */}
           {Slide && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
-          {/* Stryker disable next-line all: the inline offset only keeps the attribute names steady; the class places the mark alike. */}
-          <span ref={floorRef} aria-hidden="true" data-ouro-message-list-floor="" style={{ top: 0 }} className="pointer-events-none absolute start-0 top-0 size-px [overflow-anchor:none]" />
+          <span
+            ref={floorRef}
+            aria-hidden="true"
+            data-ouro-message-list-floor=""
+            // Stryker disable next-line ObjectLiteral: the inline offset only keeps the attribute names steady; the class places the mark alike.
+            style={{ top: 0 }}
+            className="pointer-events-none absolute start-0 top-0 size-px [overflow-anchor:none]"
+          />
           <span ref={endMarkRef} aria-hidden="true" data-ouro-message-list-end-mark="" data-slot="message-list-end-mark" className="pointer-events-none absolute start-0 top-0 hidden size-px [overflow-anchor:none]" />
         </div>
         {/* There only while the scroller has focus: at rest nothing lies over the content, so a contrast check sees the text's own background. */}
