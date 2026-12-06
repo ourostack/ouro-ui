@@ -190,4 +190,28 @@ describe("observeSize", () => {
     expect(disconnect.mock.instances.filter((i) => i instanceof MutationObserver)).toHaveLength(1);
     disconnect.mockRestore();
   });
+
+  it("keeps the latest entry of many targets across a burst of reports and delivers once", async () => {
+    const { group } = mount(true);
+    const boxes = Array.from({ length: 30 }, () => {
+      const box = document.createElement("div");
+      box.style.cssText = "width:10px;height:10px";
+      group.append(box);
+      return box;
+    });
+    const delivered: ResizeObserverEntry[][] = [];
+    watch(boxes, (entries) => void delivered.push(entries));
+    await frame();
+    for (const width of [20, 30, 40]) {
+      for (const box of boxes) box.style.width = `${width}px`;
+      await frame();
+    }
+    group.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => delivered.length).toBe(1);
+    await frame();
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toHaveLength(boxes.length);
+    expect(new Set(delivered[0].map((entry) => entry.target)).size).toBe(boxes.length);
+    expect(delivered[0].every((entry) => Math.round(entry.contentRect.width) === 40)).toBe(true);
+  });
 });
