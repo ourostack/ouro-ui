@@ -49,7 +49,7 @@ describe("Tabs layout reads", () => {
   });
 
 
-  it("measures the indicator again only when something it follows changes, not on a commit that moves nothing", async () => {
+  it("reads no layout on a commit that moves nothing", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     hosts.push(host);

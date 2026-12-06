@@ -97,10 +97,12 @@ describe("Tabs", () => {
     };
     await expect.poll(() => host.querySelector("[data-ouro-tabs-indicator]")).not.toBeNull();
     const tabHeight = () => parseFloat(getComputedStyle(tabs[0]!).height);
-    expect(underline()).toEqual([expect.closeTo(1), expect.closeTo(2)]);
+    expect(underline()).toEqual([expect.any(Number), expect.closeTo(2)]);
+    expect(underline()[0]).toBeGreaterThan(1);
     expect(tabHeight()).toBeCloseTo(36);
     host.style.setProperty("--spacing", "0.05rem");
-    expect(underline()).toEqual([expect.closeTo(1), expect.closeTo(2)]);
+    expect(underline()).toEqual([expect.any(Number), expect.closeTo(2)]);
+    expect(underline()[0]).toBeGreaterThan(1);
     expect(tabHeight()).toBeGreaterThanOrEqual(28);
   });
 
@@ -343,15 +345,15 @@ describe("Tabs", () => {
       return [Math.round(a.left - b.left) + 0, Math.round(a.width - b.width) + 0];
     };
     expect(under(r.tabs[0]!)).toEqual([0, 0]);
-    let translateStarted = false;
+    let moveStarted = false;
     const record = (event: TransitionEvent) => {
-      if (event.target === indicator && event.propertyName === "translate") translateStarted = true;
+      if (event.target === indicator && event.propertyName.startsWith("inset-inline") || event.propertyName === "left" || event.propertyName === "right") moveStarted = true;
     };
     indicator.addEventListener("transitionrun", record);
     try {
       await userEvent.click(r.tabs[2]!);
       await settled(indicator);
-      await expect.poll(() => translateStarted).toBe(true);
+      await expect.poll(() => moveStarted).toBe(true);
     } finally {
       indicator.removeEventListener("transitionrun", record);
     }
@@ -359,18 +361,21 @@ describe("Tabs", () => {
     expect(under(r.tabs[2]!)).toEqual([0, 0]);
   });
 
-  it("slides the indicator with translate and resizes it with scale only, on the ease-in-out token in the fast duration", async () => {
-    const r = await render(<Tabs label="Recipe" items={items} />);
+  it("anchors the line to the selected tab in CSS, so it is under that tab before any script measures", async () => {
+    const r = await render(<Tabs label="Recipe" items={items} defaultValue="notes" />);
     await expect.poll(() => r.indicator).not.toBeNull();
-    const style = getComputedStyle(r.indicator!);
-    expect(style.transitionProperty).toBe("translate, scale");
-    expect(style.transitionDuration).toBe("0.15s");
-    expect(style.transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1)");
-    // A fixed 1px box scaled to the tab: the layout width never changes.
-    expect(style.width).toBe("1px");
+    const indicator = r.indicator!;
+    const style = getComputedStyle(indicator);
+    expect(style.positionAnchor).toBe("--ouro-tab-active");
+    expect(indicator.hasAttribute("style")).toBe(false);
+    const tab = r.tabs.find((candidate) => candidate.getAttribute("aria-selected") === "true")!;
+    await settled(indicator);
+    const a = indicator.getBoundingClientRect();
+    const b = tab.getBoundingClientRect();
+    expect([Math.round(a.left - b.left), Math.round(a.width - b.width)]).toEqual([0, 0]);
   });
 
-  it("resizes the indicator between tabs of different width without ever changing its layout box, and keeps its ends square", async () => {
+  it("slides the line along the anchor's edges, on the ease-in-out token in the fast duration", async () => {
     const wide = [
       { value: "a", label: "Ingredients and equipment", content: <p>One</p> },
       { value: "b", label: "Go", content: <p>Two</p> },
@@ -379,46 +384,24 @@ describe("Tabs", () => {
     await expect.poll(() => r.indicator).not.toBeNull();
     const indicator = r.indicator!;
     await settled(indicator);
-    await expect.poll(() => Math.abs(indicator.getBoundingClientRect().width - r.tabs[0]!.getBoundingClientRect().width)).toBeLessThan(0.5);
-    // Capture native transitions before input acknowledgement, which can arrive after they finish.
-    const transitions = new Map<string, CSSTransition>();
-    const capture = new MutationObserver(() => {
-      for (const animation of indicator.getAnimations()) {
-        if (animation instanceof CSSTransition && !transitions.has(animation.transitionProperty)) {
-          animation.pause();
-          animation.currentTime = 0;
-          transitions.set(animation.transitionProperty, animation);
-        }
-      }
-    });
-    capture.observe(indicator, { attributes: true, attributeFilter: ["style"] });
-    const widths = new Set<number>();
+    const style = getComputedStyle(indicator);
+    expect(style.transitionProperty).toBe("inset-inline-start, inset-inline-end");
+    expect(style.transitionDuration).toBe("0.15s");
+    expect(style.transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1)");
     const sizes: number[] = [];
+    const sample = () => sizes.push(indicator.getBoundingClientRect().width);
+    const timer = setInterval(sample, 10);
     try {
       await userEvent.click(r.tabs[1]!);
-      await expect.poll(() => [...transitions.keys()].sort()).toEqual(["scale", "translate"]);
-      for (let sample = 0; sample < 20; sample++) {
-        for (const animation of transitions.values()) {
-          const duration = animation.effect!.getTiming().duration;
-          expect(typeof duration).toBe("number");
-          if (typeof duration !== "number") throw new Error("Tabs transition duration must be numeric");
-          animation.currentTime = duration * sample / 20;
-        }
-        widths.add(indicator.offsetWidth);
-        sizes.push(indicator.getBoundingClientRect().width);
-      }
+      await settled(indicator);
     } finally {
-      capture.disconnect();
-      for (const animation of transitions.values()) animation.finish();
+      clearInterval(timer);
     }
-    await settled(indicator);
-    // Only transforms changed: the box stayed 1px wide, and the drawn width moved between the two tabs.
-    expect([...widths]).toEqual([1]);
-    // Smooth: some sampled time draws between the old width and the new one, not just the two ends.
     const final = r.tabs[1]!.getBoundingClientRect().width;
+    expect(Math.abs(indicator.getBoundingClientRect().width - final)).toBeLessThan(0.5);
+    expect(Math.abs(indicator.getBoundingClientRect().left - r.tabs[1]!.getBoundingClientRect().left)).toBeLessThan(0.5);
     expect(sizes.some((size) => size > final + 5 && size < r.tabs[0]!.getBoundingClientRect().width - 5)).toBe(true);
-    expect(Math.abs(indicator.getBoundingClientRect().width - r.tabs[1]!.getBoundingClientRect().width)).toBeLessThan(0.5);
-    expect(getComputedStyle(indicator).borderRadius).toBe("0px");
+    expect(style.borderRadius).toBe("0px");
     for (const tab of r.tabs) expect(getComputedStyle(tab).scale).toBe("none");
   });
 
@@ -435,7 +418,7 @@ describe("Tabs", () => {
     expect(getComputedStyle(r.indicator!).transitionProperty).toBe("none");
     await userEvent.click(r.tabs[2]!);
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(false);
-    expect(getComputedStyle(r.indicator!).transitionProperty).toBe("translate, scale");
+    expect(getComputedStyle(r.indicator!).transitionProperty).toBe("inset-inline-start, inset-inline-end");
     expect(getComputedStyle(panel()).transitionDuration).toBe("0s");
   });
 
@@ -490,7 +473,7 @@ describe("Tabs", () => {
     expect(onPointerDownCapture).toHaveBeenCalled();
   });
 
-  it("keeps the indicator on the tab when it re-measures during a press", async () => {
+  it("keeps the indicator on the tab while the list resizes during a press", async () => {
     const r = await render(<Tabs label="Recipe" items={items} />);
     await expect.poll(() => r.indicator).not.toBeNull();
     const indicator = r.indicator!;
@@ -501,7 +484,7 @@ describe("Tabs", () => {
     await commands.pointerPress({ selector: '[role="tab"][data-active]', action: "down" });
     try {
       await expect.poll(scale).toBeCloseTo(0.97, 2);
-      // Resizing the list makes Base UI measure the tab again, mid-press.
+      // Resizing the list moves the tab, mid-press.
       r.host.querySelector<HTMLElement>('[role="tablist"]')!.style.width = "400px";
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     } finally {
