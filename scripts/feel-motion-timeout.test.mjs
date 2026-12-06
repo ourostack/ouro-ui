@@ -4,11 +4,12 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 // The sweep starts Playwright in a child process; route this test to scripts-browser.
 import {} from "playwright";
+import { scratchDir } from "./scratch.mjs";
 import { serveWithProbe } from "../feel/service.mts";
 
 function sweep(args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["feel/motion.mts", ...args], { env: { ...process.env, FEEL_VERBOSE: "1" } });
+    const child = spawn(process.execPath, ["feel/motion.mts", ...args], { env: { ...process.env, FEEL_VERBOSE: "1", OURO_FEEL_WORK: scratchDir("feel-motion-work-") } });
     let output = "";
     child.stdout.on("data", (chunk) => { output += chunk; });
     child.stderr.on("data", (chunk) => { output += chunk; });

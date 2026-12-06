@@ -35,12 +35,12 @@ const buttons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("[da
 // Stryker disable next-line StringLiteral: any key no action uses works the same.
 const MENU_KEY = " menu";
 
-type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu");
+type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu-lazy");
 
 // Menu's code, loaded once, as the first bar with a menu mounts, so a press opens the menu at once.
 let menuModule: Promise<MenuModule> | undefined;
 let menuLoaded: MenuModule | undefined;
-const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu").then((module) => (menuLoaded = module)));
+const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu-lazy").then((module) => (menuLoaded = module)));
 
 /**
  * What a message in a `MessageList` gives the list's one action bar and menu, in place of drawing its own.
