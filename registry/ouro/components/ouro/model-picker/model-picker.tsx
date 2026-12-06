@@ -213,6 +213,7 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
       value={value}
       onValueChange={(next) => {
         // Stryker disable next-line ConditionalExpression: a Select of one value never clears it, so Base UI never passes null here.
+        /* istanbul ignore else @preserve -- a Select of one value never clears it, so Base UI never passes null here */
         if (next !== null) onValueChange(next);
       }}
       disabled={reason?.off ? false : disabled}
