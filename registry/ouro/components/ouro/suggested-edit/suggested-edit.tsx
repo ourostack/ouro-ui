@@ -1,0 +1,198 @@
+"use client";
+
+import { useId, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
+
+/** The props SuggestionMark adds to the `<span>` attributes it passes through. */
+export interface SuggestionMarkOwnProps {
+  /** The words the suggestion would replace, as they are in the text now. Leave it out for an insertion. */
+  old?: string | undefined;
+  /** The words the suggestion would put in. Leave it out for a deletion. */
+  text?: string | undefined;
+  /** Who suggests it, for a screen reader: "Planner". */
+  by: string;
+  ref?: Ref<HTMLSpanElement> | undefined;
+}
+
+/** Props for {@link SuggestionMark}: its own props and the `<span>` attributes it passes through. */
+export type SuggestionMarkProps = Omit<HTMLAttributes<HTMLSpanElement>, keyof SuggestionMarkOwnProps> & SuggestionMarkOwnProps;
+
+/**
+ * A suggested edit drawn in the text it would change: the old words struck through, the new words underlined after
+ * Both are marked by their line, not only their colour, and a screen reader hears who suggests what.
+ *
+ * Use `SuggestedEdit` instead for the card the person decides on, and `Message` instead for text that is only said.
+ *
+ * @group Chat
+ * @see https://ui.ouroboros.bot/docs/suggested-edit
+ *
+ * @example
+ * <SuggestionMark by="Planner" old="noon" text="1 pm" />
+ */
+export function SuggestionMark(props: SuggestionMarkProps): JSX.Element {
+  const { old, text, by, className, ...rest } = props;
+  const said = old && text ? `${by} suggests replacing "${old}" with "${text}"` : text ? `${by} suggests adding "${text}"` : `${by} suggests removing "${old ?? ""}"`;
+  return (
+    <span {...rest} data-ouro="suggestion-mark" className={cn("rounded-sm bg-muted/60 px-0.5", className)}>
+      <span className="sr-only">{said}</span>
+      <span aria-hidden="true">
+        {old ? <del className="text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] decoration-2">{old}</del> : null}
+        {old && text ? " " : null}
+        {text ? <ins className="text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))] underline decoration-2 underline-offset-2">{text}</ins> : null}
+      </span>
+    </span>
+  );
+}
+
+/** The props SuggestedEdit adds to the `<div>` attributes it passes through. */
+export interface SuggestedEditOwnProps {
+  /** Who suggests it: "Planner". */
+  by: string;
+  /** The words it would replace. Leave it out for an insertion. */
+  old?: string | undefined;
+  /** The words it would put in. Leave it out for a deletion. */
+  text?: string | undefined;
+  /** The reason the agent gave, in its words. */
+  why?: ReactNode;
+  /**
+   * The person changed those words after the suggestion was made, so it can't apply. The card says so and offers only
+   * Reject.
+   */
+  stale?: boolean | undefined;
+  /** The person accepts it. Never offered while `stale`. */
+  onAccept?: (() => void) | undefined;
+  /** The person rejects it. */
+  onReject?: (() => void) | undefined;
+  /** What Accept says. @default "Accept" */
+  acceptLabel?: string | undefined;
+  /** What Reject says. @default "Reject" */
+  rejectLabel?: string | undefined;
+  /** What the card says when `stale`. @default "You changed these words, so this can't be applied." */
+  staleMessage?: string | undefined;
+  ref?: Ref<HTMLDivElement> | undefined;
+}
+
+/** Props for {@link SuggestedEdit}: its own props and the `<div>` attributes it passes through. */
+export type SuggestedEditProps = Omit<HTMLAttributes<HTMLDivElement>, keyof SuggestedEditOwnProps> & SuggestedEditOwnProps;
+
+/**
+ * One edit an agent suggests to the person's reply box: who suggests it, the words it changes, why, and the person's
+ * Accept and Reject. Only the person decides: the card calls `onAccept` when its Accept is pressed. A suggestion whose words the person
+ * changed is stale: the card says so and offers only Reject.
+ *
+ * Use `SuggestionMark` instead for the change drawn inside running text, and `SuggestedEdits` instead for the
+ * suggestions that wait together.
+ *
+ * @group Chat
+ * @see https://ui.ouroboros.bot/docs/suggested-edit
+ *
+ * @example
+ * <SuggestedEdit by="Planner" old="noon" text="1 pm" why="Dana is out until 1 pm" onAccept={accept} onReject={reject} />
+ */
+export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
+  const {
+    by,
+    old,
+    text,
+    why,
+    stale = false,
+    onAccept,
+    onReject,
+    acceptLabel = "Accept",
+    rejectLabel = "Reject",
+    staleMessage = "You changed these words, so this can't be applied.",
+    className,
+    ...rest
+  } = props;
+  const titleId = useId();
+  const reasonId = useId();
+  return (
+    <div
+      {...rest}
+      data-ouro="suggested-edit"
+      data-state={stale ? "stale" : "open"}
+      role="group"
+      aria-labelledby={titleId}
+      aria-describedby={why != null ? reasonId : undefined}
+      className={cn("@container grid min-w-0 gap-2 rounded-ouro-xl border border-solid border-border/85 bg-card p-3 text-card-foreground", className)}
+    >
+      <p id={titleId} data-slot="by" className="m-0 text-(length:--text-sm) font-semibold text-foreground">
+        {by} suggests
+      </p>
+      {stale ? (
+        <p data-slot="stale" className="m-0 text-(length:--text-sm) text-muted-foreground">
+          {staleMessage}
+        </p>
+      ) : (
+        <p data-slot="change" className="m-0 leading-normal wrap-break-word">
+          <SuggestionMark by={by} old={old} text={text} />
+        </p>
+      )}
+      {why != null ? (
+        <p id={reasonId} data-slot="why" className="m-0 text-(length:--text-sm) text-muted-foreground">
+          {why}
+        </p>
+      ) : null}
+      <div data-slot="actions" className="flex flex-wrap gap-2">
+        {stale ? null : (
+          <Button type="button" size="sm" onClick={onAccept}>
+            {acceptLabel}
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="outline" tone="secondary" onClick={onReject}>
+          {rejectLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The props SuggestedEdits adds to the `<section>` attributes it passes through. */
+export interface SuggestedEditsOwnProps {
+  /** How many suggestions wait, for the count a screen reader hears when it changes. */
+  count: number;
+  /** What the count says, given the number. @default "N suggestion(s) waiting" */
+  countLabel?: ((count: number) => string) | undefined;
+  /** The cards: SuggestedEdit. */
+  children?: ReactNode;
+  ref?: Ref<HTMLElement> | undefined;
+}
+
+/** Props for {@link SuggestedEdits}: its own props and the `<section>` attributes it passes through. */
+export type SuggestedEditsProps = Omit<HTMLAttributes<HTMLElement>, keyof SuggestedEditsOwnProps> & SuggestedEditsOwnProps;
+
+const waiting = (count: number) => `${count} ${count === 1 ? "suggestion" : "suggestions"} waiting`;
+
+/**
+ * The cards of the suggestions waiting for the person, under a count that is also a polite live region, so a screen
+ * reader hears "2 suggestions waiting" when one is decided.
+ *
+ * Use `SuggestedEdit` instead for a single suggestion.
+ *
+ * @group Chat
+ * @see https://ui.ouroboros.bot/docs/suggested-edit
+ *
+ * @example
+ * <SuggestedEdits count={1}>
+ *   <SuggestedEdit by="Planner" old="noon" text="1 pm" />
+ * </SuggestedEdits>
+ */
+export function SuggestedEdits(props: SuggestedEditsProps): JSX.Element {
+  const { count, countLabel = waiting, children, className, ...rest } = props;
+  if (count <= 0) {
+    return (
+      <p role="status" data-ouro="suggested-edits" className="sr-only">
+        {countLabel(0)}
+      </p>
+    );
+  }
+  return (
+    <section {...rest} data-ouro="suggested-edits" aria-label={countLabel(count)} className={cn("grid min-w-0 gap-2", className)}>
+      <p role="status" data-slot="count" className="m-0 text-(length:--text-sm) font-semibold text-muted-foreground">
+        {countLabel(count)}
+      </p>
+      {children}
+    </section>
+  );
+}

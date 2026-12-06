@@ -615,6 +615,7 @@ Components:
 `stack`,
 `stacked-layout`,
 `subagent-thread`,
+`suggested-edit`,
 `swipe-actions`,
 `switch`,
 `sync-status`,
@@ -1026,6 +1027,9 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ReadReceipt** — Who has seen a message, as small faces under it: the first three readers, overlapping, then "+N" for the rest. [Docs](docs/ReadReceipt.md)
 - **RingCard** — An incoming call, with the caller and the person's choice of audio, video or decline. [Docs](docs/RingCard.md)
 - **SubagentThread** — A piece of work your agent handed to a helper agent, as a row in the conversation: who, what for, and where it stands, with what they are doing now while they run and what came of it once they finish, how many steps they took and for how long. [Docs](docs/SubagentThread.md)
+- **SuggestedEdit** — One edit an agent suggests to the person's reply box: who suggests it, the words it changes, why, and the person's Accept and Reject. [Docs](docs/SuggestedEdit.md)
+- **SuggestedEdits** — The cards of the suggestions waiting for the person, under a count that is also a polite live region, so a screen reader hears "2 suggestions waiting" when one is decided. [Docs](docs/SuggestedEdits.md)
+- **SuggestionMark** — A suggested edit drawn in the text it would change: the old words struck through, the new words underlined after Both are marked by their line, not only their colour, and a screen reader hears who suggests what. [Docs](docs/SuggestionMark.md)
 - **ThinkingBlock** — An agent's reasoning before its reply: open while it streams in, then closed to one quiet line, "Thought for 12 seconds", that the person can open again. [Docs](docs/ThinkingBlock.md)
 - **ThreadRail** — A thread beside its conversation: a labelled landmark with a header and a close button. [Docs](docs/ThreadRail.md)
 - **ThreadSummary** — The line under a post that leads to its thread: who replied, "N replies" (a button that opens the thread) and when the last reply came. [Docs](docs/ThreadSummary.md)
