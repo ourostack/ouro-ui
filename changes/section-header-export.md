@@ -1,0 +1,1 @@
+- ConversationList: `ConversationListSectionHeader` draws a section header as the list's own, for a section whose content is not rows.
