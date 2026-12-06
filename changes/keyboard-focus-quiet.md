@@ -1,1 +1,1 @@
-- Changed: a control the keyboard focused, and what it holds, changes state at once, with no transition, while a pointer press keeps its transitions.
+- Changed: a control the keyboard focused, and what it holds, changes state at once, while a pointer press keeps its transitions.
