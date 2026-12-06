@@ -7,7 +7,7 @@ name: Hold probe
 on:
   push:
     branches:
-      - mini/moves-observer-characterdata
+      - probe/hold-3892
     paths:
       - .github/workflows/hold-probe.yml
 
