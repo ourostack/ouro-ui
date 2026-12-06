@@ -13,7 +13,7 @@
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
 //   going or where it started.
 // - drops velocity: a quick 24px flick, let go mid-move. Its first frame must go on the finger's way at least half as far as
-//   a settle on Ouro's own spring at its defaults (`springAt`: critically damped, at its default response) would, had it kept the finger's speed: a
+//   the stiffest settle Ouro ships (`springAt`, critically damped at `STIFFEST_RESPONSE`, Sheet's carried settle) would, had it kept the finger's speed: a
 //   settle that starts from rest, or a frame late, throws that speed away. The page's frame clock is held for that frame, so it is one 60 Hz
 //   frame of the page's own time however slow the machine is, and is read once, with no second try.
 //
@@ -25,7 +25,7 @@
 // The events are dispatched in the page, so it runs the same in Chromium and WebKit; test/feel-gesture.test.tsx runs it over
 // every story, closed and with each overlay open.
 
-import { springAt } from "../../registry/ouro/lib/ouro/spring.ts";
+import { springAt, STIFFEST_RESPONSE } from "../../registry/ouro/lib/ouro/spring.ts";
 
 /** What the check counts. */
 export type GestureMeasure = "chase" | "notOneToOne" | "catchJump" | "dropsVelocity";
@@ -302,12 +302,12 @@ const SLOP = 12;
 /** The first frame after a flick's lift, on the page's held clock: one frame at 60 Hz. */
 const FRAME_MS = 1000 / 60;
 /**
- * How far back a settle that kept the finger's speed `v` (px/ms) can have turned in a first frame `dt` ms long: Ouro's own
- * spring at its defaults, from TRAVEL px away, so the limit moves with the spring if its defaults change. Below zero, it must
- * have gone on the finger's way by at least that much.
+ * How far back a settle that kept the finger's speed `v` (px/ms) can have turned in a first frame `dt` ms long: the stiffest
+ * settle Ouro ships, from TRAVEL px away, read from the one constant Sheet's carried settle uses too, so the limit moves with it.
+ * Below zero, it must have gone on the finger's way by at least that much.
  */
 export function turnBack(v: number, dt: number): number {
-  return TRAVEL - springAt(TRAVEL, 0, v, dt).value;
+  return TRAVEL - springAt(TRAVEL, 0, v, dt, { response: STIFFEST_RESPONSE }).value;
 }
 
 /** Drags one surface one way and reads the four measures. Returns null when nothing moved under the finger. */
@@ -412,7 +412,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 
 /**
  * A quick flick one way from rest, let go mid-move: its first frame must go on the finger's way at least half as far as the
- * settle on Ouro's spring that kept the finger's speed would, or turn back no further than that one would.
+ * stiffest settle Ouro ships that kept the finger's speed would, or turn back no further than that one would.
  */
 async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
@@ -467,7 +467,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
     clock.release();
   }
   await rest(carrier);
-  // Half as far on as a settle on Ouro's spring that kept the speed, so a softer spring or a stepwise one passes and a settle that
+  // Half as far on as the stiffest settle Ouro ships, had it kept the speed, so a softer spring or a stepwise one passes and a settle that
   // stood still for its first frame does not; where that settle would turn back, no further back than it.
   const kept = turnBack(speed, FRAME_MS);
   const limit = (kept < 0 ? kept / 2 : kept) + 0.5;

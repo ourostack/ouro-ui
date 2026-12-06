@@ -4,7 +4,7 @@ import { measureGestures, stopGestures, turnBack, type GestureMeasure, type Gest
 import { sliced } from "./slice.ts";
 import { cleanupStories, closeOverlay, openOverlay, openPopup, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
-import { spring, springAt, type SpringHandle } from "../registry/ouro/lib/ouro/spring.ts";
+import { spring, springAt, STIFFEST_RESPONSE, type SpringHandle } from "../registry/ouro/lib/ouro/spring.ts";
 
 // Ouro Feel's gesture check (MC-06): every surface a finger drags follows it 1:1 with no chase, holds where it shows when caught
 // mid-settle, and keeps the finger's speed when let go (feel/checks/gesture.ts). It reads 0 in every story, with no list of
@@ -193,9 +193,9 @@ describe("gestures prove they can fail", () => {
     }
   });
 
-  it("judges a flick against Ouro's own spring at its defaults, so the limit moves with the spring", () => {
-    // A slow, a usual and a quick flick, each against where Ouro's spring, critically damped at its default response, is a 60 Hz frame on.
-    for (const speed of [0.25, 0.5, 1]) expect(turnBack(speed, 1000 / 60)).toBe(24 - springAt(24, 0, speed, 1000 / 60).value);
+  it("judges a flick against the stiffest settle Ouro ships, Sheet's, so the limit moves with it", () => {
+    // A slow, a usual and a quick flick, each against where that spring, critically damped at Ouro's stiffest response, is a 60 Hz frame on.
+    for (const speed of [0.25, 0.5, 1]) expect(turnBack(speed, 1000 / 60)).toBe(24 - springAt(24, 0, speed, 1000 / 60, { response: STIFFEST_RESPONSE }).value);
   });
 
   it("lets a control that moves in whole steps follow the finger to within one step, a slider's notches as well as a text box's lines", async () => {
