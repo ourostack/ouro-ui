@@ -342,7 +342,8 @@ describe("Composer", () => {
   it("is a message box named by its label, one line tall with the placeholder on it, and a send button", async () => {
     const { root, frame, textarea, send } = await render(<Composer label="Message Mia" placeholder="Write a message" onSend={() => {}} />);
     expect(root.getAttribute("data-ouro")).toBe("composer");
-    expect([...root.children]).toEqual([frame]);
+    // The frame, and the ring layer that draws its edge while it expands or collapses, hidden at rest.
+    expect([...root.children].filter((child) => getComputedStyle(child).display !== "none")).toEqual([frame]);
     expect(root.hasAttribute("data-sending")).toBe(false);
     expect(root.hasAttribute("data-send-disabled")).toBe(false);
     await expect.element(page.getByRole("textbox", { name: "Message Mia" })).toBeVisible();
@@ -1500,7 +1501,7 @@ describe("Composer expanded motion", () => {
     const ring = ringOf(root);
     await userEvent.click(textarea);
     for (const open of [true, false]) {
-      const seen: Array<{ inset: number; topGap: number; bottomGap: number; sides: number; border: string; outline: string; shape: string }> = [];
+      const seen: Array<{ inset: number; topGap: number; bottomGap: number; sides: number; border: string; outline: string; corners: string; shape: string }> = [];
       let sampling = true;
       const loop = () => {
         if (frame.hasAttribute("data-ouro-moving")) {
@@ -1515,6 +1516,7 @@ describe("Composer expanded motion", () => {
             sides: Math.abs(edge.left - box.left) + Math.abs(edge.right - box.right),
             border: `${style.borderTopStyle} ${style.borderTopWidth} ${style.borderTopColor}`,
             outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`,
+            corners: `${style.borderTopLeftRadius} ${style.getPropertyValue("corner-shape")}`,
             shape: getComputedStyle(frame).clipPath,
           });
         }
@@ -1524,6 +1526,7 @@ describe("Composer expanded motion", () => {
       const focused = getComputedStyle(frame);
       const border = `${focused.borderTopStyle} ${focused.borderTopWidth} ${focused.borderTopColor}`;
       const outline = `${focused.outlineStyle} ${focused.outlineWidth} ${focused.outlineColor} ${focused.outlineOffset}`;
+      const corners = `${focused.borderTopLeftRadius} ${focused.getPropertyValue("corner-shape")}`;
       await userEvent.click(expandButton()!);
       await expect.poll(() => seen.length).toBeGreaterThan(2);
       await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
@@ -1537,6 +1540,7 @@ describe("Composer expanded motion", () => {
         expect(sample.sides).toBeLessThan(0.75);
         expect(sample.border).toBe(border);
         expect(sample.outline).toBe(outline);
+        expect(sample.corners).toBe(corners);
         expect(sample.shape).toMatch(/^polygon\(/);
       }
       expect(open ? seen[0]!.inset : seen.at(-1)!.inset).toBeGreaterThan(20);

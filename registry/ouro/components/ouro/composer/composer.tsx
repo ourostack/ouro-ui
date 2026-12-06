@@ -545,12 +545,8 @@ const reducedQuery = "(prefers-reduced-motion: reduce)";
 // The visible height a running move has left to clear: how far its clip has the frame's top edge down, in px.
 const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset")) || 0;
 
-// The exponent of a corner-shape value's superellipse, as the CSS Borders 4 keywords name them; a round corner where the engine has none.
-function cornerExponent(shape: string): number {
-  const named: Record<string, number> = { round: 1, squircle: 2, bevel: 0, square: Infinity, notch: -Infinity, scoop: -1 };
-  const k = shape.startsWith("superellipse(") ? parseFloat(shape.slice(13)) : (named[shape.trim().split(/\s+/)[0] ?? ""] ?? 1);
-  return 2 ** (Number.isNaN(k) ? 1 : k);
-}
+// The corner-shape keywords as superellipse parameters (CSS Borders 4): round is 1, a squircle 2.
+const cornerShapes: Readonly<Record<string, number>> = { round: 1, squircle: 2, bevel: 0, scoop: -1, square: 16, notch: -16 };
 
 /**
  * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
@@ -559,13 +555,17 @@ function cornerExponent(shape: string): number {
  */
 function moveClip(frame: HTMLElement): string {
   const style = getComputedStyle(frame);
-  const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, frame.offsetWidth / 2);
-  const n = cornerExponent(style.getPropertyValue("corner-shape") || "round");
+  const radius = parseFloat(style.borderTopLeftRadius);
+  const shape =
+    style.getPropertyValue("corner-shape") ||
+    // Stryker disable next-line StringLiteral: every test browser draws corner-shape, so this round fallback is never read there.
+    /* istanbul ignore next @preserve -- an engine without corner-shape draws round corners; every test browser has it */ "round";
+  const n = 2 ** (shape.startsWith("superellipse(") ? parseFloat(shape.slice(13)) : cornerShapes[shape]!);
   const top = (y: number) => `calc(var(--ouro-composer-inset) + ${y.toFixed(3)}px)`;
   // The corner from the left edge to the top edge, in px from the box's corner, sampled finely enough to lie within a tenth of a pixel.
   const corner = Array.from({ length: 13 }, (_, i) => {
     const t = (i / 12) * (Math.PI / 2);
-    const along = (v: number) => (n === Infinity ? 0 : n === -Infinity ? 1 : 1 - Math.max(0, v) ** (2 / n));
+    const along = (v: number) => 1 - Math.max(0, v) ** (2 / n);
     return [radius * along(Math.cos(t)), radius * along(Math.sin(t))] as const;
   });
   const left = corner.map(([x, y]) => `${x.toFixed(3)}px ${top(y)}`);
@@ -1231,23 +1231,20 @@ export function Composer(props: ComposerProps): JSX.Element {
     const from = running ? shown : before.px;
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
-    // The ring is drawn only for a composer that expands, which is the only one that moves.
-    const ring = ringRef.current;
+    const ring = ringRef.current!;
     // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
     const elements = [frame, ring, toolbarElement].filter((element) => element !== null);
     const full = expanded ? px : Math.max(from, px);
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
-    // Stryker disable next-line ConditionalExpression: a ring is there whenever the box can expand, and only an app that stops controlling `expanded` mid-way can remove it.
-    if (!reduced && ring) {
+    if (!reduced) {
       ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
       // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
       // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
       const style = getComputedStyle(frame);
       frame.style.clipPath = moveClip(frame);
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
-      const around = frame.offsetParent as HTMLElement;
-      ring.style.bottom = `${around.getBoundingClientRect().bottom - parseFloat(getComputedStyle(around).borderBottomWidth) - frame.getBoundingClientRect().bottom}px`;
+      ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
       ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
       ring.style.borderRadius = style.borderRadius;
       ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
@@ -1256,7 +1253,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
-    for (const element of [frame, ring]) element?.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
+    for (const element of [frame, ring]) element.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
     let finish!: () => void;
     const playing = new Promise<void>((resolve) => (finish = resolve));
     let frames = 0;
@@ -1280,13 +1277,13 @@ export function Composer(props: ComposerProps): JSX.Element {
       // has nothing left to draw. flushSync from inside React's own lifecycle is the call React warns against.
       if (!duringEffect) flushSync(() => setLeaving(false));
       frame.removeAttribute("data-ouro-moving");
-      ring?.removeAttribute("data-ouro-moving");
+      ring.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
       frame.style.clipPath = "";
       frame.style.removeProperty("--ouro-composer-gap");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
-      ring?.removeAttribute("style");
+      ring.removeAttribute("style");
       move.current = null;
       finish();
     };
@@ -1564,7 +1561,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
       </div>
-      {expandable && <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />}
+      <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />
       {(reasonDrawn || description) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
           {reasonDrawn && (
