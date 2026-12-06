@@ -271,7 +271,9 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // Raised docs to 64,362 with Toolbar's pending item state (#5282, CI: 10 gzip bytes over main's 64,352): the pending look, read from the theme.
 // Raised docs by 1 byte, 64,362 to 64,363 (#5296): Sheet asks for its compositing layer only while it is dragged
 // (data-swiping:will-change-transform, MC-16), not while it rests.
-const CSS_CEILINGS = { voyage: 63200, docs: 64363, docsPage: 43900, docsShell: 32700 } as const;
+// Raised docs by 5 bytes, 64,363 to 64,368 (CI run 47600980228: 6 gzip bytes over its base's 64,362): the default-easing line in ouro-base,
+// --default-transition-timing-function: var(--ouro-ease-out), so Tailwind's transitions use Ouro's own curve.
+const CSS_CEILINGS = { voyage: 63200, docs: 64368, docsPage: 43900, docsShell: 32700 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
