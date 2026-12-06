@@ -1,0 +1,1 @@
+- Added: ConversationList takes `lines="two-line"` or `"three-line"` and sizes its rows to match (56 and 76 px), so an app names its rows instead of holding a row height of its own.

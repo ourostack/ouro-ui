@@ -227,6 +227,8 @@ export interface ConversationListReorderMessages {
   instructions?: string | undefined;
 }
 
+export { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./row-height";
+import { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./row-height";
 /** The density of the rows. */
 export type ConversationListDensity = "comfortable" | "compact";
 
@@ -281,6 +283,8 @@ export interface ConversationListOwnProps {
    * Set it when the list sits in a panel much shorter than the window; leave it out and the window's height is used, which is an upper bound.
    */
   firstViewHeight?: number | undefined;
+  /** How many lines the rows draw; the list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set. */
+  lines?: ConversationListLines | undefined;
   /**
    * How tall a row is, in pixels, before it is measured: the first render mounts as many rows as fill the view at this height, and the space of rows not drawn is counted with it.
    * Set it when your rows are shorter than the defaults, so the first view mounts no more rows than it shows; rows taller than it are measured and shift the rows below.
@@ -730,6 +734,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSelect,
     empty = "Nothing here yet",
     density: densityProp = "comfortable",
+    lines,
     firstViewHeight,
     estimatedRowHeight,
     unreadLabel = "Unread",
@@ -747,7 +752,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   } = props;
   const density: ConversationListDensity = (densities as readonly string[]).includes(densityProp) ? (densityProp as ConversationListDensity) : "comfortable";
   // Stryker disable next-line ConditionalExpression: an absent estimate fails the >= 1 test too; the check only narrows the type
-  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : estimates[density];
+  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : lines ? CONVERSATION_ROW_HEIGHT[lines] : estimates[density];
   const listRef = useRef<HTMLUListElement>(null);
   const baseId = useId();
   // The control that has focus, while focus is in the list: it keeps the list's one Tab stop.
