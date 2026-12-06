@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -286,6 +287,41 @@ export function ResizableGroupFrame({
   useEffect(() => {
     onLayoutRef.current = onLayout;
   });
+  // A drag writes each size to a custom property on the group (`--ouro-split-<panel>`), which the panels read for their
+  // flex-grow, so a move of the drag sets no React state and renders nothing. A size that crosses zero (a panel
+  // collapsing) or a cancel goes through state, and a release or any new size clears the properties.
+  const dragging = useRef(false);
+  const clearSplit = useCallback((shown: number[]) => {
+    const element = frame.current;
+    if (!element) return;
+    const handles = element.querySelectorAll(":scope > [role=separator]");
+    shown.forEach((size, i) => {
+      element.style.removeProperty(`--ouro-split-${i}`);
+      handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
+    });
+  }, []);
+  const setDragging = useCallback(
+    (on: boolean) => {
+      dragging.current = on;
+      if (!on) clearSplit(held.current.sizes);
+      setResizing(on);
+    },
+    [clearSplit],
+  );
+  const preview = useCallback((latest: number[]) => {
+    const element = frame.current;
+    const shown = held.current.sizes;
+    if (!element || !dragging.current || latest.length !== shown.length || latest.some((size, i) => (size === 0) !== (shown[i] === 0))) {
+      setOwn(latest);
+      return;
+    }
+    const handles = element.querySelectorAll(":scope > [role=separator]");
+    latest.forEach((size, i) => {
+      element.style.setProperty(`--ouro-split-${i}`, String(size));
+      handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
+    });
+  }, []);
+  useLayoutEffect(() => clearSplit(stableSizes), [stableSizes, clearSplit]);
   const commit = useCallback(
     (next: number[]) => {
       setOwn(next);
@@ -308,11 +344,11 @@ export function ResizableGroupFrame({
       labels: stableLabels,
       ids: stableIds,
       yielded,
-      preview: setOwn,
+      preview,
       commit,
-      setResizing,
+      setResizing: setDragging,
     }),
-    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, commit],
+    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, preview, commit, setDragging],
   );
 
   let panelIndex = -1;
@@ -476,7 +512,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
       data-collapsed={collapsed ? "" : undefined}
       data-yielded={yielded ? "" : undefined}
       inert={collapsed || yielded}
-      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, display: away ? "none" : undefined, ...slide.style }}
+      style={{ flexGrow: `var(--ouro-split-${index}, ${group.sizes[index]})`, flexShrink: 1, flexBasis: 0, display: away ? "none" : undefined, ...slide.style }}
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div

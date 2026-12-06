@@ -312,6 +312,15 @@ describe("Resizable handle (window splitter)", () => {
     expect(first).not.toHaveBeenCalled();
   });
 
+  it("clears a drag's leftover size property when a new size is set", async () => {
+    const screen = await render(<Editor />);
+    screen.group.style.setProperty("--ouro-split-0", "55");
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    expect(screen.handles[0]!.getAttribute("aria-valuenow")).toBe("40");
+  });
+
   it("resizes with the arrow keys, Home, End and Enter", async () => {
     const onLayout = vi.fn();
     const screen = await render(<Editor onLayout={onLayout} />);
@@ -1221,7 +1230,7 @@ describe("Resizable development messages", () => {
     expect(html).toContain('data-ouro="resizable"');
     expect(html).toContain('role="separator"');
     expect(html).toContain('aria-valuenow="30"');
-    expect(html).toContain("flex-grow:30");
+    expect(html).toContain("flex-grow:var(--ouro-split-0, 30)");
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
   });
