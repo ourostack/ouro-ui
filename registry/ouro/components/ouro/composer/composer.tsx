@@ -1354,7 +1354,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         const control = target.closest("textarea, [data-ouro-composer-editor], button, a, [role=button], [role=menuitem], [data-ouro-control]");
         if (control && event.currentTarget.contains(control)) return;
         event.preventDefault();
-        event.currentTarget.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")?.focus();
+        focusText();
       }}
     >
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
