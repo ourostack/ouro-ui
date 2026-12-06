@@ -478,7 +478,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
         </svg>
       </Button>
       {wide && (
-        <nav id={`${id}nav`} aria-label={label} data-collapsed={collapsed ? "" : undefined} className={column}>
+        <nav aria-label={label} id={`${id}nav`} data-collapsed={collapsed ? "" : undefined} className={column}>
           {header !== undefined && <div className="flex min-h-14 shrink-0 items-center overflow-hidden bg-background px-3 py-2">{header}</div>}
           <div data-ouro-sidebar-scroll="" className="grid grid-cols-1 min-h-0 flex-1 content-start gap-6 overflow-y-auto overscroll-contain bg-accent p-2">
             {renderSections("c", collapsed)}
