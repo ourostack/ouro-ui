@@ -139,9 +139,9 @@ function emulateCapture(): () => void {
     release: Element.prototype.releasePointerCapture,
     has: Element.prototype.hasPointerCapture,
   };
-  Element.prototype.setPointerCapture = function (id: number) {
+  Element.prototype.setPointerCapture = function (this: Element, id: number) {
     if (id !== POINTER_ID) return real.set.call(this, id);
-    captured = this;
+    captured = this as Element | null;
   };
   Element.prototype.releasePointerCapture = function (id: number) {
     if (id !== POINTER_ID) return real.release.call(this, id);
@@ -162,7 +162,8 @@ type Input = "touch" | "mouse";
 /** Whether this browser can make a `Touch`, so a finger's touch events go with its pointer events as a real finger's do. */
 const touchEvents = (() => {
   try {
-    return typeof Touch === "function" && new Touch({ identifier: 0, target: document.documentElement }) !== null;
+    new Touch({ identifier: 0, target: document.documentElement });
+    return true;
   } catch {
     return false;
   }
