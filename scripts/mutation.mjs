@@ -181,14 +181,59 @@ export function spanningMutants(text, path, range, parts) {
   return spanning.length === 0 ? null : spanning.filter((node) => node.counts).length;
 }
 
-/** Locations grouped into units of about `most` mutants each, in encounter order (`nodeUnits`, `spanningNodeUnits`). */
+/** Whether source position `a` comes strictly before `b`. */
+const comparePositions = (a, b) => a.line - b.line || a.column - b.column;
+
+/**
+ * The connected components of `nodes`' locations under containment: two locations are in the same
+ * component when one wholly contains the other. Two distinct AST node ranges are always either
+ * disjoint or nested one inside the other — never partially overlapping — so a standard sweep that
+ * merges a location into the running component whenever it starts before the component's reach
+ * (sorted by start, ties broken by the larger range first so an ancestor opens its component before
+ * its descendants) correctly separates independent ancestor/descendant chains (from different
+ * `splitRange` cut points) while keeping one chain whole.
+ *
+ * Grouping at this level, not a single node's, matters because excluding one node from a unit
+ * (`OURO_MUTATION_EXCLUDED_NODES`) also excludes everything nested inside it: Stryker's ignorer
+ * (`IgnorerBookkeeper` in `@stryker-mutator/instrumenter`) marks a node ignored on enter and clears
+ * it only on that same node's leave, so an excluded ancestor silently ignores its whole subtree too.
+ * Splitting an ancestor from its own descendant across two units would make the shard that owns the
+ * descendant run nothing for it, once the other shard's ancestor exclusion took effect — confirmed
+ * by instrumenting a fixture with the real `@stryker-mutator/instrumenter` and ouro's own ignorer
+ * (`scripts/mutation.test.mjs`): without this fix, 56 of a 12-level nested-if's 62 mutants ran in no
+ * unit at all.
+ */
+function nodeComponents(nodes) {
+  const sorted = [...nodes].sort(
+    (a, b) => comparePositions(a.location.start, b.location.start) || comparePositions(b.location.end, a.location.end),
+  );
+  const components = [];
+  let current = null;
+  for (const node of sorted) {
+    if (current && comparePositions(node.location.start, current.reach) < 0) {
+      current.nodes.push(node);
+      if (comparePositions(node.location.end, current.reach) > 0) current.reach = node.location.end;
+    } else {
+      current = { nodes: [node], reach: node.location.end };
+      components.push(current);
+    }
+  }
+  return components.map((component) => component.nodes);
+}
+
+/**
+ * Locations grouped into units of about `most` mutants each, in encounter order (`nodeUnits`,
+ * `spanningNodeUnits`), never splitting one ancestor/descendant chain (`nodeComponents`) across two
+ * units: a chain's own mutants may push one unit past `most` when no cut inside it is safe.
+ */
 function chunkNodes(nodes, most) {
   const parts = [];
   let part = [];
   let mutants = 0;
-  for (const node of nodes) {
-    part.push(node);
-    mutants += node.mutants;
+  for (const component of nodeComponents(nodes)) {
+    const componentMutants = component.reduce((sum, node) => sum + node.mutants, 0);
+    part.push(...component);
+    mutants += componentMutants;
     if (mutants >= most) {
       parts.push({ nodes: part.map(({ location }) => location), mutants });
       part = [];
