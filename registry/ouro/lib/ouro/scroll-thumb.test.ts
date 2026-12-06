@@ -40,6 +40,7 @@ describe("drawScrollThumbs", () => {
     expect(y.hidden).toBe(false);
     expect(x.hidden).toBe(false);
     expect(y.getAttribute("aria-hidden")).toBe("true");
+    expect(y.dataset.slot).toBe("scroll-thumb");
     expect(getComputedStyle(y).opacity).not.toBe("0");
     const at = box(element);
     // Down the inline-end edge, 2px in: 4px wide, as long as the quarter of the content in view.
@@ -71,14 +72,21 @@ describe("drawScrollThumbs", () => {
     await frame();
     const hidden = element.scrollHeight - element.clientHeight;
     const travel = 96 - y.getBoundingClientRect().height;
+    const base = parseFloat(y.style.top);
     for (const at of [hidden / 3, hidden]) {
       const reads = watchLayoutReads();
       element.scrollTop = at;
       // The next frame's callbacks run after its scroll event, before it paints: the thumb has moved by then.
-      const moved = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(y.style.transform)));
+      const [moved, placed] = await new Promise<[string, string]>((resolve) => requestAnimationFrame(() => resolve([y.style.translate, y.style.top])));
       reads.stop();
-      expect(moved).toMatch(/^translate3d\(0px, [\d.]+px, 0px\)$/);
-      expect(parseFloat(moved.split(", ")[1]!)).toBeCloseTo(travel * (element.scrollTop / hidden), 2);
+      // Once the scroll ends the thumb takes its place and lets go of the translation, staying where it was drawn.
+      const drawn = y.getBoundingClientRect().top;
+      await expect.poll(() => y.style.translate).toBe("");
+      expect(y.getBoundingClientRect().top).toBeCloseTo(drawn, 1);
+      expect(getComputedStyle(y).translate).toBe("none");
+      // Translated by the scroll, or already in its place if the scroll ended within the frame.
+      expect(moved).toMatch(/^(0px [\d.]+px)?$/);
+      expect((moved ? parseFloat(moved.split(" ")[1]!) : 0) + parseFloat(placed) - base).toBeCloseTo(travel * (element.scrollTop / hidden), 2);
       expect(reads.names().filter((name) => name !== "scrollTop")).toEqual([]);
     }
     expect(y.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 2, 0);

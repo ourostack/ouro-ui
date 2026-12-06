@@ -21,7 +21,8 @@ const shortest = 24;
  * The thumbs are elements after the scroller in its parent, placed against their containing block, so they never
  * scroll with the content or add to it. Each is `aria-hidden` and marked `data-ouro-scroll-affordance`. They measure
  * only when the browser reports a resize, after its layout, never while React commits; a scroll reads only how far
- * the content is scrolled and moves each thumb with a transform, in the same frame, with no layout. Returns the
+ * the content is scrolled and moves each thumb with a translation, in the same frame, with no layout, which the thumb
+ * folds into its place when the scroll ends, so nothing at rest holds a compositing layer. Returns the
  * function that stops them and takes them away.
  *
  * Internal: Ouro UI's scroll surfaces call it; apps don't need to.
@@ -48,16 +49,32 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   };
   const thumbs = { y: thumb("y"), x: thumb("x") } as const;
   scroller.after(thumbs.y, thumbs.x);
-  // What a scroll needs, measured after layout: how far the content scrolls on each axis, and how far its thumb travels.
-  const travel = { y: { hidden: 0, distance: 0, reverse: false }, x: { hidden: 0, distance: 0, reverse: false } };
-  // A scroll reads only its offsets and moves each thumb with a transform, which needs no layout, in the frame it scrolls in.
+  // What a scroll needs, measured after layout: how far the content scrolls on each axis, how far its thumb travels, where
+  // the thumb's track starts, and how far along it the thumb's own place was last set.
+  const travel = { y: { hidden: 0, distance: 0, reverse: false, start: 0, placed: 0 }, x: { hidden: 0, distance: 0, reverse: false, start: 0, placed: 0 } };
+  const along = (axis: "x" | "y") => {
+    const { hidden, distance, reverse } = travel[axis];
+    const done = Math.min(1, Math.abs(axis === "y" ? scroller.scrollTop : scroller.scrollLeft) / hidden);
+    return distance * (reverse ? 1 - done : done);
+  };
+  // A scroll reads only its offsets and moves each thumb with a translation, which needs no layout, in the frame it
+  // scrolls in.
   const move = () => {
     for (const axis of ["y", "x"] as const) {
-      const { hidden, distance, reverse } = travel[axis];
       if (thumbs[axis].hidden) continue;
-      const done = Math.min(1, Math.abs(axis === "y" ? scroller.scrollTop : scroller.scrollLeft) / hidden);
-      const along = distance * (reverse ? 1 - done : done);
-      thumbs[axis].style.transform = axis === "y" ? `translate3d(0, ${along}px, 0)` : `translate3d(${along}px, 0, 0)`;
+      const by = along(axis) - travel[axis].placed;
+      thumbs[axis].style.translate = axis === "y" ? `0 ${by}px` : `${by}px 0`;
+    }
+  };
+  // Once the scroll ends, each thumb takes its place for good and lets go of the translation, so nothing at rest holds a
+  // compositing layer.
+  const rest = () => {
+    for (const axis of ["y", "x"] as const) {
+      if (thumbs[axis].hidden) continue;
+      const at = along(axis);
+      travel[axis].placed = at;
+      thumbs[axis].style[axis === "y" ? "top" : "left"] = `${travel[axis].start + at}px`;
+      thumbs[axis].style.translate = "";
     }
   };
   // Sizes each thumb and sets where it rests at the start of the scroll. Called only from the resize observer, after layout.
@@ -93,9 +110,9 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       const track = client - end * 2;
       const length = Math.min(track, Math.max(track * (client / (client + hidden)), shortest));
       // Across a right-to-left scroller the content starts at the right, so the thumb starts there and travels left.
-      travel[axis] = { hidden, distance: track - length, reverse: !down && rtl };
       const x = down ? (rtl ? left + inset : left + scroller.clientWidth - inset - thickness) : left + end;
       const y = down ? top + end : top + scroller.clientHeight - inset - thickness;
+      travel[axis] = { hidden, distance: track - length, reverse: !down && rtl, start: down ? y : x, placed: 0 };
       Object.assign(element.style, {
         left: `${x}px`,
         top: `${y}px`,
@@ -103,7 +120,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
         height: `${down ? length : thickness}px`,
       });
     }
-    move();
+    rest();
   };
   // The scroller resizes with its parent, its content changes size as children grow or come and go, and its place in
   // the containing block moves with its parent. A resize report comes after the browser's layout and before it paints,
@@ -127,10 +144,12 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   observe();
   children.observe(scroller, { childList: true });
   scroller.addEventListener("scroll", move, { passive: true });
+  scroller.addEventListener("scrollend", rest);
   return () => {
     resize.disconnect();
     children.disconnect();
     scroller.removeEventListener("scroll", move);
+    scroller.removeEventListener("scrollend", rest);
     cancelAnimationFrame(frame);
     thumbs.y.remove();
     thumbs.x.remove();
