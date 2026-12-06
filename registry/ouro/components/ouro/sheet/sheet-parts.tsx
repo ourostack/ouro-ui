@@ -59,7 +59,10 @@ const swipeDirections = { bottom: "down", top: "up", left: "left", right: "right
  *   content is not restyled for it.
  * - The backdrop fades with --drawer-swipe-progress, up to --ouro-backdrop-max.
  * - Release and entry take --ouro-duration-sheet on the drawer curve; a flick's release is
- *   scaled by --drawer-swipe-strength (0.1 to 1).
+ *   scaled by --drawer-swipe-strength (0.1 to 1). A release that settles back to rest or to a
+ *   snap point instead takes a spring curve (--ouro-sheet-ease) that starts at the speed the
+ *   sheet had, so it keeps going the way it was moving before it turns (useCarriedRelease).
+ *   A press on a body that scrolls holds a settling sheet where it shows (useGrabOffset).
  * - Reduced motion drops transform transitions and keeps an opacity fade.
  *
  * Class strings are literal so the app's Tailwind finds them when it compiles.
@@ -336,14 +339,23 @@ function useGrabOffset(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         // mouse that drags a slider or selects text inside it reads no style on its moves.
         return popup.getAnimations().length > 0;
       };
+      // A press on a body that scrolls starts Base UI's drag only with the first move, so until then the settle runs on
+      // under the finger: it is held where it shows, and goes on if the press lifts without a drag (MC-06).
+      let held: Animation[] = [];
       const onDown = (event: PointerEvent) => {
         watching = viewport.contains(event.target as Node) && measure();
+        const popup = viewport.querySelector<HTMLElement>('[data-ouro="sheet"]');
+        if (!watching || !popup) return;
+        held = popup.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform" && animation.playState === "running");
+        for (const animation of held) animation.pause();
       };
       const onMove = () => {
         if (watching) watching = measure();
       };
       const onEnd = () => {
         watching = false;
+        for (const animation of held) if (animation.playState === "paused") animation.play();
+        held = [];
       };
       addEventListener("pointerdown", onDown, true);
       addEventListener("pointermove", onMove, true);
@@ -360,13 +372,112 @@ function useGrabOffset(side: SheetSide): (viewport: HTMLDivElement) => () => voi
   );
 }
 
+/**
+ * The easing of a settle that lasts `ms`, starts at `speed` (px/ms) and covers `distance` (px, signed like it): a critically damped
+ * spring stiff enough to rest within `ms`, as a `linear()` curve. Its first step goes the way the sheet was moving, so a sheet let
+ * go mid-flick keeps going that way before it turns back, rather than turning at once. @internal
+ */
+export function carriedCurve(speed: number, distance: number, ms: number): string {
+  const start = (speed / distance) * ms;
+  // Time in units of the whole settle: 0 to 1.
+  const at = (omega: number, t: number) => 1 + (-1 + (start - omega) * t) * Math.exp(-omega * t);
+  let omega = 9.2;
+  while (omega < 200 && Math.abs(at(omega, 1) - 1) > 0.001) omega *= 1.1;
+  return `linear(${Array.from({ length: 41 }, (_, step) => Math.round(at(omega, step / 40) * 10_000) / 10_000).join(", ")}, 1)`;
+}
+
+/**
+ * Lets a sheet that is let go while it moves settle at the speed it had (MC-06), where Base UI would start its settle back to
+ * rest, or to a snap point, from a standstill. While Base UI drags the sheet, this reads how fast it moves; when the drag ends
+ * and the sheet is not leaving, it hands the transition a curve that starts at that speed, before the page draws the settle.
+ * A sheet that leaves keeps Base UI's own timing, which already follows the release.
+ */
+function useCarriedRelease(side: SheetSide): (viewport: HTMLDivElement) => () => void {
+  return useCallback(
+    (viewport) => {
+      const horizontal = side === "left" || side === "right";
+      let samples: { t: number; at: number }[] = [];
+      let dragged: HTMLElement | null = null;
+      // The settle's length, read while the drag runs: the side's own duration, or the theme's sheet duration.
+      let duration = 0;
+      // From the press on: Base UI marks the sheet as swiping a move or two in, too late for a quick flick's speed.
+      const sample = (event: PointerEvent) => {
+        if (event.type === "pointerdown") {
+          samples = [];
+          dragged = viewport.contains(event.target as Node) ? viewport.querySelector<HTMLElement>('[data-ouro="sheet"]') : null;
+        }
+        const popup = dragged;
+        if (!popup) return;
+        const style = getComputedStyle(popup);
+        const live = new DOMMatrixReadOnly(style.transform);
+        const time = (style.getPropertyValue("--ouro-sheet-duration") || style.getPropertyValue("--ouro-duration-sheet")).trim();
+        duration = time.endsWith("ms") ? parseFloat(time) : parseFloat(time) * 1000;
+        samples = [...samples.filter((each) => event.timeStamp - each.t <= 100), { t: event.timeStamp, at: horizontal ? live.m41 : live.m42 }];
+        // A press that lifts without a drag (a tap) leaves nothing to settle, and the moves after it are no drag's.
+        if (event.type === "pointerup" && !popup.hasAttribute("data-swiping")) dragged = null;
+      };
+      const clear = (popup: HTMLElement) => popup.style.removeProperty("--ouro-sheet-ease");
+      const observer = new MutationObserver(() => {
+        const popup = dragged;
+        if (!popup) return;
+        if (popup.hasAttribute("data-ending-style")) {
+          dragged = null;
+          return clear(popup);
+        }
+        if (popup.hasAttribute("data-swiping")) return;
+        dragged = null;
+        const [first, last] = [samples[0], samples.at(-1)];
+        samples = [];
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || popup.closest('[data-motion="reduced"]') !== null;
+        if (!first || !last || last.t <= first.t || reduced) return;
+        const speed = (last.at - first.at) / (last.t - first.t);
+        const distance = (horizontal ? 0 : parseFloat(popup.style.getPropertyValue("--drawer-snap-point-offset")) || 0) - last.at;
+        if (Math.abs(distance) < 1 || speed === 0 || !(duration > 0)) return;
+        popup.style.setProperty("--ouro-sheet-ease", carriedCurve(speed, distance, duration));
+        const done = (event: TransitionEvent) => {
+          if (event.target !== popup || event.propertyName !== "transform") return;
+          clear(popup);
+          popup.removeEventListener("transitionend", done);
+          popup.removeEventListener("transitioncancel", done);
+        };
+        popup.addEventListener("transitionend", done);
+        popup.addEventListener("transitioncancel", done);
+      });
+      observer.observe(viewport, { subtree: true, attributes: true, attributeFilter: ["data-swiping", "data-ending-style"] });
+      addEventListener("pointerdown", sample, true);
+      addEventListener("pointermove", sample, true);
+      addEventListener("pointerup", sample, true);
+      return () => {
+        observer.disconnect();
+        removeEventListener("pointerdown", sample, true);
+        removeEventListener("pointermove", sample, true);
+        removeEventListener("pointerup", sample, true);
+      };
+    },
+    [side],
+  );
+}
+
 /** Part: the full-screen layer that positions the popup against its edge. A `ref` reaches the viewport element. */
 export function SheetViewport({
   ref,
   ...props
 }: Omit<Drawer.Viewport.Props, "className"> & { ref?: Ref<HTMLDivElement> | undefined }): JSX.Element {
   const { side, modal } = useSheetPart("SheetViewport", "…");
-  const viewportRef = useMergedRef(ref, useGrabOffset(side));
+  const grab = useGrabOffset(side);
+  const carry = useCarriedRelease(side);
+  const own = useCallback(
+    (viewport: HTMLDivElement) => {
+      const letGo = grab(viewport);
+      const stopCarrying = carry(viewport);
+      return () => {
+        letGo();
+        stopCarrying();
+      };
+    },
+    [grab, carry],
+  );
+  const viewportRef = useMergedRef(ref, own);
   return (
     <Drawer.Viewport
       data-slot="sheet-viewport"
