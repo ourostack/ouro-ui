@@ -65,9 +65,9 @@ const noSubscription = () => () => {};
 /** The ring: a faint track and the used share drawn round it from the top. */
 function Ring({ percent, stroke }: { percent: number; stroke: string }): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" strokeWidth="2.5" className={ringClass}>
-      <circle cx="8" cy="8" r="6" className="stroke-current opacity-20 forced-colors:stroke-[GrayText] forced-colors:opacity-100" />
-      {percent > 0 && <circle data-ouro-context-meter-arc="" cx="8" cy="8" r="6" pathLength={100} strokeDasharray={`${percent} 100`} strokeLinecap="round" className={cn(stroke, "forced-colors:stroke-[CanvasText]")} />}
+    <svg data-slot="context-meter-ring" aria-hidden="true" viewBox="0 0 16 16" fill="none" strokeWidth="2.5" className={ringClass}>
+      <circle data-slot="context-meter-ring-track" cx="8" cy="8" r="6" className="stroke-current opacity-20 forced-colors:stroke-[GrayText] forced-colors:opacity-100" />
+      {percent > 0 && <circle data-slot="context-meter-ring-indicator" data-ouro-context-meter-arc="" cx="8" cy="8" r="6" pathLength={100} strokeDasharray={`${percent} 100`} strokeLinecap="round" className={cn(stroke, "forced-colors:stroke-[CanvasText]")} />}
     </svg>
   );
 }
@@ -163,7 +163,7 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
 
   return (
     <span data-slot="context-meter" data-ouro="context-meter" data-level={level} className={cn(rootClass, className)}>
-      <Meter.Root value={Math.min(tokens, limit)} min={0} max={limit} aria-label={label} aria-valuetext={spoken} className="sr-only" />
+      <Meter.Root data-slot="context-meter-meter" value={Math.min(tokens, limit)} min={0} max={limit} aria-label={label} aria-valuetext={spoken} className="sr-only" />
       <Popover
         title={label}
         side="top"
@@ -181,7 +181,7 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
             className={level === "calm" ? undefined : "px-2"}
           >
             {/* The ring and the percentage say the level, in its colour. Alone, the ring makes the button a square. */}
-            <span className={cn("inline-flex items-center gap-1", levelText[level])}>
+            <span data-slot="context-meter-glyph" className={cn("inline-flex items-center gap-1", levelText[level])}>
               <Ring percent={percent} stroke={levelStroke[level]} />
               {level !== "calm" && (
                 <span aria-hidden="true" data-slot="context-meter-percent" className={percentClass}>
@@ -193,14 +193,14 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
         }
       >
         <div data-slot="context-meter-details" className="grid min-w-56 gap-3">
-          <p className="m-0 text-sm font-medium tabular-nums">{shown}</p>
-          <span aria-hidden="true" className={barClass}>
-            <span className={cn(barFillClass, levelStroke[level])} style={{ width: `${percent}%` }} />
+          <p data-slot="context-meter-summary" className="m-0 text-sm font-medium tabular-nums">{shown}</p>
+          <span data-slot="context-meter-bar" aria-hidden="true" className={barClass}>
+            <span data-slot="context-meter-bar-indicator" className={cn(barFillClass, levelStroke[level])} style={{ width: `${percent}%` }} />
           </span>
           {breakdown && breakdown.length > 0 && (
-            <dl className={rowsClass}>
+            <dl data-slot="context-meter-breakdown" className={rowsClass}>
               {breakdown.map((part) => (
-                <div key={part.label} className="contents">
+                <div key={part.label} data-slot="context-meter-row" className="contents">
                   <dt>{part.label}</dt>
                   <dd>{tokensText(part.tokens, locale, estimated ? "~" : "")}</dd>
                 </div>
