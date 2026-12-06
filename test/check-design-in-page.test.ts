@@ -2025,6 +2025,13 @@ describe("findDesignIssues: off-centre-text", () => {
     expect(of("off-centre-text")).toEqual([]);
   });
 
+  it("judges a control's words in the line, not a badge laid over its icon's corner, and still finds those words off centre", () => {
+    const badge = (padding: string, id: string) => `<p><button id="${id}" style="display:flex;align-items:center;gap:8px;font:16px/24px system-ui, sans-serif;padding:${padding};border:1px solid #999;background:#fff"><span style="position:relative;display:block;width:20px;height:20px"><svg width="20" height="20" aria-hidden="true"><rect width="20" height="20"/></svg><span aria-hidden="true" style="position:absolute;top:-10px;left:14px;font:12px/16px system-ui, sans-serif">12</span></span>Chat</button></p>`;
+    const iconOnly = `<p><button aria-label="Chat, 12 new" style="display:flex;align-items:center;justify-content:center;width:58px;height:40px;padding:0;border:1px solid #999;background:#fff"><span style="position:relative;display:block;width:20px;height:20px"><svg width="20" height="20" aria-hidden="true"><rect width="20" height="20"/></svg><span aria-hidden="true" style="position:absolute;top:-10px;left:14px;font:12px/16px system-ui, sans-serif">12</span></span></button></p>`;
+    render(badge("8px 16px", "ok") + badge("2px 16px 14px", "low") + iconOnly);
+    expect(of("off-centre-text").map(({ element }) => element)).toEqual(['button#low "12Chat"']);
+  });
+
   it("reads a capLabel-trimmed word by its own trimmed box, not a canvas-measured ascent stacked on top of it", () => {
     render(`<p><button style="font:16px/24px system-ui, sans-serif;padding:8px 16px;border:1px solid #999;background:#fff"><span style="text-box:trim-both cap alphabetic">Save</span></button></p>`);
     expect(of("off-centre-text")).toEqual([]);

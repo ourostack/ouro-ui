@@ -1080,9 +1080,17 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         return n.textContent!.trim() && box.width > 1 && box.height > 1 && n.parentElement!.checkVisibility({ opacityProperty: true, visibilityProperty: true });
       };
       const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (seenWords(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+      const seen: Text[] = [];
+      for (let n = words.nextNode() as Text | null; n; n = words.nextNode() as Text | null) seen.push(n);
+      // A badge laid over an icon (a count at an icon's corner) is positioned out of the line, not the control's words: when
+      // the control has words in the line, only those are judged.
+      const laid = (n: Text) => { for (let a = n.parentElement; a && a !== el; a = a.parentElement) if (/^(absolute|fixed)$/.test(getComputedStyle(a).position)) return true; return false; };
+      const inLine = seen.filter((n) => !laid(n));
+      // An icon-only control's badge is no line of words at all.
+      if (!inLine.length && el.querySelector("svg, img")) continue;
       const rects: DOMRect[] = [];
       let first: Text | null = null;
-      for (let n = words.nextNode() as Text | null; n; n = words.nextNode() as Text | null) {
+      for (const n of inLine.length ? inLine : seen) {
         first ??= n;
         const range = document.createRange();
         range.selectNodeContents(n);
