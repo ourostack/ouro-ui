@@ -49,11 +49,16 @@ function nextEasing(frame: HTMLElement, except?: Animation): Promise<CSSTransiti
   });
 }
 
-/** While it eases the frame shows its foot, the send button in it, and none of its words past its top edge. */
-function showsItsFoot(frame: HTMLElement): boolean {
+/** While it eases the frame shows its foot, the send button in it, and none of its words past its top edge: what it doesn't show, or "". */
+function hiddenWhileEasing(frame: HTMLElement): string {
   const box = frame.getBoundingClientRect();
+  const send = frame.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect();
   const above = document.elementFromPoint(box.left + box.width / 2, box.top - 2);
-  return frame.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect().bottom <= box.bottom + 0.5 && (above === null || !frame.contains(above));
+  const problems = [
+    send.bottom > box.bottom + 0.5 && `the send button's bottom ${send.bottom.toFixed(1)} is below the frame's ${box.bottom.toFixed(1)}`,
+    above !== null && frame.contains(above) && `${above.tagName.toLowerCase()}[data-slot=${above.getAttribute("data-slot")}] shows above the frame's top ${box.top.toFixed(1)}`,
+  ];
+  return problems.filter(Boolean).join("; ");
 }
 
 /**
@@ -70,7 +75,7 @@ async function sampled(frame: HTMLElement, change: () => Promise<void>) {
   for (const share of [0.25, 0.5, 0.75]) {
     transition.currentTime = duration * share;
     heights.push(frame.getBoundingClientRect().height);
-    expect(showsItsFoot(frame), `at ${share} of the easing`).toBe(true);
+    expect(hiddenWhileEasing(frame), `at ${share} of the easing`).toBe("");
   }
   transition.finish();
   await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
@@ -236,8 +241,8 @@ describe("Composer height", () => {
     await page.viewport(480, 400);
     try {
       const { frame, textarea } = await render(<Composer label="Reply" maxRows={30} onSend={() => {}} />);
-      await userEvent.click(textarea);
-      await userEvent.keyboard(Array.from({ length: 25 }, (_, line) => `Line ${line}`).join("{Shift>}{Enter}{/Shift}"));
+      // The whole text in one input: the cap is what is checked, not each line on its way.
+      await userEvent.fill(textarea, Array.from({ length: 25 }, (_, line) => `Line ${line}`).join("\n"));
       await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
       expect(textarea.getBoundingClientRect().height).toBeLessThanOrEqual(400 * 0.4 + 0.5);
       expect(textarea.getBoundingClientRect().height).toBeGreaterThan(400 * 0.4 - parseFloat(getComputedStyle(textarea).lineHeight) - 0.5);
