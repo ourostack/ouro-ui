@@ -1492,7 +1492,7 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
-  it("slides nothing under reduced motion", async () => {
+  it("fades a panel in under reduced motion, with no travel", async () => {
     const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);
     const screen = await render(tree(false));
@@ -1504,7 +1504,12 @@ describe("Resizable slide", () => {
     expect(screen.group.style.overflow).toBe("");
     await settle();
     await screen.rerender(tree(false));
-    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
+    expect(screen.panels[0]!.getAnimations()).toHaveLength(0);
+    const fades = screen.panels[1]!.getAnimations() as CSSAnimation[];
+    expect(fades).toHaveLength(1);
+    const frames = (fades[0]!.effect as KeyframeEffect).getKeyframes();
+    expect(frames.map((frame) => frame.opacity)).toEqual(["0", "1"]);
+    expect(frames.every((frame) => frame.transform === undefined)).toBe(true);
     await screen.unmount();
   });
 
