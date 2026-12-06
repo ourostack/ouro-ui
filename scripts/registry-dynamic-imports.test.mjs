@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { treeFiles } from "./tree.mjs";
 import { URL, fileURLToPath } from "node:url";
 
 // A bundler (Vite's Rollup) warns "X is dynamically imported by A but also statically imported by
@@ -12,9 +13,9 @@ import { URL, fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const shipped = (dir) =>
-  readdirSync(join(root, dir), { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile() && /\.(ts|tsx)$/.test(entry.name) && !/\.(test|stories|test-d)\.|\.d\.ts$/.test(entry.name))
-    .map((entry) => relative(root, join(entry.parentPath, entry.name)));
+  treeFiles(join(root, dir))
+    .filter((file) => /\.(ts|tsx)$/.test(file) && !/\.(test|stories|test-d)\.|\.d\.ts$/.test(file))
+    .map((file) => `${dir}/${file}`);
 
 const resolve = (spec) => spec.replace(/^@\/registry\//, "registry/");
 
