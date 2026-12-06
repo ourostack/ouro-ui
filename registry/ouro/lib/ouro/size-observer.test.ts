@@ -210,8 +210,9 @@ describe("observeSize", () => {
     await expect.poll(() => delivered.length).toBe(1);
     await frame();
     expect(delivered).toHaveLength(1);
-    expect(delivered[0]).toHaveLength(boxes.length);
-    expect(new Set(delivered[0].map((entry) => entry.target)).size).toBe(boxes.length);
-    expect(delivered[0].every((entry) => Math.round(entry.contentRect.width) === 40)).toBe(true);
+    const first = delivered[0] ?? [];
+    expect(first).toHaveLength(boxes.length);
+    expect(new Set(first.map((entry) => entry.target)).size).toBe(boxes.length);
+    expect(first.every((entry) => Math.round(entry.contentRect.width) === 40)).toBe(true);
   });
 });
