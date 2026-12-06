@@ -1365,7 +1365,7 @@ describe("Resizable slide", () => {
     );
     const screen = await render(own(false, "var(--slide-ms)", "var(--slide-ease)"));
     await settle();
-    const [, middle, right] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    const [, middle] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
     await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
     expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
     // The others reflow once at the end, so the handle beside the panel is what slides with it.
