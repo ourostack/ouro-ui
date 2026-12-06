@@ -8,6 +8,7 @@ test("a segmented control switches the view and slides its thumb", async ({ page
   await expect(grid).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("as a grid")).toBeVisible();
   const thumb = page.locator("[data-ouro-segment-thumb]");
+  await expect(page.getByRole("radiogroup")).not.toHaveAttribute("data-ouro-settling");
   const [thumbBox, gridBox] = [await settledBox(thumb), await settledBox(grid)];
   expect(Math.abs(thumbBox.x - gridBox.x)).toBeLessThan(1);
 });
