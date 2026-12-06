@@ -2328,6 +2328,7 @@ describe("Message actions", () => {
     await expect.poll(() => getComputedStyle(bar).opacity).toBe("1");
     const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons).toHaveLength(2);
+    await userEvent.keyboard("{ArrowDown}");
     for (const [index, button] of buttons.entries()) {
       await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       const style = getComputedStyle(button);
