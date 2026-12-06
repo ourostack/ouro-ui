@@ -16,7 +16,7 @@ test("the browser shards skip a change to change fragments, Node script tests, e
     "changes/dialog.md",
     "AGENTS.md",
     "flows/sign-in.yml",
-    "feel/probe/probe.ts",
+    "feel/probe/README.md",
     "scripts/source-rules.test.mjs",
     "scripts/agent-usability/runs/2026-10-15/results.md",
     "site/e2e/stage.spec.ts",
@@ -35,6 +35,7 @@ test("the browser shards skip a change to change fragments, Node script tests, e
 test("the browser shards run for anything they may read, for a path nobody listed, and for an empty diff", () => {
   for (const path of [
     ".github/workflows/ci.yml",
+    "feel/probe/probe.ts",
     "scripts/ci-relevance.mjs",
     "scripts/source-rules.mjs",
     "scripts/vitest-shards.mts",
@@ -98,6 +99,7 @@ test("Screens runs for what the site build and Ouro check read, for a path nobod
     "feel/probe/chrome/index.ts",
     "site/e2e/voyage-presets.spec.ts",
     "site/src/voyage/home.tsx",
+    "feel/probe/inspection.ts",
     "docs/Dialog.md",
     "docs/guides/testing.md",
     "scripts/gen-docs.mts",
@@ -158,6 +160,8 @@ const namedButUnread = {
     "scripts/registry.mts registry/ouro/e2e/mcp-app-host/": "the repository-only specs, which no item ships and no page shows",
     "scripts/registry.mts registry/ouro/e2e/probes/": "the repository-only probes, which no item ships and no page shows",
     "scripts/registry.mts feel/probe/probe.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
     ),
