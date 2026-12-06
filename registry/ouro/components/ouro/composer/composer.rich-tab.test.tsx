@@ -159,6 +159,26 @@ describe("Composer rich Tab", () => {
     expect(document.activeElement).toBe(before);
   });
 
+  it("takes off a tab on a line below other lines of the Markdown's code", async () => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\nx\ny\n\tz\n```", onValueChange: (value: string) => seen.push(value) }));
+    editor.focus();
+    await expect.poll(() => editor.querySelector("code")?.textContent).toBe("x\ny\n\tz");
+    await pressTab({ shift: true });
+    await expect.poll(() => seen.at(-1)).toBe("```\nx\ny\nz\n```");
+    expect(inEditor(editor)).toBe(true);
+  });
+
+  it("leaves the tab on the line below an empty line, and moves focus from the empty line", async () => {
+    const { editor, before } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\nx\n\n\tz\n```" }));
+    editor.focus();
+    await expect.poll(() => editor.querySelector("code")?.textContent).toBe("x\n\n\tz");
+    await userEvent.keyboard("{ArrowUp}");
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(before);
+    expect(editor.querySelector("code")!.textContent).toBe("x\n\n\tz");
+  });
+
   it("takes off a tab that came in with the Markdown, and leaves the line above alone from an empty line below it", async () => {
     const seen: string[] = [];
     const { editor, before } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\n\tz\n```", onValueChange: (value: string) => seen.push(value) }));
