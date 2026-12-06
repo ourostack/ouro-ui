@@ -340,6 +340,8 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
           if (index >= 1) jump = Math.max(jump, Math.abs(along(axis, carried.getBoundingClientRect()) - caught));
         }
         catcher.up();
+        // A finger lifts and lands in separate tasks: what the page does on the lift runs before the next press.
+        await Promise.resolve();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
         // Caught cleanly, it settles on from where it is: a flick that comes next catches it again where it shows.
         else return { ratio, carrier: carried, findings, settled: false };
