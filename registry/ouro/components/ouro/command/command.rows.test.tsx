@@ -118,9 +118,10 @@ describe("Command rows", () => {
     const before = box.offsetHeight;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     await act(async () => root.render(draw(3, true)));
-    expect(box.offsetHeight, "held before the loading rows show").toBeGreaterThanOrEqual(before);
+    expect(box.offsetHeight, "held before the loading line shows").toBeGreaterThanOrEqual(before);
     expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
-    await expect.poll(() => box.querySelector("[data-ouro-command-loading-rows]")).not.toBeNull();
+    await expect.poll(() => document.querySelector("[data-ouro-command-loading]")).not.toBeNull();
+    expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
   });
 
   it("leaves the list to overflow, uncut, when the window is too short for even one whole row", async () => {
