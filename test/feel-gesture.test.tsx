@@ -4,6 +4,7 @@ import { measureGestures, stopGestures, type GestureMeasure, type GestureReport 
 import { sliced } from "./slice.ts";
 import { cleanupStories, closeOverlay, openOverlay, openPopup, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
+import { spring, type SpringHandle } from "../registry/ouro/lib/ouro/spring.ts";
 
 // Ouro Feel's gesture check (MC-06): every surface a finger drags follows it 1:1 with no chase, holds where it shows when caught
 // mid-settle, and keeps the finger's speed when let go (feel/checks/gesture.ts). It reads 0 in every story, with no list of
@@ -58,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lines" | "notches" | "behind" | "farBehind";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -74,28 +75,15 @@ function mountSurface(fault: Fault): HTMLElement {
   surface.append(card);
   document.body.append(surface);
 
-  const stiffness = (2 * Math.PI / 0.4) ** 2;
   let offset = 0;
-  let velocity = 0;
-  let spring = 0;
+  let settling: SpringHandle | undefined;
   let grab: { x: number; from: number } | null = null;
   let samples: { t: number; x: number }[] = [];
   let moving = false;
   const draw = () => (card.style.transform = `translateX(${offset}px)`);
-  const settle = (last: number) => (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    velocity += (-stiffness * offset - 2 * Math.sqrt(stiffness) * velocity) * dt;
-    offset += velocity * dt;
-    if (Math.abs(offset) < 0.1 && Math.abs(velocity) < 1) {
-      offset = 0;
-      draw();
-      return;
-    }
-    draw();
-    spring = requestAnimationFrame(settle(now));
-  };
   surface.addEventListener("pointerdown", (event) => {
-    cancelAnimationFrame(spring);
+    if (settling) offset = settling.stop().value;
+    settling = undefined;
     if (fault === "jumpOnCatch") offset = 0;
     draw();
     grab = { x: event.clientX, from: offset };
@@ -123,8 +111,15 @@ function mountSurface(fault: Fault): HTMLElement {
     const recent = samples.filter((sample) => event.timeStamp - sample.t <= 100);
     const first = recent[0];
     const last = recent.at(-1);
-    velocity = fault !== "settleFromRest" && first && last && last.t > first.t ? ((last.x - first.x) / (last.t - first.t)) * 1000 : 0;
-    spring = requestAnimationFrame(settle(performance.now()));
+    const velocity = fault !== "settleFromRest" && first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+    const go = () =>
+      (settling = spring({ from: offset, to: 0, velocity, response: 0.4, reduced: false, onUpdate: (value) => {
+        offset = value;
+        draw();
+      } }));
+    // Kept speed, but a frame late: it waits for the next frame to start, so it stands still for its first.
+    if (fault === "lateStart") requestAnimationFrame(go);
+    else go();
   });
   return surface;
 }
@@ -169,6 +164,29 @@ describe("gestures prove they can fail", () => {
   it("finds a card that settles from rest, throwing the finger's speed away", async () => {
     mountSurface("settleFromRest");
     expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
+  });
+
+  it("finds a card that keeps the finger's speed but starts its settle a frame late, standing still for its first frame", async () => {
+    mountSurface("lateStart");
+    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
+  });
+
+  it("reads the first frame on the page's own clock: a lift the machine takes 200ms to get through neither fails a card that keeps its speed nor passes one that drops it", async () => {
+    // The machine stalls as the finger lifts, as a busy runner's does: the frame after is 200ms late in wall time.
+    const stall = () => {
+      const until = Date.now() + 200;
+      while (Date.now() < until);
+    };
+    addEventListener("pointerup", stall, true);
+    try {
+      mountSurface("clean");
+      expect(measures(await measureGestures()).dropsVelocity).toBe(0);
+      document.body.replaceChildren();
+      mountSurface("lateStart");
+      expect(measures(await measureGestures()).dropsVelocity).toBe(2);
+    } finally {
+      removeEventListener("pointerup", stall, true);
+    }
   });
 
   it("lets a control that moves in whole steps follow the finger to within one step, a slider's notches as well as a text box's lines", async () => {
