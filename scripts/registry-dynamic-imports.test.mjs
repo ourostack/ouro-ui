@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
+import { URL, fileURLToPath } from "node:url";
 
 // A bundler (Vite's Rollup) warns "X is dynamically imported by A but also statically imported by
 // B, dynamic import will not move module into another chunk" when an app installs both A and B. An
@@ -9,7 +10,7 @@ import { test } from "node:test";
 // module the registry loads lazily is never also imported, as a value, by another shipped file: a
 // lazy load goes through an entry file of its own, which nothing imports statically.
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../", import.meta.url));
 const shipped = (dir) =>
   readdirSync(join(root, dir), { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile() && /\.(ts|tsx)$/.test(entry.name) && !/\.(test|stories|test-d)\.|\.d\.ts$/.test(entry.name))
