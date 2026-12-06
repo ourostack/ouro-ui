@@ -459,28 +459,34 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
   }
 });
 
-test("a clip-path reveal held at its start hides the layout change under it, and the same change with nothing clipping it is a jump", async () => {
+test("a clip-path reveal excuses only what lies wholly in the region it cuts away, and not for long when it is held", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
-    const run = async (clipped) => {
-      await page.setContent(`<style>body { margin:0 } @keyframes reveal { from { clip-path: inset(100px 0 0 0) } to { clip-path: inset(0) } } #frame { width:300px; background:#eee${clipped ? "; clip-path: inset(0); animation: reveal 1s both paused" : ""} } #inner { height:50px; background:#ccc }</style><div id="frame"><div id="inner"></div></div>`);
+    const run = async (change, state = "running", settle = 2) => {
+      await page.setContent(`<style>body { margin:0 } @keyframes reveal { from { clip-path: inset(100px 0 0 0) } to { clip-path: inset(99px 0 0 0) } } #before { height:20px; background:#ddd } #frame { position:relative; width:300px; height:300px; background:#eee; animation: reveal 100s linear both ${state} } #hid, #vis { position:absolute; left:0; width:50px; background:#ccc } #hid { top:0; height:40px } #vis { top:150px; height:40px }</style><div id="before"></div><div id="frame"><div id="hid"></div><div id="vis"></div></div>`);
       await page.addScriptTag({ content: feelProbeScript(root) });
-      return page.evaluate(async () => {
+      return page.evaluate(async ({ change, settle }) => {
         const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const watch = window.ouroFeel.layoutStability();
         await watch.ready();
         watch.phase("panel-toggle");
-        await step();
-        document.getElementById("inner").style.height = "150px";
+        for (let i = 0; i < settle; i += 1) await step();
+        const [id, prop, value] = change;
+        document.getElementById(id).style[prop] = value;
         await step();
         await step();
         return watch.stop();
-      });
+      }, { change, settle });
     };
-    const jumps = (result) => result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
-    assert.equal(jumps(await run(true)).length, 0, "held under a clip reveal, the layout change is not seen");
-    assert.ok(jumps(await run(false)).length > 0, "with nothing clipping it, the same change is a jump");
+    const named = async (change, state, settle) => (await run(change, state, settle)).details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element.split(">").pop());
+    const hide = ["hid", "height", "60px"];
+    const show = ["vis", "top", "170px"];
+    const outside = ["before", "height", "60px"];
+    assert.deepEqual(await named(hide), [], "a change wholly in the cut-away band is hidden");
+    assert.ok((await named(show)).length > 0, "a change in the visible part of a partial clip is a jump");
+    assert.ok((await named(outside)).length > 0, "a box outside the clipped element that shifts is a jump");
+    assert.ok((await named(hide, "paused", 12)).length > 0, "a clip held in place indefinitely excuses nothing");
     await page.close();
   } finally {
     await browser.close();
