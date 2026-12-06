@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -65,6 +66,19 @@ describe("Composer scroll thumb", () => {
     expect(box.right - at.right).toBeLessThan(6);
     await act(async () => root.render(<Composer label="Reply" format={format} maxRows={3} value={lines(1)} onSend={() => {}} />));
     await expect.poll(() => thumb.hidden).toBe(true);
+  });
+
+  it("shrinks the thumb as words go in above the ones in view, with no scroll or resize to say so", async () => {
+    const { text, thumb } = await render(<Composer label="Reply" maxRows={3} defaultValue={lines(8)} onSend={() => {}} />);
+    await expect.poll(() => thumb.hidden).toBe(false);
+    await frame();
+    const was = thumb.getBoundingClientRect().height;
+    text.focus();
+    (text as HTMLTextAreaElement).setSelectionRange(0, 0);
+    // Words that wrap onto a line or two, so the caret stays in view and nothing scrolls.
+    await userEvent.keyboard("More words go in at the top of the draft here ".repeat(2));
+    expect(text.scrollTop).toBe(0);
+    await expect.poll(() => thumb.getBoundingClientRect().height).toBeLessThan(was - 1);
   });
 
   it("keeps the thumb at the text's inline end in a right-to-left page", async () => {

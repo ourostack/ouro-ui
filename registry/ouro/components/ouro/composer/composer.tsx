@@ -451,7 +451,7 @@ const frameClass =
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
 // a hair in from the text's inline end, and solid in forced colors.
 const scrollThumbClass =
-  "pointer-events-none absolute w-1 -translate-x-0.5 rtl:translate-x-0.5 rounded-full bg-[color-mix(in_oklab,var(--muted-foreground)_45%,transparent)] forced-colors:bg-[CanvasText]";
+  "pointer-events-none absolute w-1 rounded-full bg-muted-foreground/45 forced-colors:bg-[CanvasText]";
 
 // The resize edge sits over the frame's top border: 8px tall, 4px above it. Its resting line
 // stays visible; the highlight fades in on a mouse's hover or a drag. Keyboard focus has its own outline.
@@ -508,9 +508,11 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
       const around = body.getBoundingClientRect();
       thumb.style.top = `${at.top - around.top + text.clientTop + padTop + (track - size) * Math.min(1, text.scrollTop / hidden)}px`;
       thumb.style.height = `${size}px`;
-      thumb.style.insetInlineEnd = `${style.direction === "rtl" ? at.left - around.left : around.right - at.right}px`;
+      // A hair in from the text's inline end.
+      thumb.style.insetInlineEnd = `${(style.direction === "rtl" ? at.left - around.left : around.right - at.right) + 2}px`;
     };
     const soon = () => {
+      // Stryker disable next-line ConditionalExpression: a second frame asked for in the same frame reads the same sizes.
       if (!frame) frame = requestAnimationFrame(update);
     };
     const observer = new ResizeObserver(soon);
@@ -871,7 +873,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
           onKeyDown(event);
           if (event.defaultPrevented) event.stopPropagation();
         }}
-        className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
+        className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto overscroll-contain [scrollbar-width:none] border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
       />
       {empty && placeholder && (
         <span aria-hidden="true" data-slot="composer-rich-placeholder" data-ouro-composer-placeholder="" className="pointer-events-none col-start-1 row-start-1 min-w-0 py-(--ouro-text-area-py) text-base leading-6 text-muted-foreground [--ouro-text-area-py:calc(var(--spacing)*3)] sm:pointer-fine:text-sm sm:pointer-fine:leading-5">
@@ -1433,7 +1435,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           ref={bodyRef}
           data-ouro-composer-body=""
           className={cn(
-            "relative flex min-w-0 flex-wrap items-end [&_:is(textarea,[data-ouro-composer-editor])]:overscroll-contain [&_:is(textarea,[data-ouro-composer-editor])]:[scrollbar-width:none] [&_:is(textarea,[data-ouro-composer-editor])::-webkit-scrollbar]:hidden [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+            "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
             (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
@@ -1501,7 +1503,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             onPaste={paste}
             aria-describedby={describedBy}
             // Expanded, the text takes the whole width, and the buttons go on a row under it.
-            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
+            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] [&_textarea]:overscroll-contain [&_textarea]:[scrollbar-width:none]", expanded && "w-full flex-auto")}
           />
           )}
           <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
