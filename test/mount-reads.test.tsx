@@ -28,6 +28,7 @@ const waivers: Record<string, string> = {
   "level-meter": "Base UI's Slider reads getComputedStyle on its track in a callback it runs at mount (the read is in @base-ui/react, so only an upstream change can move it)",
   "media-tile": "the tile compares scrollWidth with clientWidth before paint to decide whether its caption is cut off, so the first frame shows the right tooltip state",
   "message-list": "the list needs its scroll and client sizes to pin the first frame to the newest message, and to anchor older messages; without them the first frame would paint at the top and jump",
+  "message-list-row": "its demo mounts a message list, which pins the first frame to the newest message and needs scroll and client sizes to do so",
   "navbar": "the bar reads getComputedStyle on the document to size its padding to the safe area in the first frame",
   "navigation-menu": "Base UI's composite root checks each item's visibility with getComputedStyle when its item map changes; the read is Base UI's, so only an upstream change can move it",
   "pagination": "the control measures how many page buttons fit before paint, or the first frame would show a row that overflows and then collapses",

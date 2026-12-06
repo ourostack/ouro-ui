@@ -234,7 +234,12 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
     if (fading || !active || viewport.contains(active) || !movable() || !measure()) return;
     const box = active === document.body ? undefined : active.getBoundingClientRect();
     // While the browser may still scroll the control into view, a covered control waits: the move would come before the scroll.
-    if (box && !pointing && !focusScroll && active.matches(":focus-visible") && covers(box, zone(place))) choose(box);
+    if (box && !pointing && !focusScroll && active.matches(":focus-visible")) {
+      // The gap to judge by is the viewport's, where the toasts rest: a toast still sliding in hangs below it, and a stack
+      // lifted by `avoid` above this control would read as covering it.
+      if (place !== "top") size.gap = innerHeight - viewport.getBoundingClientRect().bottom;
+      if (covers(box, zone(place))) choose(box);
+    }
     relax(box);
   }
 

@@ -139,6 +139,15 @@ describe("Markdown", () => {
     expect(view.parts("paragraph")[0]!.textContent).toBe("See the recipe and https://example.com/x.");
   });
 
+  it("hands a clicked link to onLinkClick and cancels the navigation", async () => {
+    const opened: string[] = [];
+    const view = await render(<Markdown onLinkClick={(href) => opened.push(href)}>{"See [the recipe](https://example.com/dal)."}</Markdown>);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    view.parts("link")[0]!.dispatchEvent(click);
+    expect(opened).toEqual(["https://example.com/dal"]);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
   it("shows raw HTML, unsafe links and images as words, and fetches nothing", async () => {
     const fetched: string[] = [];
     const observer = new PerformanceObserver((list) => fetched.push(...list.getEntries().map((entry) => entry.name)));

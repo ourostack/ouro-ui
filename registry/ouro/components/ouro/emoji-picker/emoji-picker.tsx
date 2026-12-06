@@ -3,6 +3,7 @@
 import {
   cloneElement,
   memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -28,6 +29,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "@/registry/ouro/components/ouro/popover/popover";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Emoji, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex, emojiToken } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -491,8 +493,9 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
   };
 
 
-  // A presentation that is not one of Popover's is a popover there, and is no sheet here either.
-  const asSheet = useSheetPresentation(presentation);
+  // A presentation that is not one of Popover's is a popover there, and is no sheet here either. Until the sheet's code is
+  // here, Popover draws its wide form, and keeps it while open: the panel follows the form Popover draws.
+  const { asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
 
   const triggerRef = useRef<HTMLElement>(null);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
@@ -940,7 +943,27 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
  * @claim "Every image is fetched as the picker" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches every image as it opens, the quick row and the grid's first eight rows first, then the rest in order)
  * @claim "each labelled by its heading" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
  */
-function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean }) {
+function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving, onMeasureHeadings }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean; onMeasureHeadings: ((heights: { total: number; maximum: number }) => void) | undefined }) {
+  // Stryker disable next-line ArrayDeclaration: every rendered heading's ref overwrites its slot before the effect reads it, so the initial contents never show
+  const headingRefs = useRef<(HTMLDivElement | null)[]>([]);
+  useLayoutEffect(() => {
+    if (!onMeasureHeadings) return;
+    // Measure only committed grids, not the parent's measuring cell or empty result.
+    const headings = headingRefs.current.slice(0, sections.length).map((heading) => heading!);
+    const measure = () => {
+      // Bounding rectangles follow the opening popover's scale; computed heights do not.
+      const heights = headings.map((heading) => {
+        const style = getComputedStyle(heading);
+        const extra = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+        return parseFloat(style.height) + extra;
+      });
+      onMeasureHeadings({ total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const heading of headings) observer.observe(heading, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [onMeasureHeadings, sections]);
   return sections.map((section, index) => (
     <div
       key={index}
@@ -948,7 +971,7 @@ function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }
         sectionRefs.current[index] = element;
       }}
     >
-      <div id={`${id}-s${index}`} className={headingClass}>
+      <div id={`${id}-s${index}`} className={headingClass} ref={(element) => { headingRefs.current[index] = element; }}>
         {section.label}
       </div>
       <div role="grid" aria-labelledby={`${id}-s${index}`} className="grid">
@@ -1196,33 +1219,15 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     // Stryker disable next-line ArrowFunction: the observer is torn down with the panel; a leftover observer only re-measures detached nodes
     return () => observer.disconnect();
   }, [columns, sections, quick]);
+  const onMeasureHeadings = useCallback((next: { total: number; maximum: number }) => {
+    setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
+  },
+  // Stryker disable next-line ArrayDeclaration: replacing the empty dependencies with a constant string still keeps the callback stable across renders.
+  []);
   useLayoutEffect(() => {
-    // Stryker disable next-line ConditionalExpression: with no columns measured yet the heading heights are measured again once they are
-    if (searching || columns === undefined) return;
-    const headings = sectionRefs.current.slice(0, sections.length).map((section) => section!.firstElementChild!);
-    const measure = () => {
-      // Bounding rectangles follow the opening popover's scale; computed heights do not.
-      const heights = headings.map((heading) => {
-        const style = getComputedStyle(heading);
-        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
-        const extra = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
-        return parseFloat(style.height) + extra;
-      });
-      // Stryker disable next-line MethodExpression: the maximum only matters when headings differ in height, which the picker's own headings never do
-      const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: an unchanged heading total and maximum keeps the same state object; a fresh equal object only re-renders to the same output
-      setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
-    };
-    // Stryker disable next-line CallExpression: the first measure is repeated by the ResizeObserver's initial callback, so skipping it cannot change the settled heights
-    measure();
-    const observer = new ResizeObserver(measure);
-    for (const heading of headings) observer.observe(heading, { box: "border-box" });
-    return () => observer.disconnect();
-  }, [columns, searching, sections]);
-  useLayoutEffect(() => {
-    if (!asSheet) return;
-    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]');
+    // A popover that closes once the sheet's code has come is still the wide form until it is gone: no sheet to fit.
+    if (!asSheet || !sheet) return;
     const content = scrollerRef.current!.closest<HTMLElement>("[data-ouro-sheet-content]")!;
     const measure = () => {
       const max = parseFloat(getComputedStyle(sheet).maxHeight);
@@ -1386,7 +1391,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           ) : total === 0 ? (
             <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
-            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} onMeasureHeadings={searching ? undefined : onMeasureHeadings} />
           )}
         </div>
       </div>
