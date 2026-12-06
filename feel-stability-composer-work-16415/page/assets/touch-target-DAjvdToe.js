@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-By3aTQtn.js";var t=e();function n({fine:e=!1}){return(0,t.jsx)(`span`,{"aria-hidden":`true`,"data-ouro-touch-target":``,className:e?`absolute top-1/2 left-1/2 size-[max(100%,24px)] -translate-1/2 pointer-coarse:size-[max(100%,44px)]`:`absolute top-1/2 left-1/2 hidden size-[max(100%,44px)] -translate-1/2 pointer-coarse:block`})}export{n as t};

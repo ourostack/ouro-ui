@@ -44,7 +44,7 @@ export const List: Story = {
 /** The same change drawn inside the text it would edit. */
 export const InText: Story = {
   render: () => (
-    <p style={{ maxWidth: 520, color: "var(--foreground)" }}>
+    <p style={{ color: "var(--foreground)" }}>
       Let's meet <SuggestionMark by="Copilot" old="noon" text="1 pm" /> on Thursday.
     </p>
   ),

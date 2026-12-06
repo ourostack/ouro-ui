@@ -1,0 +1,1 @@
+import{T as e}from"./useOpenInteractionType-DDWGzirl.js";function t(t,n,r,i,a){let o=n=>e(t,n,``),s=i!==void 0;r&&s&&o(`takes trigger or open, not both`),!r&&!s&&o(`needs trigger or open with onOpenChange`),s&&typeof a!=`function`&&o(`open needs onOpenChange`)}export{t};

@@ -1,0 +1,1 @@
+import{r as e}from"./use-ouro-CndDPJ3I.js";import{t}from"./use-media-query-CDVJ1VgW.js";function n(n){let{motion:r}=e(),i=t(`(prefers-reduced-motion: reduce)`,n===!0);return r===`reduced`||r!==`full`&&i}export{n as t};

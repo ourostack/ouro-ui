@@ -37,9 +37,9 @@ export function SuggestionMark(props: SuggestionMarkProps): JSX.Element {
     <span {...rest} data-ouro="suggestion-mark" className={cn("rounded-sm bg-muted/60 px-0.5", className)}>
       <span className="sr-only">{said}</span>
       <span aria-hidden="true">
-        {old ? <del className="text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] decoration-2">{old}</del> : null}
+        {old ? <del className="text-[color-mix(in_oklab,var(--destructive)_55%,var(--foreground))] decoration-2">{old}</del> : null}
         {old && text ? " " : null}
-        {text ? <ins className="text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))] underline decoration-2 underline-offset-2">{text}</ins> : null}
+        {text ? <ins className="text-[color-mix(in_oklab,var(--success)_55%,var(--foreground))] underline decoration-2 underline-offset-2">{text}</ins> : null}
       </span>
     </span>
   );
@@ -120,7 +120,7 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
       <p id={titleId} data-slot="by" className="m-0 text-(length:--text-sm) font-semibold text-foreground">
         {by} suggests
       </p>
-      <p data-slot="change" className={cn("m-0 leading-normal wrap-break-word", stale && "opacity-70")}>
+      <p data-slot="change" className={cn("m-0 leading-normal wrap-break-word", stale && "opacity-90")}>
         <SuggestionMark by={by} old={old} text={text} />
       </p>
       {why != null ? (
