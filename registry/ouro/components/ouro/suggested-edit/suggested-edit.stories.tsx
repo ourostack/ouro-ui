@@ -5,7 +5,7 @@ const meta = {
   title: "Chat/SuggestedEdit",
   component: SuggestedEdit,
   parameters: { layout: "padded" },
-  args: { by: "Planner", old: "noon", text: "1 pm", why: "Dana is out until 1 pm on Thursday" },
+  args: { by: "Copilot", old: "noon", text: "1 pm", why: "Dana is out until 1 pm on Thursday" },
   render: (args) => (
     <div style={{ maxWidth: 520 }}>
       <SuggestedEdit {...args} />
@@ -33,9 +33,9 @@ export const List: Story = {
   render: () => (
     <div style={{ maxWidth: 520 }}>
       <SuggestedEdits count={3}>
-        <SuggestedEdit by="Planner" old="noon" text="1 pm" why="Dana is out until 1 pm on Thursday" />
-        <SuggestedEdit by="Planner" text="Thanks again, " why="The reply opens with no greeting" />
-        <SuggestedEdit by="Planner" old="the big room" text="the small room" stale />
+        <SuggestedEdit by="Copilot" old="noon" text="1 pm" why="Dana is out until 1 pm on Thursday" />
+        <SuggestedEdit by="Copilot" text="Thanks again, " why="The reply opens with no greeting" />
+        <SuggestedEdit by="Copilot" old="the big room" text="the small room" stale />
       </SuggestedEdits>
     </div>
   ),
@@ -45,7 +45,7 @@ export const List: Story = {
 export const InText: Story = {
   render: () => (
     <p style={{ maxWidth: 520, color: "var(--foreground)" }}>
-      Let's meet <SuggestionMark by="Planner" old="noon" text="1 pm" /> on Thursday.
+      Let's meet <SuggestionMark by="Copilot" old="noon" text="1 pm" /> on Thursday.
     </p>
   ),
 };

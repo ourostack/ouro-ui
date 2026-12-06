@@ -10,7 +10,7 @@ export interface SuggestionMarkOwnProps {
   old?: string | undefined;
   /** The words the suggestion would put in. Leave it out for a deletion. */
   text?: string | undefined;
-  /** Who suggests it, for a screen reader: "Planner". */
+  /** Who suggests it, for a screen reader: "Copilot". */
   by: string;
   ref?: Ref<HTMLSpanElement> | undefined;
 }
@@ -28,7 +28,7 @@ export type SuggestionMarkProps = Omit<HTMLAttributes<HTMLSpanElement>, keyof Su
  * @see https://ui.ouroboros.bot/docs/suggested-edit
  *
  * @example
- * <SuggestionMark by="Planner" old="noon" text="1 pm" />
+ * <SuggestionMark by="Copilot" old="noon" text="1 pm" />
  */
 export function SuggestionMark(props: SuggestionMarkProps): JSX.Element {
   const { old, text, by, className, ...rest } = props;
@@ -47,7 +47,7 @@ export function SuggestionMark(props: SuggestionMarkProps): JSX.Element {
 
 /** The props SuggestedEdit adds to the `<div>` attributes it passes through. */
 export interface SuggestedEditOwnProps {
-  /** Who suggests it: "Planner". */
+  /** Who suggests it: "Copilot". */
   by: string;
   /** The words it would replace. Leave it out for an insertion. */
   old?: string | undefined;
@@ -88,7 +88,7 @@ export type SuggestedEditProps = Omit<HTMLAttributes<HTMLDivElement>, keyof Sugg
  * @see https://ui.ouroboros.bot/docs/suggested-edit
  *
  * @example
- * <SuggestedEdit by="Planner" old="noon" text="1 pm" why="Dana is out until 1 pm" onAccept={accept} onReject={reject} />
+ * <SuggestedEdit by="Copilot" old="noon" text="1 pm" why="Dana is out until 1 pm" onAccept={accept} onReject={reject} />
  */
 export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
   const {
@@ -120,18 +120,17 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
       <p id={titleId} data-slot="by" className="m-0 text-(length:--text-sm) font-semibold text-foreground">
         {by} suggests
       </p>
-      {stale ? (
-        <p data-slot="stale" className="m-0 text-(length:--text-sm) text-muted-foreground">
-          {staleMessage}
-        </p>
-      ) : (
-        <p data-slot="change" className="m-0 leading-normal wrap-break-word">
-          <SuggestionMark by={by} old={old} text={text} />
-        </p>
-      )}
+      <p data-slot="change" className={cn("m-0 leading-normal wrap-break-word", stale && "opacity-70")}>
+        <SuggestionMark by={by} old={old} text={text} />
+      </p>
       {why != null ? (
         <p id={reasonId} data-slot="why" className="m-0 text-(length:--text-sm) text-muted-foreground">
           {why}
+        </p>
+      ) : null}
+      {stale ? (
+        <p data-slot="stale" className="m-0 text-(length:--text-sm) font-medium text-foreground">
+          {staleMessage}
         </p>
       ) : null}
       <div data-slot="actions" className="flex flex-wrap gap-2">
@@ -175,7 +174,7 @@ const waiting = (count: number) => `${count} ${count === 1 ? "suggestion" : "sug
  *
  * @example
  * <SuggestedEdits count={1}>
- *   <SuggestedEdit by="Planner" old="noon" text="1 pm" />
+ *   <SuggestedEdit by="Copilot" old="noon" text="1 pm" />
  * </SuggestedEdits>
  */
 export function SuggestedEdits(props: SuggestedEditsProps): JSX.Element {
