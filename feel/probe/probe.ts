@@ -1,7 +1,12 @@
 // Ouro Feel's probe: the one meter every host puts first in the page, before the page's own scripts
-// (feel/README.md). It counts and measures; it never reads text, so a report holds counts and
-// timings only. Loaded with `data-ouro-feel-bridge="<url>"` on its script tag, it also takes
+// (feel/README.md). It counts and measures; inspection reads text but never retains or reports
+// page text. Loaded with `data-ouro-feel-bridge="<url>"` on its script tag, it also takes
 // commands from that address by long-poll, so a runner can drive a page it does not own.
+import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
+import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
+import type { ChromeFinding } from "./chrome/common.ts";
+
+import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
 /** What a case tells the probe to watch. */
 export interface WatchOptions {
@@ -32,18 +37,63 @@ export interface RunResult {
   /** Whether the case came to rest before its time ran out. */
   settled: boolean;
   measures: Measures;
+  /** Element references and device-pixel measurements for chrome checks. */
+  evidence?: Record<string, ChromeFinding[]>;
+  /** Findings omitted from the bounded evidence arrays, by check. */
+  evidenceOmitted?: Record<string, number>;
   /**
    * The measures whose source saw nothing, checked against a second source, and why: they are left out of `measures` rather than
    * read as 0. Left out when every source saw something.
    */
   unmeasured?: Record<string, string>;
+  /** Privacy-safe findings from the final scene. */
+  details?: InspectionDetail[];
   /** The engine's own name for itself. */
   userAgent: string;
+}
+
+export type LayoutPhase = "boot" | "panel-toggle" | "split";
+
+export interface LayoutStabilityDetail {
+  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts";
+  phase: LayoutPhase;
+  element: string;
+  measurement: string;
+  frame: number;
+  atMs: number;
+  valuePx: number;
+  before?: { x: number; y: number; width: number; height: number };
+  after?: { x: number; y: number; width: number; height: number };
+  devicePixelRatio?: number;
+  physicalPosition?: number;
+}
+
+export interface LayoutStabilityResult {
+  /** Clean checks are reported as zero; checks that saw no measurable target are omitted and named in `unmeasured`. */
+  measures: Record<string, number>;
+  unmeasured?: Record<string, string>;
+  details: LayoutStabilityDetail[];
+}
+
+export interface LayoutStabilityWatch {
+  /** Resolves after the first painted DOM snapshot has been recorded. */
+  ready(): Promise<void>;
+  /** Starts a new measurement phase, taking its baseline immediately. `scope` is the panel the input toggles: its own subtree is the intended transition, so `panelToggleGeometryJumps` skips it. */
+  phase(name: LayoutPhase, scope?: Element | null): void;
+  /** Stops sampling and returns counts and element-level evidence. */
+  stop(): LayoutStabilityResult;
+}
+
+interface LayoutStabilityHooks {
+  painted(): Promise<void>;
+  quietly<T>(fn: () => T): T;
 }
 
 /** The page's API, `window.ouroFeel`. */
 export interface OuroFeel {
   version: 1;
+  /** Inspects the current scene on demand, without recording its text. */
+  inspect(options?: InspectionOptions): FeelInspection;
   /** Starts measuring. */
   watch(options: WatchOptions): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
@@ -52,6 +102,11 @@ export interface OuroFeel {
   rest(frames?: number, timeoutMs?: number): Promise<boolean>;
   /** Resolves after the next frame has painted. */
   painted(): Promise<void>;
+  /**
+   * Starts the opt-in layout-stability sampler. Call before rendering, await `ready()` after the first painted frame, and mark
+   * interaction phases before dispatching input. It samples only while this watch is active.
+   */
+  layoutStability(): LayoutStabilityWatch;
   /** Stops measuring and returns the run's measures. */
   stop(settled: boolean): RunResult;
   /** Runs a case the page registered in `window.ouroFeelCases`, and returns its result as JSON. */
@@ -65,6 +120,7 @@ declare global {
   interface Window {
     ouroFeel?: OuroFeel;
     ouroFeelCases?: Record<string, FeelCase>;
+    ouroFeelLayoutStability?: (hooks: LayoutStabilityHooks) => LayoutStabilityWatch;
   }
 }
 
@@ -154,6 +210,7 @@ function p95(values: number[]): number {
 }
 
 function install(): OuroFeel {
+  prepareChromeTokens();
   /** True while the probe itself reads layout, so its own reads count for nothing. */
   let own = false;
   let watching: WatchOptions | undefined;
@@ -330,6 +387,7 @@ function install(): OuroFeel {
       gaps.push(at - lastFrameAt);
     }
     lastFrameAt = at;
+    if (watching !== undefined) quietly(sampleLabelFrame);
     // The frame's own time goes with it: after a long task the next frame may begin before this one's sample runs.
     afterPaint.port2.postMessage(at);
     if (watching !== undefined || paintWaiters.length > 0) requestAnimationFrame(frame);
@@ -583,9 +641,16 @@ function install(): OuroFeel {
     return unmeasured;
   }
 
+  let inspectionOptions: InspectionOptions | undefined;
   const feel: OuroFeel = {
     version: 1,
+    inspect(options) {
+      inspectionOptions = options;
+      return quietly(() => inspect(options));
+    },
     watch(options) {
+      inspectionOptions = undefined;
+      resetLabelFrames();
       watching = options;
       layoutReads = forcedLayouts = readsThisFrame = mostReadsInAFrame = 0;
       jumps = jumpMaxPx = jumpsStrict = jumpStrictMaxPx = shifts = anchorShiftPx = drift = anchorMovePx = 0;
@@ -619,6 +684,13 @@ function install(): OuroFeel {
       loop();
       return done;
     },
+    layoutStability() {
+      if (window.ouroFeelLayoutStability === undefined) throw new Error("Ouro Feel: the layout-stability sampler is missing from this probe.");
+      return window.ouroFeelLayoutStability({
+        painted: () => feel.painted(),
+        quietly: (fn) => quietly(fn),
+      });
+    },
     async rest(frameCount = 30, timeoutMs = 15_000) {
       const deadline = performance.now() + timeoutMs;
       quietFrames = 0;
@@ -630,6 +702,7 @@ function install(): OuroFeel {
     },
     stop(settled) {
       const [motion, deadInput, judged] = inputToMotion();
+      const chrome = quietly(measureChrome);
       const result: RunResult = {
         case: watching?.case ?? "",
         settled,
@@ -653,10 +726,18 @@ function install(): OuroFeel {
           longestFrameMs: Math.round(longestFrame),
           ...frameTimes(),
           ...motion,
+          ...chrome.measures,
         },
+        evidence: chrome.evidence,
+        evidenceOmitted: chrome.omitted,
         userAgent: navigator.userAgent,
       };
       const unmeasured = blindSources(judged);
+      const inspection = quietly(() => inspect(inspectionOptions));
+      inspectionOptions = undefined;
+      Object.assign(result.measures, inspection.measures);
+      Object.assign(unmeasured, inspection.unmeasured);
+      if (inspection.details.length > 0) result.details = inspection.details;
       for (const name of Object.keys(unmeasured)) delete result.measures[name];
       if (Object.keys(unmeasured).length > 0) result.unmeasured = unmeasured;
       watching = undefined;

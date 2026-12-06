@@ -1,5 +1,5 @@
 // Ouro Feel's report: judges each case's runs against its limits, and writes them as JSON, Markdown
-// and HTML. It holds counts and timings only, never page content.
+// and HTML. It holds counts, timings and bounded element geometry, never page content.
 import { basename } from "node:path";
 import type { FeelCaseSpec } from "./cases.ts";
 import type { RunResult } from "./probe/probe.ts";
@@ -40,6 +40,10 @@ export interface ReportEntry {
   os: string;
   settled: boolean;
   measures: Record<string, MeasureEntry>;
+  /** Findings from each run, in run order; null means that run supplied no details. */
+  details?: Array<RunResult["details"] | null>;
+  evidence: NonNullable<RunResult["evidence"]>[];
+  evidenceOmitted: NonNullable<RunResult["evidenceOmitted"]>[];
   pass: boolean;
   shots: string[];
 }
@@ -97,6 +101,9 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
     os: runs[0]!.os,
     settled,
     measures,
+    ...(runs.some((run) => run.details !== undefined) ? { details: runs.map((run) => run.details ?? null) } : {}),
+    evidence: runs.map((run) => run.evidence ?? {}),
+    evidenceOmitted: runs.map((run) => run.evidenceOmitted ?? {}),
     pass: settled && Object.values(measures).every((entry) => entry.pass !== false),
     shots: runs.map((run) => basename(run.shot)),
   };
@@ -131,6 +138,12 @@ export const LABELS: Record<string, string> = {
   inputToMotionMaxFrames: "Frames from a wheel event to the one that moved, at most",
   inputNeverMoved: "Wheel events the list never moved for",
   inputAtEdge: "Wheel events at the end of the list they turned toward",
+  paneEdgeMismatch: "Pane edges or facing corners differ",
+  nestedSurface: "Nested surface, unbalanced divider or empty chrome band",
+  labelGrouping: "A label is nearer another control's icon",
+  elevationMismatch: "Surface elevation differs from its level",
+  textOffCenter: "Text ink is not vertically centred",
+  agentPresence: "Presence indicator on an agent identity",
 };
 
 const ENGINES: Record<Engine, string> = { wkwebview: "WKWebView", webkit: "Playwright's WebKit", chromium: "Playwright's Chromium" };

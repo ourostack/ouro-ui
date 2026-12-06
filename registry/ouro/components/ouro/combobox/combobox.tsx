@@ -8,7 +8,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
-import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
@@ -376,6 +376,10 @@ interface Option {
 /** What the field shows inside it, from the props, for either way of picking. */
 interface ControlProps {
   sheet: boolean;
+  /** A coarse pointer on a narrow screen, which wants the sheet, whether or not its code is here yet. */
+  phone: boolean;
+  /** Whether a custom field's input has focus, so the sheet's code arriving waits until it is left. */
+  onTyping: (typing: boolean) => void;
   onReset: (() => void) | undefined;
   label: string;
   items: readonly ComboboxItem[];
@@ -589,8 +593,13 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     if (name !== undefined) form?.clear(name);
     onValueChange?.(next);
   };
-  const sheet = usePickerSheet();
+  // A sheet once its code is here (loaded while a phone could want it); until then, the popup. A custom field being typed
+  // in keeps its popup until it loses focus, so the code arriving never swaps the input from under the person typing.
+  const phone = usePickerSheet();
   const custom = allowCustomValue && !multiple;
+  // Stryker disable next-line BooleanLiteral: only a phone's custom field, never focused, differs, and mutation's Chromium project cannot be a phone; combobox.custom-unfocused.touch.test.tsx holds it.
+  const [typing, setTyping] = useState(false);
+  const sheet = useLatchedSheet(phone, custom && typing).asSheet;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
   const resetCustom = customProps && customProps.value === undefined ? () => {
     const next = customProps.defaultValue ?? "";
@@ -624,6 +633,8 @@ export function Combobox(props: ComboboxProps): JSX.Element {
 
   const control: ControlProps = {
     sheet,
+    phone,
+    onTyping: setTyping,
     onReset: resetCustom,
     label,
     items,
@@ -929,7 +940,12 @@ function SelectionDetails({ id, label, values, show }: { id: string; label: stri
 /** A Combobox that picks one item or several, on Base UI Combobox. */
 function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
-  const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, sheet, searchPlaceholder } = props;
+  const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, phone, searchPlaceholder } = props;
+  const [open, setOpen] = useState(false);
+  // A field opened as the popup while the sheet's code was on its way stays the popup until it closes.
+  const latched = useLatchedSheet(phone, open);
+  const sheet = latched.asSheet;
+  const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
   const field = useField()!;
   // Ouro's own invalid state (the error prop or the Form's error for this name), not Base UI's,
@@ -988,7 +1004,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const listed = stale || (queryAware && loading) ? [] : offerTyped ? [{ value: typed, label: customValueLabel(typed), custom: true }, ...available] : available;
   const shown = (option: Option) => (option.custom ? option.value : option.label);
 
-  const [open, setOpen] = useState(false);
   const [showSelections, setShowSelections] = useState(false);
   const changeOpen = (next: boolean) => {
     // Stryker disable next-line ConditionalExpression: the selection list is already closed whenever the field opens, so clearing it again changes nothing.
@@ -1295,6 +1310,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
 
   const directed = (
     <BaseCombobox.Root
+      // Base UI remembers where the last input was; a field that becomes a sheet once the sheet's code arrives starts afresh,
+      // so its trigger is the combobox, as it is when the sheet was there from the first draw. Its value lives here.
+      // Stryker disable next-line StringLiteral: only that the two keys differ matters, and emptying either keeps them apart
+      key={sheet ? "sheet" : "field"}
       items={listed}
       multiple={multiple}
       isItemEqualToValue={(item: Option, picked: Option) => item.value === picked.value}
@@ -1354,7 +1373,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           }
         : {})}
     >
-      {sheet ? (
+      {sheet && SheetFrame ? (
         <div data-ouro-combobox-field="" className={multiple ? sheetChipsFieldClass : sheetFieldClass}>
           <BaseCombobox.Trigger
             ref={triggerRef}
@@ -1550,6 +1569,8 @@ function AutocompleteControl(props: ControlProps): JSX.Element {
       <BaseAutocomplete.InputGroup ref={markDismiss} data-ouro-input-group="" className={groupClass}>
         <BaseAutocomplete.Input
           {...inputHandlers(onInputKeyDown)}
+          onFocus={() => props.onTyping(true)}
+          onBlur={() => props.onTyping(false)}
           readOnly={readOnly}
           ref={setInputRef}
           data-ouro-control="combobox"

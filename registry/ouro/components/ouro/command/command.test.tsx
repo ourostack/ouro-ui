@@ -12,6 +12,7 @@ import { queryRanges } from "@/registry/ouro/components/ouro/command/command-sty
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { useCommandShortcut } from "@/registry/ouro/lib/ouro/use-command-shortcut";
+import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { audit, axeExclude, describeFindings, measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
@@ -1148,6 +1149,11 @@ describe("Command with useCommandShortcut", () => {
 });
 
 describe("Command presentation", () => {
+  // Below 640px a palette draws the wide form until the sheet's code has loaded (sheet-loader.ts), so load it first.
+  beforeEach(async () => {
+    await loadSheet();
+  });
+
   it("sizes a short palette's sheet to its commands below 640px, not full height", async () => {
     await page.viewport(390, 844);
     const element = await openPalette();

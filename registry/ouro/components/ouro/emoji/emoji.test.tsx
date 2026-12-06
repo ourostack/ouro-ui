@@ -795,6 +795,22 @@ describe("EmojiText", () => {
     expect(parts(host)).toEqual([drawn(tones[2]!, "Waving hand"), drawn(wave, "Waving hand"), " hi ", drawn(heart, "Red heart"), " and ", drawn(heart, "Red heart")]);
   });
 
+  it("draws the first item listing an emoji text, even when later themed items share it", async () => {
+    const smile: EmojiItem = { id: "smile", name: "Smile", text: "🙂", src: image("smile") };
+    const stingray: EmojiItem = { id: "stingray", name: "Stingray", text: "🙂\uFE0F", src: image("stingray") };
+    const anniversary: EmojiItem = { id: "50th_smile", name: "50th Smile", text: "🙂", src: image("50th smile") };
+    const shared: EmojiCatalogue = {
+      categories: [
+        { id: "main", label: "Main", items: [smile] },
+        { id: "themed", label: "Themed", items: [stingray, anniversary] },
+      ],
+    };
+    const { host } = await render(<EmojiText text="🙂 🙂️ :50th_smile:" catalogue={shared} />);
+    expect(parts(host)).toEqual([drawn(smile, "Smile"), " ", drawn(smile, "Smile"), " ", drawn(anniversary, "50th Smile")]);
+    expect(catalogueIndex(shared).byText.get("🙂")).toEqual({ item: smile, tone: "default" });
+    expect(emojiTextToTokens("🙂", shared)).toBe(":smile:");
+  });
+
   it("enlarges up to three emoji alone, and nothing with other text, more emoji or without enlarge", async () => {
     const { host, rerender } = await render(
       <p style={{ fontSize: 16 }}>
