@@ -1553,7 +1553,7 @@ describe("Composer expanded motion", () => {
     const frame = frameOf(root);
     const radius = parseFloat(getComputedStyle(frame).borderTopLeftRadius);
     expect(radius).toBeGreaterThan(4);
-    for (const [shape, middle] of [["round", 1 - Math.SQRT1_2], ["squircle", 1 - 2 ** -0.25], ["bevel", 0.5]] as const) {
+    for (const [shape, middle] of [["round", 1 - Math.SQRT1_2], ["squircle", 1 - 2 ** -0.25], ["bevel", 0.5], ["square", 0], ["notch", 1]] as const) {
       frame.style.setProperty("corner-shape", shape);
       await act(async () => expandButton()!.click());
       // The point halfway round the top-left corner, as the clip's seventh of its thirteen corner points.
@@ -1561,6 +1561,10 @@ describe("Composer expanded motion", () => {
       const [x] = points[2 + 6]!.trim().split(/\s+(?![^(]*\))/);
       const supported = CSS.supports("corner-shape", shape);
       expect(parseFloat(x!)).toBeCloseTo(radius * (supported ? middle : 1 - Math.SQRT1_2), 1);
+      // The top-right corner mirrors it: its first point, at the top edge, is as far in from the right as the left's last.
+      const [lastLeft] = points[2 + 12]!.trim().split(/\s+(?![^(]*\))/);
+      const [firstRight] = points[2 + 13]!.trim().split(/\s+(?![^(]*\))/);
+      expect(firstRight).toBe(lastLeft === "0px" ? "100%" : `calc(100% - ${lastLeft})`);
       await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
       await act(async () => expandButton()!.click());
       await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);

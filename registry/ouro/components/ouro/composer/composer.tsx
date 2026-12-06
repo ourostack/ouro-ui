@@ -542,11 +542,9 @@ function RemoveIcon(): JSX.Element {
 
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 
-// The visible height a running move has left to clear: how far its clip has the frame's top edge down, in px.
-const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset")) || 0;
-
-// The corner-shape keywords as superellipse parameters (CSS Borders 4): round is 1, a squircle 2.
-const cornerShapes: Readonly<Record<string, number>> = { round: 1, squircle: 2, bevel: 0, scoop: -1, square: 16, notch: -16 };
+// The visible height a running move has left to clear: how far its clip has the frame's top edge down, in px. ouro-base
+// registers the inset as a <length> starting at 0, so it always reads as one.
+const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset"));
 
 /**
  * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
@@ -556,11 +554,13 @@ const cornerShapes: Readonly<Record<string, number>> = { round: 1, squircle: 2, 
 function moveClip(frame: HTMLElement): string {
   const style = getComputedStyle(frame);
   const radius = parseFloat(style.borderTopLeftRadius);
+  // The computed corner-shape is always superellipse(k), its keywords included (round is k = 1, square k = infinity).
   const shape =
     style.getPropertyValue("corner-shape") ||
     // Stryker disable next-line StringLiteral: every test browser draws corner-shape, so this round fallback is never read there.
-    /* istanbul ignore next @preserve -- an engine without corner-shape draws round corners; every test browser has it */ "round";
-  const n = 2 ** (shape.startsWith("superellipse(") ? parseFloat(shape.slice(13)) : cornerShapes[shape]!);
+    /* istanbul ignore next @preserve -- an engine without corner-shape draws round corners; every test browser has it */ "superellipse(1)";
+  // A notch's k is -infinity, whose exponent below would make 1 ** Infinity, NaN in JS; at -16 the corner is already a notch to well under a pixel.
+  const n = 2 ** Math.max(-16, Number(shape.slice(13, -1).replace("infinity", "Infinity")));
   const top = (y: number) => `calc(var(--ouro-composer-inset) + ${y.toFixed(3)}px)`;
   // The corner from the left edge to the top edge, in px from the box's corner, sampled finely enough to lie within a tenth of a pixel.
   const corner = Array.from({ length: 13 }, (_, i) => {
