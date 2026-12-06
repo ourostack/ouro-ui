@@ -277,9 +277,9 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // Raised docsShell by 191 bytes, 32,700 to 32,891 (#5359, CI run 47627835451: 287 gzip bytes over its base's 32,604): the arrival mark, a fading tint on a message the reader is brought to.
 // Raised docs 64,425 to 64,633 and docsPage 43,900 to 44,054 (#5359, CI run 47630123969: 273 and 287 gzip bytes over their bases' 64,360 and 43,767): the same arrival mark.
 // Raised docs 64,633 to 64,648 (#5359, CI run 47651842908: 272 gzip bytes over main's new base of 64,376): the same arrival mark.
-// Raised docs by 11 bytes, 64,648 to 64,659 (#5346): the composer's eased margin, --ouro-composer-margin,
+// Raised docs 64,648 to 64,670 (#5346, CI job 146191807301 measured 64,670, 57 gzip bytes over its base's 64,613): the composer's eased margin, --ouro-composer-margin,
 // which holds the frame's margin while its height eases (approved by the Ouro UI coordinator).
-const CSS_CEILINGS = { voyage: 63200, docs: 64659, docsPage: 44054, docsShell: 32891 } as const;
+const CSS_CEILINGS = { voyage: 63200, docs: 64670, docsPage: 44054, docsShell: 32891 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
