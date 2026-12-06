@@ -529,6 +529,7 @@ Components:
 `composed-surface`,
 `composer`,
 `confirm-dialog`,
+`context-meter`,
 `conversation-find`,
 `conversation-list`,
 `copy-button`,
@@ -1008,6 +1009,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **AttentionCard** — Something that waits on the person: a mention, a question asked of them or a request still unanswered. [Docs](docs/AttentionCard.md)
 - **ChatHeader** — The bar above an open chat: who it is with, and what you can do there. [Docs](docs/ChatHeader.md)
 - **Composer** — A chat message box: text that grows from one line as the person writes, a send button, and room for the rest of a composer, in one frame with one focus outline. [Docs](docs/Composer.md)
+- **ContextMeter** — How much of the model's context window an agent's conversation takes, in the actions row of a `Composer`: a small ring that fills as the conversation grows. [Docs](docs/ContextMeter.md)
 - **ConversationFind** — The find bar for a conversation: a box with previous and next buttons, the match's place ("2 of 5") and a close button. [Docs](docs/ConversationFind.md)
 - **ConversationList** — A list of conversations to choose from: each row shows the avatar, the title, when the latest message arrived and a line of it, and marks unread conversations with a bold title and a dot. [Docs](docs/ConversationList.md)
 - **createPeopleCache** — A cache of people's names, photos or profiles for an app's avatars and message names, read from your service in batches. [Docs](docs/createPeopleCache.md)
