@@ -491,6 +491,13 @@
   corner-shape: var(--ouro-check-corner-shape, var(--ouro-corner-shape));
 }
 
+/* Under a keyboard action (an ancestor marked data-ouro-keyboard) the part changes at once, with no transition (MC-01). */
+@utility keyboard-quiet {
+  :where([data-ouro-keyboard]) & {
+    transition: none !important;
+  }
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
