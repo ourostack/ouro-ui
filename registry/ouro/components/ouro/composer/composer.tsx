@@ -517,6 +517,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       frame.removeAttribute("data-growing");
       frame.style.height = "";
       frame.style.overflow = "";
+      frame.style.justifyContent = "";
     };
     const ended = (event: TransitionEvent) => {
       // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
@@ -555,9 +556,10 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
         requestAnimationFrame(() => frame.removeAttribute("data-growing"));
         return;
       }
-      // The frame clips what is past its edge while it eases, so its foot, where the caret and the send button are, stays in view.
+      // The frame shows its foot, where the caret and the send button are, while the words above wait for its top edge.
       growing = true;
       frame.style.overflow = "hidden";
+      frame.style.justifyContent = "flex-end";
       frame.style.height = `${from}px`;
       // The transition runs from the height just set, so the style is read before the target goes in.
       void getComputedStyle(frame).height;
