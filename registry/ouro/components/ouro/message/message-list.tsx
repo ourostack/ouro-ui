@@ -2218,7 +2218,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const applied = readTop(scroller) - before;
       if (keepHeld) {
         heldTop.current = ownTop.current;
-        armHeld(applied);
+        // keepHeld is only ever asked for an echo onScroll already matched against the active chain (its own
+        // echo/ECHO_MS check, above), so this write continues that chain: never a fresh one, whatever writeTop's own
+        // ownership-ending write (setTop) just cleared held.current to.
+        armHeld(applied, true);
       } else {
         held.current = false;
       }
@@ -2357,16 +2360,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     asked("scrollTo");
     asked("scrollBy");
-    const armHeld = (applied: number) => {
+    const armHeld = (applied: number, wasHeld: boolean) => {
       // Called only once a correction of half a pixel or more was due (hold()'s own gate). WebKit keeps scrollTop
       // in whole pixels, so a second, redundant call for the same growth (childList and characterData can each
       // open their own hold() for one change) can round its own write away to nothing: that zero is the write's
       // rounding, not proof nothing is left to protect, so it must not clear a hold a moment ago already armed.
       // heldAt marks the first write of this hold chain, not each one: a fling that keeps loading older history and
       // keeps correcting within ECHO_MS of the last correction would otherwise re-arm the window every time and
-      // never time out. Only a chain already ended (held.current false) starts a new one.
+      // never time out. A chain starts here either because the last one already ended or gone stale (wasHeld
+      // false, taken by the caller before this write: held.current itself is unusable here, since the write just
+      // made -- setTop, below -- already cleared it, own write or not) or because it's gone stale since (its own
+      // heldAt is already past ECHO_MS): a growth that arrives then is its own new chain, not an extension of the
+      // old, already-expired one.
       if (applied !== 0) {
-        if (!held.current) heldAt.current = performance.now();
+        if (!wasHeld || performance.now() - heldAt.current > ECHO_MS) heldAt.current = performance.now();
         held.current = true;
       }
     };
@@ -2458,7 +2465,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // range an echo of any of these chained moves is told apart by starts where the chain itself started, not where
           // its latest step did.
           if (applied !== 0 && !wasHeld) heldFrom.current = before;
-          armHeld(applied);
+          armHeld(applied, wasHeld);
           springsRef.current?.moved(applied);
           // What rounding left over, carried: under a pixel. A move the browser did not apply in full (the list's end or start stopped it, smooth scrolling or snapping took it) is not a debt a later write can pay.
           owed = Math.abs(moved - applied) < 1 ? moved - applied : 0;

@@ -905,6 +905,68 @@ describe("MessageList", () => {
     expect(scroller.scrollTop).toBe(heldAt - 4);
   });
 
+  chromiumOnly("expires a chain ECHO_MS after its own write, not after an echo settling pushes its own clock forward (ourostack/ouro-ui#5247)", async () => {
+    // Settling one echo must not re-arm the chain from the echo's own moment: that would let the window run
+    // indefinitely (never expiring) as long as strays keep landing within it, one echo settle at a time.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const heldAt = await armHeld(scroller, items, rerender);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      // An echo at +500ms (within ECHO_MS of the write): recognized and put back, as always.
+      clock.mockReturnValue(armedAt + 500);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt);
+      // A second stray at +1200ms since the write (only 700ms after the first echo settled). A chain that
+      // re-arms on every echo settle would read this as 700ms old, still within ECHO_MS, and wrongly put it
+      // back too; the chain's own age is 1200ms, past ECHO_MS, so this one must be left alone.
+      clock.mockReturnValue(armedAt + 1200);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt + 4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  chromiumOnly("re-arms the echo window for a second growth landing more than ECHO_MS after the first, with no scroll between them, so its own split echo is still put back (ourostack/ouro-ui#5247)", async () => {
+    // held.current can stay true long past ECHO_MS with nothing to clear it - an idle reader, no stray yet landed
+    // outside its range. A second, later growth must start its own fresh window from where it lands, not inherit
+    // the first one's already-expired heldAt; otherwise its own split echo reads as past ECHO_MS and jumps the place.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    await armHeld(scroller, items, rerender);
+    const firstArmedAt = armedAt;
+    const clock = vi.spyOn(performance, "now");
+    try {
+      // Well past ECHO_MS since the first write, with no scroll of any kind between.
+      clock.mockReturnValue(firstArmedAt + 1500);
+      const reordered = [...items.slice(1), items[0]!];
+      const heldAt2 = await armHeld(scroller, reordered, rerender);
+      // Within ECHO_MS of the second write's own heldAt, but more than ECHO_MS past the first's: a chain that failed
+      // to re-arm would already read this as expired and let the stray through.
+      clock.mockReturnValue(firstArmedAt + 1500 + 900);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt2 + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each([2, 50])("lets an explicit scrollTop write of %i px end the hold, so a native move right after stays where it left the list", async (distance) => {
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat items={items} />);
