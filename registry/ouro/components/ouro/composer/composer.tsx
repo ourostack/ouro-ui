@@ -1102,7 +1102,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (!held.current) {
       settling.current?.stop();
       settling.current = null;
-      frame.style.height = "";
+      // Measured as it is on screen, a spring's height included, so a press mid-spring takes the box from where it is.
       held.current = { chrome: frame.getBoundingClientRect().height - edgeMetrics().now };
       frame.style.overflow = "hidden";
       frame.style.justifyContent = "flex-end";
@@ -1210,6 +1210,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.overflow = "";
       frame.style.justifyContent = "";
     };
+    // Stryker disable next-line StringLiteral: the spring writes its first height in the next animation frame, before the browser paints, so no frame shows the box without this one.
     frame.style.height = `${from}px`;
     settling.current = spring({ from, to, element: frame, onUpdate: (value) => void (frame.style.height = `${value}px`), onRest: done });
   });

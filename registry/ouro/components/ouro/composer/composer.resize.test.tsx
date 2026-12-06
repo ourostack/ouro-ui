@@ -426,9 +426,12 @@ describe("Composer resizable edge spring", () => {
     expect(frame.hasAttribute("data-ouro-settling")).toBe(true);
     // A press mid-spring, on the edge where it is now, stops the spring, and the drag goes on from the height on screen.
     const [, now] = edgePoint(view.edge);
+    const onScreen = frame.getBoundingClientRect().height;
     await commands.drag({ from: [x, now], to: [x, now - 0.5 * line(view.textarea)], steps: 4, durationMs: 120, hold: true });
     try {
       expect(frame.hasAttribute("data-ouro-settling")).toBe(false);
+      // Half a line taller than it was on screen when pressed, give or take the spring's last few px, not taller than where it was landing.
+      expect(Math.abs(frame.getBoundingClientRect().height - (onScreen + 0.5 * line(view.textarea)))).toBeLessThan(0.25 * line(view.textarea));
     } finally {
       await commands.pointerPress({ action: "up" });
     }
