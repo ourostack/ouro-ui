@@ -1,0 +1,367 @@
+import { useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
+
+const roots: Root[] = [];
+let mounted: Element[] = [];
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  host.style.padding = "320px 24px 24px";
+  host.style.maxWidth = "520px";
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  return {
+    host,
+    rerender: (next: ReactNode) => act(async () => root.render(next)),
+    picker: () => host.querySelector<HTMLElement>('[data-ouro="model-picker"]')!,
+    trigger: () => host.querySelector<HTMLElement>('[data-ouro-part="trigger"]')!,
+    effort: () => host.querySelector<HTMLElement>('[data-ouro-part="effort"]'),
+  };
+}
+
+const models: ModelPickerModels = [
+  {
+    label: "Standard",
+    models: [
+      { value: "gpt-6-mini", name: "GPT-6 mini", description: "Fast for everyday tasks", badge: "0x" },
+      { value: "haiku-5", name: "Claude Haiku 5", badge: "0.33x" },
+    ],
+  },
+  {
+    label: "Premium",
+    models: [
+      { value: "sonnet-5", name: "Claude Sonnet 5", badge: "1x", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
+      { value: "gpt-6", name: "GPT-6", badge: "1x", efforts: ["medium", "xhigh", { value: "t", name: "Turbo" }] },
+      { value: "opus-5", name: "Claude Opus 5", badge: "Preview", disabledReason: "Needs a Pro plan" },
+    ],
+  },
+];
+
+/** The open list, if any: a closed one can stay in the page. */
+const popup = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open]');
+const option = (name: string | RegExp) => page.getByRole("option", { name });
+
+async function open(trigger: HTMLElement) {
+  await userEvent.click(trigger);
+  await expect.poll(() => popup()).not.toBeNull();
+}
+
+async function closed() {
+  await expect.poll(() => popup()).toBeNull();
+  await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-ending-style]')).toBeNull();
+}
+
+/** A ModelPicker that keeps its own choice in state, as an app does. */
+function Kept(props: Omit<ModelPickerProps, "value" | "onValueChange" | "effort" | "onEffortChange" | "label"> & { start?: string; startEffort?: string; onPick?: (value: string, effort: string | null) => void; onEffort?: (effort: string) => void }) {
+  const { start = "gpt-6-mini", startEffort = null, onPick, onEffort, ...rest } = props;
+  const [model, setModel] = useState(start);
+  const [effort, setEffort] = useState<string | null>(startEffort);
+  return (
+    <ModelPicker
+      label="Model"
+      {...rest}
+      value={model}
+      effort={effort}
+      onValueChange={(value, next) => {
+        setModel(value);
+        setEffort(next);
+        onPick?.(value, next);
+      }}
+      onEffortChange={(next) => {
+        setEffort(next);
+        onEffort?.(next);
+      }}
+    />
+  );
+}
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const node of mounted) node.remove();
+  mounted = [];
+  vi.restoreAllMocks();
+});
+
+describe("ModelPicker", () => {
+  it("is a combobox named by its label that shows the chosen model's name", async () => {
+    const { trigger, picker } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
+    expect(trigger().getAttribute("role")).toBe("combobox");
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
+    expect(picker().getAttribute("data-ouro")).toBe("model-picker");
+    expect(trigger().getAttribute("data-ouro-control")).toBe("model-picker");
+  });
+
+  it("lists the models under their headings, each with its line and badge, and checks the chosen one", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
+    await open(trigger());
+    await expect.element(page.getByRole("group", { name: "Standard" })).toBeVisible();
+    await expect.element(page.getByRole("group", { name: "Premium" })).toBeVisible();
+    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent("GPT-6 miniFast for everyday tasks0x");
+    await expect.element(option(/^Claude Haiku 5/)).toHaveAttribute("aria-selected", "true");
+    await expect.element(option(/^GPT-6 mini/)).not.toHaveAttribute("aria-selected", "true");
+    const row = option(/^Claude Sonnet 5/).element();
+    expect(row.querySelector('[data-ouro="badge"]')!.textContent).toBe("1x");
+    // The badge sits at the end of the row, after the name.
+    expect(row.querySelector('[data-ouro="badge"]')!.getBoundingClientRect().left).toBeGreaterThan(row.querySelector('[data-slot="model-picker-name"]')!.getBoundingClientRect().right);
+  });
+
+  it("opens its list above the button, as a composer sits at the bottom of a chat", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
+    await open(trigger());
+    await expect.poll(() => popup()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(trigger().getBoundingClientRect().top);
+  });
+
+  it("chooses a model with a click, calls onValueChange with its value, shows its name and closes", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    await open(trigger());
+    await userEvent.click(option(/^Claude Haiku 5/));
+    expect(onPick).toHaveBeenCalledWith("haiku-5", null);
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
+    await closed();
+  });
+
+  it("chooses with the keyboard: arrows, the first letters of a name, and Enter", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    trigger().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => popup()).not.toBeNull();
+    await userEvent.keyboard("Claude H");
+    await expect.poll(() => option(/^Claude Haiku 5/).element().hasAttribute("data-highlighted")).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenLastCalledWith("haiku-5", null);
+    await closed();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("shows why a model is off on its row, which can't be chosen", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    await open(trigger());
+    const off = option(/^Claude Opus 5/);
+    await expect.element(off).toHaveTextContent("Claude Opus 5Needs a Pro planPreview");
+    await expect.element(off).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(off, { force: true });
+    expect(onPick).not.toHaveBeenCalled();
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("GPT-6 mini");
+  });
+
+  it("keeps its own choice from defaultValue when the app does not", async () => {
+    const onValueChange = vi.fn();
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="gpt-6-mini" onValueChange={onValueChange} />);
+    await open(trigger());
+    await userEvent.click(option(/^Claude Sonnet 5/));
+    expect(onValueChange).toHaveBeenCalledWith("sonnet-5", "medium");
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+  });
+
+  it("stays on the app's model when the app keeps value and turns the choice down", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={models} value="gpt-6-mini" onValueChange={() => {}} />);
+    await open(trigger());
+    await userEvent.click(option(/^Claude Haiku 5/));
+    await closed();
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("GPT-6 mini");
+  });
+
+  it("shows its label while no model is chosen", async () => {
+    await render(<ModelPicker label="Model" models={models} />);
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Model");
+  });
+
+  it("takes plain models without headings, and models before a group", async () => {
+    const { trigger } = await render(
+      <ModelPicker label="Model" value="a" models={[{ value: "a", name: "Auto" }, { value: "b", name: "Best" }, { label: "More", models: [{ value: "c", name: "Cheap" }] }]} />,
+    );
+    await open(trigger());
+    await expect.element(option("Auto")).toBeVisible();
+    await expect.element(option("Best")).toBeVisible();
+    expect(page.getByRole("group").elements()).toHaveLength(1);
+    await expect.element(page.getByRole("group", { name: "More" })).toBeVisible();
+  });
+
+  it("shows the reasoning effort of a model that has efforts, as a second button that changes it", async () => {
+    const onEffort = vi.fn();
+    const { trigger, effort } = await render(<Kept start="sonnet-5" models={models} onEffort={onEffort} />);
+    // The model's defaultEffort, until the person picks one.
+    await expect.element(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveTextContent("Medium");
+    await open(effort()!);
+    await userEvent.click(option("High"));
+    expect(onEffort).toHaveBeenCalledWith("high");
+    await expect.element(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveTextContent("High");
+    await closed();
+    // A model without efforts has no effort button.
+    await open(trigger());
+    await userEvent.click(option(/^GPT-6 mini/));
+    await expect.poll(() => effort()).toBeNull();
+  });
+
+  it("gives onValueChange the effort the new model runs at: the one chosen when it offers it, else its default, else its first", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept start="sonnet-5" startEffort="medium" models={models} onPick={onPick} />);
+    await open(trigger());
+    await userEvent.click(option(/^GPT-6\s?1x/));
+    expect(onPick).toHaveBeenLastCalledWith("gpt-6", "medium");
+    await closed();
+    await open(page.getByRole("combobox", { name: "Reasoning effort" }).element() as HTMLElement);
+    await userEvent.click(option("Extra high"));
+    await closed();
+    await open(trigger());
+    await userEvent.click(option(/^Claude Sonnet 5/));
+    // Sonnet has no xhigh, so it runs at its own default.
+    expect(onPick).toHaveBeenLastCalledWith("sonnet-5", "medium");
+    await closed();
+    await open(trigger());
+    await userEvent.click(option(/^Claude Haiku 5/));
+    expect(onPick).toHaveBeenLastCalledWith("haiku-5", null);
+  });
+
+  it("names a runtime's effort values in words, and an effort with a name of its own by it", async () => {
+    const { effort } = await render(<ModelPicker label="Model" models={models} defaultValue="gpt-6" />);
+    await open(effort()!);
+    await expect.element(option("Medium")).toBeVisible();
+    await expect.element(option("Extra high")).toBeVisible();
+    await expect.element(option("Turbo")).toBeVisible();
+    // GPT-6 has no defaultEffort, so it starts on its first.
+    await expect.element(option("Medium")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("names the effort button with effortLabel, and shows the model's default for an effort it does not offer", async () => {
+    await render(<ModelPicker label="Model" effortLabel="Thinking" models={models} value="sonnet-5" effort="max" />);
+    await expect.element(page.getByRole("combobox", { name: "Thinking" })).toHaveTextContent("Medium");
+  });
+
+  it("says why it is off before the models load: focusable, described by the reason, opening nothing", async () => {
+    const { trigger, effort } = await render(<ModelPicker label="Model" models={[]} disabledReason="Models appear once you're signed in" />);
+    const button = page.getByRole("combobox", { name: "Model" });
+    await expect.element(button).toHaveTextContent("Model");
+    await expect.element(button).toHaveAttribute("aria-disabled", "true");
+    await expect.element(button).toHaveAccessibleDescription("Models appear once you're signed in");
+    trigger().focus();
+    expect(document.activeElement).toBe(trigger());
+    await commands.pointerPress({ selector: '[data-ouro-part="trigger"]', action: "click" });
+    trigger().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await act(async () => {});
+    expect(popup()).toBeNull();
+    expect(effort()).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("turns on once the models arrive, in the same place, keeping focus", async () => {
+    const { trigger, rerender } = await render(<ModelPicker label="Model" models={[]} disabledReason="Loading models" />);
+    trigger().focus();
+    await rerender(<ModelPicker label="Model" models={models} value="haiku-5" disabledReason={undefined} />);
+    expect(document.activeElement).toBe(trigger());
+    expect(trigger().hasAttribute("aria-disabled")).toBe(false);
+    await open(trigger());
+    await expect.element(option(/^Claude Haiku 5/)).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("is off while disabled: neither button opens", async () => {
+    const { trigger, effort } = await render(<ModelPicker label="Model" models={models} value="sonnet-5" disabled />);
+    expect(trigger().hasAttribute("data-disabled")).toBe(true);
+    expect(effort()!.hasAttribute("data-disabled")).toBe(true);
+    await userEvent.click(trigger(), { force: true });
+    expect(popup()).toBeNull();
+  });
+
+  it("puts focus back in the Composer's text, caret where it was, after a pick made from the text", async () => {
+    const onPick = vi.fn();
+    await render(<Composer label="Ask your agent" defaultValue="Fix the build" onSend={() => {}} actions={<Kept onPick={onPick} models={models} />} />);
+    const text = page.getByRole("textbox", { name: "Ask your agent" }).element() as HTMLTextAreaElement;
+    text.focus();
+    text.setSelectionRange(4, 4);
+    await open(page.getByRole("combobox", { name: "Model" }).element() as HTMLElement);
+    await userEvent.click(option(/^Claude Haiku 5/));
+    await closed();
+    await expect.poll(() => document.activeElement).toBe(text);
+    expect([text.selectionStart, text.selectionEnd]).toEqual([4, 4]);
+    expect(onPick).toHaveBeenCalledWith("haiku-5", null);
+  });
+
+  it("puts focus back in the Composer's text after a keyboard pick reached from the text with Tab", async () => {
+    await render(<Composer label="Ask your agent" defaultValue="Fix" onSend={() => {}} actions={<Kept models={models} />} />);
+    const text = page.getByRole("textbox", { name: "Ask your agent" }).element() as HTMLTextAreaElement;
+    text.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(page.getByRole("combobox", { name: "Model" }).element());
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => popup()).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    await expect.poll(() => document.activeElement).toBe(text);
+  });
+
+  it("keeps focus on its button when it was opened from the button itself, in a Composer too", async () => {
+    await render(<Composer label="Ask your agent" onSend={() => {}} actions={<Kept models={models} />} />);
+    const trigger = page.getByRole("combobox", { name: "Model" }).element() as HTMLElement;
+    trigger.focus();
+    await open(trigger);
+    await userEvent.click(option(/^Claude Haiku 5/));
+    await closed();
+    await expect.poll(() => document.activeElement).toBe(trigger);
+  });
+
+  it("sits in a Composer's actions row at the height of its other actions", async () => {
+    await render(<Composer label="Ask your agent" onSend={() => {}} actions={<Kept models={models} />} />);
+    const trigger = page.getByRole("combobox", { name: "Model" }).element();
+    const send = page.getByRole("button", { name: "Send" }).element();
+    expect(trigger.getBoundingClientRect().height).toBeCloseTo(send.getBoundingClientRect().height, 0);
+    expect(Math.abs(trigger.getBoundingClientRect().top - send.getBoundingClientRect().top)).toBeLessThan(1);
+  });
+
+  it("forwards a ref to its button, and its className is layout on the root", async () => {
+    let element: HTMLDivElement | null = null;
+    const { picker, trigger } = await render(<ModelPicker label="Model" models={models} className="ms-6" ref={(node) => void (element = node)} />);
+    expect(element).toBe(trigger());
+    expect(getComputedStyle(picker()).marginInlineStart).toBe("24px");
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("ModelPicker dev messages", () => {
+  it("names the fix for a value no model has", async () => {
+    await render(<ModelPicker label="Model" models={models} value="gpt-4" />);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[ouro-ui] ModelPicker: value "gpt-4" is not one of the models, so the button shows none. Fix: <ModelPicker value="gpt-6-mini" models={models} />.'));
+  });
+
+  it("names the fix for an empty list with no reason", async () => {
+    await render(<ModelPicker label="Model" models={[]} />);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`[ouro-ui] ModelPicker: there are no models to choose from; while they load, say why. Fix: <ModelPicker label="Model" models={[]} disabledReason="Models appear once you're signed in" />.`),
+    );
+  });
+
+  it.each([
+    ["options", '<ModelPicker models={[{ value: "gpt-6", name: "GPT-6" }]} />'],
+    ["items", '<ModelPicker models={[{ value: "gpt-6", name: "GPT-6" }]} />'],
+    ["model", "<ModelPicker value={model} onValueChange={setModel} />"],
+    ["selected", "<ModelPicker value={model} onValueChange={setModel} />"],
+    ["onChange", "<ModelPicker onValueChange={(value) => setModel(value)} />"],
+    ["reasoningEffort", "<ModelPicker effort={effort} onEffortChange={setEffort} />"],
+  ])("names the fix for the guessed prop %s", async (prop, fix) => {
+    await render(<ModelPicker label="Model" models={models} {...({ [prop]: "x" } as object)} />);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`[ouro-ui] ModelPicker: ${prop} is not a prop`));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Fix: ${fix}.`));
+  });
+
+  it("names the fix for an appearance class", async () => {
+    await render(<ModelPicker label="Model" models={models} className="bg-red-500" />);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[ouro-ui] ModelPicker: '));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("bg-red-500"));
+  });
+});

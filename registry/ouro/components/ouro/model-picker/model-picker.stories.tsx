@@ -1,0 +1,142 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState, type ReactNode } from "react";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { ModelPicker, type ModelPickerModels } from "@/registry/ouro/components/ouro/model-picker/model-picker";
+
+// Layout here uses inline styles and the theme's CSS variables (shadcn's names).
+
+const models: ModelPickerModels = [
+  {
+    label: "Standard",
+    models: [
+      { value: "auto", name: "Auto", description: "Picks a model for each request", badge: "0.9x" },
+      { value: "gpt-6-mini", name: "GPT-6 mini", description: "Fast for everyday tasks", badge: "0x" },
+      { value: "claude-haiku-5", name: "Claude Haiku 5", description: "Quick edits and questions", badge: "0.33x" },
+    ],
+  },
+  {
+    label: "Premium",
+    models: [
+      {
+        value: "claude-sonnet-5",
+        name: "Claude Sonnet 5",
+        description: "Best for coding agents",
+        badge: "1x",
+        efforts: ["low", "medium", "high"],
+        defaultEffort: "medium",
+      },
+      { value: "gpt-6", name: "GPT-6", description: "Deep reasoning on hard problems", badge: "1x", efforts: ["medium", "high", "xhigh"] },
+      { value: "claude-opus-5", name: "Claude Opus 5", badge: "Preview", disabledReason: "Needs a Pro plan" },
+    ],
+  },
+];
+
+/** A chat pane's bottom edge, where an agent's compose box sits. */
+function Pane({ children }: { children: ReactNode }) {
+  return (
+    <div
+      style={{
+        background: "var(--background)",
+        color: "var(--foreground)",
+        display: "grid",
+        alignContent: "end",
+        gap: 12,
+        minHeight: 360,
+        maxWidth: 640,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function AttachIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="20" height="20">
+      <path d="m15.5 9.5-5.6 5.6a3.5 3.5 0 0 1-5-5l6-6a2.3 2.3 0 0 1 3.3 3.3l-6 6a1.2 1.2 0 0 1-1.7-1.7l5.5-5.5" />
+    </svg>
+  );
+}
+
+const meta = {
+  title: "Chat/ModelPicker",
+  component: ModelPicker,
+  parameters: { layout: "padded" },
+  args: { label: "Model", models, defaultValue: "claude-sonnet-5" },
+} satisfies Meta<typeof ModelPicker>;
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** Try every prop. */
+export const Playground: Story = {};
+
+/** A Copilot compose box: the model picker in the actions row, before attach and Send. Picking a model puts the caret back in the text. */
+export const InComposer: Story = {
+  render: function InComposerStory(args) {
+    const [model, setModel] = useState("claude-sonnet-5");
+    const [effort, setEffort] = useState<string | null>("high");
+    const [sent, setSent] = useState<string[]>([]);
+    return (
+      <Pane>
+        {sent.length > 0 && (
+          <ol aria-label="Sent" style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8, justifyItems: "end" }}>
+            {sent.map((message, index) => (
+              <li key={index} style={{ background: "var(--muted)", borderRadius: "calc(var(--radius) + 4px)", padding: "6px 12px" }}>
+                {message}
+              </li>
+            ))}
+          </ol>
+        )}
+        <Composer
+          label="Ask Copilot"
+          placeholder="Ask Copilot or type / for commands"
+          onSend={(text) => setSent((all) => [...all, `${text} (${model}, ${effort})`])}
+          actions={
+            <>
+              <ModelPicker
+                {...args}
+                value={model}
+                effort={effort}
+                onValueChange={(next, nextEffort) => {
+                  setModel(next);
+                  setEffort(nextEffort);
+                }}
+                onEffortChange={setEffort}
+                className="me-auto"
+              />
+              <Button variant="plain" tone="secondary" aria-label="Attach a file">
+                <AttachIcon />
+              </Button>
+            </>
+          }
+        />
+      </Pane>
+    );
+  },
+};
+
+/** An Autopilot box for a long-running agent: a short list with no headings and a model that can't be chosen today. */
+export const Autopilot: Story = {
+  args: {
+    label: "Model",
+    defaultValue: "gpt-6-mini",
+    models: [
+      { value: "gpt-6-mini", name: "GPT-6 mini", badge: "0x" },
+      { value: "claude-sonnet-5", name: "Claude Sonnet 5", badge: "1x" },
+      { value: "claude-opus-5", name: "Claude Opus 5", badge: "Preview", disabledReason: "Not available for Autopilot yet" },
+    ],
+  },
+  render: (args) => (
+    <Pane>
+      <Composer label="Tell Autopilot what to do" placeholder="Describe a task for Autopilot" onSend={() => {}} actions={<ModelPicker {...args} />} />
+    </Pane>
+  ),
+};
+
+/** Off while a reply streams: the model can be seen but not changed. */
+export const Disabled: Story = { args: { disabled: true } };
+
+/** Before the models load: the button says Model, stays focusable, and its tooltip says why it is off. */
+export const Loading: Story = { args: { models: [], defaultValue: undefined, disabledReason: "Models appear once you're signed in" } };
