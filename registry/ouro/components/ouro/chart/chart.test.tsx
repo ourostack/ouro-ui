@@ -89,12 +89,16 @@ afterEach(async () => {
 });
 
 describe("Chart", () => {
-  it("keeps what follows the plot on whole pixels when the plot's 16:9 height is fractional", async () => {
+  it("draws the plot and what follows it on whole device pixels at a width whose 16:9 height is fractional", async () => {
     const { chart } = await render(<Chart title="Cooked" data={rows} categoryKey="month" series={[{ key: "cooked" }]} />, 601);
     const plot = chart.querySelector<HTMLElement>("[data-ouro-chart-plot]")!;
     const next = plot.nextElementSibling!;
-    expect(plot.getBoundingClientRect().height % 1).not.toBe(0);
-    await expect.poll(() => (next.getBoundingClientRect().top - plot.getBoundingClientRect().top) % 1 + 0).toBeCloseTo(0, 3);
+    const whole = (value: number) => Math.abs(value * devicePixelRatio - Math.round(value * devicePixelRatio));
+    const box = plot.getBoundingClientRect();
+    expect(whole(box.top)).toBeLessThan(0.01);
+    expect(whole(box.height)).toBeLessThan(0.01);
+    expect(box.height).toBeLessThan((601 * 9) / 16);
+    expect(whole(next.getBoundingClientRect().top)).toBeLessThan(0.01);
   });
 
   it("keeps its tooltip 8rem wide at least at a compact --spacing", async () => {

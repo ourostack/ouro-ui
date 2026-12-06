@@ -130,7 +130,7 @@ function defaultSummary({ type, series, category, count }: ChartSummaryInfo): st
  * @claim "For a recharts chart passed as" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > writes the axis labels in the theme's muted text color, not recharts' gray, in light and dark)
  */
 const plotClass =
-  "relative aspect-video min-h-0 w-full flex-1 text-xs " +
+  "relative aspect-video min-h-0 w-full flex-1 basis-[round(down,calc(100cqw_*_9/16),1px)] text-xs " +
   "[&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground " +
   "[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border " +
   "[&_.recharts-curve.recharts-tooltip-cursor]:stroke-border " +

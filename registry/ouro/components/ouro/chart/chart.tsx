@@ -424,7 +424,7 @@ export function Chart<Row extends object = Record<string, unknown>>(props: Chart
       data-ouro="chart"
       aria-describedby={[summaryId, rest["aria-describedby"]].filter(Boolean).join(" ")}
       style={{ ...colors, ...style }}
-      className={cn("[@layer_ouro-reset]:m-0 box-border flex w-full min-w-0 flex-col gap-3 text-foreground", className)}
+      className={cn("[@layer_ouro-reset]:m-0 @container box-border flex w-full min-w-0 flex-col gap-3 text-foreground", className)}
     >
       <figcaption className={hideTitle ? "sr-only" : "text-base font-semibold pointer-fine:text-sm"}>{title}</figcaption>
       {description !== undefined && <p className="-mt-2 mb-0 text-sm text-muted-foreground">{description}</p>}
@@ -528,9 +528,6 @@ function usePlotSize(ref: RefObject<HTMLDivElement | null>, enabled: boolean): P
     const read = () => {
       // The layout size, which a transform on an ancestor (a dialog scaling in) leaves alone.
       const style = getComputedStyle(element);
-      // A 16:9 box is rarely a whole number of pixels tall; pulling what follows up by the remainder keeps it on the pixel grid.
-      const rest = element.getBoundingClientRect().height % 1;
-      element.style.marginBlockEnd = rest > 0.001 && rest < 0.999 ? `${-rest}px` : "";
       setSize({
         width: element.clientWidth,
         height: element.clientHeight,
