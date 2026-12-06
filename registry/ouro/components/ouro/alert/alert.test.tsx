@@ -134,13 +134,44 @@ describe("Alert", () => {
     const action = box(wide.alert, "[data-ouro-alert-action]");
     expect(action.left).toBeGreaterThanOrEqual(text.right);
     expect(Math.abs(action.top + action.height / 2 - (text.top + text.height / 2))).toBeLessThanOrEqual(1);
-    // Two lines of text and the padding, not a 120px slab.
-    expect(wide.alert.getBoundingClientRect().height).toBeLessThan(90);
+    // The title and the description share one line: a control's height and its padding, not a 120px slab.
+    expect(wide.alert.getBoundingClientRect().height).toBeLessThanOrEqual(action.height + 24);
+    const icon = box(wide.alert, "[data-ouro-alert-icon]");
+    // From the sm breakpoint the icon is centred on the band, level with the action; below it the icon stays on the first line.
+    const centred = window.matchMedia("(min-width: 640px)").matches;
+    expect(Math.abs(icon.top + icon.height / 2 - (action.top + action.height / 2)) <= 1).toBe(centred);
+    const title = box(wide.alert, "[data-ouro-alert-title]");
+    const description = box(wide.alert, "[data-ouro-alert-description]");
+    expect(description.left).toBeGreaterThanOrEqual(title.right + 6);
+    expect(Math.abs(description.top - title.top)).toBeLessThanOrEqual(1);
     const narrow = await render(band("260px"));
     const narrowText = box(narrow.alert, "[data-slot='alert-text']");
     const wrapped = box(narrow.alert, "[data-ouro-alert-action]");
     expect(wrapped.top).toBeGreaterThanOrEqual(narrowText.bottom);
     expect(wrapped.left).toBeCloseTo(narrowText.left, 0);
+    // The description never starts mid-line after the title: it sits whole under it.
+    const narrowTitle = box(narrow.alert, "[data-ouro-alert-title]");
+    const narrowDescription = box(narrow.alert, "[data-ouro-alert-description]");
+    expect(narrowDescription.top).toBeGreaterThanOrEqual(narrowTitle.bottom);
+    expect(narrowDescription.left).toBeCloseTo(narrowTitle.left, 0);
+  });
+
+  it("is a compact band only with both a description and an action, centring its icon from the sm breakpoint", async () => {
+    const action = <Button size="sm">Sign in</Button>;
+    const cases = [
+      { node: <Alert title="T" description="D" action={action} />, compact: true },
+      { node: <Alert title="T" description="D" />, compact: false },
+      { node: <Alert title="T" action={action} />, compact: false },
+    ];
+    for (const { node, compact } of cases) {
+      const shown = await render(node);
+      const icon = shown.alert.querySelector("[data-ouro-alert-icon]")!;
+      expect(shown.alert.classList.contains("sm:items-center")).toBe(compact);
+      expect(shown.alert.classList.contains("sm:py-2")).toBe(compact);
+      expect(shown.alert.classList.contains("p-4")).toBe(!compact);
+      expect(icon.classList.contains("sm:mt-0")).toBe(compact);
+      expect(icon.classList.contains("mt-0.5")).toBe(true);
+    }
   });
 
   it("puts an action beside a title with no description where they fit, and under it where they don't", async () => {
