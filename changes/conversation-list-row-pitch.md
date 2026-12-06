@@ -1,0 +1,1 @@
+- Changed: with `lines`, every ConversationList row keeps at least that height, a row with less to show (no preview line) centred in it, so the list keeps one row pitch.
