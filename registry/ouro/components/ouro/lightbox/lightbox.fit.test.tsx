@@ -96,6 +96,32 @@ describe("Lightbox fit", () => {
     expect(popup()!.getAttribute("data-fit")).toBe("");
   });
 
+  it("starts its entrance at the thumbnail's place, with no move from the middle of the screen before it", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const host = await render(true);
+    const from = thumbnail(host).getBoundingClientRect();
+    // Every frame from the press: the first motion that moves the popup, frozen at its start.
+    const first = new Promise<DOMRect>((resolve) => {
+      const look = () => {
+        const shown = popup();
+        const motion = shown?.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform") ?? [];
+        if (!shown || motion.length === 0) return void requestAnimationFrame(look);
+        for (const animation of motion) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+        const box = shown.getBoundingClientRect();
+        for (const animation of motion) animation.finish();
+        resolve(box);
+      };
+      look();
+    });
+    await userEvent.click(thumbnail(host));
+    const start = await first;
+    expect(Math.abs(start.left + start.width / 2 - (from.left + from.width / 2))).toBeLessThan(4);
+    expect(Math.abs(start.top + start.height / 2 - (from.top + from.height / 2))).toBeLessThan(4);
+  });
+
   it("uses the image shown's own shape for the growth, not always the first image's", async () => {
     const wide: LightboxImage = { src: picture(2000, 100, "#111"), alt: "Wide", width: 2000, height: 100 };
     const square: LightboxImage = { src: picture(100, 100, "#222"), alt: "Square", width: 100, height: 100 };

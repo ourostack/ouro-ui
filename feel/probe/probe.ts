@@ -5,6 +5,7 @@
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
 import type { ChromeFinding } from "./chrome/common.ts";
+import { createMotionProbe, type MotionDetail, type MotionOptions } from "./motion.ts";
 
 import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
@@ -31,12 +32,27 @@ export interface WatchOptions {
 /** One run's measures, by name. */
 export type Measures = Record<string, number>;
 
+/** A chrome finding at stop: structural paths and CSS-pixel geometry, never text or attribute values. */
+export interface ReadingChromeFinding {
+  measure: "chromeBudgetOver" | "chromeOcclusion";
+  pane: string;
+  element: string;
+  paneHeightPx: number;
+  chromeHeightPx?: number;
+  share?: number;
+  content?: string;
+  overlapWidthPx?: number;
+  overlapHeightPx?: number;
+}
+
 /** What one run of a case reports. */
 export interface RunResult {
   case: string;
   /** Whether the case came to rest before its time ran out. */
   settled: boolean;
   measures: Measures;
+  /** Chrome findings in the state captured by stop(), not accumulated frame counts. */
+  chrome?: ReadingChromeFinding[];
   /** Element references and device-pixel measurements for chrome checks. */
   evidence?: Record<string, ChromeFinding[]>;
   /** Findings omitted from the bounded evidence arrays, by check. */
@@ -46,6 +62,8 @@ export interface RunResult {
    * read as 0. Left out when every source saw something.
    */
   unmeasured?: Record<string, string>;
+  /** Individual motion findings, with element selectors and measurements. */
+  motionDetails?: MotionDetail[];
   /** Privacy-safe findings from the final scene. */
   details?: InspectionDetail[];
   /** The engine's own name for itself. */
@@ -55,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts";
+  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -96,6 +114,10 @@ export interface OuroFeel {
   inspect(options?: InspectionOptions): FeelInspection;
   /** Starts measuring. */
   watch(options: WatchOptions): void;
+  /** Watches animations and an optional gesture target until stopMotion. */
+  watchMotion(options: MotionOptions): void;
+  /** Stops the motion watch and returns its counts and findings. */
+  stopMotion(settled: boolean): RunResult;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
@@ -144,6 +166,262 @@ const LATE_REFRESHES = 1.5;
 const REFRESH_GAPS = 30;
 const LONG_FRAME_MS = 50;
 const FRAME_60HZ_MS = 16.7;
+// Compact Material bars (64 + 80) take 22.5% of a 640px view; keep at least three quarters for reading.
+const CHROME_SHARE = 0.25;
+
+/** Snapshot chrome without putting a whole-page geometry walk in the scroll frame meter. */
+export function chromeFindings(panes?: readonly Element[]): ReadingChromeFinding[] {
+  interface Rect { left: number; top: number; right: number; bottom: number }
+  const found: ReadingChromeFinding[] = [];
+  if (panes?.length === 0) return found;
+  const styles = new Map<Element, CSSStyleDeclaration>();
+  const styleOf = (element: Element) => {
+    let style = styles.get(element);
+    if (!style) styles.set(element, (style = getComputedStyle(element)));
+    return style;
+  };
+  const intersect = (a: Rect, b: Rect): Rect | undefined => {
+    const box = { left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) };
+    return box.right > box.left && box.bottom > box.top ? box : undefined;
+  };
+  const viewport: Rect = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const visible = (element: Element): boolean => {
+    if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    return !element.closest("[inert], [data-base-ui-inert]") && styleOf(element).clipPath !== "inset(50%)";
+  };
+  const clipped = (element: Element, rect: Rect): Rect | undefined => {
+    let box = intersect(rect, viewport);
+    for (let parent = element.parentElement; parent && box; parent = parent.parentElement) {
+      const style = styleOf(parent);
+      if (style.display === "contents") continue;
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const outer = parent.getBoundingClientRect();
+      const bounds = {
+        left: style.overflowX === "visible" ? box.left : outer.left + parent.clientLeft,
+        right: style.overflowX === "visible" ? box.right : outer.left + parent.clientLeft + parent.clientWidth,
+        top: style.overflowY === "visible" ? box.top : outer.top + parent.clientTop,
+        bottom: style.overflowY === "visible" ? box.bottom : outer.top + parent.clientTop + parent.clientHeight,
+      };
+      box = intersect(box, bounds);
+    }
+    return box;
+  };
+  // Paths name elements without copying message ids, labels, classes or page text into a report.
+  const path = (element: Element): string => {
+    if (element === document.documentElement) return "html";
+    if (element === document.body) return "body";
+    const parts: string[] = [];
+    for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+      const siblings = node.parentElement ? [...node.parentElement.children].filter((other) => other.tagName === node!.tagName) : [node];
+      parts.unshift(`${node.localName}:nth-of-type(${siblings.indexOf(node) + 1})`);
+    }
+    return `body > ${parts.join(" > ")}`;
+  };
+  const elements = [...document.querySelectorAll("*")];
+  const emptyHitArea = (element: Element): boolean => {
+    const style = styleOf(element);
+    if (!(element instanceof HTMLSpanElement) || style.position !== "absolute" ||
+      element.getAttribute("aria-hidden") !== "true" || element.childNodes.length ||
+      !element.parentElement?.matches("[role=separator], button, a, input") ||
+      style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none" ||
+      style.boxShadow !== "none" || style.filter !== "none" || style.backdropFilter !== "none" ||
+      [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].some((width) => parseFloat(width) !== 0) ||
+      style.outlineStyle !== "none") return false;
+    for (const pseudo of ["::before", "::after"]) {
+      const content = getComputedStyle(element, pseudo).content;
+      if (content !== "none" && content !== "normal") return false;
+    }
+    return true;
+  };
+  const chrome = elements.filter((element) => {
+    const style = styleOf(element);
+    if (!["sticky", "fixed", "absolute"].includes(style.position) || !visible(element) || element.matches('[data-ouro$="-backdrop"]')) return false;
+    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome.
+    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble]") ||
+      element.closest("[data-ouro='avatar']"))) return false;
+    if (emptyHitArea(element)) return false;
+    const box = clipped(element, element.getBoundingClientRect());
+    return box !== undefined && box.right - box.left > 1 && box.bottom - box.top > 0;
+  });
+  if (chrome.length === 0) return found;
+
+  // Hit testing gives paint order, not z-index guesses. Pointer-events:none chrome is absent from it, so compare its
+  // stacking contexts instead. This fallback does not write styles or change what the app is being measured doing.
+  const isContext = (element: Element): boolean => {
+    const style = styleOf(element);
+    return style.position === "fixed" || style.position === "sticky" ||
+      (style.position !== "static" && style.zIndex !== "auto") || Number(style.opacity) < 1 ||
+      style.transform !== "none" || style.filter !== "none" || style.isolation === "isolate";
+  };
+  const contexts = (element: Element): Element[] => {
+    const chain: Element[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      if (node === element || isContext(node)) chain.unshift(node);
+    }
+    return chain;
+  };
+  const inFront = (cover: Element, content: Element, overlap: Rect): boolean => {
+    const hits = document.elementsFromPoint((overlap.left + overlap.right) / 2, (overlap.top + overlap.bottom) / 2);
+    const coverAt = hits.findIndex((hit) => cover === hit || cover.contains(hit));
+    const contentAt = hits.findIndex((hit) => !cover.contains(hit) && (content === hit || content.contains(hit)));
+    if (coverAt >= 0 && contentAt >= 0) return coverAt < contentAt;
+    const a = contexts(cover);
+    const b = contexts(content);
+    let common: Element | undefined;
+    while (a.length && b.length && a[0] === b[0]) { common = a.shift(); b.shift(); }
+    const first = a[0] ?? cover;
+    const second = b[0] ?? content;
+    const az = Number.parseInt(styleOf(first).zIndex) || 0;
+    const bz = Number.parseInt(styleOf(second).zIndex) || 0;
+    if (az !== bz) return az > bz;
+    const positioned = (element: Element) => styleOf(element).position !== "static";
+    let shared = first.parentElement;
+    while (shared && !shared.contains(second)) shared = shared.parentElement;
+    const unit = (element: Element): Element => {
+      if (isContext(element)) return element;
+      let result = element;
+      for (let parent = element.parentElement; parent && parent !== common && parent !== shared; parent = parent.parentElement) {
+        if (positioned(parent)) result = parent;
+      }
+      return result;
+    };
+    const au = unit(first);
+    const bu = unit(second);
+    if (positioned(au) !== positioned(bu)) return positioned(au);
+    return Boolean(au.compareDocumentPosition(bu) & Node.DOCUMENT_POSITION_PRECEDING);
+  };
+
+  for (const pane of panes ?? elements) {
+    const style = styleOf(pane);
+    const root = pane === document.scrollingElement;
+    if ((!root && !/^(auto|scroll|overlay)$/.test(style.overflowY)) || pane.scrollHeight <= (root ? viewport.bottom : pane.clientHeight) || !visible(pane)) continue;
+    const outer = pane.getBoundingClientRect();
+    const view = root ? viewport : clipped(pane, {
+      left: outer.left + pane.clientLeft, right: outer.left + pane.clientLeft + pane.clientWidth,
+      top: outer.top + pane.clientTop, bottom: outer.top + pane.clientTop + pane.clientHeight,
+    });
+    if (!view) continue;
+    const covers = chrome.flatMap((element) => {
+      if (element === pane || element.contains(pane)) return [];
+      // An opened task surface is not persistent reading chrome. Its own reading panes still get checked.
+      const popupSelector = "[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tooltip]";
+      const popup = element.closest(popupSelector) ?? element.querySelector(popupSelector);
+      if (popup && !popup.contains(pane)) return [];
+      const box = clipped(element, element.getBoundingClientRect());
+      const overlap = box && intersect(box, view);
+      return overlap ? [{ element, box: overlap }] : [];
+    }).filter(({ element, box }) => !chrome.some((ancestor) => {
+      if (ancestor === element || !ancestor.contains(element) || ancestor.contains(pane)) return false;
+      const bounds = clipped(ancestor, ancestor.getBoundingClientRect());
+      return bounds && box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom;
+    }));
+    if (!covers.length) continue;
+
+    const reading: { element: Element; box: Rect; raw: Rect }[] = [];
+    const walker = document.createTreeWalker(pane, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const element = node instanceof Element ? node : node.parentElement;
+        if (!element || covers.some(({ element: cover }) => cover.contains(element)) ||
+          element.matches("script, style, template, textarea, input") || !visible(element)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node instanceof Element ? node : node.parentElement!;
+      let boxes: Iterable<DOMRect> = [];
+      if (node.nodeType === Node.TEXT_NODE && /\S/.test(node.nodeValue ?? "")) {
+        range.selectNodeContents(node);
+        boxes = range.getClientRects();
+      } else if (node instanceof Element && node.matches("img, svg[role=img], [data-ouro='avatar'], [data-ouro='message'], [data-message-id], [data-bubble]")) {
+        boxes = [node.getBoundingClientRect()];
+      }
+      for (const box of boxes) {
+        const shown = clipped(element, box);
+        const inside = shown && intersect(shown, view);
+        if (inside) reading.push({ element, box: inside, raw: box });
+      }
+    }
+    if (!reading.length) continue;
+    const paneHeightPx = view.bottom - view.top;
+    const intervals = covers.map(({ box }) => [box.top, box.bottom] as const).sort(([a], [b]) => a - b);
+    let end = -Infinity;
+    let height = 0;
+    for (const [top, bottom] of intervals) {
+      height += Math.max(0, bottom - Math.max(top, end));
+      end = Math.max(end, bottom);
+    }
+    if (height / paneHeightPx > CHROME_SHARE) found.push({
+      measure: "chromeBudgetOver", pane: path(pane), element: covers.map(({ element }) => path(element)).join(", "),
+      paneHeightPx, chromeHeightPx: height, share: height / paneHeightPx,
+    });
+    // Only a continuous band that stays at the pane edge can reduce the reading area.
+    const pinnedToPane = (element: Element, edge: "top" | "bottom") => {
+      if (!pane.contains(element)) return true;
+      const style = styleOf(element);
+      if (style.position !== "sticky" || style[edge] !== "0px") return false;
+      for (let parent = element.parentElement; parent && parent !== pane; parent = parent.parentElement) {
+        if (/^(auto|scroll|overlay|hidden)$/.test(styleOf(parent).overflowY)) return false;
+      }
+      return true;
+    };
+    const edgeBand = (edge: "top" | "bottom") => {
+      const candidates = covers.filter(({ element, box }) =>
+        pinnedToPane(element, edge) && (edge === "top" ? box.top <= view.top : box.bottom >= view.bottom));
+      if (!candidates.length) return undefined;
+      const boundary = edge === "top" ? Math.min(...candidates.map(({ box }) => box.bottom)) : Math.max(...candidates.map(({ box }) => box.top));
+      const clearBoundary = edge === "top" ? Math.max(...candidates.map(({ box }) => box.bottom)) : Math.min(...candidates.map(({ box }) => box.top));
+      const intervals = candidates.map(({ box }) => [box.left, box.right] as const).sort(([a], [b]) => a - b);
+      let right = view.left;
+      for (const [left, end] of intervals) {
+        if (left > right) return undefined;
+        right = Math.max(right, end);
+      }
+      return right >= view.right ? { boundary, clearBoundary, elements: new Set(candidates.map(({ element }) => element)) } : undefined;
+    };
+    const topBand = edgeBand("top");
+    const bottomBand = edgeBand("bottom");
+    const scrollTop = root ? window.scrollY : pane.scrollTop;
+    const remaining = Math.max(0, pane.scrollHeight - (root ? viewport.bottom : pane.clientHeight) - scrollTop);
+    const scrollsWithPane = (element: Element, raw: Rect) => {
+      for (let node: Element | null = element; node && node !== pane; node = node.parentElement) {
+        const style = styleOf(node);
+        if (["sticky", "fixed", "absolute"].includes(style.position)) return false;
+        if (/^(auto|scroll|overlay|hidden|clip)$/.test(style.overflowY)) {
+          const bounds = node.getBoundingClientRect();
+          const top = bounds.top + node.clientTop;
+          if (raw.top < top || raw.bottom > top + node.clientHeight) return false;
+        }
+      }
+      return pane.contains(element);
+    };
+    for (const { element: cover, box } of covers) {
+      // One finding per chrome/content element pair, not one per fragment of the same wrapped line.
+      const seen = new Set<Element>();
+      for (const content of reading) {
+        if (seen.has(content.element)) continue;
+        const overlap = intersect(box, content.box);
+        if (!overlap || !inFront(cover, content.element, overlap)) continue;
+        const inEdgeBand = (topBand?.elements.has(cover) && overlap.bottom <= topBand.boundary) ||
+          (bottomBand?.elements.has(cover) && overlap.top >= bottomBand.boundary);
+        if (inEdgeBand && scrollsWithPane(content.element, content.raw)) {
+          const safeTop = topBand?.clearBoundary ?? view.top;
+          const safeBottom = bottomBand?.clearBoundary ?? view.bottom;
+          // Intersect the content's permissible movement with the pane's available scroll range.
+          const minMove = Math.max(-remaining, safeTop - content.raw.top);
+          const maxMove = Math.min(scrollTop, safeBottom - content.raw.bottom);
+          if (minMove <= maxMove) continue;
+        }
+        seen.add(content.element);
+        found.push({
+          measure: "chromeOcclusion", pane: path(pane), element: path(cover), content: path(content.element), paneHeightPx,
+          overlapWidthPx: overlap.right - overlap.left, overlapHeightPx: overlap.bottom - overlap.top,
+        });
+      }
+    }
+  }
+  return found;
+}
 
 /**
  * The properties and methods that make the engine lay out (Paul Irish's list,
@@ -210,6 +488,8 @@ function p95(values: number[]): number {
 }
 
 function install(): OuroFeel {
+  let motionWatch: ReturnType<typeof createMotionProbe> | undefined;
+  let motionCase = "";
   prepareChromeTokens();
   /** True while the probe itself reads layout, so its own reads count for nothing. */
   let own = false;
@@ -644,6 +924,17 @@ function install(): OuroFeel {
   let inspectionOptions: InspectionOptions | undefined;
   const feel: OuroFeel = {
     version: 1,
+    watchMotion(options) {
+      motionWatch?.stop();
+      motionWatch = createMotionProbe(options);
+      motionCase = options.case;
+    },
+    stopMotion(settled) {
+      if (!motionWatch) throw new Error("Ouro Feel: call watchMotion before stopMotion.");
+      const observed = motionWatch.stop();
+      motionWatch = undefined;
+      return { case: motionCase, settled, userAgent: navigator.userAgent, ...observed };
+    },
     inspect(options) {
       inspectionOptions = options;
       return quietly(() => inspect(options));
@@ -703,6 +994,7 @@ function install(): OuroFeel {
     stop(settled) {
       const [motion, deadInput, judged] = inputToMotion();
       const chrome = quietly(measureChrome);
+      const readingChrome = quietly(chromeFindings);
       const result: RunResult = {
         case: watching?.case ?? "",
         settled,
@@ -727,7 +1019,10 @@ function install(): OuroFeel {
           ...frameTimes(),
           ...motion,
           ...chrome.measures,
+          chromeBudgetOver: readingChrome.filter((finding) => finding.measure === "chromeBudgetOver").length,
+          chromeOcclusion: readingChrome.filter((finding) => finding.measure === "chromeOcclusion").length,
         },
+        chrome: readingChrome,
         evidence: chrome.evidence,
         evidenceOmitted: chrome.omitted,
         userAgent: navigator.userAgent,
@@ -786,6 +1081,8 @@ async function bridge(feel: OuroFeel, base: string): Promise<void> {
       if (command.type === "run") reply = { ok: true, result: JSON.parse(await feel.run(command.case)) as RunResult };
       else if (command.type === "call") {
         // A page's own function, which a measure other than the cases drives (the corner measure's page, feel/fixture/corners.tsx).
+        // The probe loads first in the head, so the page's module scripts, which define the calls, have not all run when the first command arrives, so a call waits for the page to load.
+        if (document.readyState !== "complete") await new Promise((resume) => window.addEventListener("load", resume, { once: true }));
         const call = (window as unknown as { ouroFeelCalls?: Record<string, (...args: unknown[]) => unknown> }).ouroFeelCalls?.[command.name];
         if (call === undefined) throw new Error(`Ouro Feel: this page defines no call "${command.name}".`);
         reply = { ok: true, value: await call(...command.args) };
