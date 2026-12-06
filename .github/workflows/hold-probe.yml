@@ -39,8 +39,12 @@ jobs:
           VITE_OURO_HOLD_PROBE: "1"
         # Shard 9/18 is the one the real CI run failed in (ourostack/ouro-ui#5247, run 47605970020);
         # running that exact slice, not just the one test file, keeps the same event-loop contention
-        # from its neighbouring suites that a lone #3892 run would not reproduce.
-        run: pnpm exec vitest run --shard=9/18
+        # from its neighbouring suites that a lone #3892 run would not reproduce. --coverage matches
+        # the real browser job's own invocation: a run without it (this workflow's first version)
+        # showed no gap between head and main, while real CI runs of the same shard, same day, did
+        # (head 7472/2766ms vs main 1265/1493ms) -- istanbul's per-statement instrumentation is the
+        # one thing that differed.
+        run: pnpm exec vitest run --coverage --shard=9/18
       - name: Read this head's probe timelines
         if: always()
         run: for f in .vitest/timelines/HOLD-PROBE-*.json; do [ -e "$f" ] || continue; echo "=== $f ==="; cat "$f"; echo; done
@@ -60,7 +64,7 @@ jobs:
         working-directory: /tmp/main-probe
         env:
           VITE_OURO_HOLD_PROBE: "1"
-        run: pnpm exec vitest run --shard=9/18
+        run: pnpm exec vitest run --coverage --shard=9/18
       - name: Read main's probe timelines
         if: always()
         working-directory: /tmp/main-probe
