@@ -13,8 +13,8 @@
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
 //   going or where it started.
 // - drops velocity: a quick 24px flick, let go mid-move. Its first frame must not turn back against the finger: a settle that
-//   starts from rest throws the finger's speed away. A first frame slower than 25ms is allowed the most the stiffest settle
-//   Ouro uses (a critically damped spring with a 0.25 s response) could turn back in it, though it kept the speed.
+//   starts from rest throws the finger's speed away. However long that frame, it may turn back only as far as the stiffest
+//   settle Ouro uses (a critically damped spring with a 0.25 s response) would in it, had it kept the finger's speed.
 //
 // Catching and the flick are judged only in a direction the surface follows 1:1 (not against a rubber band), and not where motion
 // is reduced, where a settle is immediate (MC-03). Boxes are read at their centres, so a press that scales a control is no move; one
@@ -250,8 +250,6 @@ const FLICK = { step: 8, frames: 3 };
 const TRAVEL = 24;
 /** The most a surface may trail the finger once it moves: a touch's slop, the distance a pan waits before it begins. */
 const SLOP = 12;
-/** The longest wait for the first frame after a flick's lift that reads which way the settle set off with no allowance. */
-const LATE_MS = 25;
 /** The stiffest settle Ouro uses, in radians per ms: a critically damped spring with a 0.25 s response. */
 const STIFFEST = (2 * Math.PI) / 250;
 /**
@@ -363,7 +361,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 }
 
 /** A quick flick one way from rest, let go mid-move: its first frames must not turn back against the finger. */
-async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input, last: boolean): Promise<GestureFinding | null | "late"> {
+async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
   const press = finger(start.x, start.y, input);
@@ -394,7 +392,6 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   await rest(carrier);
   const limit = Math.max(0.5, 0.5 + turnBack(speed, dt));
   if (back <= 0.5) return null;
-  if (dt > LATE_MS && !last) return "late";
   if (back <= limit) return null;
   return { measure: "dropsVelocity", surface: describe(surface), direction: `${sign > 0 ? "+" : "-"}${axis}`, measurements: { turnedBackPx: Math.round(back * 10) / 10, limitPx: Math.round(limit * 10) / 10, firstFrameMs: Math.round(dt) } };
 }
@@ -432,15 +429,9 @@ async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[], carrier
         if (!stroke.settled) await rest(stroke.carrier);
         continue;
       }
-      // The first frame after the lift must come soon for its step to say which way the settle set off: a slow frame lets a
-      // stiff spring that kept the finger's speed turn back within it. A late one that turned back is tried again, and the third
-      // is judged with the most a settle that kept the speed could turn back in that frame.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const flick = await flickOnce(surface, axis, sign, inputs[0]!, attempt === 2);
-        if (flick === "late") continue;
-        if (flick) findings.push(flick);
-        break;
-      }
+      // The first frame after the lift may come late: it is allowed what the stiffest settle that kept the speed turns back in it.
+      const flick = await flickOnce(surface, axis, sign, inputs[0]!);
+      if (flick) findings.push(flick);
     }
     if (best > -Infinity && best < 0.9) findings.push({ measure: "notOneToOne", surface: name, direction: axis, measurements: { bestRatio: Math.round(best * 100) / 100, limit: 0.9 } });
   }

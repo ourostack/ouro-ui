@@ -349,18 +349,20 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
     (viewport) => {
       const horizontal = side === "left" || side === "right";
       const sheet = () => viewport.querySelector<HTMLElement>('[data-ouro="sheet"]');
-      const settles = (popup: HTMLElement) => popup.getAnimations().filter((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "transform");
+      const settles = (popup: HTMLElement) => popup.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform");
       // Whether the press may still need measuring: it is inside the viewport, Base UI has not begun a drag, and the sheet is moving.
       let watching = false;
+      /** How far the sheet shows from where it rests. */
+      const fromRest = (popup: HTMLElement) => {
+        const style = getComputedStyle(popup);
+        return new DOMMatrixReadOnly(style.transform)[horizontal ? "m41" : "m42"] - (horizontal ? 0 : parseFloat(style.getPropertyValue("--drawer-snap-point-offset")));
+      };
       /** Writes how far the sheet is from rest. Returns whether to measure again on the next move. */
       const measure = () => {
         const popup = sheet();
         // Base UI turns the popup's transition off for as long as it drags it: the drag has begun.
         if (!popup || popup.style.transitionProperty === "none") return false;
-        const style = getComputedStyle(popup);
-        const live = new DOMMatrixReadOnly(style.transform);
-        const rest = horizontal ? 0 : parseFloat(style.getPropertyValue("--drawer-snap-point-offset"));
-        popup.style.setProperty("--ouro-sheet-grab", `${(horizontal ? live.m41 : live.m42) - rest}px`);
+        popup.style.setProperty("--ouro-sheet-grab", `${fromRest(popup)}px`);
         // A sheet that stands still is where this measured it for the rest of the press, so a
         // mouse that drags a slider or selects text inside it reads no style on its moves.
         return popup.getAnimations().length > 0;
@@ -368,12 +370,11 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
       // A press on a body that scrolls starts Base UI's drag only with the first move, so until then the settle runs on
       // under the finger: it is held where it shows, and goes on if the press lifts without a drag.
       let held: Animation[] = [];
-      // Where the finger was over its last 100 ms of moving, from the press on: Base UI marks the sheet as swiping a move or two
-      // in, too late for a quick flick's speed. Past the first move the sheet goes as far as the finger, and no style is read.
+      // Where the finger was on each move, from the press on, for its speed over its last 100 ms of moving: Base UI marks the sheet
+      // as swiping a move or two in, too late for a quick flick. Past the first move the sheet goes as far as the finger, and no
+      // style is read for it.
       let samples: { t: number; at: number }[] = [];
       let dragged: HTMLElement | null = null;
-      // Read once, when the finger lifts: where the sheet shows.
-      let position = 0;
       const onPointer = (event: PointerEvent) => {
         const lift = event.type === "pointerup" || event.type === "pointercancel";
         if (event.type === "pointerdown") {
@@ -392,33 +393,26 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         }
         const popup = dragged;
         if (!popup) return;
-        if (!lift) {
-          samples = [...samples.filter((each) => event.timeStamp - each.t <= 100), { t: event.timeStamp, at: horizontal ? event.clientX : event.clientY }];
-          return;
-        }
-        // A finger that stood still before it lifted lets go of a sheet at rest.
-        if (event.timeStamp - (samples.at(-1)?.t ?? 0) > 100) samples = [];
-        // A press that lifts without a drag (a tap) leaves nothing to settle, and the moves after it are no drag's.
-        if (popup.hasAttribute("data-swiping")) position = new DOMMatrixReadOnly(getComputedStyle(popup).transform)[horizontal ? "m41" : "m42"];
-        else dragged = null;
-      };
-      const observer = new MutationObserver(() => {
-        const popup = dragged;
-        if (!popup || popup.hasAttribute("data-swiping")) return;
+        if (!lift) return void samples.push({ t: event.timeStamp, at: horizontal ? event.clientX : event.clientY });
         dragged = null;
-        const [first, last] = [samples[0], samples.at(-1)];
-        const distance = (horizontal ? 0 : parseFloat(popup.style.getPropertyValue("--drawer-snap-point-offset")) || 0) - position;
-        if (!first || !last || last.t <= first.t || Math.abs(distance) < 1 || popup.hasAttribute("data-ending-style")) return;
-        const settle = carriedSettle((last.at - first.at) / (last.t - first.t), distance);
-        // Starts the settle, if the release has not read the layout yet, so it takes this timing. Reduced motion has no settle.
-        popup.getBoundingClientRect();
-        for (const animation of settles(popup)) animation.effect?.updateTiming(settle);
-      });
-      observer.observe(viewport, { subtree: true, attributes: true, attributeFilter: ["data-swiping"] });
+        const last = samples.at(-1);
+        const first = samples.find((each) => last!.t - each.t <= 100);
+        // A tap leaves nothing to settle, and a finger that stood still before it lifted lets go of a sheet at rest.
+        if (!last || last.t <= first!.t || event.timeStamp - last.t > 100 || !popup.hasAttribute("data-swiping")) return;
+        const position = fromRest(popup);
+        if (Math.abs(position) < 1) return;
+        const settle = carriedSettle((last.at - first!.at) / (last.t - first!.t), -position);
+        // Before the page draws the settle Base UI started as the drag ended: a sheet that is leaving keeps Base UI's timing.
+        requestAnimationFrame(() => {
+          if (popup.hasAttribute("data-ending-style")) return;
+          // Starts the settle, if the release has not read the layout yet, so it takes this timing. Reduced motion has no settle.
+          popup.getBoundingClientRect();
+          for (const animation of settles(popup)) animation.effect?.updateTiming(settle);
+        });
+      };
       const types = ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const;
       for (const type of types) addEventListener(type, onPointer, true);
       return () => {
-        observer.disconnect();
         for (const type of types) removeEventListener(type, onPointer, true);
       };
     },
