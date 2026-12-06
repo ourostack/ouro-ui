@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { alreadyFiled, guardComment, guardMarker, hasFiledCause, ISSUE_NUMBER, mentionsRun, postComment, readComments, verdict } from "./rerun-guard.mjs";
+import { alreadyFiled, API_RESERVE, guardComment, guardMarker, hasFiledCause, ISSUE_NUMBER, mentionsRun, postComment, readComments, verdict } from "./rerun-guard.mjs";
 
 test("mentionsRun finds the bare run id word-bounded, and inside its run URL, but not a longer number that contains it", () => {
   assert.ok(mentionsRun("run 45207607524 on b43be0ac8", "45207607524"));
@@ -81,4 +81,47 @@ test("readComments pages through every comment, and postComment sends the body a
   assert.deepEqual(JSON.parse(sent.body), { body: "hello" });
 
   await assert.rejects(postComment({ fetch: async () => ({ ok: false, status: 403, text: async () => "no" }), repository: "o/r", token: "t", issue: ISSUE_NUMBER, body: "x" }), /403/);
+});
+
+test("readComments narrows to the run's lifetime, stops at its start, and leaves the Release reserve untouched", async () => {
+  const since = "2026-12-01T10:00:00Z";
+  const until = "2026-12-01T10:05:00Z";
+  const calls = [];
+  let requests = 0;
+  const bodies = await readComments({
+    fetch: async (url) => {
+      calls.push(new URL(url));
+      return {
+        ok: true,
+        headers: { get: () => "700" },
+        json: async () => [
+          { body: "older comment edited during this run", created_at: "2026-11-30T10:00:00Z" },
+          { body: "**Signature:** run 9", created_at: since },
+          { body: "comment after the rerun started", created_at: "2026-12-01T10:05:01Z" },
+          { body: "later comment", created_at: "2026-12-01T10:06:00Z" },
+        ],
+      };
+    },
+    repository: "o/r",
+    issue: ISSUE_NUMBER,
+    since,
+    until,
+    onRequest: () => { requests += 1; },
+  });
+  assert.deepEqual(bodies, ["**Signature:** run 9"]);
+  assert.equal(requests, 1);
+  assert.equal(calls.length, 1, "the newer comment ends the oldest-first read without another page");
+  assert.equal(calls[0].searchParams.get("since"), since);
+  assert.equal(calls[0].searchParams.get("sort"), "created");
+  assert.equal(calls[0].searchParams.get("direction"), "asc");
+  assert.equal(API_RESERVE, 500);
+
+  await assert.rejects(
+    readComments({
+      fetch: async () => ({ ok: true, headers: { get: () => String(API_RESERVE) }, json: async () => [] }),
+      repository: "o/r",
+      issue: ISSUE_NUMBER,
+    }),
+    /reserving 500/,
+  );
 });

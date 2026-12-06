@@ -153,7 +153,7 @@ const step = (name) => {
 test("release.yml checks the changes against the last release before it pushes anything, and prints them in the notes", () => {
   const check = step("Check the changes");
   assert.ok(check.start < step("Push the release branch").start);
-  assert.match(check.body, /last=\$\(gh release view --json tagName --jq \.tagName/);
+  assert.match(check.body, /last=\$\(node scripts\/release-api\.mjs release view --json tagName --jq \.tagName/);
   assert.match(check.body, /git fetch --quiet --no-tags --depth=1 origin "refs\/tags\/\$last:refs\/tags\/\$last"\n\s*node scripts\/changes\.mjs check changes --since "\$last"/);
   // The release commit, and so the tag, holds the assembled CHANGES.md; the notes print it.
   // (scripts/release-commit.sh writes the release commit's files.)
@@ -177,7 +177,7 @@ test("release.yml deletes an orphan tag itself, and only when GitHub says its re
   const check = step("Check the version, the tag and main's CI");
   const cleanup = step("Clean up after a failure");
   for (const body of [check.body, cleanup.body]) {
-    assert.match(body, /out=\$\(gh release view "\$TAG" --json tagName 2>&1\)/);
+    assert.match(body, /out=\$\(node scripts\/release-api\.mjs release view "\$TAG" --json tagName 2>&1\)/);
     assert.match(body, /echo "::error::Could not check the release for \$TAG: \$out"/);
     assert.match(body, /git push origin ":refs\/tags\/\$TAG"/);
     assert.doesNotMatch(body, /::error::Tag \$TAG/);

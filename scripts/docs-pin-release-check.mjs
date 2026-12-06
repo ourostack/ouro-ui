@@ -3,17 +3,15 @@
 // given two different ways: the release genuinely does not exist (gh prints "release not found"), or GitHub's API
 // had a hiccup (a 5xx, an installation rate limit, a token blip) that says nothing about whether the release is
 // published. Treating the second as the first failed run 45318383848 on v1.3.505, a release published all along
-// (ourostack/ouro-ui#2469). This follows release.yml's "Check the version, the tag and main's CI" (which also greps
-// for "release not found" before trusting any other gh error) and the parity lane's retry
-// (scripts/parity-matrix.mjs, ourostack/ouro-ui#3339): retry an API error twice with backoff, logging each try, and
-// fail an API error as itself rather than as "not published".
+// (ourostack/ouro-ui#2469). Explicit rate limits wait for the core reset in scripts/release-api.mjs; other API
+// errors retry twice with backoff, and fail as themselves rather than as "not published".
 //
 //   node scripts/docs-pin-release-check.mjs <tag>
-//       in GitHub Actions: GH_TOKEN, read from the environment by gh itself. Exits 0 when the tag is a published
+//       in GitHub Actions: RELEASE_API_TOKEN or GH_TOKEN. Exits 0 when the tag is a published
 //       release, 1 otherwise, with ::error:: naming why.
-import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { runReleaseApi } from "./release-api.mjs";
 
 /**
  * How long to wait before each retry of a GitHub API error: 5s, then 20s. Three attempts total, so a hiccup that
@@ -52,19 +50,8 @@ export async function checkRelease(run, tag, { retryDelaysMs = RETRY_DELAYS_MS, 
   }
 }
 
-/** `gh release view <tag> --json tagName`, throwing an Error with gh's combined stdout and stderr on failure. */
-export function ghReleaseView(tag) {
-  try {
-    execFileSync("gh", ["release", "view", tag, "--json", "tagName"], { stdio: ["ignore", "pipe", "pipe"] });
-  } catch (error) {
-    const output = [error.stdout, error.stderr]
-      .filter(Boolean)
-      .map((buf) => buf.toString().trim())
-      .filter(Boolean)
-      .join("\n");
-    throw new Error(output || error.message, { cause: error });
-  }
-}
+/** `gh release view <tag> --json tagName`, with explicit rate limits held until the core reset. */
+export const ghReleaseView = (tag) => runReleaseApi(["release", "view", tag, "--json", "tagName"]);
 
 async function main() {
   const [tag] = process.argv.slice(2);

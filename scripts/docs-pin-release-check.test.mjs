@@ -40,7 +40,7 @@ test("an API error (a 5xx, a rate limit, a token blip) clears on retry, after on
   assert.match(logs[0], /attempt 1 of 3.*HTTP 500.*Retrying in 5s/s);
 });
 
-test("a persistent API error exhausts the retries (5s then 20s) and fails as itself, naming gh's error", async () => {
+test("a persistent non-rate-limit API error exhausts the retries (5s then 20s) and fails as itself, naming gh's error", async () => {
   let calls = 0;
   const waits = [];
   const logs = [];
@@ -48,12 +48,12 @@ test("a persistent API error exhausts the retries (5s then 20s) and fails as its
     checkRelease(
       async () => {
         calls += 1;
-        throw new Error("HTTP 403: API rate limit exceeded for installation ID 123.");
+        throw new Error("HTTP 500: Internal Server Error");
       },
       "v1.3.505",
       { wait: async (ms) => waits.push(ms), log: (message) => logs.push(message) },
     ),
-    (error) => error instanceof ApiError && /Could not check whether v1\.3\.505 is a published release.*API rate limit exceeded/s.test(error.message),
+    (error) => error instanceof ApiError && /Could not check whether v1\.3\.505 is a published release.*Internal Server Error/s.test(error.message),
   );
   assert.equal(calls, RETRY_DELAYS_MS.length + 1, "the initial try plus every retry, then it gives up");
   assert.deepEqual(waits, RETRY_DELAYS_MS);

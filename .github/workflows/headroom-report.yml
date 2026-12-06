@@ -1,8 +1,8 @@
 name: Headroom report
 # A browser test over half its timeout fails a pull request (scripts/headroom-reporter.mts), but on a push to main, in the
 # merge queue and on a schedule it only annotates the run, since a loaded shard makes a near-budget test slow for reasons
-# the change did not add. After each such CI run this reads the breaches the shards uploaded (the artifacts
-# headroom-browser-<shard>) and opens or comments on one issue, "Headroom breaches on main", with the list. Main stays green:
+# the change did not add. CI consolidates every shard artifact into one artifact without flattening
+# its shard paths; after each such run this downloads it once and opens or comments on one issue, "Headroom breaches on main". Main stays green:
 # the fix is a faster test, or a named exemption in .github/headroom.json.
 on:
   workflow_run:
@@ -32,8 +32,22 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
-          gh run download "$RUN_ID" --pattern 'headroom-browser-*' --dir .tmp/headroom || true
-          list=$(cat .tmp/headroom/*/breaches.txt 2>/dev/null | sort -u | sed 's/^/- /' || true)
+          if ! remaining=$(gh api rate_limit --jq '.resources.core.remaining') || ! [[ "$remaining" =~ ^[0-9]+$ ]]; then
+            echo "::notice::Headroom report skipped because the shared API budget could not be read; preserving capacity for Release."
+            echo "Headroom artifact-download command invocations: 0 (skipped before download)." >> "$GITHUB_STEP_SUMMARY"
+            echo "list=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$remaining" -le 503 ]; then
+            echo "::notice::Headroom report skipped with $remaining shared API requests remaining; preserving 500 for required checks and Release."
+            echo "Headroom artifact-download command invocations: 0 (skipped before download)." >> "$GITHUB_STEP_SUMMARY"
+            echo "list=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p .tmp/headroom
+          gh run download "$RUN_ID" --name headroom-report --dir .tmp/headroom || true
+          echo "Headroom artifact-download command invocations: 1." >> "$GITHUB_STEP_SUMMARY"
+          list=$(find .tmp/headroom -type f -name breaches.txt -print0 | xargs -0r cat | sort -u | sed 's/^/- /' || true)
           {
             echo "list<<HEADROOM_LIST_EOF"
             echo "$list"
@@ -46,6 +60,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           LIST: ${{ steps.breaches.outputs.list }}
           RUN: ${{ github.event.workflow_run.html_url }}
+          API_COUNT_LABEL: Headroom issue report
         run: |
           scripts/scheduled-failure.sh "$RUN" "Headroom breaches on main" "Browser tests ran over half their timeout:
           $LIST

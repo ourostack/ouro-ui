@@ -63,12 +63,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+      - id: release-app
+        name: Sign in as the Ouro Current app for release API calls, if installed
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
+          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          permission-contents: write
       - id: check
         name: Check the version, the tag and main's CI
+        env:
+          RELEASE_API_TOKEN: ${{ steps.release-app.outputs.token }}
+          QUARANTINE_ATTEMPTS_FILE: ${{ runner.temp }}/quarantine-attempts.tsv
         run: |
+          : > "$QUARANTINE_ATTEMPTS_FILE"
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be x.y.z, without the v"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            if out=$(gh release view "$TAG" --json tagName 2>&1); then
+            if out=$(node scripts/release-api.mjs release view "$TAG" --json tagName 2>&1); then
               echo "::notice::$TAG is already released. Nothing to do."
               # The finish job reads this: a rerun for a released version pushed no tag of its own.
               echo "new=false" >> "$GITHUB_OUTPUT"
@@ -123,13 +135,13 @@ jobs:
           fi
           # A failed check is retried once when a quarantined test, and only a quarantined test,
           # explains it (scripts/quarantine.mjs retry, which says why when it does not retry);
-          # required-ci.sh then waits for any retry and judges the runs again.
+          # required-ci.sh waits for each accepted retry's expected attempt, then judges the runs again.
           # shellcheck disable=SC2086 # one argument per run
           if ! scripts/required-ci.sh $runs; then
             # shellcheck disable=SC2086 # one argument per run
             node scripts/quarantine.mjs retry $runs || exit 1
             # shellcheck disable=SC2086 # one argument per run
-            scripts/required-ci.sh $runs || { echo "::error::CI on main ($sha) did not pass the checks main's rules require"; exit 1; }
+            scripts/required-ci.sh --attempts "$QUARANTINE_ATTEMPTS_FILE" $runs || { echo "::error::CI on main ($sha) did not pass the checks main's rules require"; exit 1; }
           fi
           # install-github, the install a user runs today (`shadcn add` at the newest release tag), runs only in main's
           # own CI run (a push, or a dispatch on main), and the rules cannot require it: the queue's
@@ -180,10 +192,12 @@ jobs:
         run: pnpm i --frozen-lockfile
       - if: steps.check.outputs.new == 'true'
         name: Check the changes
+        env:
+          RELEASE_API_TOKEN: ${{ steps.release-app.outputs.token }}
         run: |
           # Against the fragments at the newest release's tag, which that release or an earlier one
           # published (its notes alone hold only its own lines); against nothing before the first release.
-          last=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          last=$(node scripts/release-api.mjs release view --json tagName --jq .tagName 2>/dev/null || true)
           if [ -n "$last" ]; then
             git fetch --quiet --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"
             node scripts/changes.mjs check changes --since "$last"
@@ -252,6 +266,8 @@ jobs:
           node scripts/public-registry.mjs verify-build "$RUNNER_TEMP/ns" HEAD
       - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
         name: Tag and publish the release
+        env:
+          RELEASE_API_TOKEN: ${{ steps.release-app.outputs.token }}
         run: |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":
           # without them nothing is tagged.
@@ -307,16 +323,18 @@ jobs:
           fi
           git tag "$TAG"
           git push origin "$TAG"
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          node scripts/release-api.mjs release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           git push origin --delete "$BRANCH"
       # Also when the job is cancelled, a timeout included.
       - if: (failure() || cancelled()) && steps.check.outputs.new == 'true'
         name: Clean up after a failure
+        env:
+          RELEASE_API_TOKEN: ${{ steps.release-app.outputs.token }}
         run: |
           git push origin --delete "$BRANCH" || true
           # This run pushed the tag (new=true): when its release was not created, the tag goes too,
           # so the next run starts clean.
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null && ! out=$(gh release view "$TAG" --json tagName 2>&1); then
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null && ! out=$(node scripts/release-api.mjs release view "$TAG" --json tagName 2>&1); then
             if grep -q 'release not found' <<<"$out"; then
               echo "::warning::Tag $TAG was pushed but the release was not created, so the tag is deleted."
               git push origin ":refs/tags/$TAG"
@@ -341,6 +359,14 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - id: release-app
+        name: Sign in as the Ouro Current app for the release lookup, if installed
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
+          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          permission-contents: read
       - id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         continue-on-error: true
@@ -359,11 +385,12 @@ jobs:
       - name: Deploy Pages and check the namespace it serves
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_API_TOKEN: ${{ steps.release-app.outputs.token }}
         run: |
           # Pages follows CI on a push to main, and no push happened here, so deploy it now.
           # Pages builds the @ouro namespace from GitHub's newest release, so only a successful Pages run created at or after this release's publish time can serve it: one from before is not the deploy, even for the same commit.
           head=$(git rev-parse HEAD)
-          published=$(gh release view "$TAG" --json publishedAt --jq .publishedAt)
+          published=$(node scripts/release-api.mjs release view "$TAG" --json publishedAt --jq .publishedAt)
           done_run=$(gh run list --workflow pages.yml --commit "$head" --status success --created ">=$published" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
           if [ "$done_run" != 0 ]; then
             echo "::notice::Pages run $done_run started after $TAG was published, so no new Pages run is dispatched."
@@ -518,6 +545,18 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - id: release-app
+        name: Sign in as the Ouro Current app for release uploads, if installed
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
+          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          permission-contents: write
       - name: Fetch the tag's registry.json
         run: |
           gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/registry.json?ref=$TAG" > registry.json
@@ -526,5 +565,7 @@ jobs:
         with:
           subject-path: registry.json
       - name: Attach it to the release
+        env:
+          RELEASE_API_TOKEN: ${{ steps.release-app.outputs.token }}
         run: |
-          gh release upload "$TAG" registry.json --clobber
+          node scripts/release-api.mjs release upload "$TAG" registry.json --clobber
