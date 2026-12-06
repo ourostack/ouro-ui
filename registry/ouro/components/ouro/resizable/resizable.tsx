@@ -171,8 +171,8 @@ export function ResizableGroupFrame({
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: a panel kept when it need not be is released by its own effect as soon as no slide runs, so only the panel that hides while motion is allowed is held, and the slide tests prove that one
     setKept(askedNow.map((h, i) => h && asked[i] === false && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)));
   }
-  // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference
-  const release = useCallback((index: number) => setKept((now) => (now[index] ? now.map((k, i) => k && i !== index) : now)), []);
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing shows no difference
+  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   const panels: PanelLimits[] = panelElements.map(({ props }, index) => ({
     defaultSize: props.defaultSize,
     minSize: props.minSize ?? 10,
