@@ -817,7 +817,7 @@ describe("ConversationList sections", () => {
     await userEvent.click(recent);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
     expect(recent.hasAttribute("aria-controls")).toBe(false);
-    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(2);
+    await expect.poll(() => [...host.querySelectorAll('[data-ouro-part="row"]')].filter((row) => !row.closest("[hidden]")).length).toBe(2);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", false);
     await userEvent.click(recent);
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(4);
@@ -1401,12 +1401,44 @@ describe("ConversationList section menu", () => {
     await expect.poll(() => document.activeElement).toBe(more.previousElementSibling);
   });
 
+  it("eases a section's height instead of snapping the whole list when it closes", async () => {
+    await render(<ConversationList label="Chats" items={rows} sections={sections(() => {})} onSelect={() => {}} />);
+    const list = document.querySelector<HTMLElement>('[data-ouro="conversation-list"]')!;
+    const before = list.getBoundingClientRect().height;
+    await userEvent.click(headerOf("My team"));
+    const during = list.getBoundingClientRect().height;
+    expect(before - during).toBeLessThan(headerOf("My team").getBoundingClientRect().height * 3);
+    await expect.poll(() => list.getBoundingClientRect().height).toBeLessThan(before - 20);
+    expect(during).toBeGreaterThan(list.getBoundingClientRect().height);
+  });
+
+  it("skips a closed section's mounted rows with the arrow keys, Home and End, in the middle of the close and after it", async () => {
+    await render(<ConversationList label="Chats" items={rows} sections={sections(() => {})} onSelect={() => {}} />);
+    await userEvent.click(headerOf("My team"));
+    const focused = () => document.activeElement;
+    const walk = async () => {
+      await act(async () => headerOf("My team").focus());
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focused()).toBe(headerOf("Plain"));
+      await userEvent.keyboard("{ArrowUp}");
+      expect(focused()).toBe(headerOf("My team"));
+      await userEvent.keyboard("{End}");
+      expect(focused()?.textContent).toContain("Trail crew");
+      await userEvent.keyboard("{Home}");
+      expect(focused()).toBe(headerOf("My team"));
+    };
+    await walk();
+    await expect.poll(() => document.querySelector('[data-ouro-conversation-section="team"] [hidden]')).not.toBeNull();
+    await walk();
+    expect(document.querySelectorAll('[data-ouro-part="row"][aria-posinset]')).toHaveLength(0);
+  });
+
   it("still opens and closes the section on a press of its header, and opens a closed one with ArrowRight", async () => {
     await render(<ConversationList label="Chats" items={rows} sections={sections(() => {})} onSelect={() => {}} />);
     expect(page.getByRole("button", { name: /^Ana Lind/ }).query()).not.toBeNull();
     await userEvent.click(headerOf("My team"));
     expect(headerOf("My team").getAttribute("aria-expanded")).toBe("false");
-    expect(page.getByRole("button", { name: /^Ana Lind/ }).query()).toBeNull();
+    await expect.poll(() => page.getByRole("button", { name: /^Ana Lind/ }).query()).toBeNull();
     await act(async () => headerOf("My team").focus());
     await userEvent.keyboard("{ArrowRight}");
     expect(headerOf("My team").getAttribute("aria-expanded")).toBe("true");
