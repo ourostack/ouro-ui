@@ -61,6 +61,12 @@ describe("TreeRow", () => {
     expect(getComputedStyle(mainOf(host, "One")).backgroundColor).not.toBe(getComputedStyle(mainOf(host, "Two")).backgroundColor);
   });
 
+  it("takes an element as its name, and names the chevron from toggleLabel", async () => {
+    const host = await render(<TreeRow label={<i data-name="">Builds</i>} expanded={false} onToggle={() => {}} toggleLabel="Expand Builds" />);
+    expect(mainOf(host, "Builds").querySelector("[data-name]")).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Expand Builds"]')).not.toBeNull();
+  });
+
   it("opens and closes from the chevron, and from the whole row when nothing is chosen by it", async () => {
     const onToggle = vi.fn();
     const host = await render(<TreeRow label="Builds" expanded={false} onToggle={onToggle} toggleLabel="Expand Builds" />);

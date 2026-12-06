@@ -8,8 +8,8 @@ import { chevronClass, mainClass, ownLook, rootClass, rowClass } from "@/registr
 
 /** Props for {@link TreeRow}. */
 export interface TreeRowProps {
-  /** The row's name. */
-  label: string;
+  /** The row's name: text, or your own element when the name needs a hook or a mark. Give `toggleLabel` when it is not text. */
+  label: ReactNode;
   /** What draws before the name: an icon, or your own face (a team's picture). */
   face?: ReactNode;
   /** How many levels in, for a flat list of rows; each is 24px. Rows inside `children` need no depth. */
@@ -69,7 +69,7 @@ export function TreeRow(props: TreeRowProps): JSX.Element {
         {branch ? (
           <button
             type="button"
-            aria-label={toggleLabel ?? `${expanded ? "Collapse" : "Expand"} ${label}`}
+            aria-label={toggleLabel ?? `${expanded ? "Collapse" : "Expand"}${typeof label === "string" ? ` ${label}` : ""}`}
             aria-expanded={expanded}
             data-ouro-control="tree-row"
             data-ouro-part="chevron"
