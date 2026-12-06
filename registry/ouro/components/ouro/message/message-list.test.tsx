@@ -1889,6 +1889,30 @@ describe("MessageList", () => {
     expect(disconnectsAfterUnmount).toBeGreaterThan(disconnectsBeforeUnmount);
   });
 
+  it("disconnects the text-growth watcher from the message it leaves before observing the one it moves to, not watching both (ourostack/ouro-ui#5247)", async () => {
+    // rescopeTextGrowth must disconnect from its old target before observing the new one - skip that disconnect and
+    // the same observer instance accumulates targets, so a stale, already-retargeted-away message could still fire
+    // hold() for text changes nothing on screen still cares about.
+    const observeSpy = vi.spyOn(MutationObserver.prototype, "observe");
+    const disconnectSpy = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const items = history(20);
+    const { host, scroller } = await render(<Chat items={items} />);
+    await settle(scroller);
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const first = fakeSlot("zz-grow-1", "user", "Short");
+    await act(async () => void content.append(first));
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    const textGrowthCall = observeSpy.mock.calls.findIndex(([, options]) => (options as MutationObserverInit | undefined)?.characterData === true);
+    expect(textGrowthCall).toBeGreaterThanOrEqual(0);
+    const textGrowth = observeSpy.mock.instances[textGrowthCall];
+    const disconnectsAfterFirstScope = disconnectSpy.mock.instances.filter((instance) => instance === textGrowth).length;
+    const second = fakeSlot("zz-grow-2", "user", "Short");
+    await act(async () => void content.append(second));
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    const disconnectsAfterSecondScope = disconnectSpy.mock.instances.filter((instance) => instance === textGrowth).length;
+    expect(disconnectsAfterSecondScope).toBeGreaterThan(disconnectsAfterFirstScope);
+  });
+
   it("follows to the end when the reader's own message is nested inside a newly added node, not added on its own", async () => {
     // An app may add a wrapper around its own message (a group, a thread) rather than the message node itself: the
     // list must still find it by what the wrapper contains, not only by the exact node a mutation adds.
