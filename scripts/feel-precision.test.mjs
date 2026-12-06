@@ -673,8 +673,9 @@ test("focus ring drops: a ring that vanishes while focus stays is a drop, unless
   }
 });
 
-// Ouro's own spring, as the page runs it, and an item a pointer drags and lets go: it springs back, jumps back at once, or
-// jumps half the way back and springs the rest.
+// Ouro's own spring, as the page runs it, and an item a pointer drags and lets go: it springs back, jumps back at once,
+// jumps half the way back and springs the rest, snaps back in two frames, or eases back linearly over 100 ms. The last two
+// mark the item settling while they run, as Ouro's spring does.
 const springScript = `${ts.transpile(readFileSync(new URL("../registry/ouro/lib/ouro/spring.ts", import.meta.url), "utf8").replace(/^export .*$/gm, ""), { target: 99 })}\nwindow.spring = spring;`;
 const settlePage = `<style>:root { --ouro-duration-fast: 200ms; --ouro-ease-out: cubic-bezier(0.23, 1, 0.32, 1) } #item { position: absolute; left: 100px; top: 100px; width: 100px; height: 40px; }</style><div id="item"></div>
 <script>
@@ -687,6 +688,20 @@ const settlePage = `<style>:root { --ouro-duration-fast: 200ms; --ouro-ease-out:
   document.addEventListener("pointerup", () => {
     dragging = false;
     if (window.mode === "jump") return place(0);
+    if (window.mode === "snap" || window.mode === "linear") {
+      const from = window.offset;
+      const begun = performance.now();
+      let frames = 0;
+      item.setAttribute("data-ouro-settling", "");
+      const step = (now) => {
+        frames++;
+        const done = window.mode === "snap" ? frames / 2 : Math.min(1, (now - begun) / 100);
+        place(from * (1 - Math.min(1, done)));
+        if (done < 1) requestAnimationFrame(step);
+        else item.removeAttribute("data-ouro-settling");
+      };
+      return requestAnimationFrame(step);
+    }
     if (window.mode === "half") place(window.offset / 2);
     window.handle = spring({ from: window.offset, to: 0, element: item, onUpdate: place });
   });
@@ -790,6 +805,27 @@ test("settle jumps: a spring back after a drag is clean, and one that jumps back
       const half = await dragAndRelease(page, "half");
       assert.equal(half.measures.motionSettleJumps, 1, engine.name());
       assert.equal(half.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, "jumped 15.0px on the release, before any settle frame", engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: a snap back in two frames and a 100 ms linear ease back are findings, and Ouro's spring is not, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const snapped = await dragAndRelease(page, "snap");
+      assert.equal(snapped.measures.motionSettleJumps, 1, `${engine.name()} snap: ${JSON.stringify(snapped.motionDetails)}`);
+      // Its first half lands in the frame of the release or the one after, by which callback runs first: a jump either way.
+      assert.match(snapped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /with 15\.0px \(50%\) in one|jumped 15\.0px on the release/, engine.name());
+      const eased = await dragAndRelease(page, "linear");
+      assert.equal(eased.measures.motionSettleJumps, 1, `${engine.name()} linear: ${JSON.stringify(eased.motionDetails)}`);
+      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes/, engine.name());
+      const sprung = await dragAndRelease(page, "spring");
+      assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
       await page.close();
     } finally {
       await browser.close();

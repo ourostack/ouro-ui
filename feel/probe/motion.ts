@@ -1,3 +1,5 @@
+import { springAt } from "../../registry/ouro/lib/ouro/spring.ts";
+
 /** A motion finding contains no page text or user input. */
 export interface MotionDetail {
   measure: string;
@@ -17,8 +19,29 @@ export interface MotionOptions {
 
 /** A settle shorter than this, in px, is too small to judge; a step this large onto the release is a jump. */
 const SETTLE_MIN_PX = 4;
-/** One frame covering this share of a settle is a jump: Ouro's spring covers at most about 15% in a 60 Hz frame. */
-const SETTLE_JUMP_SHARE = 0.8;
+/** A 60 Hz frame, in ms: the frame the thresholds below are read at. */
+const SETTLE_FRAME_MS = 1000 / 60;
+/**
+ * How the stiffest settle Ouro ships moves, from `springAt` at its defaults (the shortest response any Ouro settle uses,
+ * critically damped), so the thresholds follow the spring if its defaults change: the largest share of a settle it covers
+ * in one 60 Hz frame, and how long it takes to cover 95% of it.
+ */
+const STIFFEST_SPRING = (() => {
+  const steps: number[] = [];
+  let previous = 1;
+  let at95 = Infinity;
+  for (let ms = SETTLE_FRAME_MS; ms < 5000; ms += SETTLE_FRAME_MS) {
+    const { value } = springAt(1, 0, 0, ms);
+    steps.push(previous - value);
+    previous = value;
+    if (at95 === Infinity && value <= 0.05) at95 = ms;
+  }
+  return { peakShare: Math.max(...steps) / (1 - previous), at95Ms: at95 };
+})();
+/** One frame covering this share of a settle is a jump: twice the stiffest Ouro spring's largest frame. */
+const SETTLE_JUMP_SHARE = 2 * STIFFEST_SPRING.peakShare;
+/** A settle that covers 95% of its distance in under this, in ms, hurried: half the time the stiffest Ouro spring takes. */
+const SETTLE_HURRY_MS = STIFFEST_SPRING.at95Ms / 2;
 /** A frame longer than this, in ms, could hold most of a real spring, so a jump in it is unmeasured. */
 const SETTLE_LONG_FRAME_MS = 50;
 
@@ -114,9 +137,25 @@ export function createMotionProbe(options: MotionOptions) {
     if (end === "still" && path >= SETTLE_MIN_PX) {
       const largest = settle.steps.reduce((best, step) => step.px > best.px ? step : best, settle.steps[0]!);
       const frames = settle.steps.filter((step) => step.px >= 0.01).length;
+      // How long the settle took to cover 95% of its distance, from its first moving frame.
+      let covered = 0;
+      let elapsed = 0;
+      let hurriedMs = Infinity;
+      for (const [index, step] of settle.steps.entries()) {
+        if (index > 0) elapsed += step.ms;
+        covered += step.px;
+        if (covered >= path * 0.95) {
+          hurriedMs = elapsed;
+          break;
+        }
+      }
+      const longFrame = settle.steps.some((step, index) => index > 0 && step.ms > SETTLE_LONG_FRAME_MS);
       if (largest.px / path >= SETTLE_JUMP_SHARE) {
         if (largest.ms > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance in a ${Math.round(largest.ms)}ms frame, which could hold most of a real spring`;
         else notes.push(`settled ${path.toFixed(1)}px with ${largest.px.toFixed(1)}px (${Math.round((largest.px / path) * 100)}%) in one ${largest.release ? "step onto the release" : `${Math.round(largest.ms)}ms frame`}, over ${frames} moving step${frames === 1 ? "" : "s"}`);
+      } else if (hurriedMs < SETTLE_HURRY_MS) {
+        if (longFrame) unmeasured.motionSettleJumps ??= `a settle covered 95% of its distance across a frame over ${SETTLE_LONG_FRAME_MS}ms, which could hide a real spring's time`;
+        else notes.push(`settled ${path.toFixed(1)}px, 95% of it in ${Math.round(hurriedMs)}ms, under the ${Math.round(SETTLE_HURRY_MS)}ms a settle as quick as Ouro's stiffest spring takes`);
       }
     } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= "a settle was still moving when the watch stopped";
     if (notes.length) add("motionSettleJumps", element, notes.join("; "));
