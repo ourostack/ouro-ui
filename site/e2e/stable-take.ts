@@ -63,3 +63,13 @@ export function instability(first: Picture | null, second: Picture | null, where
   const same = first.width === second.width && first.height === second.height && first.data.length === second.data.length && first.data.every((value, i) => Math.abs(value - second.data[i]!) <= NOISE);
   return same ? null : `${where.signature} on ${where.page} in ${where.state}: two takes of its picture differ, so the state is not stable`;
 }
+
+/**
+ * The browser options the sweeps run with, so a picture depends only on the page. WebKit on Linux draws with Skia on the
+ * GPU by default (Mesa's llvmpipe on a runner without one), and there it rasterizes the same filled path two ways from one
+ * paint to the next: an avatar's presence dot on /nautilus/ came out with one of two outlines whatever its state, so two
+ * takes of a steady hover disagreed. Skia's CPU rasterizer draws it the same way every time (#5453). Other browsers ignore it.
+ */
+export const steadyRaster = {
+  launchOptions: { env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)), WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" } },
+};

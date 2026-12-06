@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { describe, LOOK_SELECTOR, Looks, picture, pictureBatch, quiet, routeGuard, routes, settled } from "./looks";
+import { steadyRaster } from "./stable-take";
 
 // A component looks the same wherever it appears. Every page of the build is opened, in each colour mode, in
 // each engine; every Ouro element is keyed by its item, part, element, variant and state, and what makes up
@@ -13,6 +14,7 @@ import { describe, LOOK_SELECTOR, Looks, picture, pictureBatch, quiet, routeGuar
 const LOOKS_DIR = ".tmp/looks";
 
 export function samenessSweep(mode: "light" | "dark", engine: "chromium" | "webkit", part = 1, parts = 1) {
+  test.use(steadyRaster);
   test(`one look per component on every page, ${mode}, ${engine}${parts > 1 ? `, part ${part} of ${parts}` : ""}`, async ({ page, context, browserName }) => {
     test.skip(browserName !== engine, `${engine} only`);
     test.setTimeout(900_000);
