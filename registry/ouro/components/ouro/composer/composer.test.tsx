@@ -1514,6 +1514,31 @@ describe("Composer expanded motion", () => {
     }
   });
 
+  it("keeps its resting top margin on every frame of a move when motion is reduced", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const resting = getComputedStyle(frame).marginBlockStart;
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      for (const direction of ["expand", "collapse"]) {
+        expect(direction).toBeTruthy();
+        const margins: string[] = [];
+        let sampling = true;
+        const loop = () => {
+          margins.push(getComputedStyle(frame).marginBlockStart);
+          if (sampling) requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+        await userEvent.click(expandButton()!);
+        await expect.poll(() => margins.length).toBeGreaterThan(8);
+        sampling = false;
+        expect(new Set(margins)).toEqual(new Set([resting]));
+      }
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   it("tells the surroundings the heights it moves between, and when it has stopped", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
     const moves: ComposerMove[] = [];
