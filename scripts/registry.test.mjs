@@ -994,7 +994,13 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
       await layout.ready();
       await ouroFeel.painted();
       await ouroFeel.painted();
-      return { version: ouroFeel.version, chrome, layout: layout.stop(), leaked: "JUMP_PX" in globalThis };
+      const layoutResult = layout.stop();
+      ouroFeel.watchMotion({ case: "shipped-motion" });
+      globalThis.document.querySelector("#list").animate({ opacity: [1, 0] }, 1000);
+      await ouroFeel.painted();
+      await ouroFeel.painted();
+      const motion = ouroFeel.stopMotion(true);
+      return { version: ouroFeel.version, chrome, layout: layoutResult, motion, leaked: "JUMP_PX" in globalThis };
     });
     assert.equal(result.version, 1);
     assert.ok(result.chrome.measures.frames >= 1);
@@ -1006,6 +1012,8 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
     assert.ok(result.layout.measures.bootGeometryJumps >= 0);
     assert.ok(result.layout.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
+    assert.equal(result.motion.case, "shipped-motion");
+    assert.equal(result.motion.measures.motionProperties, 0);
     assert.equal(result.leaked, false, "the probe's names stay out of the page's");
   } finally {
     await browser.close();
