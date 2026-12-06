@@ -400,15 +400,21 @@ function useCarriedRelease(side: SheetSide): (viewport: HTMLDivElement) => () =>
       let dragged: HTMLElement | null = null;
       // The settle's length, read while the drag runs: the side's own duration, or the theme's sheet duration.
       let duration = 0;
+      // From the press on: Base UI marks the sheet as swiping a move or two in, too late for a quick flick's speed.
       const sample = (event: PointerEvent) => {
-        const popup = viewport.querySelector<HTMLElement>('[data-ouro="sheet"]');
-        if (!popup?.hasAttribute("data-swiping")) return;
-        dragged = popup;
+        if (event.type === "pointerdown") {
+          samples = [];
+          dragged = viewport.contains(event.target as Node) ? viewport.querySelector<HTMLElement>('[data-ouro="sheet"]') : null;
+        }
+        const popup = dragged;
+        if (!popup) return;
         const style = getComputedStyle(popup);
         const live = new DOMMatrixReadOnly(style.transform);
         const time = (style.getPropertyValue("--ouro-sheet-duration") || style.getPropertyValue("--ouro-duration-sheet")).trim();
         duration = time.endsWith("ms") ? parseFloat(time) : parseFloat(time) * 1000;
         samples = [...samples.filter((each) => event.timeStamp - each.t <= 100), { t: event.timeStamp, at: horizontal ? live.m41 : live.m42 }];
+        // A press that lifts without a drag (a tap) leaves nothing to settle, and the moves after it are no drag's.
+        if (event.type === "pointerup" && !popup.hasAttribute("data-swiping")) dragged = null;
       };
       const clear = (popup: HTMLElement) => popup.style.removeProperty("--ouro-sheet-ease");
       const observer = new MutationObserver(() => {
@@ -438,10 +444,12 @@ function useCarriedRelease(side: SheetSide): (viewport: HTMLDivElement) => () =>
         popup.addEventListener("transitioncancel", done);
       });
       observer.observe(viewport, { subtree: true, attributes: true, attributeFilter: ["data-swiping", "data-ending-style"] });
+      addEventListener("pointerdown", sample, true);
       addEventListener("pointermove", sample, true);
       addEventListener("pointerup", sample, true);
       return () => {
         observer.disconnect();
+        removeEventListener("pointerdown", sample, true);
         removeEventListener("pointermove", sample, true);
         removeEventListener("pointerup", sample, true);
       };
