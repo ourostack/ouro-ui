@@ -881,6 +881,12 @@ describe("close control", () => {
     await expect.poll(() => popup()).toBeNull();
   });
 
+  it.each([["left", "0.2s"], ["right", "0.2s"], ["bottom", "0.5s"], ["top", "0.5s"]] as const)("slides in from the %s over %s: a side sheet takes the column motion, a bottom or top sheet the sheet's", async (side, duration) => {
+    await render(<Sheet title="Filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
+    await settled();
+    expect(ms(getComputedStyle(popup()!).transitionDuration.split(",")[0]!)).toBe(ms(duration));
+  });
+
   it.each(["bottom", "top", "left", "right"] as const)("puts the Close button level with the title from the %s, and at the top corner with the title hidden", async (side) => {
     const { rerender } = await render(<Sheet title="Filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
     await settled();

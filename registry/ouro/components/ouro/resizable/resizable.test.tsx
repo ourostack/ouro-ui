@@ -408,17 +408,26 @@ describe("Resizable handle (window splitter)", () => {
     await expect.poll(() => rtl.handles[0]!.getAttribute("aria-valuenow")).toBe("40");
   });
 
-  it("marks the group while a drag is in progress, so text is not selected", async () => {
+  it("selects no text while a drag is in progress, without setting user-select on the group", async () => {
     const screen = await render(<Editor />);
     const handle = screen.handles[0]!;
     const rect = handle.getBoundingClientRect();
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
+    const words = document.createElement("p");
+    words.textContent = "Some words to select";
+    document.body.append(words);
+    window.getSelection()!.selectAllChildren(words);
+    expect(window.getSelection()!.toString()).not.toBe("");
     await commands.drag({ from: [x, y], to: [x + 20, y], steps: 4, durationMs: 80, hold: true });
     expect(screen.group.hasAttribute("data-ouro-resizing")).toBe(true);
-    expect(getComputedStyle(screen.group).userSelect).toBe("none");
+    expect(window.getSelection()!.toString()).toBe("");
+    expect(getComputedStyle(screen.group).userSelect).not.toBe("none");
+    expect(words.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))).toBe(false);
     await commands.pointerPress({ action: "up" });
     await expect.poll(() => screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
+    expect(words.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))).toBe(true);
+    words.remove();
   });
 
   it("stretches the handle with resistance past the end of its range, and springs it back on release", async () => {
