@@ -155,6 +155,14 @@ export interface ComposerOwnProps {
   sendLabel?: string | undefined;
   /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
   showSendLabel?: boolean | undefined;
+  /** The send button's icon, for a box whose button doesn't send a new message (an edit's Save takes a check mark). @default a paper plane */
+  sendIcon?: ReactNode | undefined;
+  /** An answer is streaming: the button becomes Stop, enabled, and a press calls this. Enter still sends the next message. */
+  onStop?: (() => void) | undefined;
+  /** The Stop button's name, which its tooltip shows too. @default "Stop" */
+  stopLabel?: string | undefined;
+  /** The `aria-keyshortcuts` value of the Stop button, for a key the caller binds to the same stop. */
+  stopKeys?: string | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
@@ -550,6 +558,14 @@ function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
 }
 
 /** A paper plane. */
+function StopIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="size-ouro-5 shrink-0">
+      <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
+    </svg>
+  );
+}
+
 function SendIcon(): JSX.Element {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" className="size-ouro-5 shrink-0 rtl:-scale-x-100">
@@ -909,6 +925,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
     showSendLabel = false,
+    sendIcon,
+    onStop,
+    stopLabel = "Stop",
+    stopKeys,
     sending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
@@ -1338,7 +1358,29 @@ export function Composer(props: ComposerProps): JSX.Element {
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
   return (
-    <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("box-border flex min-w-0 flex-col gap-2", className)}>
+    <div
+      data-ouro="composer"
+      data-expanded={expanded ? "" : undefined}
+      data-sending={sending ? "" : undefined}
+      data-send-disabled={sendDisabledReason !== undefined ? "" : undefined}
+      className={cn("box-border flex min-w-0 flex-col gap-2", className)}
+      // A press anywhere in the composer that isn't on a control of its own (the editor, a button, the resize
+      // edge, a quote's link) still means "put the caret here", as a press on the text itself does — including a
+      // consumer's own padding added through `className`, since that padding sits in this same box. Neither this
+      // box nor the frame it wraps is itself focusable, so its own mousedown default action would otherwise blur
+      // whatever's focused and focus nothing: block that default, then focus the editor.
+      onMouseDown={(event) => {
+        const target = event.target as HTMLElement;
+        // A press in a portaled popup (an action's menu) reaches here through React but isn't in this box: focusing
+        // the editor would close the menu before its item's click.
+        if (!event.currentTarget.contains(target)) return;
+        // Only a control inside this box counts: a scrolling panel around the composer is a control too, and must not swallow the press.
+        const control = target.closest("textarea, [data-ouro-composer-editor], button, a, [role=button], [role=menuitem], [data-ouro-control]");
+        if (control && event.currentTarget.contains(control)) return;
+        event.preventDefault();
+        frameRef.current?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")?.focus();
+      }}
+    >
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
         {context && (
@@ -1377,7 +1419,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           data-ouro-composer-body=""
           className={cn(
             "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
-            (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
+            actions && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
@@ -1447,7 +1489,8 @@ export function Composer(props: ComposerProps): JSX.Element {
             className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
           />
           )}
-          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad)">
+          {/* min-w-0 + shrink let this row compress (so a labelled action, like the model picker, can truncate) instead of overflowing past the frame when the composer is narrow; each child's own min-content width still floors how far it shrinks. */}
+          <div className="ms-auto flex min-w-0 shrink items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad)">
             {canExpand && (
               <Tooltip
                 content={
@@ -1477,30 +1520,27 @@ export function Composer(props: ComposerProps): JSX.Element {
             )}
             {actions}
             {(() => {
+              const askFirst = !(onStop || ready || sending) && !disabled && sendDisabledReason === undefined;
               const sendButton = (
                 <Button
                   data-ouro-control="composer"
-                  data-ouro-part="send"
+                  data-ouro-part={onStop ? "stop" : "send"}
                   size={actions || showSendLabel ? "md" : "sm"}
-                  variant={showSendLabel ? undefined : "plain"}
-                  aria-label={sendLabel}
+                  variant={showSendLabel && !onStop ? "solid" : "plain"}
+                  aria-label={onStop ? stopLabel : sendLabel}
+                  {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
                   aria-describedby={notes[0]}
-                  disabled={!ready && !sending}
-                  loading={sending}
+                  {...(onStop || ready || sending ? {} : askFirst ? { disabledReason: "Write a message first" } : { disabled: true })}
+                  loading={onStop ? false : sending}
                   loadingLabel={sendingLabel}
-                  onClick={send}
+                  onClick={onStop ?? send}
                 >
-                  {showSendLabel ? (
-                    <>
-                      <SendIcon />
-                      {sendLabel}
-                    </>
-                  ) : (
-                    <SendIcon />
-                  )}
+                  {onStop ? <StopIcon /> : sendIcon ?? <SendIcon />}
+                  {showSendLabel && !onStop ? sendLabel : null}
                 </Button>
               );
-              return showSendLabel ? sendButton : <Tooltip content={sendLabel}>{sendButton}</Tooltip>;
+              // An empty Send says why through its own tooltip; a second "Send" one over it would overlap.
+              return (showSendLabel && !onStop) || askFirst ? sendButton : <Tooltip content={onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
             })()}
           </div>
         </div>
