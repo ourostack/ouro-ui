@@ -53,12 +53,22 @@ afterEach(async () => {
 describe("ConversationList", () => {
   it("holds every row to the pitch lines names, a row with no preview centred in it", async () => {
     const view = await render(<ConversationList label="Chats" lines="three-line" items={[items[0]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
-    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([76, 76]);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([80, 80]);
+  });
+
+  it("holds a row with a context line and a preview to the same pitch as a bare row", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" items={[{ id: "full", title: "Noor Example", context: "mentioned you in Design reviews", preview: "Can you sign off on the mockups?", time: "1:02 PM", unread: true }, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([80, 80]);
+  });
+
+  it("holds a row with a preview to the two-line pitch", async () => {
+    const view = await render(<ConversationList label="Chats" lines="two-line" items={[items[1]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([58, 58]);
   });
 
   it("keeps a compact list's rows short whatever lines says", async () => {
     const view = await render(<ConversationList label="Chats" density="compact" lines="three-line" items={items} onSelect={() => {}} />);
-    expect(view.rows.every((row) => row.getBoundingClientRect().height < 76)).toBe(true);
+    expect(view.rows.every((row) => row.getBoundingClientRect().height < 80)).toBe(true);
   });
 
   it("marks a row with its conversation's id", async () => {
