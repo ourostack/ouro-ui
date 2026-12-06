@@ -98,7 +98,7 @@ const triggerClass =
   "rounded-ouro-control border border-solid [--ouro-bd:transparent] [--ouro-bg:transparent] bg-(--ouro-bg) state-layer " +
   "text-start text-sm leading-5 font-medium font-[inherit] whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid forced-colors:border-0 " +
+  "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   // Stryker disable next-line StringLiteral: a class string in a class position, which no test reads
   "not-data-disabled:not-active:pointer-fine:hover:[--ouro-state:var(--ouro-state-hover,8%)] not-data-disabled:active:[--ouro-state:var(--ouro-state-pressed,14%)] not-data-disabled:pointer-fine:hover:state-wash not-data-disabled:active:state-wash " +
   "data-popup-open:[--ouro-state:var(--ouro-state-pressed,14%)] data-popup-open:state-wash " +
@@ -122,11 +122,13 @@ const popupWidthClass = "w-[min(20rem,calc(100vw-1rem))] data-[ouro-presentation
 
 /**
  * A model's row: Select's option, with the name and its line stacked beside the check mark, and
- * the badge at the end.
+ * the badge at the end. At a compact `--spacing` a row stays at least 24px tall, a little taller
+ * than its check mark, as Button does.
  *
  * @internal
+ * @claim "At a compact `--spacing` a row stays at least 24px tall" test/conformance/density.test.tsx verify:testExists(test/conformance/density.test.tsx::density > $id keeps its icons' sizes at a compact --spacing, and a control a little taller than its icon) verify:fileLine(registry/ouro/theme/ouro-base.css, /--ouro-size-6:\s1\.5rem;/)
  */
-const optionClass = "grid-cols-[1rem_minmax(0,1fr)_auto] items-start";
+const optionClass = "grid-cols-[1rem_minmax(0,1fr)_auto] items-start pointer-fine:min-h-[max(calc(var(--spacing)*8),var(--ouro-size-6))]";
 
 /**
  * A row's name.
@@ -136,8 +138,10 @@ const optionClass = "grid-cols-[1rem_minmax(0,1fr)_auto] items-start";
 const optionNameClass = "block min-w-0 truncate font-medium";
 
 /**
- * A row's second line: its description, or the reason it can't be chosen.
+ * A row's second line: its description, or the reason it can't be chosen. Muted text on the
+ * highlighted row's accent mixes 20% toward the foreground, as on any muted surface.
  *
  * @internal
+ * @claim "mixes 20% toward the foreground" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /const optionNoteClass = .*var\(--muted-foreground\)_80%,var\(--foreground\)/)
  */
-const optionNoteClass = "block text-xs leading-4 text-muted-foreground";
+const optionNoteClass = "block text-xs leading-4 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";

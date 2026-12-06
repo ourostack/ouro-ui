@@ -159,7 +159,7 @@ const markInput = controlRef("model-picker", "hidden-input");
 /** A chevron pointing down, in the muted text color. */
 function ChevronIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={chevronClass}>
+    <svg data-slot="model-picker-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={chevronClass}>
       <path d="M4.5 6.5 8 10l3.5-3.5" />
     </svg>
   );
@@ -196,11 +196,11 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
       <BaseSelect.ItemIndicator data-slot="model-picker-check" className={cn(itemIndicatorClass, "h-5")}>
         <CheckIcon />
       </BaseSelect.ItemIndicator>
-      <span className="col-start-2 min-w-0">
+      <span data-slot="model-picker-text" className="col-start-2 min-w-0">
         <BaseSelect.ItemText data-slot="model-picker-name" className={optionNameClass}>
           {entry.name}
         </BaseSelect.ItemText>
-        {entry.note && <span className={optionNoteClass}>{entry.note}</span>}
+        {entry.note && <span data-slot="model-picker-description" className={optionNoteClass}>{entry.note}</span>}
       </span>
       {entry.badge && (
         <Badge variant="outline" className="col-start-3">
@@ -268,7 +268,7 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
             data-ouro-presentation={presentation}
           >
             <BaseSelect.Popup
-              data-slot="model-picker-list"
+              data-slot="model-picker-content"
               data-ouro="model-picker-popup"
               data-ouro-presentation={presentation}
               className={cn(popupClass, popupWidthClass)}
@@ -276,17 +276,17 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
               finalFocus={returnTo.finalFocus}
             >
               {sheet && (
-                <div aria-hidden="true" className={sheetTitleClass}>
+                <div data-slot="model-picker-title" aria-hidden="true" className={sheetTitleClass}>
                   {label}
                 </div>
               )}
-              <BaseSelect.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <BaseSelect.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {groups.map((group, index) =>
                   group.label === undefined ? (
                     group.rows.map(row)
                   ) : (
-                    <BaseSelect.Group key={`${index}:${group.label}`} className="block py-0.5">
-                      <BaseSelect.GroupLabel className={groupLabelClass}>{group.label}</BaseSelect.GroupLabel>
+                    <BaseSelect.Group key={`${index}:${group.label}`} data-slot="model-picker-group" className="block py-0.5">
+                      <BaseSelect.GroupLabel data-slot="model-picker-label" className={groupLabelClass}>{group.label}</BaseSelect.GroupLabel>
                       {group.rows.map(row)}
                     </BaseSelect.Group>
                   ),
@@ -453,7 +453,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         disabled={disabled}
         reason={reason}
         groups={modelGroups}
-        shown={<span className="min-w-0 truncate">{chosen?.name ?? label}</span>}
+        shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{chosen?.name ?? label}</span>}
         triggerRef={ref}
         returnTo={returnTo}
       />
@@ -468,7 +468,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           }}
           disabled={disabled || reason.off}
           groups={effortGroups}
-          shown={<span className="min-w-0 truncate">{effortShown?.name ?? effortLabel}</span>}
+          shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{effortShown?.name ?? effortLabel}</span>}
           returnTo={returnTo}
         />
       )}
