@@ -864,10 +864,13 @@ describe("dragging (Chromium)", () => {
 
   chromiumOnly("stays under the mouse when it is caught on its way back to rest, and follows from there", async () => {
     const sheet = await openUncontrolled();
-    // A long settle, stopped part-way: the sheet stands off its rest position, as it does for a moment after any release.
+    // A long settle, stopped part-way: the sheet stands off its rest position, as it does for a moment after any release. The
+    // mouse holds still before it lifts, so the settle is the theme's, from a standstill, not a release carried at its speed.
     document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
     try {
-      await dragSheet(100, { durationMs: 600, steps: 12 });
+      await dragSheet(100, { durationMs: 600, steps: 12, hold: true });
+      await new Promise((done) => setTimeout(done, 150));
+      await commands.pointerPress({ action: "up" });
       await expect.poll(() => getAnimations(sheet)).toBeGreaterThan(0);
       for (const animation of sheet.getAnimations()) animation.pause();
       const frozen = translation(sheet).y;
