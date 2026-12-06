@@ -174,7 +174,7 @@ it.each([true, false])("draws Ouro's scroll thumb beside the container while it 
   const { host, rerender } = await render(<Scroller lines={1} enabled={enabled} />);
   await frames();
   const thumb = () => host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]');
-  await expect.poll(() => thumb()?.hidden).toBe(true);
+  expect(thumb()!.hidden).toBe(true);
   await rerender(<Scroller lines={10} enabled={enabled} />);
   await expect.poll(() => thumb()!.hidden).toBe(false);
   await rerender(<p>Gone</p>);

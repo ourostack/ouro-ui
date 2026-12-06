@@ -27,8 +27,6 @@ async function scroller(content: { width: number; height: number }, style = "", 
   document.body.append(host);
   hosts.push(host);
   stops.push(drawScrollThumbs(element));
-  // The first draw waits for its code to load.
-  await expect.poll(() => host.querySelectorAll("[data-ouro-scroll-affordance]").length).toBe(2);
   await frame();
   const thumb = (axis: "x" | "y") => host.querySelector<HTMLElement>(`[data-ouro-scroll-affordance="${axis}"]`)!;
   return { host, element, inner, y: thumb("y"), x: thumb("x") };
@@ -37,27 +35,6 @@ async function scroller(content: { width: number; height: number }, style = "", 
 const box = (element: HTMLElement) => element.getBoundingClientRect();
 
 describe("drawScrollThumbs", () => {
-  // First in the file, while its module scope is fresh and the drawing code has not loaded yet.
-  it("draws nothing for a surface stopped before its code has loaded", async () => {
-    const host = document.createElement("div");
-    host.style.position = "relative";
-    const [early, late] = [0, 1].map(() => {
-      const element = document.createElement("div");
-      element.style.cssText = "height: 100px; overflow: auto";
-      element.innerHTML = "<div style='height: 400px'></div>";
-      host.append(element);
-      return element;
-    });
-    document.body.append(host);
-    hosts.push(host);
-    drawScrollThumbs(early!)();
-    stops.push(drawScrollThumbs(late!));
-    expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
-    await expect.poll(() => late!.nextElementSibling?.hasAttribute("data-ouro-scroll-affordance")).toBe(true);
-    expect(early!.nextElementSibling).toBe(late);
-    expect(host.querySelectorAll("[data-ouro-scroll-affordance]")).toHaveLength(2);
-  });
-
   it("shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll", async () => {
     const { element, y, x } = await scroller({ width: 800, height: 400 });
     expect(y.hidden).toBe(false);
@@ -207,7 +184,6 @@ describe("drawScrollThumbs", () => {
     hosts.push(outer);
     outer.scrollTop = 50;
     stops.push(drawScrollThumbs(element));
-    await expect.poll(() => outer.querySelector("[data-ouro-scroll-affordance]")).not.toBeNull();
     await frame();
     const y = outer.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
     expect(box(y).top).toBeCloseTo(box(element).top + 2, 0);
@@ -221,7 +197,6 @@ describe("drawScrollThumbs", () => {
     document.body.append(page);
     hosts.push(page);
     stops.push(drawScrollThumbs(free));
-    await expect.poll(() => page.querySelector("[data-ouro-scroll-affordance]")).not.toBeNull();
     await frame();
     const pageThumb = page.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
     expect(box(pageThumb).top).toBeCloseTo(box(free).top + 2, 0);
@@ -241,7 +216,6 @@ describe("scrollThumbsRef", () => {
     hosts.push(host);
     expect(scrollThumbsRef(null)).toBeUndefined();
     const stop = scrollThumbsRef(element)!;
-    await expect.poll(() => host.querySelector("[data-ouro-scroll-affordance]")).not.toBeNull();
     await frame();
     expect(host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!.hidden).toBe(false);
     stop();

@@ -739,7 +739,6 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-roving-row`,
 `lib-row-hover`,
 `lib-scroll-thumb`,
-`lib-scroll-thumb-draw`,
 `lib-server-element`,
 `lib-share`,
 `lib-size-observer`,
