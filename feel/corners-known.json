@@ -1,6 +1,32 @@
 {
   "reason": "the squircle fallback's corners that build-time CSS cannot draw as corner-shape does yet: capsules, a radius over half a non-square box, a translucent border's seam, glass inset highlights, components with their own ::before or ::after, and shadows that follow the holding circle",
   "issue": 4682,
+  "raised": [
+    {
+      "story": "read-receipt/InAChat",
+      "engine": "webkit",
+      "scale": 1,
+      "from": 1319,
+      "to": 1542,
+      "why": "whole-pixel message leading puts a bubble's bottom edge on a pixel boundary, so the fallback gap shows there; focus corners improved"
+    },
+    {
+      "story": "message/Agent",
+      "engine": "webkit",
+      "scale": 2,
+      "from": 2973,
+      "to": 2979,
+      "why": "the same bottom-edge gap; focus corners improved"
+    },
+    {
+      "story": "time-grid/BackgroundEvents",
+      "engine": "webkit",
+      "scale": 3,
+      "from": 36586,
+      "to": 36592,
+      "why": "the 3rd event's top-right corner gains 1 gap pixel in each of 6 states after whole-pixel event positions; inherent fallback shift (runs 47630168943 and 47621535815)"
+    }
+  ],
   "budgets": {
     "webkit": {
       "1": {
@@ -55,7 +81,7 @@
         "popover/AutoPresentation": 137,
         "preview-bar/InContext": 375,
         "queue-dock/InAConversation": 365,
-        "read-receipt/InAChat": 1319,
+        "read-receipt/InAChat": 1542,
         "ring-card/Answering": 361,
         "row/InContext": 575,
         "segmented-control/Glass": 1210,
@@ -123,7 +149,7 @@
         "link/Current": 19,
         "markdown/Playground": 200,
         "message-list/Actions": 9474,
-        "message/Agent": 2973,
+        "message/Agent": 2979,
         "native-select/Playground": 16,
         "navigation-rail/IconsOnly": 358,
         "otp-field/Playground": 986,

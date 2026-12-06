@@ -974,7 +974,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-[round(1.625em,1px)] [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1100,7 +1100,7 @@ export function Message(props: MessageProps): JSX.Element {
       hidden={!worded}
       style={surfaceColors}
       className={cn(
-        "relative box-border max-w-full min-w-0 leading-relaxed [overflow-wrap:anywhere]",
+        "relative box-border max-w-full min-w-0 leading-[round(1.625em,1px)] [overflow-wrap:anywhere]",
         richBlockGap,
         surface,
         marked ? "pb-6" : "has-[>[data-ouro=code-block]:last-child]:pb-3",
