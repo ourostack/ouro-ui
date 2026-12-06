@@ -583,7 +583,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                   <span className="h-lh w-0" />
                   {/* The dot is drawn, not text, so the row's visible text is its name's: axe's label-content-name-mismatch reads a text dot as a label the name lacks. */}
                   <span className="whitespace-nowrap before:me-[0.3em] before:[content:'·'/'']">
-                    <span className="sr-only">{" "}</span>
+                    <span data-slot="conversation-list-where-space" className="sr-only">{" "}</span>
                     {item.where}
                   </span>
                 </span>
