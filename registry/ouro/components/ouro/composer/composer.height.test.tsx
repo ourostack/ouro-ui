@@ -74,6 +74,8 @@ async function sampled(frame: HTMLElement, change: () => Promise<void>) {
   }
   transition.finish();
   await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+  // Settled, the frame keeps no transition of its own, so a width change or an expand that follows lands at once.
+  expect(frame.style.transition).toBe("");
   heights.push(frame.getBoundingClientRect().height);
   return heights;
 }
