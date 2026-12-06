@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -486,5 +486,188 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
     await page.close();
   } finally {
     await browser.close();
+  }
+});
+
+// A field like Composer's: the frame draws the ring for the text inside it (an outline from the keyboard, or after a press
+// the field cue, its border in the ring colour), and its expand clip runs from the top. #ring is the layer that can draw
+// the frame's edge along the clip, outside it.
+const focusField = `<style>
+  body { margin:0 }
+  #root { position:relative; margin:40px; width:300px }
+  #frame { position:relative; box-sizing:border-box; height:120px; border:1px solid rgb(128, 128, 128); border-radius:12px; outline-offset:2px }
+  #frame.keyboard { outline:2px solid rgb(0, 0, 255) }
+  #frame.ouro-field-cue[data-ouro-pressed-within] { border-color:rgb(0, 0, 255) }
+  textarea { display:block; width:100%; height:100%; margin:0; border:0; outline:0; box-sizing:border-box; resize:none }
+  #ring { position:absolute; left:0; right:0; bottom:0; box-sizing:border-box; display:none; pointer-events:none; border-radius:12px }
+</style><div id="root" data-ouro="composer"><div id="frame" class="ouro-field-cue" data-ouro-part="frame"><textarea></textarea></div><span id="ring"></span></div>`;
+
+async function focusWatch(page, script, arg) {
+  await page.addScriptTag({ content: feelProbeScript(root) });
+  return page.evaluate(async ({ script, arg }) => {
+    const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const watch = window.ouroFeel.layoutStability();
+    await watch.ready();
+    await new Function("step", "arg", `return (async () => { ${script} })()`)(step, arg);
+    return watch.stop();
+  }, { script, arg });
+}
+
+const moveClip = `
+  const frame = document.getElementById("frame");
+  const ring = document.getElementById("ring");
+  document.querySelector("textarea").focus();
+  if (arg.mode === "keyboard") frame.classList.add("keyboard");
+  else frame.setAttribute("data-ouro-pressed-within", "");
+  await step();
+  for (const inset of [40, 30, 20, 10, 0]) {
+    frame.style.clipPath = arg.shape === "polygon"
+      ? "polygon(-4px calc(100% + 4px), -4px " + inset + "px, calc(100% + 4px) " + inset + "px, calc(100% + 4px) calc(100% + 4px))"
+      : "inset(" + inset + "px -4px -4px -4px round 16px)";
+    if (arg.ring) {
+      const style = getComputedStyle(frame);
+      ring.style.display = "block";
+      ring.style.height = (120 - inset) + "px";
+      ring.style.border = style.borderTopWidth + " " + style.borderTopStyle + " " + style.borderTopColor;
+      ring.style.outline = style.outlineWidth + " " + style.outlineStyle + " " + style.outlineColor;
+      ring.style.outlineOffset = style.outlineOffset;
+    }
+    await step();
+  }
+  frame.style.clipPath = "";
+  ring.style.display = "none";
+  await step();
+  await step();
+`;
+
+test("focus ring drops: a clip that cuts the focused field's ring or field cue is a finding, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [mode, shape, measurement, valuePx] of [
+        ["keyboard", "inset", "outline-cut-top", 44],
+        ["cue", "inset", "field-cue-cut-top", 40],
+        ["keyboard", "polygon", "outline-cut-top", 44],
+        ["cue", "polygon", "field-cue-cut-top", 40],
+      ]) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip, { mode, shape, ring: false });
+        const label = `${engine.name()} ${mode} ${shape}`;
+        assert.equal(result.measures.focusRingDrops, 1, label);
+        const [detail] = result.details.filter((d) => d.measure === "focusRingDrops");
+        assert.match(detail.element, /div#frame:0$/, label);
+        assert.equal(detail.measurement, measurement, label);
+        assert.equal(detail.valuePx, valuePx, label);
+        assert.equal(detail.after.y - detail.before.y, valuePx, `${label}: the clip's top is that far into the ring`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: a ring drawn along the clip's edge, outside it, keeps the indicator whole, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [mode, shape] of [["keyboard", "inset"], ["cue", "inset"], ["keyboard", "polygon"], ["cue", "polygon"]]) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip, { mode, shape, ring: true });
+        const label = `${engine.name()} ${mode} ${shape}`;
+        assert.equal(result.unmeasured?.focusRingDrops, undefined, label);
+        assert.equal(result.measures.focusRingDrops, 0, label);
+      }
+      // A ring in another colour, or one that stops short of the clip's edge, draws nothing in the cut's place.
+      for (const change of ['ring.style.outlineColor = "rgb(255, 0, 0)"', 'ring.style.height = (100 - inset) + "px"']) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip.replace("await step();\n  }", `${change};\n    await step();\n  }`), { mode: "keyboard", shape: "inset", ring: true });
+        assert.equal(result.measures.focusRingDrops, 1, `${engine.name()} ${change}`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: an ancestor's overflow cuts a ring past its padding box, unless the ring sits inside or escapes it by position", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      const ring = (layout) => `<style>body { margin:0 } .box { width:200px; height:60px; margin:40px; border:3px solid #ccc } button { display:block; margin:0; width:100px; height:30px; border:0; outline:2px solid rgb(0, 0, 255); outline-offset:2px }</style>${layout}`;
+      const focus = 'document.getElementById("target").focus(); await step(); await step(); await step();';
+      for (const [layout, expected, label] of [
+        [`<div class="box" style="overflow:hidden"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "flush in a clipped box"],
+        [`<div class="box" style="overflow:auto"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "flush in a scroller"],
+        [`<div class="box" style="overflow-x:auto; overflow-y:visible"><button id="target" style="margin-left:4px">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "a scroller on one axis clips the other too"],
+        [`<div class="box" style="contain:paint"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "contained paint"],
+        [`<div class="box" style="clip-path:inset(10px 0 0 0)"><div style="padding:8px"><button id="target" style="margin-top:20px">A</button></div></div>`, undefined, "an ancestor's clip that stops above the ring"],
+        [`<div class="box" style="clip-path:inset(30px 0 0 0)"><div style="padding:8px"><button id="target" style="margin-top:20px">A</button></div></div>`, { measurement: "outline-cut-top", valuePx: 3 }, "an ancestor's clip through the ring"],
+        [`<div class="box" style="overflow:hidden; padding:4px"><button id="target">A</button></div>`, undefined, "inside the padding box"],
+        [`<div class="box" style="overflow:hidden"><button id="target" style="outline-offset:-4px">A</button></div>`, undefined, "an inset ring"],
+        [`<div class="box" style="overflow:hidden"><button id="target" style="position:absolute; top:100px; left:100px">A</button></div>`, undefined, "positioned out of a box that is not its containing block"],
+        [`<div class="box" style="overflow:hidden; position:relative"><button id="target" style="position:absolute; top:-10px; left:10px">A</button></div>`, { measurement: "outline-cut-top", valuePx: 14 }, "positioned in its containing block"],
+        [`<div class="box" style="overflow:hidden; position:relative"><button id="target" style="position:fixed; top:-10px; left:10px">A</button></div>`, undefined, "fixed, out of every box"],
+      ]) {
+        await page.setContent(ring(layout));
+        const result = await focusWatch(page, focus);
+        const found = result.details.filter((d) => d.measure === "focusRingDrops");
+        const name = `${engine.name()} ${label}`;
+        assert.equal(result.measures.focusRingDrops, expected ? 1 : 0, name);
+        if (expected) {
+          assert.equal(found[0].measurement, expected.measurement, name);
+          assert.equal(Math.round(found[0].valuePx * 100) / 100, expected.valuePx, name);
+          assert.match(found[0].element, /button#target:0$/, name);
+        }
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: a ring that vanishes while focus stays is a drop, unless a press took it away, and focus with no ring is unmeasured", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      const buttons = `<style>body { margin:0 } button { margin:40px; outline:none } .ring { outline:2px solid rgb(0, 0, 255) } #thumb { position:relative; display:inline-block; width:20px; height:20px; outline:2px solid rgb(0, 0, 255) } #thumb input { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); outline:auto }</style>
+        <button id="dropped" class="ring">Dropped</button><button id="pressed" class="ring">Pressed</button><button id="bare">Bare</button><span id="thumb"><input type="range"></span>`;
+      await page.setContent(buttons);
+      const result = await focusWatch(page, `
+        for (const id of ["dropped", "pressed"]) {
+          const button = document.getElementById(id);
+          button.focus();
+          await step();
+          if (id === "pressed") button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+          button.classList.remove("ring");
+          await step();
+          await step();
+        }
+        document.querySelector("#thumb input").focus();
+        await step();
+        await step();
+      `);
+      const found = result.details.filter((d) => d.measure === "focusRingDrops");
+      assert.equal(result.measures.focusRingDrops, 1, engine.name());
+      assert.match(found[0].element, /button#dropped:0$/, engine.name());
+      assert.equal(found[0].measurement, "outline-dropped", engine.name());
+      assert.equal(found[0].valuePx, 2, engine.name());
+      // A visually hidden input is not the ring: the thumb around it draws it, whole.
+      assert.ok(!found.some((d) => d.element.includes("input")), engine.name());
+
+      await page.setContent(buttons);
+      const unmeasured = await focusWatch(page, 'document.getElementById("bare").focus(); await step(); await step();');
+      assert.equal(unmeasured.measures.focusRingDrops, undefined, engine.name());
+      assert.match(unmeasured.unmeasured.focusRingDrops, /focus indicator/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
   }
 });
