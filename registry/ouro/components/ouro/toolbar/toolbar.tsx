@@ -619,6 +619,10 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   // Stryker disable next-line BooleanLiteral: equivalent; the measure's effect sets it before any observer reports.
   const pending = useRef(true);
   const alwaysMoreRef = useRef(alwaysMore);
+  const layoutRef = useRef(layout);
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+  });
   useLayoutEffect(() => {
     alwaysMoreRef.current = alwaysMore;
   }, [alwaysMore]);
@@ -727,6 +731,12 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
         // Until the first measure has read the entries there is nothing to fit; it fits them itself.
         if (pending.current) return;
         const fits = rowFits(root, widths.current!, alwaysMoreRef.current);
+        // A row already drawn as it should be changes nothing, so a resize inside this callback never re-lays the page out.
+        const drawn = layoutRef.current;
+        if (drawn && !drawn.probe) {
+          const wanted = fits ? widths.current!.length : moreWidth.current > 0 ? countFits(root, widths.current!, moreWidth.current, { current: false }, alwaysMoreRef.current) : -1;
+          if (wanted === drawn.shown) return;
+        }
         // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
         flushSync(() => setLayout((current) => ({ inputs: current!.inputs, size: current!.size, epoch: current!.epoch, shown: widths.current!.length, ...(fits ? {} : { probe: true as const }) })));
       });

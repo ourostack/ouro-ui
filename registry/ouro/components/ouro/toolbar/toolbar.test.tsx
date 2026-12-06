@@ -872,6 +872,24 @@ describe("Toolbar overflow", () => {
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   });
 
+  it("reports no ResizeObserver loop error while the row's width changes at 390px", async () => {
+    const view = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 390);
+    await frames();
+    const errors: unknown[] = [];
+    const record = (event: ErrorEvent) => void errors.push(event.error ?? event.message);
+    window.addEventListener("error", record);
+    try {
+      for (const width of [200, 390, 150, 390]) {
+        view.host.style.width = `${width}px`;
+        await frames();
+        await frames();
+      }
+    } finally {
+      window.removeEventListener("error", record);
+    }
+    expect(errors).toEqual([]);
+  });
+
   it("waits for its first measure when a font starts loading before the first frame", async () => {
     const host = document.createElement("div");
     host.style.width = "130px";
