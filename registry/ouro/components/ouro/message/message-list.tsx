@@ -1750,7 +1750,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     return () => cancelAnimationFrame(frame);
   }, [edge]);
   // Another conversation opens at its newest message, wherever the reader was in the one before, before the browser draws it.
-  const reopen = useRef<() => void>(undefined);
+  const reopen = useRef<() => void>(() => {});
   // Set as the list switches, for the keyboard effect: focus on a message that went goes to the new conversation's Tab stop.
   // Stryker disable next-line BooleanLiteral: the keyboard effect's first sync(true) sets it false, on mount, before any focus or switch can read it.
   const switched = useRef(false);
@@ -2373,6 +2373,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,StringLiteral: Chrome gives up its own anchoring once the list scrolls in that frame, so whether a second correction lands depends on timing a test cannot hold.
       const native = getComputedStyle(scroller).overflowAnchor === "auto";
       if (pinned.current) {
+        // Whole first: followed to a fractional end, the list would move by the fraction for a frame until the window rounds it.
+        keepWholeRef.current();
         owed = 0;
         followEnd();
       } else if (!turning()) setFloor(0);
@@ -2547,6 +2549,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // keeps the reader's place as their heights replace the estimates, brings a message asked for into view, and draws the
   // children the view and OVERSCAN reach.
   const windowSync = useRef<(scrolled: boolean, moved?: boolean) => void>(undefined);
+  // Makes the content of a list that follows its end whole pixels tall (see the window's effect).
+  const keepWholeRef = useRef<() => void>(() => {});
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
@@ -2689,12 +2693,31 @@ export function MessageList(props: MessageListProps): JSX.Element {
       springsRef.current?.moved(readTop(scroller) - before);
       setJumpRoom(true);
     };
+    // While the list follows its end and overflows, its content is whole pixels tall, by a fraction of a pixel above its first
+    // child: the scroll range is whole pixels, so as the rows drawn change (a band widening over older history that came in),
+    // the fraction of their heights would move every row by it, though nothing below them changed. Inside the content, so its
+    // own box stays whole for the scroll range to round.
+    let topped: HTMLElement | null = null;
+    const keepWhole = () => {
+      if (!pinned.current) return;
+      const first = content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
+      const was = topped === first ? parseFloat(first?.style.marginTop ?? "") || 0 : 0;
+      const height = parseFloat(getComputedStyle(content).height) - was;
+      const short = Math.round((Math.ceil(height) - height) * 64) / 64;
+      const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
+      if (topped && topped !== first) topped.style.marginTop = "";
+      topped = next ? first : null;
+      if (first && next !== was) first.style.marginTop = next ? `${next}px` : "";
+    };
+    keepWholeRef.current = keepWhole;
     windowSync.current = (scrolled, moved) => {
+      keepWhole();
       const { windowed, keys, indexes, measured, band, reach, sizeOf } = viewRef.current;
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
       if (windowed && content.getClientRects().length === 0) return;
       if (windowed && !scrolled) {
-        const contentTop = content.getBoundingClientRect().top;
+        // The rows are placed as if the fraction keepWhole puts above them were not there, so it never moves the band it rounds.
+        const contentTop = content.getBoundingClientRect().top + (topped === null ? 0 : parseFloat(topped.style.marginTop) || 0);
         const rounded = Math.round(scroller.clientWidth / BUCKET);
         // Stryker disable next-line ArithmeticOperator: the bucket only keys the cache, and any one number for each rounded width keys it alike.
         const bucket = rounded * BUCKET;

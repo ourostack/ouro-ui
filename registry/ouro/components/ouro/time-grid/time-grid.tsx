@@ -74,6 +74,8 @@ import {
   type TimeGridStatus,
   type TimeGridTone,
   type TimeGridView,
+  openedAt,
+  placeOf,
   toastClearance,
 } from "@/registry/ouro/components/ouro/time-grid/time-grid-styles";
 
@@ -222,11 +224,18 @@ export interface TimeGridOwnProps {
   /**
    * The working day, in hours from midnight (`{ start: 8.5, end: 17 }`). The hours outside it,
    * and weekend days, are shaded, and the grid opens half an hour before the earlier of its
-   * start and the first event shown. The now line shows when it falls in that window.
+   * start and the first event shown. A grid that shows today and would open with its now line below the first
+   * screen opens with that line in view instead.
    * @default { start: 8, end: 17 }
    * @claim "start: 8, end: 17" registry/ouro/components/ouro/time-grid/time-grid.tsx verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid.tsx, /const defaultWorkingHours = \{ start: 8, end: 17 \}/)
    */
   workingHours?: { start: number; end: number } | undefined;
+  /**
+   * Open a grid that shows today an hour above its now line, whatever the working day and the events are, so the
+   * reader meets the present, not the small hours. Days that don't include today open as without it.
+   * @default false
+   */
+  opensAtNow?: boolean | undefined;
   /**
    * The shortest an hour is drawn, in rem: `3`, or `3.5` on a touch screen, unless you give one. A taller hour gives a
    * short event lines for a longer title, as a week of narrow days needs (Teams' Week draws `5`). The hours still grow
@@ -499,6 +508,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     locale = "en-US",
     now: nowProp,
     workingHours: workingHoursProp,
+    opensAtNow = false,
     hourHeight,
     selectedId,
     onEventSelect,
@@ -758,38 +768,56 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   };
 
   // Open half an hour before the earlier of the working day's start and the first event of the days shown,
-  // so the grid never opens on empty hours and never hides an early event. Now is not the anchor: its line
-  // shows wherever it falls in the window, and a reader who wants it scrolls to it. Once for each set of
-  // days, and again when the earliest event changes (events fetched after mount), unless the reader has scrolled.
+  // so the grid never opens on empty hours and never hides an early event. Now is not the anchor, with `opensAtNow`
+  // off: its line shows wherever it falls in the window, unless that is below the first screen, and then the grid
+  // opens with it in view. Once for each set of days, and again when the earliest event changes (events fetched
+  // after mount), unless the reader has scrolled.
   // An event on any day shown that runs across that line opens whole: the grid opens at its start.
   const scrollKey = `${days[0]}:${days.length}`;
   // Where the first event of the days shown starts, in minutes, or the end of the day with none.
   const firstEvent = Math.min(dayLength, ...timed.flatMap((day) => day.map((placed) => placed.top)));
-  // Where the grid last opened, so today's events arriving after it opened (fetched after mount)
-  // move it once more, unless the reader has scrolled since.
-  const opened = useRef<{ key: string; top: number } | null>(null);
   useLayoutEffect(() => {
     const viewport = rootRef.current!.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const body = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
     // The observer's first callback runs after layout and before the first paint, so the grid opens scrolled and the commit reads nothing.
     const open = () => {
+      // Today's events arriving after the grid opened (fetched after mount) move it once more, unless the reader has scrolled since.
       // Stryker disable next-line EqualityOperator: a scroll of exactly a pixel is a rounding either way.
-      if (opened.current?.key === scrollKey && Math.abs(viewport.scrollTop - opened.current.top) > 1) return;
-      const line = Math.min(workingHours.start * 60, firstEvent) - 30;
+      const opened = openedAt.get(viewport);
+      if (opened?.key === scrollKey && Math.abs(placeOf(viewport) - opened.place) > 1) return;
+      let line = opensAtNow && nowAt && todayIndex >= 0 ? nowAt.minutes - 60 : Math.min(workingHours.start * 60, firstEvent) - 30;
+      // A now line past the first screen would open out of sight: scroll so it sits a little below the middle, as Outlook does.
+      const shown = (viewport.clientHeight / Math.max(1, body.offsetHeight)) * dayLength;
+      if (nowAt && todayIndex >= 0 && shown > 0 && nowAt.minutes > line + shown - 30) line = nowAt.minutes - shown * 0.6;
       // The line sits half an hour above every timed event, so no event is cut in half under the header.
       const top = (between(0, line, dayLength) / dayLength) * body.offsetHeight;
       // Opens a little above the line, so it sits clear of the header's own hairline instead of drawing a double edge against it. The browser clamps a negative scrollTop to the top.
       viewport.scrollTop = top - 8;
-      opened.current = { key: scrollKey, top: viewport.scrollTop };
+      openedAt.set(viewport, { key: scrollKey, place: placeOf(viewport) });
     };
+    // Laid out ahead under an inert ancestor, nobody sees the grid: it opens as that ancestor stops being inert, in the
+    // same task and before its first frame, so it never scrolls where nobody can.
+    let held: MutationObserver | null = null;
     const observer = new ResizeObserver(() => {
       // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
       observer.disconnect();
-      open();
+      const ahead = viewport.closest<HTMLElement>("[inert]");
+      if (!ahead) return open();
+      held = new MutationObserver(() => {
+        if (ahead.hasAttribute("inert")) return;
+        // Stryker disable next-line CallExpression: a later inert change runs open again onto the place it already holds, which its guard keeps.
+        held!.disconnect();
+        open();
+      });
+      held.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
     });
     observer.observe(body);
-    // Stryker disable next-line ArrowFunction: once the grid is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    // Stryker disable next-line ArrowFunction,BlockStatement: once the grid is gone, nothing reads what the observers would set.
+    return () => {
+      // Stryker disable next-line all: the same cleanup, unobservable once the grid is gone.
+      observer.disconnect();
+      held?.disconnect();
+    };
     // Only the days shown and the earliest event move the scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollKey, firstEvent]);
@@ -1004,7 +1032,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     .trim();
   const hourLabels = Array.from({ length: 23 }, (_, index) => index + 1).filter((hour) => !nowAt || todayIndex < 0 || Math.abs(hour * 60 - nowAt.minutes) > 20);
 
-  const renderEvent = (piece: Piece, placed?: { top: number; bottom: number }) => {
+  const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => {
     const { event, status, background } = piece;
     const bar = background && !labelBackground;
     const tone = oneOf(tones, event.tone, "primary");
@@ -1013,11 +1041,13 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const end = placed ? toInstant(event.end!)! : null;
     // The time as the event shows it, for its name: one line shows only the start, so the end follows it there.
     const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(formats.time, start, end!) : `${formats.time.format(start)} – ${formats.time.format(end!)}`;
+    // Drawn shorter than a line, a piece sets its one line smaller to fit, as a calendar does, so the title shows whole.
+    const small = !!placed && placed.end < placed.bottom;
     const content =
       !placed || lines === 1 ? (
         // One line: the words of the title that fit, then its start where it fits too. The title wraps in its own box,
         // whose later lines the line's height leaves undrawn; the start never wraps, so it shows whole or not at all.
-        <span className="flex h-4 flex-wrap content-start overflow-hidden" {...leftOut}>
+        <span className={small ? "flex h-2.5 flex-wrap content-start overflow-hidden text-[10px] leading-none" : "flex h-4 flex-wrap content-start overflow-hidden"} {...leftOut}>
           <span dir="auto" className="min-w-0 font-medium">
             {event.title}
           </span>
@@ -1083,8 +1113,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           // The title takes the lines it needs first; the time and the description wrap out of the event where no line is
           // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the gap
           // it is drawn short or a free or unanswered event's border, so the lines reach 4px into its foot: a line the
-          // count promised still shows, at most its foot's leading clipped, rather than stepping out.
-          <span className="@container/text -mb-[4px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible">{content}</span>
+          // count promised still shows, at most its foot's leading clipped, rather than stepping out. A piece shorter than a line
+          // takes the text up so its line is centred on the piece, not hanging from its top.
+          <span className="@container/text -mb-[4px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` }}>{content}</span>
         )}
       </>
     );
@@ -1141,7 +1172,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       const width = `min(max(${(placed.span * share) / 100} * ${wholeQ}, ${overlapMinWidth}), ${wholeQ} - ${unit} * ${placed.column})`;
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
-      const height = eventHeight(placed.top, placed.bottom);
+      const height = eventHeight(placed.top, placed.end);
       return (
         <li
           key={placed.key}
