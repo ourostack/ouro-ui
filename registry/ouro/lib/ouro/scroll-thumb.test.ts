@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 import { drawScrollThumbs, scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
+import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 
 const stops: (() => void)[] = [];
 const hosts: HTMLElement[] = [];
@@ -60,6 +61,27 @@ describe("drawScrollThumbs", () => {
     element.scrollTop = 300;
     await frame();
     expect(box(y).bottom).toBeCloseTo(at.bottom - 2, 0);
+  });
+
+  it("moves the thumb of a thousand-row list in the frame it scrolls in, reading only how far it is scrolled", async () => {
+    const { element, inner, y } = await scroller({ width: 100, height: 0 });
+    inner.remove();
+    element.append(...Array.from({ length: 1000 }, (_, index) => Object.assign(document.createElement("div"), { textContent: `Row ${index + 1}` })));
+    await expect.poll(() => y.hidden).toBe(false);
+    await frame();
+    const hidden = element.scrollHeight - element.clientHeight;
+    const travel = 96 - y.getBoundingClientRect().height;
+    for (const at of [hidden / 3, hidden]) {
+      const reads = watchLayoutReads();
+      element.scrollTop = at;
+      // The next frame's callbacks run after its scroll event, before it paints: the thumb has moved by then.
+      const moved = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(y.style.transform)));
+      reads.stop();
+      expect(moved).toMatch(/^translate3d\(0px, [\d.]+px, 0px\)$/);
+      expect(parseFloat(moved.split(", ")[1]!)).toBeCloseTo(travel * (element.scrollTop / hidden), 2);
+      expect(reads.names().filter((name) => name !== "scrollTop")).toEqual([]);
+    }
+    expect(y.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 2, 0);
   });
 
   it("keeps a long scroll's thumb at least 24px long", async () => {
