@@ -17,7 +17,7 @@ const corners = async (...args) => {
   assert.ok(existsSync(webkit.executablePath()), `Playwright's WebKit is not installed at ${webkit.executablePath()}: run pnpm exec playwright install webkit.`);
   const out = scratchDir("feel-corners-");
   const run = await new Promise((resolve) => {
-    const child = spawn(process.execPath, ["feel/corners.mts", "--story", "button/Playground", "--scale", "1", "--out", out, ...args]);
+    const child = spawn(process.execPath, ["feel/corners.mts", "--story", "button/Playground", "--scale", "1", "--out", out, ...args], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-corners-work-") } });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
