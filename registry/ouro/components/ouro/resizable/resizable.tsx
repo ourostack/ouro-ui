@@ -673,8 +673,12 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = release(event);
+    const handle = event.currentTarget;
     // A pointer press leaves no focus ring behind: the purple line clears on release (the keyboard keeps its own).
-    event.currentTarget.blur();
+    if (document.activeElement === handle) handle.blur();
+    // The press itself takes no focus (its pointerdown is cancelled), so when nothing in the page has focus the handle
+    // takes it, with no ring, rather than leave it on <body>.
+    else if (document.activeElement === document.body) handle.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     // A press that ends where it started is not a new layout.
     if (current && current.latest[index] !== current.sizes[index]) commit(current.latest);
   };
