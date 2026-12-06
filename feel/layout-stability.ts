@@ -530,7 +530,6 @@ function snapshot(): Snapshot {
   }
   const active = document.getAnimations().filter((animation) => {
     if (!(animation.effect instanceof KeyframeEffect)) return false;
-    const target = animation.effect.target;
     if (animation.playState !== "running" && !animation.pending) return false;
     try {
       return animation.effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => GEOMETRY_PROPERTIES.has(property)));
