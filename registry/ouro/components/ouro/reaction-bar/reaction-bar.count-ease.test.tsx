@@ -9,12 +9,11 @@ const nodes: Element[] = [];
 
 function Toggle() {
   const [mine, setMine] = useState(true);
-  return (
-    <ReactionBar
-      reactions={[{ key: "like", label: "Like", emoji: "👍", ...(mine ? { count: 9, mine: true } : {}) }, { key: "heart", label: "Heart", emoji: "❤️", count: 2, mine: false }]}
-      onReact={() => setMine(!mine)}
-    />
-  );
+  const reactions: Reaction[] = [
+    mine ? { key: "like", label: "Like", emoji: "👍", count: 9, mine: true } : { key: "like", label: "Like", emoji: "👍" },
+    { key: "heart", label: "Heart", emoji: "❤️", count: 2, mine: false },
+  ];
+  return <ReactionBar reactions={reactions} onReact={() => setMine(!mine)} />;
 }
 
 function App() {
