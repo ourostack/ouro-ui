@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { PaneHeader } from "@/registry/ouro/components/ouro/pane-header/pane-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -82,5 +83,48 @@ describe("PaneHeader development messages", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[ouro-ui] PaneHeader: "bg-red-500"'));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; PaneHeader sets its own look from the theme'));
+  });
+});
+
+describe("PaneHeader floating", () => {
+  it("holds the title and controls in one pill and the actions in another, at the end", async () => {
+    const { header } = await render(<PaneHeader floating title={<b>Calendar</b>} controls={<button type="button">Today</button>} actions={<button type="button">New</button>} />);
+    const pills = header.querySelectorAll<HTMLElement>(":scope > div");
+    expect(pills).toHaveLength(2);
+    expect(pills[0]!.querySelector("b")).not.toBeNull();
+    expect(pills[0]!.querySelector("button")!.textContent).toBe("Today");
+    expect(pills[1]!.querySelector("button")!.textContent).toBe("New");
+    expect(pills[0]!.getBoundingClientRect().height).toBe(44);
+    expect(pills[1]!.getBoundingClientRect().right).toBeGreaterThan(pills[0]!.getBoundingClientRect().right);
+  });
+
+  it("draws a pill for the title, the controls or the children alone, and the actions pill only when there are actions", async () => {
+    const only = async (node: ReactNode) => (await render(node)).header.querySelectorAll<HTMLElement>(":scope > div");
+    const title = await only(<PaneHeader floating title={<b>Calendar</b>} />);
+    expect([...title].map((p) => p.dataset.slot)).toEqual(["pill"]);
+    const controls = await only(<PaneHeader floating controls={<button type="button">Today</button>} />);
+    expect([...controls].map((p) => p.dataset.slot)).toEqual(["pill"]);
+    const children = await only(<PaneHeader floating>Hello</PaneHeader>);
+    expect([...children].map((p) => p.dataset.slot)).toEqual(["pill"]);
+    const actions = await only(<PaneHeader floating actions={<button type="button">New</button>} />);
+    expect([...actions].map((p) => p.dataset.slot)).toEqual(["actions"]);
+    const none = await only(<PaneHeader floating />);
+    expect(none).toHaveLength(0);
+  });
+
+  it("keeps a Toolbar in the actions inside the head as the head narrows then widens again", async () => {
+    const items = ["Reply", "Reply all", "Archive", "Delete", "Forward", "Flag"].map((label) => ({ label, hideLabel: true, onClick: () => {} }));
+    const { host, header } = await render(
+      <PaneHeader floating title={<b style={{ display: "inline-block", width: 300 }}>Inbox</b>} actions={<Toolbar label="Message" size="sm" items={items} menu={[{ label: "Print", onClick: () => {} }]} />} />,
+    );
+    for (const width of [900, 360, 610]) {
+      host.style.width = `${width}px`;
+      const actions = header.querySelector<HTMLElement>("[data-slot=actions]")!;
+      await vi.waitFor(() => {
+        const edge = header.getBoundingClientRect().right;
+        expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5);
+        expect(Math.max(...[...actions.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right))).toBeLessThanOrEqual(edge + 0.5);
+      }, { timeout: 10_000 });
+    }
   });
 });
