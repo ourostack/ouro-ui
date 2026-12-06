@@ -1,7 +1,6 @@
-/**
- * Ouro Feel's judge: a case's measures held to its limits. Pure and Node only, so an app's gate runs it with Node alone. An app
- * wraps it with the rules that are its own (which legs it runs, a band against its main, known failures).
- * One measure's limit: at most, at least, or exactly. */
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** One measure's limit: at most, at least, or exactly. */
 export interface FeelLimit {
   name?: string;
   max?: number;
@@ -13,14 +12,14 @@ export interface FeelLimit {
   report?: boolean;
   /** Why the case can't produce this measure, so it isn't held: it reads as not applicable. */
   notApplicable?: string;
-  /** Held only on these legs; on any other leg the check is left out, not failed. Without it, held on all legs. */
+  /** Held only on these legs; on any other leg the check is left out, not failed. A limit without legs is held on all of them. */
   legs?: string[];
 }
 
 /** What a measure reads when the source could not take it. */
 export interface FeelMeasure {
   value?: number | boolean | null;
-  /** Why the source was blind to it; a limit on it fails with this reason, and the reading is not taken as zero. */
+  /** Why the source was blind to it. A limit on it fails with this reason, and the reading is taken as missing, not as 0. */
   unmeasured?: string;
 }
 
@@ -37,9 +36,9 @@ export interface FeelCheck {
   notApplicable?: boolean;
 }
 
-const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-
-/** Holds one measure to its limit. A missing or unmeasured one fails, with its reason. */
+/**
+ * Ouro Feel's judge holds a case's measures to its limits. It is pure and Node only, so an app's gate runs it with Node alone, wrapped in the rules that are the app's own.
+ * Holds one measure to its limit. A missing or unmeasured one fails, with its reason. */
 export function hold(id: string, measure: FeelMeasure | number | boolean | null | undefined, limit: FeelLimit): FeelCheck {
   const name = limit.name ?? id;
   const worse = limit.min !== undefined ? "down" : "up";
@@ -69,7 +68,7 @@ export function judgeCase(measures: Record<string, FeelMeasure | number | boolea
   return out;
 }
 
-/** Whether a case passes: all its checks hold or are only reported. A case with no checks fails. */
+/** Whether a case passes: its checks hold or are only reported. A case with no checks fails, since nothing was held. */
 export function casePasses(checks: FeelCheck[]): boolean {
   return checks.length > 0 && checks.every((check) => check.pass || check.reported === true);
 }
