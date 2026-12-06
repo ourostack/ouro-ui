@@ -8,6 +8,7 @@ import { mosaicLayout } from "@/registry/ouro/components/ouro/lightbox/lightbox-
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 // Runs in Chromium and WebKit: the mosaic layout, the still frame and the full-screen viewer.
 
@@ -87,7 +88,10 @@ describe("Lightbox mosaic", () => {
     host.style.setProperty("--ring", "rgb(255, 0, 0)");
     const tile = thumbnails(host).at(-1)!;
     await tile.querySelector("img")!.decode();
-    await act(async () => tile.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    for (const thumbnail of thumbnails(host)) {
+      await pressTab();
+      expect(document.activeElement).toBe(thumbnail);
+    }
     const image = new Image();
     image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: tile, animations: "disabled" })}`;
     await image.decode();
