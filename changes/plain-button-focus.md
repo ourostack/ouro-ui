@@ -1,0 +1,1 @@
+- Fixed: A plain Button hides its focus ring before a focus key and after a press, and shows it again for keyboard navigation.
