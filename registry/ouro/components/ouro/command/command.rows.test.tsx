@@ -103,7 +103,7 @@ describe("Command rows", () => {
     expect(box.offsetHeight).toBeLessThan(before);
   });
 
-  it("holds the list's height from the start of loading, and shows the loading line only after loadingDelay", async () => {
+  it("holds the list's height from the start of loading, and shows the loading rows only after loadingDelay", async () => {
     await page.viewport(1280, 900);
     const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
     const draw = (count: number, loading: boolean) => <Command title="Go to" open onOpenChange={() => {}} items={rows(count)} loading={loading} loadingDelay={300} />;
