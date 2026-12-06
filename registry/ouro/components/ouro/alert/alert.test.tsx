@@ -160,6 +160,8 @@ describe("Alert", () => {
     const title = () => wide.alert.querySelector("[data-ouro-alert-title]")!.getBoundingClientRect();
     const action = () => wide.alert.querySelector("[data-ouro-alert-action]")!.getBoundingClientRect();
     expect(action().left).toBeGreaterThanOrEqual(title().right);
+    // With no description the title sits straight in the row, with no text block around it.
+    expect(wide.alert.querySelector("[data-slot='alert-text']")).toBeNull();
     // On one line, level: the title, its buttons and the icon share a middle.
     const middle = (box: DOMRect) => box.top + box.height / 2;
     const button = wide.alert.querySelector("[data-ouro-alert-action] button")!.getBoundingClientRect();
