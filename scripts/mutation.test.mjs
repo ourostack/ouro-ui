@@ -5,7 +5,7 @@ import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
+import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { TestStatus } from "@stryker-mutator/api/test-runner";
@@ -789,6 +789,35 @@ test("shardUnits avoids collecting many slow mutants in one spanning unit when f
     for (const mutant of scoped.files[file]?.mutants ?? []) seen.set(mutant.id, seen.get(mutant.id) + 1);
   }
   assert.ok([...seen.values()].every((count) => count === 1), "every mutant belongs to exactly one unit");
+});
+
+test("shardUnits caps a heavy file's spanning unit at HANG_UNIT_MUTANTS, splitting across units when one node (message-list.tsx's hold(), CI run 47681860849) is too large for any cut to shrink below it", () => {
+  const file = "registry/ouro/components/ouro/heavy/heavy-nested.tsx";
+  const depth = 12;
+  const lines = ["export function heavy(x) {"];
+  for (let index = 0; index < depth; index += 1) lines.push("  ".repeat(index + 1) + `if (x > ${index}) {`);
+  lines.push("  ".repeat(depth + 1) + "x = x + 1;");
+  for (let index = depth - 1; index >= 0; index -= 1) lines.push("  ".repeat(index + 1) + "}");
+  lines.push("  return x;", "}");
+  const text = lines.join("\n");
+  const range = [1, lines.length];
+  const units = shardUnits({ [file]: [range] }, {
+    read: () => text,
+    testsFor: () => ({ own: ["heavy.test.tsx"], wider: [] }),
+    seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS },
+  });
+  const spanning = Object.entries(units).filter(([id]) => id.startsWith(`${file}:${range[0]}-${range[1]}`));
+  assert.ok(spanning.length > 1, "the one indivisible nested node spreads across more than one spanning unit");
+  for (const [id, unit] of spanning) assert.ok(unit.mutants <= HANG_UNIT_MUTANTS, `${id} has ${unit.mutants} mutants`);
+  assert.ok(Math.max(...Object.values(units).map((unit) => unit.mutants)) <= HANG_UNIT_MUTANTS + 1);
+
+  // Each spanning sub-unit still owns an exclusive share of the nested-if mutants, as unitNodeExclusions
+  // excludes the other sub-units' nodes from a shard that picks only one.
+  for (const [id] of spanning) {
+    const excludedNodes = unitNodeExclusions([id], units);
+    const ownNodes = new Set((units[id].nodes ?? []).map((location) => JSON.stringify(location)));
+    for (const node of excludedNodes[file] ?? []) assert.ok(!ownNodes.has(JSON.stringify(node)), `${id} excludes its own node`);
+  }
 });
 
 test("scopeReport and inScope drop the mutants of lines another shard owns, so a spanning unit reports only its own", () => {
