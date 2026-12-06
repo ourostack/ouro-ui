@@ -1,7 +1,8 @@
 // Ouro Feel's report: judges each case's runs against its limits, and writes them as JSON, Markdown
-// and HTML. It holds counts, timings and bounded element geometry, never page content.
+// and HTML. It holds counts, timings, element selectors and bounded geometry, never page content.
 import { basename } from "node:path";
 import type { FeelCaseSpec } from "./cases.ts";
+import { motionLimit } from "./motion-critic.ts";
 import type { RunResult } from "./probe/probe.ts";
 
 export type Engine = "wkwebview" | "webkit" | "chromium";
@@ -40,6 +41,8 @@ export interface ReportEntry {
   os: string;
   settled: boolean;
   measures: Record<string, MeasureEntry>;
+  /** Motion findings from each run, in run order. */
+  motionDetails?: NonNullable<RunResult["motionDetails"]>[];
   /** Findings from each run, in run order; null means that run supplied no details. */
   details?: Array<RunResult["details"] | null>;
   evidence: NonNullable<RunResult["evidence"]>[];
@@ -83,7 +86,7 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
     const entry: MeasureEntry = values.length === 0 ? { unit: unitOf(name), runs: values } : { unit: unitOf(name), runs: values, median: median(values), spread: [Math.min(...values), Math.max(...values)] };
     const unmeasured = runs.find((run) => run.unmeasured?.[name] !== undefined)?.unmeasured![name];
     if (unmeasured !== undefined) entry.unmeasured = unmeasured;
-    const limit = spec.limits[name];
+    const limit = motionLimit(name, spec.limits[name]);
     if (limit !== undefined) {
       entry.limit = limit;
       // A limit holds on every run: one that a run left unmeasured fails, so a gate never passes on what it did not see.
@@ -101,6 +104,7 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
     os: runs[0]!.os,
     settled,
     measures,
+    ...(runs.some((run) => run.motionDetails !== undefined) ? { motionDetails: runs.map((run) => run.motionDetails ?? []) } : {}),
     ...(runs.some((run) => run.details !== undefined) ? { details: runs.map((run) => run.details ?? null) } : {}),
     evidence: runs.map((run) => run.evidence ?? {}),
     evidenceOmitted: runs.map((run) => run.evidenceOmitted ?? {}),
@@ -111,6 +115,14 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
 
 /** What each measure means, in a few words, for people reading the report. */
 export const LABELS: Record<string, string> = {
+  motionProperties: "Observed animations using properties other than transform or opacity",
+  motionDurations: "Observed animation durations unlike Ouro tokens",
+  motionEasing: "Observed animation easings unlike Ouro tokens",
+  motionFrequent: "Observed frequent-interaction durations not matching a token at or under fast",
+  motionReduced: "Observed reduced-motion animations using properties other than opacity",
+  motionKeyboard: "Observed animations following keyboard input, including typing",
+  motionGesture: "Sampled pointer movements not followed 1:1",
+  motionInterruption: "Sampled interruptions that did not stop in place",
   frames: "Frames painted",
   blankFrames: "Blank frames: none of 5 points down the list lands on a row",
   blankFramesInset: "Blank frames, strict: no row 40 px inside the view",
@@ -205,6 +217,7 @@ export function markdown(entries: ReportEntry[], does: Record<string, string> = 
       ...judged.map(([name, measure]) => `| ${LABELS[name] ?? name} | \`${name}\` | ${shown(measure)} | ${value(measure, measure.limit)} | ${result(measure)} |`),
       "",
       ...(reported.length ? ["| Reported | Measure | Value |", "| --- | --- | --- |", ...reported.map(([name, measure]) => `| ${LABELS[name] ?? name} | \`${name}\` | ${shown(measure)} |`), ""] : []),
+      ...(entry.motionDetails?.flatMap((run, index) => run.map((finding) => `- Run ${index + 1}, ${finding.measure}, ${finding.element}: ${finding.detail}`)) ?? []),
       `Values are the median of the runs, with the range in brackets. A count or a distance fails if any run is over its limit; a time, on the median.`,
       "",
     );
@@ -235,6 +248,7 @@ ${judged.map(row).join("\n")}
 ${reported.length ? `<table><caption>Reported</caption><thead><tr><th>Measure</th><th>Value</th></tr></thead><tbody>
 ${reported.map(row).join("\n")}
 </tbody></table>` : ""}
+${entry.motionDetails?.flatMap((run, index) => run.map((finding) => `<p>Run ${index + 1}, ${escape(finding.measure)}, ${escape(finding.element)}: ${escape(finding.detail)}</p>`)).join("\n") ?? ""}
 <p class="note">Values are the median of the runs, with the range in brackets. A count or a distance fails if any run is over its limit; a time, on the median.</p>
 </div>
 <figure><img src="${escape(entry.shots.at(-1)!)}" alt="${escape(caption(entry, does[entry.case]))}"><figcaption>${escape(caption(entry, does[entry.case]))}</figcaption></figure></div>
