@@ -274,6 +274,12 @@ const figureClass =
   "touch-pan-x touch-pan-y";
 
 /**
+ * With `fit`, the figure's content starts a whole number of pixels down (`--ouro-lightbox-lead`, measured with the
+ * fitted size) rather than centring on a leftover that may be half a pixel. @internal
+ */
+export const fitFigureClass = "content-start pt-(--ouro-lightbox-lead,0px)";
+
+/**
  * The image, as large as fits and never cropped, with rounded corners and a hairline. @internal
  *
  * @claim "as large as fits and never cropped" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox viewer > fits the image to the screen, uncropped, with the caption right under it, on a phone and on a desktop)

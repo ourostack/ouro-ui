@@ -275,6 +275,26 @@ describe("Lightbox fit", () => {
     expect(popup()!.querySelector('[data-ouro-part="zoom"]')).toBeNull();
   });
 
+  it("puts the shown picture and its caption on whole pixels at a window height that leaves an odd gap", async () => {
+    for (const height of [799, 800, 801]) {
+      await page.viewport(1280, height);
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      const shown = [...popup()!.querySelectorAll<HTMLElement>("[data-ouro-lightbox-figure]")].find((f) => {
+        const r = f.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth;
+      })!;
+      const img = shown.querySelector("img")!.getBoundingClientRect();
+      const caption = shown.querySelector("figcaption")!.getBoundingClientRect();
+      await expect.poll(() => shown.querySelector("img")!.getBoundingClientRect().top % 1).toBe(0);
+      expect(caption.top % 1).toBe(0);
+      expect(img.bottom % 1).toBe(0);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(popup).toBeNull();
+    }
+  });
+
   it("draws a wide picture as wide as its figure, and again when the window narrows", async () => {
     const host = await render(true, [{ src: picture(1800, 500, "#68a"), alt: "A long shore", width: 1800, height: 500 }]);
     await userEvent.click(thumbnail(host));
