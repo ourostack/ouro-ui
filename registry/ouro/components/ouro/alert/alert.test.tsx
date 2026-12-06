@@ -134,8 +134,16 @@ describe("Alert", () => {
     const action = box(wide.alert, "[data-ouro-alert-action]");
     expect(action.left).toBeGreaterThanOrEqual(text.right);
     expect(Math.abs(action.top + action.height / 2 - (text.top + text.height / 2))).toBeLessThanOrEqual(1);
-    // Two lines of text and the padding, not a 120px slab.
-    expect(wide.alert.getBoundingClientRect().height).toBeLessThan(90);
+    // The title and the description share one line: a control's height and its padding, not a 120px slab.
+    expect(wide.alert.getBoundingClientRect().height).toBeLessThanOrEqual(action.height + 24);
+    const icon = box(wide.alert, "[data-ouro-alert-icon]");
+    // From the sm breakpoint the icon is centred on the band, level with the action; below it the icon stays on the first line.
+    const centred = window.matchMedia("(min-width: 640px)").matches;
+    expect(Math.abs(icon.top + icon.height / 2 - (action.top + action.height / 2)) <= 1).toBe(centred);
+    const title = box(wide.alert, "[data-ouro-alert-title]");
+    const description = box(wide.alert, "[data-ouro-alert-description]");
+    expect(description.left).toBeGreaterThanOrEqual(title.right);
+    expect(Math.abs(description.top - title.top)).toBeLessThanOrEqual(1);
     const narrow = await render(band("260px"));
     const narrowText = box(narrow.alert, "[data-slot='alert-text']");
     const wrapped = box(narrow.alert, "[data-ouro-alert-action]");
