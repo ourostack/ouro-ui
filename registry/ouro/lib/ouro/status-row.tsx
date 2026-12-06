@@ -10,6 +10,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
  */
 export function StatusRow({
   icon: Icon,
+  dot,
   title,
   description,
   action,
@@ -18,6 +19,8 @@ export function StatusRow({
   slot = "alert",
 }: {
   icon?: ComponentType<SVGProps<SVGSVGElement>> | null | undefined;
+  /** A small tone dot in place of the icon, for a quiet status band. */
+  dot?: boolean | undefined;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
@@ -28,7 +31,8 @@ export function StatusRow({
   const band = description !== undefined && action !== undefined;
   return (
     <>
-      {Icon && <Icon aria-hidden="true" data-slot={`${slot}-icon`} data-ouro-alert-icon="" className={cn("mt-0.5 size-ouro-5 shrink-0", band && "sm:mt-0", accent)} />}
+      {dot && <span aria-hidden="true" data-slot={`${slot}-dot`} className={cn("mt-[9px] size-1.5 shrink-0 rounded-full bg-current sm:pointer-fine:mt-[7px]", band && "sm:mt-0", accent)} />}
+      {!dot && Icon && <Icon aria-hidden="true" data-slot={`${slot}-icon`} data-ouro-alert-icon="" className={cn("mt-0.5 size-ouro-5 shrink-0", band && "sm:mt-0", accent)} />}
       {/* A long word (an address in an error) wraps anywhere, so it stays inside the surface, however narrow. */}
       {/* With no description, the title and the action share a line where they fit: the title keeps its whole line
           before the action wraps under it. The action overhangs its line as the dismiss button does, so the line stays the

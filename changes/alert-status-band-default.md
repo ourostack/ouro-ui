@@ -1,0 +1,1 @@
+- Changed: a quiet Alert (secondary, primary or warning, with no icon of its own) now shows a small tone dot instead of the 20px icon, with a hairline, tighter padding and a whisper of tint on primary, warning and destructive, so a status band above a list is one calm line by default.

@@ -81,12 +81,12 @@ export type AlertProps = Omit<HTMLAttributes<HTMLDivElement>, keyof AlertOwnProp
 
 const tones = {
   primary: {
-    root: "bg-primary/10",
+    root: "bg-primary/5",
     accent: "text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]",
   },
   secondary: { root: "bg-foreground/[0.04] ring-1 ring-inset ring-border/60", accent: "text-foreground" },
   destructive: {
-    root: "bg-destructive/10",
+    root: "bg-destructive/5",
     accent: "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
   },
   success: {
@@ -94,10 +94,13 @@ const tones = {
     accent: "text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))]",
   },
   warning: {
-    root: "bg-warning/10",
+    root: "bg-warning/5",
     accent: "text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))]",
   },
 } as const;
+
+/** Quiet tones whose status band shows a small dot, not an icon, when the app passes no icon of its own. */
+const dotTones = new Set<ToneName>(["primary", "secondary", "warning"]);
 
 /** Tones a reader must hear at once. */
 const urgent = new Set<ToneName>(["destructive", "warning"]);
@@ -252,6 +255,7 @@ export function Alert(props: AlertProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   const Icon = icon === undefined ? icons[tone] : icon;
+  const dot = icon === undefined && dotTones.has(tone);
   const accent = tones[tone].accent;
   // A banner (title, description and an action) sets its text on one line when it fits, and keeps its action level with it.
   const compact = description !== undefined && action !== undefined;
@@ -265,13 +269,16 @@ export function Alert(props: AlertProps): JSX.Element {
       data-tone={tone}
       className={cn(
         "box-border flex w-full items-start gap-3 rounded-ouro-lg border-0 text-foreground forced-colors:outline forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText] ouro-arrive",
-        compact ? "px-4 py-3 sm:items-center sm:py-2" : "p-4",
+        dot ? "px-3 py-2" : compact ? "px-4 py-3 sm:items-center sm:py-2" : "p-4",
+        dot && compact && "sm:items-center",
         tones[tone].root,
+        dot && "ring-1 ring-inset ring-border/60",
         className,
       )}
     >
       <StatusRow
         icon={Icon}
+        dot={dot}
         title={title}
         description={description}
         action={action}

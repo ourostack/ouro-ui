@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe("Alert", () => {
   it("keeps its fixed sizes at a compact --spacing: the tone icon at 20px and the dismiss icon at 16px", async () => {
-    const { host, alert } = await render(<Alert title="Saved" onDismiss={() => {}} />);
+    const { host, alert } = await render(<Alert tone="success" title="Saved" onDismiss={() => {}} />);
     const sizes = () => [alert.querySelector("[data-ouro-alert-icon]"), alert.querySelector("button svg")].map((svg) => parseFloat(getComputedStyle(svg!).width));
     expect(sizes()).toEqual([expect.closeTo(20), expect.closeTo(16)]);
     host.style.setProperty("--spacing", "0.2rem");
@@ -49,7 +49,9 @@ describe("Alert", () => {
     expect(alert.getAttribute("role")).toBe("status");
     expect(alert.getAttribute("data-tone")).toBe("secondary");
     await expect.element(page.getByRole("status")).toHaveTextContent("Recipe savedIt's in your cookbook now.");
-    expect(alert.querySelector("[data-ouro-alert-icon]")!.getAttribute("aria-hidden")).toBe("true");
+    // A quiet tone shows a small dot, not an icon.
+    expect(alert.querySelector("[data-ouro-alert-icon]")).toBeNull();
+    expect(alert.querySelector("[data-slot='alert-dot']")!.getAttribute("aria-hidden")).toBe("true");
     // With no action, the title and description stack in the body's own column, with no text block.
     expect(alert.querySelector("[data-slot='alert-text']")).toBeNull();
   });
@@ -136,7 +138,7 @@ describe("Alert", () => {
     expect(Math.abs(action.top + action.height / 2 - (text.top + text.height / 2))).toBeLessThanOrEqual(1);
     // The title and the description share one line: a control's height and its padding, not a 120px slab.
     expect(wide.alert.getBoundingClientRect().height).toBeLessThanOrEqual(action.height + 24);
-    const icon = box(wide.alert, "[data-ouro-alert-icon]");
+    const icon = box(wide.alert, "[data-slot='alert-dot'], [data-ouro-alert-icon]");
     // From the sm breakpoint the icon is centred on the band, level with the action; below it the icon stays on the first line.
     const centred = window.matchMedia("(min-width: 640px)").matches;
     expect(Math.abs(icon.top + icon.height / 2 - (action.top + action.height / 2)) <= 1).toBe(centred);
@@ -163,13 +165,13 @@ describe("Alert", () => {
       const band = await render(<Alert title="You're signed out of Teams" description="Sign in to see your meetings." action={action} />);
       const control = band.alert.querySelector("[data-ouro-alert-action]")!.getBoundingClientRect();
       const box = band.alert.getBoundingClientRect();
-      const icon = band.alert.querySelector("[data-ouro-alert-icon]")!.getBoundingClientRect();
+      const icon = band.alert.querySelector("[data-slot='alert-dot'], [data-ouro-alert-icon]")!.getBoundingClientRect();
       // The band is the control and 8px above and below it, with the icon centred in it.
       expect(box.height).toBeCloseTo(control.height + 16, 0);
       expect(Math.abs(icon.top + icon.height / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(0.5);
       const inner = parseFloat(getComputedStyle(band.alert).paddingRight);
       expect(box.right - control.right).toBeCloseTo(inner, 0);
-      for (const node of [<Alert key="d" title="T" description="D" />, <Alert key="a" title="T" action={action} />]) {
+      for (const node of [<Alert key="d" tone="success" title="T" description="D" />, <Alert key="a" tone="success" title="T" action={action} />]) {
         const other = await render(node);
         // Either part missing keeps the roomier padding, and the icon on the first line.
         expect(parseFloat(getComputedStyle(other.alert).paddingTop)).toBe(16);
@@ -205,7 +207,7 @@ describe("Alert", () => {
     // On one line, level: the title, its buttons and the icon share a middle.
     const middle = (box: DOMRect) => box.top + box.height / 2;
     const button = wide.alert.querySelector("[data-ouro-alert-action] button")!.getBoundingClientRect();
-    const icon = wide.alert.querySelector("[data-ouro-alert-icon]")!.getBoundingClientRect();
+    const icon = wide.alert.querySelector("[data-slot='alert-dot'], [data-ouro-alert-icon]")!.getBoundingClientRect();
     expect(Math.abs(middle(button) - middle(title()))).toBeLessThanOrEqual(1);
     expect(Math.abs(middle(icon) - middle(title()))).toBeLessThanOrEqual(1);
     const narrow = await render(band("260px"));
