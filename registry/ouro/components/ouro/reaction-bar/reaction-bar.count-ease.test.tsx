@@ -10,7 +10,7 @@ const nodes: Element[] = [];
 function Toggle() {
   const [mine, setMine] = useState(true);
   const reactions: Reaction[] = [
-    mine ? { key: "like", label: "Like", emoji: "👍", count: 9, mine: true } : { key: "like", label: "Like", emoji: "👍" },
+    mine ? { key: "like", label: "Like", emoji: "👍", count: 9, mine: true } : { key: "like", label: "Like", emoji: "👍", count: 0 },
     { key: "heart", label: "Heart", emoji: "❤️", count: 2, mine: false },
   ];
   return <ReactionBar reactions={reactions} onReact={() => setMine(!mine)} />;
