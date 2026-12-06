@@ -1,0 +1,1 @@
+- Added: [Composer takes `sendIcon`](registry/ouro/components/ouro/composer/composer.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer > draws sendIcon in place of the paper plane, with or without showSendLabel)") for a box whose button saves rather than sends, such as an edit's check mark.

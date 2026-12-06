@@ -497,6 +497,15 @@ describe("Composer", () => {
     expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
   });
 
+  it("draws sendIcon in place of the paper plane, with or without showSendLabel", async () => {
+    const { rerender } = await render(<Composer label="Message" defaultValue="Hi" sendLabel="Save" sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"] [data-testid="check"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
+    await rerender(<Composer label="Message" defaultValue="Hi" sendLabel="Save" showSendLabel sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"] [data-testid="check"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
+  });
+
   it("keeps the send button icon-only without showSendLabel", async () => {
     await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");
