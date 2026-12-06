@@ -70,7 +70,7 @@ const frames = async (count: number) => {
 // budget): logs the scroll position over time around a big prepend, so the two sides of a bisect
 // can be compared in CI without guessing at the mechanism. Never on by default; OURO_HOLD_PROBE=1
 // turns it on for one run, and it changes no test's pass/fail outcome.
-const HOLD_PROBE = process.env["OURO_HOLD_PROBE"] === "1";
+const HOLD_PROBE = import.meta.env["VITE_OURO_HOLD_PROBE"] === "1";
 let probeLog: Array<{ t: number; type: string; detail: string }> = [];
 const probeStart = () => void (probeLog = []);
 const probeMark = (type: string, detail: string) => void (HOLD_PROBE && probeLog.push({ t: performance.now(), type, detail }));
