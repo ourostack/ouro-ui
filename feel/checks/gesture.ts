@@ -415,7 +415,8 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
-  const pressed = performance.now();
+  // When the finger was where, as a component samples it: the press, then each move.
+  const path = [{ t: performance.now(), at: 0 }];
   const press = finger(start.x, start.y, input);
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
@@ -425,13 +426,17 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   for (let step = 1; step <= FLICK.frames; step++) {
     if (step > 1) await frame();
     press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
+    path.push({ t: performance.now(), at: step * FLICK.step });
   }
   const moved = chain.map((element, index) => (along(axis, element.getBoundingClientRect()) - before[index]!) * sign);
   const furthest = Math.max(...moved);
   const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
   const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
-  // From the press: the finger's whole 24px, as a component reads a release's speed from the moves of its last 100ms.
-  const speed = (FLICK.step * FLICK.frames) / Math.max(1, performance.now() - pressed);
+  // The speed a component reads at the lift, from where the finger was over the last 100ms: a slow runner's frames between the
+  // moves slow the finger it saw, and the settle it owes.
+  const last = path.at(-1)!;
+  const first = path.find((point) => last.t - point.t <= 100)!;
+  const speed = last.t > first.t ? (last.at - first.at) / (last.t - first.t) : 0;
   if (carrier === null) {
     press.up();
     await rest(surface);
