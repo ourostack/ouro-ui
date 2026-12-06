@@ -7,7 +7,7 @@ import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } fr
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $nodesOfType } from "lexical";
+import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $isTabNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -584,11 +584,15 @@ const NODES = [ListNode, ListItemNode, QuoteNode, CodeNode, LinkNode, EmojiNode,
 // The keys that leave a Tab after Escape moving focus: Tab itself, and Shift and Option pressed for it.
 const keepsTabLeaving = new Set(["Tab", "Shift", "Alt"]);
 
-/** The first node of the code line `node` is on: the one after the line break before it, or the block's first. */
-function lineStart(node: LexicalNode): LexicalNode | null {
-  let at: LexicalNode = node;
-  for (let before = at.getPreviousSibling(); before && !$isLineBreakNode(before); before = before.getPreviousSibling()) at = before;
-  return $isLineBreakNode(at) ? at.getNextSibling() : at;
+// The first node of the code line the caret is on: the one after the line break before the caret, or the block's first.
+// On an empty line the caret is a point in the block itself, between two line breaks or after the last, so the walk
+// starts from the node before the caret, never from the selection's first node, which is the line break above.
+function $caretLineStart({ anchor }: RangeSelection): LexicalNode | null {
+  const at = anchor.getNode();
+  let before = anchor.type === "text" ? at.getPreviousSibling() : (at as ElementNode).getChildAtIndex(anchor.offset - 1);
+  let start: LexicalNode | null = anchor.type === "text" ? at : (at as ElementNode).getChildAtIndex(anchor.offset);
+  for (; before && !$isLineBreakNode(before); before = before.getPreviousSibling()) start = before;
+  return start;
 }
 const toMarkdown = (editor: LexicalEditor) => separateBlocks(unescapeSafeMarkText(editor.getEditorState().read(() => $convertToMarkdownString(transformers, undefined, true)).replaceAll("\u200b", "")));
 
@@ -1069,13 +1073,14 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       if (!$findMatchingParent(node, $isCodeNode)) return;
       if (!event.shiftKey) {
         event.preventDefault();
-        ($getSelection() as RangeSelection).insertText("\t");
+        // A tab of its own, as the Markdown reads one in, in every engine.
+        ($getSelection() as RangeSelection).insertNodes([$createTabNode()]);
         return;
       }
-      const start = lineStart(node);
-      if (!$isTextNode(start) || !start.getTextContent().startsWith("\t")) return;
+      const start = $caretLineStart($getSelection() as RangeSelection);
+      if (!$isTabNode(start)) return;
       event.preventDefault();
-      start.spliceText(0, 1, "");
+      start.remove();
     };
     const stops = [
       registerRichText(editor),
@@ -1117,6 +1122,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         (event) => {
           if (event.key === "Tab" && event.altKey && !event.ctrlKey && !event.metaKey) {
             onTab(event);
+            // Stryker disable next-line BooleanLiteral: Lexical reads no Tab with Option held, so nothing runs after this either way.
             return true;
           }
           if (!keepsTabLeaving.has(event.key)) tabLeaves.current = false;

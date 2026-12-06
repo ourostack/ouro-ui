@@ -137,10 +137,19 @@ describe("Composer rich Tab", () => {
     await userEvent.keyboard("x");
     expect(inEditor(editor)).toBe(true);
     await expect.poll(() => seen.at(-1)).toBe("```\n\tx\n```");
-    await userEvent.keyboard("{Home}");
+    // From the end of the line, Shift+Tab takes the tab at its start back off, and the caret stays after the words.
     await pressTab({ shift: true });
     await expect.poll(() => seen.at(-1)).toBe("```\nx\n```");
     expect(inEditor(editor)).toBe(true);
+    // On a second line, Shift+Tab takes that line's own tab off, from the end of the line, and not the first line's.
+    await userEvent.keyboard("{Enter}");
+    await pressTab();
+    await userEvent.keyboard("y");
+    await expect.poll(() => seen.at(-1)).toBe("```\nx\n\ty\n```");
+    await pressTab({ shift: true });
+    await expect.poll(() => seen.at(-1)).toBe("```\nx\ny\n```");
+    expect(inEditor(editor)).toBe(true);
+    // A line with no tab to take off lets Shift+Tab move focus back.
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(before);
     // An empty code line has nothing to take off either.
@@ -148,6 +157,22 @@ describe("Composer rich Tab", () => {
     await userEvent.keyboard("{ArrowDown}{End}{Shift>}{Enter}{/Shift}");
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(before);
+  });
+
+  it("takes off a tab that came in with the Markdown, and leaves the line above alone from an empty line below it", async () => {
+    const seen: string[] = [];
+    const { editor, before } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\n\tz\n```", onValueChange: (value: string) => seen.push(value) }));
+    editor.focus();
+    await expect.poll(() => editor.querySelector("code")).not.toBeNull();
+    await userEvent.keyboard("{Enter}");
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(before);
+    expect(seen.at(-1)).toMatch(/^```\n\tz\n/);
+    editor.focus();
+    await userEvent.keyboard("{ArrowUp}{End}");
+    await pressTab({ shift: true });
+    await expect.poll(() => seen.at(-1)).toMatch(/^```\nz\n/);
+    expect(inEditor(editor)).toBe(true);
   });
 
   it("leaves Ctrl+Tab and Command+Tab to the browser and the system", async () => {
