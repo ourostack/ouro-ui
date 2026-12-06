@@ -24,6 +24,16 @@ describe("the Ouro Feel judge", () => {
     expect(hold("x", { value: 0 }, { max: 0 }).pass).toBe(true);
   });
 
+  it("names the limit of an unmeasured measure whichever kind it is", () => {
+    const blind = { unmeasured: "no probe" };
+    expect(hold("x", blind, { equals: 2 }).limit).toBe("= 2");
+    expect(hold("x", blind, { max: 2 }).limit).toBe("≤ 2");
+    expect(hold("x", blind, { min: 2 }).limit).toBe("≥ 2");
+    expect(hold("x", blind, {}).limit).toBe("a limit with no max, min or equals");
+    expect(hold("x", "2" as never, { equals: 2 }).value).toBeNull();
+    expect(hold("x", Number.NaN, { min: 1 }).pass).toBe(false);
+  });
+
   it("does not hold a not-applicable limit, only reports a report-only one, and leaves out a limit for another leg", () => {
     expect(hold("deadInput", null, { max: 0, notApplicable: "no input in this case" }).pass).toBe(true);
     const checks = judgeCase({ a: 9, b: 0 }, { a: { max: 1, report: true }, b: { max: 0 }, c: { max: 0, legs: ["windows"] } }, "macos");
