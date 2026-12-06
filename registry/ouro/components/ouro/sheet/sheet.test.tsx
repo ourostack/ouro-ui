@@ -753,9 +753,60 @@ describe("dragging (Chromium)", () => {
     finger.up();
     await nextFrame();
     expect(popup()).toBe(sheet);
-    // A frame after the lift it is still going down, rather than turning back at once.
+    // A frame after the lift it is still going down, at about the finger's speed: not turning back, and not flung off.
     expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    expect(sheet.getBoundingClientRect().top - letGo).toBeLessThan(24);
+    // On a spring, which takes the time it takes to rest: longer than a fixed tenth of a second.
+    const timing = sheet.getAnimations()[0]!.effect!.getTiming();
+    expect(String(timing.easing)).toMatch(/^linear\(/);
+    expect(Number(timing.duration)).toBeGreaterThan(300);
     await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("leaves a release from a still finger, and a dismiss, on Base UI's own timing, after a flick it carried", async () => {
+    const sheet = await openUncontrolled();
+    const easing = () => String(sheet.getAnimations()[0]?.effect?.getTiming().easing);
+    const flick = fingerOn(sheet);
+    await flick.drag(24, 3);
+    flick.up();
+    await nextFrame();
+    expect(easing()).toMatch(/^linear\(/);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+    // Held still before it lifts: the settle is the theme's.
+    const still = fingerOn(sheet);
+    await still.drag(40, 4);
+    await new Promise((done) => setTimeout(done, 150));
+    still.up();
+    await nextFrame();
+    expect(easing()).not.toMatch(/^linear\(/);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+    // Flicked far enough to close: Base UI's exit.
+    const away = fingerOn(sheet);
+    await away.drag(sheet.offsetHeight * 0.7, 3);
+    away.up();
+    await nextFrame();
+    expect(sheet.hasAttribute("data-ending-style")).toBe(true);
+    expect(easing()).not.toMatch(/^linear\(/);
+    await expect.poll(() => popup()).toBeNull();
+  });
+
+  chromiumOnly("leaves an animation the app paused on the sheet paused through a press", async () => {
+    const sheet = await openUncontrolled();
+    const held = sheet.animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 60_000 });
+    held.pause();
+    // One running beside it, so the press measures and holds what is moving.
+    const moving = sheet.animate([{ opacity: 1 }, { opacity: 0.98 }], { duration: 60_000 });
+    try {
+      const finger = fingerOn(sheet);
+      await finger.drag(0, 0);
+      expect(moving.playState).toBe("paused");
+      finger.up();
+      expect(moving.playState).toBe("running");
+      expect(held.playState).toBe("paused");
+    } finally {
+      held.cancel();
+      moving.cancel();
+    }
   });
 
   chromiumOnly("keeps going the way a mouse flicked it", async () => {

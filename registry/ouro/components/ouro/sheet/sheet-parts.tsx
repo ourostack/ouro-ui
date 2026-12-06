@@ -327,6 +327,7 @@ function carriedSettle(speed: number, distance: number): { easing: string; durat
   // Progress from 0 to 1 at time t, in units of a settle `ms` long.
   const at = (ms: number, t: number) => 1 + (-1 + ((speed / distance - STIFFEST) * ms) * t) * Math.exp(-STIFFEST * ms * t);
   let ms = 100;
+  // Stryker disable next-line EqualityOperator: landing exactly on 0.001 from rest is no length a settle takes.
   while (Math.abs(at(ms, 1) - 1) > 0.001) ms *= 1.1;
   return { easing: `linear(${Array.from({ length: 41 }, (_, step) => at(ms, step / 40).toFixed(4)).join()}, 1)`, duration: ms };
 }
@@ -368,10 +369,12 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
       };
       // A press on a body that scrolls starts Base UI's drag only with the first move, so until then the settle runs on
       // under the finger: it is held where it shows, and goes on if the press lifts without a drag.
+      // Stryker disable next-line ArrayDeclaration: every press sets it before a lift reads it, and a lift with no press plays nothing paused.
       let held: Animation[] = [];
       // Where the finger was on each move, from the press on, for its speed over its last 100 ms of moving: Base UI marks the sheet
       // as swiping a move or two in, too late for a quick flick. Past the first move the sheet goes as far as the finger, and no
       // style is read for it.
+      // Stryker disable next-line ArrayDeclaration: every press empties it before a move adds to it.
       let samples: { t: number; at: number }[] = [];
       let dragged: HTMLElement | null = null;
       const onPointer = (event: PointerEvent) => {
@@ -382,28 +385,31 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
           // Stryker disable next-line ArrayDeclaration: an earlier press's moves are more than 100 ms before this one's, which the speed leaves out.
           samples = [];
           watching = inside && measure();
-          held = watching && dragged ? dragged.getAnimations().filter((animation) => animation.playState === "running") : [];
+          held = watching ? dragged!.getAnimations().filter((animation) => animation.playState === "running") : [];
           for (const animation of held) animation.pause();
         } else if (!lift) {
           if (watching) watching = measure();
         } else {
           watching = false;
           for (const animation of held) if (animation.playState === "paused") animation.play();
-          held = [];
         }
         const popup = dragged;
         if (!popup) return;
         if (!lift) return void samples.push({ t: event.timeStamp, at: horizontal ? event.clientX : event.clientY });
         dragged = null;
-        const last = samples.at(-1);
+        // A tap leaves nothing to settle.
+        // Stryker disable next-line ConditionalExpression: a tap on a resting sheet is within a pixel of rest, and one that catches a settle leaves the observer to the next drag's start, which times nothing, as no settle runs while Base UI drags.
+        if (!popup.hasAttribute("data-swiping")) return;
+        const last = samples.at(-1)!;
         // Stryker disable next-line EqualityOperator: a move exactly 100 ms before the last changes the speed by a hair either way.
-        const first = samples.find((each) => last!.t - each.t <= 100);
-        // A tap leaves nothing to settle, and a finger that stood still before it lifted lets go of a sheet at rest.
-        if (!last || last.t <= first!.t || event.timeStamp - last.t > 100 || !popup.hasAttribute("data-swiping")) return;
+        const first = samples.find((each) => last.t - each.t <= 100)!;
+        // A finger that stood still before it lifted lets go of a sheet at rest.
+        // Stryker disable next-line EqualityOperator: a lift exactly 100 ms after the last move is as still as one a hair later.
+        if (event.timeStamp - last.t > 100) return;
         const position = fromRest(popup);
         // Stryker disable next-line ConditionalExpression,EqualityOperator: a release within a pixel of rest has under a pixel to settle, the same to see with either timing; at rest Base UI starts no settle at all.
         if (Math.abs(position) < 1) return;
-        const settle = carriedSettle((last.at - first!.at) / (last.t - first!.t), -position);
+        const settle = carriedSettle((last.at - first.at) / (last.t - first.t || 1), -position);
         // As Base UI's drag ends (its first change to data-swiping since), before the page draws the settle it started: a sheet
         // that is leaving keeps Base UI's timing.
         const ended = new MutationObserver(() => {
@@ -415,6 +421,7 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         ended.observe(popup, { attributes: true, attributeFilter: ["data-swiping"] });
       };
       const types = ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const;
+      // Stryker disable next-line BooleanLiteral: Base UI stops a touch's press at the document, so only a capturing listener hears it, which sheet.touch.test.tsx proves on a phone; the Chromium project mutation runs presses with a mouse.
       for (const type of types) addEventListener(type, onPointer, true);
       return () => {
         for (const type of types) removeEventListener(type, onPointer, true);
