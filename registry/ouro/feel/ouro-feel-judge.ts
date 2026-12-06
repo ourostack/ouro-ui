@@ -1,7 +1,7 @@
-// Ouro Feel's judge: a case's measures held to its limits. Pure and Node only, so an app's gate runs it with Node alone. An app
-// wraps it with the rules that are its own (which legs it runs, a band against its main, known failures).
-
-/** One measure's limit: at most, at least, or exactly. */
+/**
+ * Ouro Feel's judge: a case's measures held to its limits. Pure and Node only, so an app's gate runs it with Node alone. An app
+ * wraps it with the rules that are its own (which legs it runs, a band against its main, known failures).
+ * One measure's limit: at most, at least, or exactly. */
 export interface FeelLimit {
   name?: string;
   max?: number;

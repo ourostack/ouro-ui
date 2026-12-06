@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { URL } from 'node:url';
 import { hold, judgeCase, casePasses } from '../registry/ouro/feel/ouro-feel-judge.ts';
 
 const limits = JSON.parse(fs.readFileSync(new URL('../registry/ouro/feel/ouro-feel-limits.json', import.meta.url), 'utf8'));
