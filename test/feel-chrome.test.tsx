@@ -85,7 +85,7 @@ function finishPortalTransitions(portal: HTMLElement): void {
   }
 }
 
-async function openReadingOverlay(opener: Opener, pagePanes?: ReadonlySet<HTMLElement>): Promise<HTMLElement> {
+async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
   await opener.open();
   await vi.waitFor(() => {
     if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
@@ -120,7 +120,7 @@ describe.each([390, 1280])("Ouro Feel reading panes at %i px", (width) => {
     await check("closed", document);
     const openers = overlayOpeners(id, host, parameters);
     for (const [index, opener] of openers.entries()) {
-      const popup = await openReadingOverlay(opener, pagePanes);
+      const popup = await openReadingOverlay(opener);
       await check(`open ${opener.name}`, popup);
       // The final popup is unmounted by cleanupStories; only another opener needs it closed first.
       if (index < openers.length - 1) await closeReadingOverlay(popup);
