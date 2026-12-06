@@ -2362,9 +2362,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // in whole pixels, so a second, redundant call for the same growth (childList and characterData can each
       // open their own hold() for one change) can round its own write away to nothing: that zero is the write's
       // rounding, not proof nothing is left to protect, so it must not clear a hold a moment ago already armed.
+      // heldAt marks the first write of this hold chain, not each one: a fling that keeps loading older history and
+      // keeps correcting within ECHO_MS of the last correction would otherwise re-arm the window every time and
+      // never time out. Only a chain already ended (held.current false) starts a new one.
       if (applied !== 0) {
+        if (!held.current) heldAt.current = performance.now();
         held.current = true;
-        heldAt.current = performance.now();
       }
     };
     const hold = () => {
