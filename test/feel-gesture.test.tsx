@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { measureGestures, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
+import { measureGestures, stopGestures, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
 import { sliced } from "./slice.ts";
 import { cleanupStories, closeOverlay, openOverlay, openPopup, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
@@ -15,13 +15,22 @@ const lines = (reports: GestureReport[], state: string) =>
 async function gesturesOf({ id, Story, parameters }: StoryEntry): Promise<string[]> {
   const host = await renderStory(Story);
   await settle();
-  const problems = lines(await measureGestures(), "closed");
+  // One surface of each kind in the story: a story of four sheets drags one, and each side has a story of its own
+  // (Sheet/FromTop, Sheet/FromLeft, Sheet/NonModal's right and every other bottom sheet).
+  const seen = new Set<string>();
+  // Triggers of one kind whose overlay was dragged: the next such trigger opens the same kind of overlay.
+  const covered = new Set<string>();
+  const problems = lines(await measureGestures(document.body, seen), "closed");
   await settle();
   for (const opener of overlayOpeners(id, host, parameters)) {
     if (!opener.trigger?.isConnected && opener.trigger !== undefined) continue;
+    const trigger = opener.trigger ? `${opener.trigger.closest("[data-ouro]")?.getAttribute("data-ouro")}|${opener.trigger.getAttribute("aria-haspopup")}` : opener.name;
+    if (covered.has(trigger)) continue;
     const popup = await openOverlay(opener);
     const scope = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
-    problems.push(...lines(await measureGestures(scope), `"${opener.name}" open`));
+    const reports = await measureGestures(scope, seen);
+    if (reports.some((report) => report.measured)) covered.add(trigger);
+    problems.push(...lines(reports, `"${opener.name}" open`));
     // A drag may have closed the overlay already (a sheet flicked down).
     if (openPopup()) await closeOverlay();
     else await settle();
@@ -33,7 +42,10 @@ describe("gestures in every story", () => {
   beforeEach(async () => {
     await page.viewport(1280, 800);
   });
-  afterEach(cleanupStories);
+  afterEach(async () => {
+    stopGestures();
+    await cleanupStories();
+  });
 
   it.each(sliced(selectedStories, "feel: gestures"))("$id follows the finger and keeps its speed when let go", async (entry) => {
     expect((await gesturesOf(entry)).join("\n")).toBe("");
@@ -41,7 +53,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lines";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lines" | "behind" | "farBehind";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -63,6 +75,7 @@ function mountSurface(fault: Fault): HTMLElement {
   let spring = 0;
   let grab: { x: number; from: number } | null = null;
   let samples: { t: number; x: number }[] = [];
+  let moving = false;
   const draw = () => (card.style.transform = `translateX(${offset}px)`);
   const settle = (last: number) => (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -81,10 +94,18 @@ function mountSurface(fault: Fault): HTMLElement {
     if (fault === "jumpOnCatch") offset = 0;
     draw();
     grab = { x: event.clientX, from: offset };
+    moving = false;
     samples = [{ t: event.timeStamp, x: event.clientX }];
   });
   surface.addEventListener("pointermove", (event) => {
     if (!grab) return;
+    // A swipe that takes its origin from where the finger has got to after its first moves.
+    const lag = fault === "behind" ? 4 : fault === "farBehind" ? 16 : 0;
+    if (lag && !moving && Math.abs(event.clientX - grab.x) < lag) return;
+    if (lag && !moving) {
+      moving = true;
+      grab = { x: grab.x + Math.sign(event.clientX - grab.x) * lag, from: grab.from };
+    }
     const moved = (event.clientX - grab.x) * (fault === "half" ? 0.5 : 1);
     // A box that moves a line at a time, toward zero: whole 20px steps.
     offset = grab.from + (fault === "lines" ? Math.trunc(moved / 20) * 20 : moved);
@@ -114,6 +135,7 @@ describe("gestures prove they can fail", () => {
     await page.viewport(1280, 800);
   });
   afterEach(() => {
+    stopGestures();
     document.body.replaceChildren();
   });
 
@@ -149,6 +171,14 @@ describe("gestures prove they can fail", () => {
     expect(measures(await measureGestures()).notOneToOne).toBe(0);
   });
 
+  it("lets a surface that starts a few px behind the finger and then follows every move exactly pass, but not one a slop away", async () => {
+    mountSurface("behind");
+    expect(measures(await measureGestures()).notOneToOne).toBe(0);
+    document.body.replaceChildren();
+    mountSurface("farBehind");
+    expect(measures(await measureGestures()).notOneToOne).toBe(1);
+  });
+
   it("judges no catch and no speed where motion is reduced, whose settle is immediate, but still the 1:1", async () => {
     const reduced = document.createElement("div");
     reduced.dataset["motion"] = "reduced";
@@ -160,10 +190,14 @@ describe("gestures prove they can fail", () => {
     expect(measures(await measureGestures()).notOneToOne).toBe(1);
   });
 
-  it("leaves out a surface that nothing under the finger follows, and a scroller that takes both pans", async () => {
+  it("leaves out a surface that nothing under the finger follows, a clear layer, and a scroller that takes both pans", async () => {
     const still = document.createElement("div");
     still.dataset["ouro"] = "feel-fixture";
-    still.style.cssText = "position:fixed;left:20px;top:20px;width:100px;height:40px;touch-action:pan-y";
+    still.style.cssText = "position:fixed;left:20px;top:20px;width:100px;height:40px;touch-action:pan-y;background:#eee";
+    const layer = document.createElement("div");
+    layer.dataset["ouro"] = "feel-fixture";
+    layer.style.cssText = "position:fixed;left:20px;top:180px;width:100px;height:40px;touch-action:none";
+    document.body.append(layer);
     const pans = document.createElement("div");
     pans.dataset["ouro"] = "feel-fixture";
     pans.style.cssText = "position:fixed;left:20px;top:100px;width:100px;height:40px;touch-action:pan-x pan-y";

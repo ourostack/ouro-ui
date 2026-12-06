@@ -7,7 +7,9 @@
 //   one that keeps moving is easing or chasing the finger (a CSS transition left on while it drags).
 // - not 1:1: in no direction it drags does the carrier move at least 0.9 of the finger's travel. A rubber band past an edge is
 //   fine; a surface that only ever moves part of the way is not. A control that moves in whole steps of 8px or more (a text box a
-//   line at a time) follows the finger when it is within one step of it.
+//   line at a time) follows the finger when it is within one step of it. The mapping is read once the surface moves, so one that
+//   starts a few px behind and then follows every move exactly (a swipe that takes its origin from the first move) follows the
+//   finger, so long as the gap stays within a touch's 12px slop.
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
 //   going or where it started.
 // - drops velocity: a quick 24px flick, let go mid-move. Its first frame must not turn back against the finger: a settle that
@@ -15,8 +17,9 @@
 //   the speed could turn back in it.
 //
 // Catching and the flick are judged only in a direction the surface follows 1:1 (not against a rubber band), and not where motion
-// is reduced, where a settle is immediate (MC-03). Boxes are read at their centres, so a press that scales a control is no move, and
-// one surface of each kind is dragged (one row's grip stands for every row's).
+// is reduced, where a settle is immediate (MC-03). Boxes are read at their centres, so a press that scales a control is no move; one
+// surface of each kind is dragged (one row's grip stands for every row's), and a grip that moves what an earlier surface moved (a
+// sheet's handle) is left to it.
 //
 // The events are dispatched in the page, so it runs the same in Chromium and WebKit; test/feel-gesture.test.tsx runs it over
 // every story, closed and with each overlay open.
@@ -67,6 +70,15 @@ function surfaceAround(element: Element | null): HTMLElement | null {
   return null;
 }
 
+/** Whether an element draws nothing of its own: no background, no border, no text directly in it. */
+function clear(element: HTMLElement): boolean {
+  const style = getComputedStyle(element);
+  const transparent = (color: string) => color === "transparent" || /rgba\([^)]*,\s*0\)$/.test(color);
+  const bordered = ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0);
+  const text = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim() !== "");
+  return transparent(style.backgroundColor) && style.backgroundImage === "none" && !bordered && !text;
+}
+
 const centre = (element: Element) => {
   const box = element.getBoundingClientRect();
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -79,23 +91,37 @@ const centre = (element: Element) => {
 export function gestureSurfaces(scope: ParentNode = document.body): { surface: HTMLElement; axes: ("x" | "y")[] }[] {
   const found: { surface: HTMLElement; axes: ("x" | "y")[] }[] = [];
   for (const element of scope.querySelectorAll<HTMLElement>("[data-ouro] *, [data-ouro]")) {
-    const axes = axesOf(getComputedStyle(element).touchAction);
+    // A swipe that names its direction (Base UI's drawers and toasts) drags along that axis only, and so does what is in it.
+    const declared = element.closest("[data-swipe-direction]")?.getAttribute("data-swipe-direction") ?? null;
+    const named: ("x" | "y")[] | null = declared === "up" || declared === "down" ? ["y"] : declared === "left" || declared === "right" ? ["x"] : null;
+    const axes = named ?? axesOf(getComputedStyle(element).touchAction);
     if (axes.length === 0) continue;
     const box = element.getBoundingClientRect();
     if (box.width < 8 || box.height < 8 || !element.checkVisibility({ visibilityProperty: true })) continue;
     if (element.closest(':disabled, [aria-disabled="true"], [data-disabled]')) continue;
     const { x, y } = centre(element);
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-    if (surfaceAround(document.elementFromPoint(x, y)) !== element) continue;
-    // A grip inside a surface that drags the same ways (a sheet's handle) moves what the surface moves: the surface is measured.
-    const outer = surfaceAround(element.parentElement);
-    if (outer && axes.every((axis) => axesOf(getComputedStyle(outer).touchAction).includes(axis))) continue;
+    const hit = document.elementFromPoint(x, y);
+    if (surfaceAround(hit) !== element) continue;
+    // A finger meets what is drawn: a clear layer (a sheet's full-screen viewport beside the sheet) holds nothing to drag.
+    if (hit === element && clear(element)) continue;
     found.push({ surface: element, axes });
   }
   return found;
 }
 
-const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+/** Which run of the check is live: `stopGestures` moves it on, and a frame of an older run throws. */
+let run = 0;
+
+/**
+ * Stops a measure still running, at its next frame: a test that timed out must not go on pressing the next test's page. Call it
+ * after each test.
+ */
+export function stopGestures(): void {
+  run++;
+}
+
+const frame = (id = run) => new Promise<number>((done, fail) => requestAnimationFrame((time) => (id === run ? done(time) : fail(new Error("the gesture check was stopped")))));
 
 const POINTER_ID = 4127;
 
@@ -129,32 +155,54 @@ function emulateCapture(): () => void {
   };
 }
 
+/** How a drag presses: a finger (touch pointers, and touch events where the browser can make them) or a mouse. */
+type Input = "touch" | "mouse";
+
+/** Whether this browser can make a `Touch`, so a finger's touch events go with its pointer events as a real finger's do. */
+const touchEvents = (() => {
+  try {
+    return typeof Touch === "function" && new Touch({ identifier: 0, target: document.documentElement }) !== null;
+  } catch {
+    return false;
+  }
+})();
+
 /**
- * A finger: down on the element under a point, then every move and the lift on that element, as touch pointers are captured,
- * or on the element that captured it.
+ * A press: down on the element under a point, then every move and the lift on that element, as a touch is captured, or on the
+ * element that captured it. A finger sends touch pointer events and, where the browser can make them, touch events (Base UI's
+ * swipes listen for those); a mouse sends mouse pointer events and mouse events.
  */
-function finger(x: number, y: number) {
+function finger(x: number, y: number, input: Input = "touch") {
   const target = document.elementFromPoint(x, y) ?? document.body;
-  const fire = (type: string, at: { x: number; y: number }, buttons: number) =>
-    (type === "pointerdown" ? target : (captured ?? target)).dispatchEvent(
-      new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: POINTER_ID, pointerType: "touch", isPrimary: true, button: type === "pointermove" ? -1 : 0, buttons, clientX: at.x, clientY: at.y, width: 12, height: 12, pressure: buttons ? 0.5 : 0 }),
+  const fire = (type: "down" | "move" | "up", at: { x: number; y: number }, buttons: number) => {
+    const to = type === "down" ? target : (captured ?? target);
+    const point = { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y };
+    to.dispatchEvent(
+      new PointerEvent(`pointer${type}`, { ...point, pointerId: POINTER_ID, pointerType: input, isPrimary: true, button: type === "move" ? -1 : 0, buttons, width: input === "touch" ? 12 : 1, height: input === "touch" ? 12 : 1, pressure: buttons ? 0.5 : 0 }),
     );
+    if (input === "mouse") {
+      to.dispatchEvent(new MouseEvent(`mouse${type}`, { ...point, button: 0, buttons }));
+    } else if (touchEvents) {
+      const touch = new Touch({ identifier: POINTER_ID, target, clientX: at.x, clientY: at.y });
+      const held = type === "up" ? [] : [touch];
+      target.dispatchEvent(new TouchEvent(type === "down" ? "touchstart" : type === "move" ? "touchmove" : "touchend", { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
+    }
+  };
   let at = { x, y };
-  fire("pointerdown", at, 1);
+  fire("down", at, 1);
   return {
     target,
     move(to: { x: number; y: number }) {
       at = to;
-      fire("pointermove", at, 1);
+      fire("move", at, 1);
     },
     up() {
-      fire("pointerup", at, 0);
+      fire("up", at, 0);
       captured = null;
     },
   };
 }
 
-/** A box's centre on the axis: a press that scales a control about its centre (Ouro's `press`) moves its edges, not its centre. */
 const along = (axis: "x" | "y", box: DOMRect) => (axis === "x" ? box.left + box.width / 2 : box.top + box.height / 2);
 
 /**
@@ -200,6 +248,8 @@ async function rest(element: Element): Promise<void> {
 const SLOW = { step: 4, frames: 6 };
 const FLICK = { step: 8, frames: 3 };
 const TRAVEL = 24;
+/** The most a surface may trail the finger once it moves: a touch's slop, the distance a pan waits before it begins. */
+const SLOP = 12;
 /** The longest wait for the first frame after a flick's lift that reads which way the settle set off with no allowance. */
 const LATE_MS = 25;
 /**
@@ -209,7 +259,7 @@ const LATE_MS = 25;
 const PULL = ((2 * Math.PI) / 250) ** 2 * TRAVEL;
 
 /** Drags one surface one way and reads the four measures. Returns null when nothing moved under the finger. */
-async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): Promise<{ ratio: number; findings: GestureFinding[] } | null> {
+async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<{ ratio: number; carrier: Element; findings: GestureFinding[]; settled: boolean } | null> {
   const direction = `${sign > 0 ? "+" : "-"}${axis}`;
   const name = describe(surface);
   const findings: GestureFinding[] = [];
@@ -217,7 +267,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
 
   // The slow drag, then the finger holds still.
   const start = centre(surface);
-  const press = finger(start.x, start.y);
+  const press = finger(start.x, start.y, input);
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
   let carrier: Element | null = null;
@@ -236,6 +286,8 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
     for (let index = 0; index < 10; index++) {
       await frame();
       held.push(chain.map((element) => element.getBoundingClientRect()));
+      // Nothing under the finger has moved two frames after its last move: there is nothing here to follow it.
+      if (index === 1 && chain.every((element, at) => Math.max(travel(axis, 1, before[at]!, held[1]![at]!), travel(axis, -1, before[at]!, held[1]![at]!)) < 2)) break;
     }
     // The carrier is whatever around the finger moved furthest along the axis; the outermost of equals.
     let furthest = 0;
@@ -255,7 +307,14 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
     const path = [0, ...moving.map((boxes) => travel(axis, sign, before[at]!, boxes[at]!)), travelled];
     const jumps = path.slice(1).map((value, index) => Math.abs(value - path[index]!)).filter((jump) => jump > 0.5);
     const stepped = jumps.length > 0 && jumps.length < SLOW.frames - 1 && Math.min(...jumps) >= 8;
-    const ratio = stepped && TRAVEL - travelled < Math.min(...jumps) + 0.5 ? 1 : travelled / TRAVEL;
+    // 1:1 is the mapping once the surface moves: one that starts a few px behind, where the drag began (a swipe that takes its
+    // origin from the first move, as UIKit's pans do), then follows every move exactly, follows the finger, so long as the
+    // gap stays within a touch's slop.
+    const begun = path.findIndex((value) => value > 0.5);
+    const fingerAt = (index: number) => Math.min(index, SLOW.frames) * SLOW.step;
+    const after = begun > 0 && TRAVEL - fingerAt(begun) >= 8 ? (travelled - path[begun]!) / (TRAVEL - fingerAt(begun)) : travelled / TRAVEL;
+    const gain = TRAVEL - travelled <= SLOP ? after : travelled / TRAVEL;
+    const ratio = stepped && TRAVEL - travelled < Math.min(...jumps) + 0.5 ? 1 : gain;
     // Two frames for the last move to land; after that the carrier stands still.
     const settled = along(axis, held[1]![at]!);
     const chased = Math.max(...held.slice(2).map((boxes) => Math.abs(along(axis, boxes[at]!) - settled)));
@@ -273,7 +332,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
       if (carried.contains(document.elementFromPoint(grab.x, grab.y))) {
         // Where it shows the moment the finger lands: from then on it holds there.
         const caught = along(axis, carried.getBoundingClientRect());
-        const catcher = finger(grab.x, grab.y);
+        const catcher = finger(grab.x, grab.y, input);
         let jump = Math.abs(along(axis, carried.getBoundingClientRect()) - caught);
         for (let index = 0; index < 8; index++) {
           await frame();
@@ -282,10 +341,12 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
         }
         catcher.up();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
+        // Caught cleanly, it settles on from where it is: a flick that comes next catches it again where it shows.
+        else return { ratio, carrier: carried, findings, settled: false };
       }
     }
     await rest(carried);
-    return { ratio, findings };
+    return { ratio, carrier: carried, findings, settled: true };
   } finally {
     // A drag that threw stops here, with the finger lifted.
     if (carrier === null) {
@@ -296,10 +357,10 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1): 
 }
 
 /** A quick flick one way from rest, let go mid-move: its first frames must not turn back against the finger. */
-async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, last: boolean): Promise<GestureFinding | null | "late"> {
+async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input, last: boolean): Promise<GestureFinding | null | "late"> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
-  const press = finger(start.x, start.y);
+  const press = finger(start.x, start.y, input);
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
   await frame();
@@ -333,25 +394,43 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, la
 }
 
 /** Drags one surface every way its axes allow, and reads the measures. */
-async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[]): Promise<GestureReport> {
+async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[], carriers: Set<Element>): Promise<GestureReport> {
   const name = describe(surface);
   const findings: GestureFinding[] = [];
   let measured = false;
+  // A finger first; a surface no finger moves (a swipe that listens for touch events, where the browser makes none) by mouse.
+  let inputs: Input[] = ["touch", "mouse"];
   for (const axis of axes) {
     let best = -Infinity;
     for (const sign of [1, -1] as const) {
       if (!surface.isConnected) break;
-      const stroke = await strokeOnce(surface, axis, sign);
+      let stroke: Awaited<ReturnType<typeof strokeOnce>> = null;
+      let input: Input = inputs[0]!;
+      for (const each of inputs) {
+        input = each;
+        stroke = await strokeOnce(surface, axis, sign, input);
+        if (stroke !== null || !surface.isConnected) break;
+      }
       if (stroke === null) continue;
+      inputs = [input];
+      // A grip that moves what another surface moved (a sheet's handle moves the sheet) was measured with it.
+      if (!measured && carriers.has(stroke.carrier)) {
+        if (!stroke.settled) await rest(stroke.carrier);
+        return { surface: name, measured: false, findings: [] };
+      }
+      carriers.add(stroke.carrier);
       measured = true;
       best = Math.max(best, stroke.ratio);
       findings.push(...stroke.findings);
-      if (stroke.ratio < 0.9 || reducedAt(surface)) continue;
+      if (stroke.ratio < 0.9 || reducedAt(surface)) {
+        if (!stroke.settled) await rest(stroke.carrier);
+        continue;
+      }
       // The first frame after the lift must come soon for its step to say which way the settle set off: a slow frame lets a
       // stiff spring that kept the finger's speed turn back within it. A late one that turned back is tried again, and the third
       // is judged with the most a settle that kept the speed could turn back in that frame.
       for (let attempt = 0; attempt < 3; attempt++) {
-        const flick = await flickOnce(surface, axis, sign, attempt === 2);
+        const flick = await flickOnce(surface, axis, sign, inputs[0]!, attempt === 2);
         if (flick === "late") continue;
         if (flick) findings.push(flick);
         break;
@@ -362,28 +441,32 @@ async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[]): Promis
   return { surface: name, measured, findings };
 }
 
-/** Drags every surface in `scope` and reads the measures, each surface as the page shows it once the last has settled. */
-export async function measureGestures(scope: ParentNode = document.body): Promise<GestureReport[]> {
+/**
+ * Drags every surface in `scope` and reads the measures, each surface as the page shows it once the last has settled. Pass the
+ * same `seen` for each scope of one page (its overlays, one after another) to drag one surface of each kind across them all.
+ */
+export async function measureGestures(scope: ParentNode = document.body, seen: Set<string> = new Set()): Promise<GestureReport[]> {
   const undo = emulateCapture();
   try {
-    return await measureAll(scope);
+    return await measureAll(scope, seen);
   } finally {
     undo();
   }
 }
 
-async function measureAll(scope: ParentNode): Promise<GestureReport[]> {
+/** A surface's kind: one row's grip stands for every row's, and one sheet for its sheets on other sides. */
+const kind = (element: HTMLElement) =>
+  [element.closest("[data-ouro]")?.getAttribute("data-ouro"), element.getAttribute("data-ouro-part"), element.getAttribute("data-slot"), element.tagName].join("|");
+
+async function measureAll(scope: ParentNode, seen: Set<string>): Promise<GestureReport[]> {
   const reports: GestureReport[] = [];
-  // One surface of each kind: every row's grip in a list is the same gesture.
-  const kind = (element: HTMLElement) =>
-    [element.closest("[data-ouro]")?.getAttribute("data-ouro"), element.getAttribute("data-ouro-part"), element.getAttribute("data-slot"), element.tagName].join("|");
-  const seen = new Set<string>();
+  const carriers = new Set<Element>();
   for (let index = 0; ; index++) {
     // Found afresh each time: a drag may have moved, closed or replaced what it dragged.
     const next = gestureSurfaces(scope).find(({ surface }) => !seen.has(kind(surface)));
     if (!next || index > 40) break;
     seen.add(kind(next.surface));
-    reports.push(await measureGesture(next.surface, next.axes));
+    reports.push(await measureGesture(next.surface, next.axes, carriers));
   }
   return reports;
 }
