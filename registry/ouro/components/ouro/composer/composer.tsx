@@ -545,7 +545,7 @@ const reducedQuery = "(prefers-reduced-motion: reduce)";
 // The visible height a running move has left to clear: how far its clip has the frame's top edge down, in px.
 const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset")) || 0;
 
-/** The exponent of a `corner-shape` value's superellipse: 2 for `round`, 4 for `squircle`, 1 for `bevel`; a round corner where the engine has none. */
+// The exponent of a corner-shape value's superellipse, as the CSS Borders 4 keywords name them; a round corner where the engine has none.
 function cornerExponent(shape: string): number {
   const named: Record<string, number> = { round: 1, squircle: 2, bevel: 0, square: Infinity, notch: -Infinity, scoop: -1 };
   const k = shape.startsWith("superellipse(") ? parseFloat(shape.slice(13)) : (named[shape.trim().split(/\s+/)[0] ?? ""] ?? 1);
@@ -1564,7 +1564,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
       </div>
-      {expandable && <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-ouro-part="ring" className={ringClass} />}
+      {expandable && <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />}
       {(reasonDrawn || description) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
           {reasonDrawn && (
