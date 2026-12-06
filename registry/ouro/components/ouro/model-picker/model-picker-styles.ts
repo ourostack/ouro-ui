@@ -113,12 +113,12 @@ const triggerClass =
 const chevronClass = "size-ouro-4 shrink-0 text-muted-foreground";
 
 /**
- * The list is wider than its button, so a name, its line and its badge fit; as a sheet it takes
- * the screen's width.
+ * Out of a sheet, the list is as wide as its widest row, so a name, its line and its badge fit, up to
+ * 22rem or the room there is; a sheet takes no width of its own and spans the screen.
  *
  * @internal
  */
-const popupWidthClass = "w-[min(22rem,var(--available-width))] data-[ouro-presentation=sheet]:w-auto";
+const popupWidthClass = "w-max max-w-[min(22rem,var(--available-width))]";
 
 /**
  * A model's row: Select's option, with the name (and the badge at its end) over its line, beside the check

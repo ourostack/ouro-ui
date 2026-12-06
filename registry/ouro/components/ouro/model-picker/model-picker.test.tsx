@@ -114,15 +114,19 @@ describe("ModelPicker", () => {
   it("lists the models under their headings, each with its line and badge, and checks the chosen one", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
     await open(trigger());
-    await expect.element(page.getByRole("group", { name: "Standard" })).toBeVisible();
-    await expect.element(page.getByRole("group", { name: "Premium" })).toBeVisible();
-    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent("GPT-6 mini0xFast for everyday tasks");
-    await expect.element(option(/^Claude Haiku 5/)).toHaveAttribute("aria-selected", "true");
-    await expect.element(option(/^GPT-6 mini/)).not.toHaveAttribute("aria-selected", "true");
-    const row = option(/^Claude Sonnet 5/).element();
-    expect(row.querySelector('[data-ouro="badge"]')!.textContent).toBe("1x");
+    // Read from the open list at rest, in the page, rather than a query each from the test runner.
+    const list = popup()!;
+    const named = (group: Element) => document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent;
+    expect([...list.querySelectorAll('[role="group"]')].filter((group) => group.checkVisibility()).map(named)).toEqual(["Standard", "Premium"]);
+    const rows = [...list.querySelectorAll<HTMLElement>('[role="option"]')];
+    const row = (name: RegExp) => rows.find((candidate) => name.test(candidate.textContent!))!;
+    expect(row(/^GPT-6 mini/).textContent).toBe("GPT-6 mini0xFast for everyday tasks");
+    expect(row(/^Claude Haiku 5/).getAttribute("aria-selected")).toBe("true");
+    expect(row(/^GPT-6 mini/).getAttribute("aria-selected")).not.toBe("true");
+    const sonnet = row(/^Claude Sonnet 5/);
+    expect(sonnet.querySelector('[data-ouro="badge"]')!.textContent).toBe("1x");
     // The badge sits at the end of the name's line.
-    expect(row.querySelector('[data-ouro="badge"]')!.getBoundingClientRect().left).toBeGreaterThan(row.querySelector('[data-slot="model-picker-name"]')!.getBoundingClientRect().right);
+    expect(sonnet.querySelector('[data-ouro="badge"]')!.getBoundingClientRect().left).toBeGreaterThan(sonnet.querySelector('[data-slot="model-picker-name"]')!.getBoundingClientRect().right);
   });
 
   it("opens its list above the button, as a composer sits at the bottom of a chat", async () => {

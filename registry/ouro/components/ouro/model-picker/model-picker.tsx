@@ -267,7 +267,7 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
               data-slot="model-picker-content"
               data-ouro="model-picker-popup"
               data-ouro-presentation={presentation}
-              className={cn(popupClass, popupWidthClass)}
+              className={cn(popupClass, !sheet && popupWidthClass)}
               onFocus={focusOptionFromPopup}
               finalFocus={returnTo.finalFocus}
             >
