@@ -1587,23 +1587,27 @@ describe("Resizable slide", () => {
           <ResizablePanel label="Nav" defaultSize={12}>
             Nav
           </ResizablePanel>
-          <ResizablePanel label="List" defaultSize={30} hidden={second}>
+          <ResizablePanel label="List" defaultSize={10} hidden={second}>
             List
           </ResizablePanel>
           <ResizablePanel label="Stage" hidden={!second}>
             Stage
+          </ResizablePanel>
+          <ResizablePanel label="Side" defaultSize={40}>
+            Side
           </ResizablePanel>
         </Resizable>
       </div>
     );
     const screen = await render(swap(false));
     await settle();
-    const [, list, stage] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
-    const leaves = list.offsetLeft;
-    expect(leaves).toBeGreaterThan(20);
+    const [, list, stage] = screen.panels as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const leaves = list.getBoundingClientRect().left;
+    const rowLeft = screen.group.getBoundingClientRect().left;
+    expect(leaves - rowLeft).toBeGreaterThan(20);
     await screen.rerender(swap(true));
     const [, to] = slideOf(stage);
-    expect(to).toBeCloseTo(leaves - stage.offsetLeft, 0);
+    expect(to).toBeCloseTo(leaves - rowLeft - stage.offsetLeft, 0);
     await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
     await screen.unmount();
   });
