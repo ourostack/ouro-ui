@@ -446,7 +446,8 @@ const hourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-
 const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-[color-mix(in_oklab,var(--border)_50%,transparent)]";
 
 /** A length in minutes as a share of the grid's hour height. */
-const minutesTall = (minutes: number) => `calc(var(--ouro-time-grid-hour) * ${minutes / 60})`;
+// Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
+const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
 const eventHeight = (minutes: number) => `max(calc(${minutesTall(minutes)} * 0.5), calc(${minutesTall(minutes)} - var(--spacing, 0.25rem) * 0.5))`;
 

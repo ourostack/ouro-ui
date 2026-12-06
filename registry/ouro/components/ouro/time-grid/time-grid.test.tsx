@@ -1211,6 +1211,15 @@ describe("TimeGrid", () => {
     expect(warnings()).toEqual([]);
   });
 
+  it("places an event's edges on whole pixels when the hour is drawn at a fractional height", async () => {
+    await render({ view: "day", style: { height: 1013 }, events: [{ id: "odd", title: "Odd minutes", start: at(12, "09:07"), end: at(12, "09:41") }] });
+    const body = document.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.getBoundingClientRect();
+    const box = titled("Odd minutes").getBoundingClientRect();
+    expect(box.top - body.top).toBeGreaterThan(0);
+    expect(Math.abs(box.top - body.top - Math.round(box.top - body.top))).toBeLessThan(0.01);
+    expect(Math.abs(box.height - Math.round(box.height))).toBeLessThan(0.01);
+  });
+
   it("keeps an event's lines in step as a tall grid shrinks and its minimum hour changes", async () => {
     const half = { id: "half", title: "Standup", start: at(12, "09:30"), end: at(12, "10:00") };
     const { rerender } = await render({ view: "day", style: { height: 2200 }, hourHeight: 3, events: [half] });
@@ -2230,8 +2239,8 @@ describe("TimeGrid", () => {
     slots.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientY: y(605), pointerType: "mouse" }));
     await act(async () => {});
     expect(plain(grid.querySelector("[data-ouro-time-grid-slot]")!.textContent)).toBe("10:00 AM");
-    expect((grid.querySelector("[data-ouro-time-grid-slot]") as HTMLElement).style.top).toBe("calc(var(--ouro-time-grid-hour) * 10)");
-    expect((grid.querySelector("[data-ouro-time-grid-slot]") as HTMLElement).style.height).toBe("calc(var(--ouro-time-grid-hour) * 0.5)");
+    expect((grid.querySelector("[data-ouro-time-grid-slot]") as HTMLElement).style.top).toBe("round(calc(var(--ouro-time-grid-hour) * 10), 1px)");
+    expect((grid.querySelector("[data-ouro-time-grid-slot]") as HTMLElement).style.height).toBe("round(calc(var(--ouro-time-grid-hour) * 0.5), 1px)");
     slots.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: y(605) }));
     expect(slot).toHaveBeenLastCalledWith({ start: new Date("2026-03-12T10:00:00-04:00"), end: new Date("2026-03-12T10:30:00-04:00") });
     slots.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body }));
@@ -2364,7 +2373,7 @@ describe("TimeGrid", () => {
     const { grid } = await render({ events: [forum], nowAdornment: <span data-testid="sun">☀</span> });
     const lines = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-now]")];
     expect(lines.map((line) => line.dataset.ouroTimeGridNow)).toEqual(["", "", "", "", "today", "", ""]);
-    expect(lines.every((line) => line.style.top === "calc(var(--ouro-time-grid-hour) * 10.683333333333334)" && line.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect(lines.every((line) => line.style.top === "round(calc(var(--ouro-time-grid-hour) * 10.683333333333334), 1px)" && line.getAttribute("aria-hidden") === "true")).toBe(true);
     const line = lines[4]!;
     const event = titled("Architecture forum");
     expect(Number(getComputedStyle(line).zIndex)).toBeLessThan(Number(getComputedStyle(event).zIndex));
@@ -2382,7 +2391,7 @@ describe("TimeGrid", () => {
     expect(hours).not.toContain("11 AM");
     expect(hours).toContain("10 AM");
     const tenLabel = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-body] > [aria-hidden] > span")].find((span) => plain(span.textContent) === "10 AM")!;
-    expect(tenLabel.style.top).toBe("calc(var(--ouro-time-grid-hour) * 10)");
+    expect(tenLabel.style.top).toBe("round(calc(var(--ouro-time-grid-hour) * 10), 1px)");
   });
 
   it("hides the hour the now line is within 20 minutes of, in a day too", async () => {
@@ -2418,9 +2427,9 @@ describe("TimeGrid", () => {
     vi.setSystemTime(new Date("2026-03-12T14:41:30Z"));
     const { grid } = await render({ now: undefined });
     const top = () => grid.querySelector<HTMLElement>('[data-ouro-time-grid-now="today"]')!.style.top;
-    expect(top()).toBe("calc(var(--ouro-time-grid-hour) * 10.683333333333334)");
+    expect(top()).toBe("round(calc(var(--ouro-time-grid-hour) * 10.683333333333334), 1px)");
     await act(async () => vi.advanceTimersByTime(30_000));
-    expect(top()).toBe("calc(var(--ouro-time-grid-hour) * 10.7)");
+    expect(top()).toBe("round(calc(var(--ouro-time-grid-hour) * 10.7), 1px)");
     expect(warnings()).toEqual([]);
   });
 
@@ -2619,8 +2628,8 @@ describe("TimeGrid", () => {
     expect(shades[0]).toEqual([["", ""]]);
     expect(shades[6]).toEqual([["", ""]]);
     expect(shades[1]).toEqual([
-      ["calc(var(--ouro-time-grid-hour) * 9.5)", ""],
-      ["", "calc(var(--ouro-time-grid-hour) * 18)"],
+      ["round(calc(var(--ouro-time-grid-hour) * 9.5), 1px)", ""],
+      ["", "round(calc(var(--ouro-time-grid-hour) * 18), 1px)"],
     ]);
     expect(columns.every((column) => [...column.querySelectorAll("[data-ouro-time-grid-off]")].every((shade) => shade.getAttribute("aria-hidden") === "true"))).toBe(true);
   });
@@ -2628,7 +2637,7 @@ describe("TimeGrid", () => {
   it("takes week as a view without a message", async () => {
     const { grid } = await render({ view: "week", workingHours: { start: 0, end: 24 } });
     expect(grid.dataset.view).toBe("week");
-    expect(grid.querySelector<HTMLElement>("[data-ouro-time-grid-off]:not(.inset-0)")!.style.height).toBe("calc(var(--ouro-time-grid-hour) * 0)");
+    expect(grid.querySelector<HTMLElement>("[data-ouro-time-grid-off]:not(.inset-0)")!.style.height).toBe("round(calc(var(--ouro-time-grid-hour) * 0), 1px)");
     expect(warnings()).toEqual([]);
   });
 
@@ -2742,7 +2751,7 @@ describe("TimeGrid", () => {
     const props = { ...base, timeZone: undefined, now: undefined, view: "day" as const, events: [{ id: "e", title: "Sync", start: "2026-03-12T14:00:00Z", end: "2026-03-12T15:00:00Z" }] };
     const html = renderToString(<TimeGrid {...props} />);
     expect(html).not.toContain("data-ouro-time-grid-now");
-    expect(html).toContain("calc(var(--ouro-time-grid-hour) * 14)");
+    expect(html).toContain("round(calc(var(--ouro-time-grid-hour) * 14), 1px)");
     const host = document.createElement("div");
     host.innerHTML = html;
     document.body.append(host);
@@ -2854,7 +2863,7 @@ describe("TimeGrid", () => {
       });
       expect(grid.dataset.view).toBe("week");
       expect(grid.querySelector('[data-ouro-time-grid-now="today"]')).not.toBeNull();
-      expect(grid.querySelector<HTMLElement>("[data-ouro-time-grid-off]:not(.inset-0)")!.style.height).toBe("calc(var(--ouro-time-grid-hour) * 8)");
+      expect(grid.querySelector<HTMLElement>("[data-ouro-time-grid-off]:not(.inset-0)")!.style.height).toBe("round(calc(var(--ouro-time-grid-hour) * 8), 1px)");
       const slots = grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-slots]")[4]!;
       const box = slots.getBoundingClientRect();
       slots.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: box.top + (box.height * 605) / 1440 }));
