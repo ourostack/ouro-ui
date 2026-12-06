@@ -155,7 +155,7 @@ const easeOut = "ease-(--ouro-ease-out)";
 const instantly = "data-ouro-instant:transition-none";
 
 // The chevron turns when its panel is open; with reduced motion it turns without a transition.
-const chevron = cn("inline-flex motion-safe:transition-[rotate] motion-safe:duration-(--ouro-duration-base) data-popup-open:rotate-180", easeOut, instantly);
+const chevron = cn("inline-flex motion-safe:transition-[rotate] motion-safe:duration-(--ouro-duration-fast) data-popup-open:rotate-180", easeOut, instantly);
 
 // One popup for every panel: moving from one button to the next, it keeps its place in the page and resizes to the new
 // panel, sliding along under the bar (sideways only, so a page that scrolls never leaves it behind), while the new panel's content slides in from the side you moved towards and the
@@ -163,12 +163,12 @@ const chevron = cn("inline-flex motion-safe:transition-[rotate] motion-safe:dura
 // keeps only the fades: nothing changes size or moves in between.
 const positioner =
   "box-border h-(--positioner-height) w-(--positioner-width) max-w-(--available-width) " +
-  "motion-safe:data-sliding:transition-[left,right] motion-safe:duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-instant:transition-none";
+  "motion-safe:data-sliding:transition-[left,right] motion-safe:duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-instant:transition-none";
 const popup = cn(
   "relative box-border h-(--popup-height) w-(--popup-width) origin-(--transform-origin) rounded-ouro-lg bg-popover text-popover-foreground [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] outline-none " +
   "ring-1 ring-border/60 shadow-(--shadow-lg) " +
-  "transition-opacity duration-(--ouro-duration-base) data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--ouro-duration-fast) " +
-    "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out),scale_var(--ouro-duration-base)_var(--ouro-ease-out),width_var(--ouro-duration-slow)_var(--ouro-ease-out),height_var(--ouro-duration-slow)_var(--ouro-ease-out)] " +
+  "transition-opacity duration-(--ouro-duration-fast) data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--ouro-duration-fast) " +
+    "motion-safe:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out),scale_var(--ouro-duration-fast)_var(--ouro-ease-out),width_var(--ouro-duration-fast)_var(--ouro-ease-out),height_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
     "motion-safe:data-starting-style:scale-96 motion-safe:data-ending-style:scale-96 motion-safe:data-ending-style:[transition-duration:var(--ouro-duration-fast)]",
   easeOut,
   instantly,
@@ -178,8 +178,8 @@ const popup = cn(
 // scrolls inside itself only when its content can't fit there.
 const panel = cn(
   "box-border h-full max-h-(--available-height) overflow-y-auto overscroll-contain w-[calc(100vw-2rem)] p-2 sm:w-max sm:min-w-ouro-64 sm:max-w-md data-wide:sm:max-w-2xl data-fit:sm:max-w-[calc(100vw-2rem)] data-fit:sm:p-4 " +
-    "transition-opacity duration-(--ouro-duration-base) data-starting-style:opacity-0 data-ending-style:opacity-0 " +
-    "motion-safe:transition-[opacity,translate] motion-safe:duration-(--ouro-duration-slow) " +
+    "transition-opacity duration-(--ouro-duration-fast) data-starting-style:opacity-0 data-ending-style:opacity-0 " +
+    "motion-safe:transition-[opacity,translate] motion-safe:duration-(--ouro-duration-fast) " +
     "motion-safe:data-starting-style:data-[activation-direction=left]:-translate-x-[30%] motion-safe:data-starting-style:data-[activation-direction=right]:translate-x-[30%] " +
     "motion-safe:data-ending-style:data-[activation-direction=left]:translate-x-[30%] motion-safe:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]",
   easeOut,
