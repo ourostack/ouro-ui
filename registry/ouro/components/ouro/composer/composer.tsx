@@ -510,6 +510,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     const frame = frameRef.current!;
     const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
     let seen: { height: number; width: number } | null = null;
+    // Stryker disable next-line BooleanLiteral: the first report starts nothing whatever it says, and every easing sets it.
     let growing = false;
     const settle = () => {
       growing = false;
@@ -524,20 +525,29 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     };
     const observer = new ResizeObserver(([entry]) => {
       const size = entry!.borderBoxSize[0]!;
+      // The first report is the text as it mounted, with nothing to ease from.
+      if (!seen) {
+        seen = { height: size.blockSize, width: size.inlineSize };
+        return;
+      }
       // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
       // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a report with no change of height has nothing to ease, and the check below finds it the same; in Chromium, where mutation testing runs, a change of width comes in the same report as the height it brings.
-      if (seen && Math.abs(seen.height - size.blockSize) < 0.5) return;
+      if (Math.abs(seen.height - size.blockSize) < 0.5) return;
       const before = seen;
       seen = { height: size.blockSize, width: size.inlineSize };
       const current = frame.getBoundingClientRect().height;
       const running = growing;
+      // A line that comes while one eases takes the frame on from where that easing has it.
+      // Stryker disable next-line ConditionalExpression: with nothing easing, settling clears styles nothing set, the same as not settling.
       if (running) settle();
       const to = frame.getBoundingClientRect().height;
       // The frame was as much shorter or taller as the text was, or, partway through an easing, where that easing had it.
-      const from = running ? current : to - (size.blockSize - (before?.height ?? size.blockSize));
+      const from = running ? current : to - (size.blockSize - before.height);
+      // Stryker disable next-line all: away from an easing the frame is always as far from its new height as the text moved, more than half a pixel above; only a line that lands just where an easing had the frame leaves nothing to ease, which no test can time.
+      if (Math.abs(to - from) < 0.5) return;
       const edge = frame.querySelector('[data-slot="composer-resize-edge"]');
-      // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
-      if (!before || Math.abs(to - from) < 0.5 || Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
+      if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
+      // Stryker disable next-line EqualityOperator: the heights differ by half a pixel or more here, so they are never equal.
       const direction = to > from ? "grow" : "shrink";
       if (matchMedia(reducedQuery).matches) {
         // Taken at once, a line still marks the frame for a frame, so what reads the state sees it come or go.
@@ -555,7 +565,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       frame.setAttribute("data-growing", direction);
       frame.style.height = `${to}px`;
     });
-    observer.observe(text, { box: "border-box" });
+    observer.observe(text);
     frame.addEventListener("transitionend", ended);
     stopRef.current = settle;
     // Stryker disable next-line BlockStatement: the cleanup only lets go of a frame that is going, which nothing reads afterwards.
@@ -567,8 +577,9 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       // Stryker disable next-line all: as above.
       settle();
     };
-    // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
-  }, [frameRef, rich, stopRef]);
+  },
+  // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  [frameRef, rich, stopRef]);
 }
 
 /** The text's line height and its padding and border in px, and its height now. */

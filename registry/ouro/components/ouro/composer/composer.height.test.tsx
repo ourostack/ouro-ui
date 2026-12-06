@@ -30,39 +30,40 @@ async function render(node: ReactNode) {
   return { host, frame, textarea, send: host.querySelector<HTMLButtonElement>('[data-ouro-part="send"]')! };
 }
 
+/** The frame's running height transition, once there is one. */
+async function heightTransition(frame: HTMLElement): Promise<CSSTransition> {
+  const find = () => frame.getAnimations().find((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "height");
+  await expect.poll(find).toBeDefined();
+  return find()!;
+}
+
+/** While it eases the frame shows its foot, the send button in it, and none of its words past its top edge. */
+function showsItsFoot(frame: HTMLElement): boolean {
+  const box = frame.getBoundingClientRect();
+  const above = document.elementFromPoint(box.left + box.width / 2, box.top - 2);
+  return frame.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect().bottom <= box.bottom + 0.5 && (above === null || !frame.contains(above));
+}
+
 /**
- * Runs `change`, sampling the frame's painted height once per frame, until a frame after its easing ended. Each read is taken
- * just after the frame is drawn: a read inside the frame's own callback comes before the resize observer that starts the
- * easing, and forces a layout the page never paints.
+ * Runs `change`, then holds the easing it starts at a quarter, a half and three quarters of its run and reads the frame's
+ * height at each, and at the end. Holding the transition reads it the same on any runner, however few frames it draws.
  */
 async function sampled(frame: HTMLElement, change: () => Promise<void>) {
-  const samples: Array<{ height: number; growing: boolean; foot: boolean }> = [];
-  let sampling = true;
-  // While it eases the frame shows its foot, the send button in it, and none of its words past its top edge.
-  const showsItsFoot = () => {
-    const box = frame.getBoundingClientRect();
-    const above = document.elementFromPoint(box.left + box.width / 2, box.top - 2);
-    return frame.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect().bottom <= box.bottom + 0.5 && (above === null || !frame.contains(above));
-  };
-  const loop = () =>
-    setTimeout(() => {
-      const growing = frame.hasAttribute("data-growing");
-      samples.push({ height: frame.getBoundingClientRect().height, growing, foot: !growing || showsItsFoot() });
-      if (sampling) requestAnimationFrame(loop);
-    });
-  requestAnimationFrame(loop);
-  await expect.poll(() => samples.length).toBeGreaterThan(1);
-  const before = samples.length;
+  const first = frame.getBoundingClientRect().height;
   await change();
-  await expect.poll(() => samples.slice(before).some((sample) => sample.growing)).toBe(true);
+  const transition = await heightTransition(frame);
+  transition.pause();
+  const duration = Number(transition.effect!.getComputedTiming().duration);
+  const heights = [first];
+  for (const share of [0.25, 0.5, 0.75]) {
+    transition.currentTime = duration * share;
+    heights.push(frame.getBoundingClientRect().height);
+    expect(showsItsFoot(frame), `at ${share} of the easing`).toBe(true);
+  }
+  transition.finish();
   await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
-  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  sampling = false;
-  // A read between the change and the frame that draws it lays the page out early, before the resize observer that starts
-  // the easing has run, so it sees a height the page never paints; the frames drawn start where the easing does.
-  const after = samples.slice(before);
-  expect(after.filter((sample) => !sample.foot).map((sample) => sample.height.toFixed(1))).toEqual([]);
-  return [samples[before - 1]!, ...after.slice(after.findIndex((sample) => sample.growing))].map((sample) => sample.height);
+  heights.push(frame.getBoundingClientRect().height);
+  return heights;
 }
 
 describe("Composer height", () => {
@@ -129,6 +130,30 @@ describe("Composer height", () => {
     watch.disconnect();
     return values;
   }
+
+  it("takes a line that comes while it eases on from where the easing has it, and a keystroke that adds no line leaves it easing", async () => {
+    const { frame, textarea } = await render(<Composer label="Reply" defaultValue="One" onSend={() => {}} />);
+    await userEvent.click(textarea);
+    await userEvent.keyboard("{End}{Shift>}{Enter}{/Shift}Two");
+    const firstEasing = await heightTransition(frame);
+    firstEasing.pause();
+    firstEasing.currentTime = Number(firstEasing.effect!.getComputedTiming().duration) / 2;
+    const midway = frame.getBoundingClientRect().height;
+    await userEvent.keyboard("x");
+    expect(frame.hasAttribute("data-growing")).toBe(true);
+    expect(firstEasing.playState).toBe("paused");
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}Three");
+    const nextEasing = () => frame.getAnimations().find((animation) => animation !== firstEasing && animation instanceof CSSTransition);
+    await expect.poll(nextEasing).toBeDefined();
+    const next = nextEasing()!;
+    next.pause();
+    next.currentTime = 0;
+    expect(frame.getBoundingClientRect().height).toBeCloseTo(midway, 0);
+    next.finish();
+    await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+    expect(frame.style.height).toBe("");
+    expect(frame.getBoundingClientRect().height).toBeGreaterThan(midway + 20);
+  });
 
   it("says which way it eases: grow for a line that comes, shrink for one that goes", async () => {
     const { frame, textarea } = await render(<Composer label="Reply" defaultValue="One" onSend={() => {}} />);
