@@ -51,24 +51,26 @@ async function paintedBox(path: string): Promise<{ width: number; height: number
   return maxX < 0 ? null : { width: maxX - minX + 1, height: maxY - minY + 1, left: minX, top: minY };
 }
 
-// Open, and pause every animation at once.
-await page.evaluate(() => {
+// Open, and pause every animation in the frame it starts.
+const animations = await page.evaluate(async () => {
   (document.querySelector('[aria-label="Insert emoji"]') as HTMLElement).click();
-});
-await page.waitForSelector('[data-ouro="popover-positioner"]');
-const animations = await page.evaluate(() => {
-  const list = document.getAnimations();
+  let list: Animation[] = [];
+  for (let i = 0; i < 120 && list.length === 0; i++) {
+    await new Promise((done) => requestAnimationFrame(() => done(null)));
+    list = document.getAnimations();
+  }
   for (const a of list) a.pause();
-  return list.map((a) => ({ name: (a as CSSTransition).transitionProperty ?? (a as CSSAnimation).animationName, duration: a.effect?.getComputedTiming().duration, target: (a.effect as KeyframeEffect).target?.tagName }));
+  const mark = (a: Animation) => (a.effect as KeyframeEffect).target as HTMLElement;
+  list.forEach((a, i) => mark(a).setAttribute("data-probe-target", String(i)));
+  return list.map((a) => ({ name: (a as CSSTransition).transitionProperty ?? (a as CSSAnimation).animationName, duration: a.effect?.getComputedTiming().duration, startedAt: a.currentTime }));
 });
 const rows: unknown[] = [];
 for (const t of [0, 20, 40, 60, 80, 100, 120, 140, 160, 170, 180, 190, 195, 199, 200, 205, 210]) {
   const state = await page.evaluate((time) => {
     for (const a of document.getAnimations()) a.currentTime = time;
-    const popup = document.querySelector('[data-ouro="popover-positioner"]')!;
-    const rect = popup.getBoundingClientRect();
-    const inner = popup.firstElementChild!.getBoundingClientRect();
-    return { rectWidth: rect.width, innerWidth: inner.width, transform: getComputedStyle(popup.firstElementChild!).transform, running: document.getAnimations().length };
+    const target = document.querySelector('[data-probe-target]')!;
+    const rect = target.getBoundingClientRect();
+    return { rectWidth: rect.width, innerWidth: target.clientWidth, transform: getComputedStyle(target).transform, running: document.getAnimations().length };
   }, t);
   const path = join(out, `t${String(t).padStart(3, "0")}.png`);
   await page.screenshot({ path });
