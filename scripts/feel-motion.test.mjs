@@ -125,6 +125,29 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
   } finally { await page.close(); }
 });
 
+test("Feel motion does not count a modal's entrance as frequent, but counts a menu's", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const run = async (attributes) => {
+        const el = document.createElement("div");
+        for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+        document.body.append(el);
+        ouroFeel.watchMotion({ case: "overlay", frequent: true });
+        const animation = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        el.remove();
+        return result;
+      };
+      return [await run({ "aria-modal": "true", role: "dialog" }), await run({ role: "menu" })];
+    });
+    assert.equal(results[0].measures.motionFrequent, 0);
+    assert.equal(results[1].measures.motionFrequent, 1);
+  } finally { await page.close(); }
+});
+
 test("Feel motion does not count a toast's entrance as a frequent interaction", async () => {
   const page = await pageWithProbe();
   try {
