@@ -107,7 +107,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       viewport.style.setProperty("--scroll-area-overflow-y-start", `${scrolls ? start : 0}px`);
       viewport.style.setProperty("--scroll-area-overflow-y-end", `${scrolls ? end : 0}px`);
       const hiddenX = viewport.scrollWidth - viewport.clientWidth;
-      // Stryker disable next-line EqualityOperator,ConditionalExpression: a one pixel threshold only absorbs rounding, and with no sideways overflow the distances left and right are both zero, so every attribute and property reads the same either way.
+      // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can make content exactly one pixel wider
       const scrollsX = hiddenX > 1 && getComputedStyle(viewport).overflowX !== "hidden";
       const rtl = getComputedStyle(viewport).direction === "rtl";
       const left = Math.max(0, rtl ? hiddenX - Math.abs(viewport.scrollLeft) : viewport.scrollLeft);

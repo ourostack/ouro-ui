@@ -272,6 +272,17 @@ describe("ScrollArea", () => {
     expect(getComputedStyle(fits).maskImage).toBe("none");
   });
 
+  it("treats a single pixel of sideways overflow as a fit: no fade, no marks", async () => {
+    const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div data-probe style={{ width: 1, height: 40, flex: "none" }} /></ScrollArea>);
+    const probe = viewport.querySelector<HTMLElement>("[data-probe]")!;
+    probe.style.width = `${viewport.clientWidth + 1}px`;
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(viewport.scrollWidth - viewport.clientWidth).toBe(1);
+    expect(viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+  });
+
   it("marks no sideways overflow on an area that scrolls only up and down, however wide its content", async () => {
     const { viewport } = await render(<ScrollArea orientation="vertical" label="Steps" className="w-60 h-20">{wide}</ScrollArea>);
     await expect.poll(() => viewport.scrollWidth > viewport.clientWidth).toBe(true);
