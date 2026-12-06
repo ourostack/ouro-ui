@@ -430,8 +430,9 @@ describe("Composer resizable edge spring", () => {
     await commands.drag({ from: [x, now], to: [x, now - 0.5 * line(view.textarea)], steps: 4, durationMs: 120, hold: true });
     try {
       expect(frame.hasAttribute("data-ouro-settling")).toBe(false);
-      // Half a line taller than it was on screen when pressed, give or take the spring's last few px, not taller than where it was landing.
-      expect(Math.abs(frame.getBoundingClientRect().height - (onScreen + 0.5 * line(view.textarea)))).toBeLessThan(0.25 * line(view.textarea));
+      // Half a line taller than it was on screen when pressed, give or take how far the spring moved before the press landed:
+      // taking the box from where it was landing instead puts it more than half a line out.
+      expect(Math.abs(frame.getBoundingClientRect().height - (onScreen + 0.5 * line(view.textarea)))).toBeLessThan(0.4 * line(view.textarea));
     } finally {
       await commands.pointerPress({ action: "up" });
     }
