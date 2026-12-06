@@ -1,0 +1,1 @@
+- Composer keeps its border and focus ring whole while it expands and collapses: a ring layer draws them along the clip's edge in every frame, where the clip used to cut the box's top edge away. ouro-base drops the unused ouro-composer-clip utility.

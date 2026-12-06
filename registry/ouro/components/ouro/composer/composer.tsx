@@ -242,8 +242,8 @@ export interface ComposerOwnProps {
    * (Command+Enter on a Mac) or the send button sends, whatever `sendOn` says. It is the same text
    * either way, and the caret stays where it was. ⌘⇧X (Ctrl+Shift+X off Apple platforms) expands and
    * collapses it, as in Teams, and the expand button's tooltip shows the key. Escape collapses it,
-   * and that Escape goes no further. The box takes its new height at once and a clip over its frame opens or closes to it, with the toolbar
-   * fading and sliding as it comes and goes; with reduced motion nothing is clipped and the toolbar only fades in.
+   * and that Escape goes no further. The box takes its new height at once and a clip over its frame opens or closes to it, its border and focus ring drawn whole
+   * along the clip's edge in every frame, with the toolbar fading and sliding as it comes and goes; with reduced motion nothing is clipped and the toolbar only fades in.
    * While it runs the frame carries `data-ouro-moving`, and a bubbling `ouro-composer-move` event (`ComposerMove`) tells
    * the surroundings the heights it moves between.
    * Controlled; pair it with `onExpandedChange`, or use `defaultExpanded`.
@@ -253,6 +253,7 @@ export interface ComposerOwnProps {
    * @claim "expands and collapses it, as in Teams" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer formatting > expands and collapses on Command+Shift+X, and shows the key in the expand button's tooltip)
    * @claim "Escape collapses it, and that Escape" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > collapses on Escape, and that Escape goes no further)
    * @claim "The box takes its new height at once" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > moves one way in steps the curve allows, with no layout of the page around it, and ends on one line)
+   * @claim "its border and focus ring drawn whole along the clip's edge in every frame" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > keeps its border and focus ring whole along the clip's edge in every frame of the move, both ways)
    * @claim "nothing is clipped and the toolbar only fades in" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > only fades the toolbar in with reduced motion, and clips nothing)
    */
   expanded?: boolean | undefined;
@@ -435,13 +436,17 @@ const frameClass =
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
   // set, mid-flight reversal included, which the turned-round-mid-way tests below measure directly.
-  // No data-[ouro-moving] guard needed on the clip-path itself: idle, --ouro-composer-radius is
-  // unset, so the declaration is invalid at computed-value time and clip-path falls back to its
-  // own initial none; a move sets both properties inline, so this only ever clips while one runs.
-  // A shared @utility avoids repeating this clip-path as an escaped selector.
-  "motion-safe:ouro-composer-clip " +
+  // The clip itself (moveClip) is set inline while a move runs, and only with motion.
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
+
+// While the frame moves, its clip cuts its own top edge away, so this layer, outside the clip, draws the frame's border
+// and focus ring along the clip's edge, on the same keyframes: the box reads whole, and focused, in every frame.
+const ringClass =
+  "pointer-events-none absolute inset-x-0 box-border hidden h-[calc(var(--ouro-composer-full)-var(--ouro-composer-inset))] " +
+  "data-[ouro-moving]:motion-safe:block " +
+  "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
+  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both]";
 
 // The resize edge sits over the frame's top border: 8px tall, 4px above it. Its resting line
 // stays visible; the highlight fades in on a mouse's hover or a drag. Keyboard focus has its own outline.
@@ -537,8 +542,36 @@ function RemoveIcon(): JSX.Element {
 
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 
-// The visible height a running move has left to clear: the frame's clip-path inset from the top, in px.
-const clipTop = (frame: HTMLElement) => Number(/inset\(([\d.]+)px/.exec(getComputedStyle(frame).clipPath)?.[1] ?? /* istanbul ignore next @preserve -- a move is only read while its clip runs, so the inset is always there; 0 only guards a clip the browser reports as none */ 0);
+// The visible height a running move has left to clear: how far its clip has the frame's top edge down, in px.
+const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset")) || 0;
+
+/** The exponent of a `corner-shape` value's superellipse: 2 for `round`, 4 for `squircle`, 1 for `bevel`; a round corner where the engine has none. */
+function cornerExponent(shape: string): number {
+  const named: Record<string, number> = { round: 1, squircle: 2, bevel: 0, square: Infinity, notch: -Infinity, scoop: -1 };
+  const k = shape.startsWith("superellipse(") ? parseFloat(shape.slice(13)) : (named[shape.trim().split(/\s+/)[0] ?? ""] ?? 1);
+  return 2 ** (Number.isNaN(k) ? 1 : k);
+}
+
+/**
+ * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
+ * corners traced in the frame's corner shape, so the ring drawn over that edge (`data-ouro-composer-ring`) meets the box
+ * exactly. The sides and foot reach past the box, where nothing of the frame but its outline paints, which the ring draws too.
+ */
+function moveClip(frame: HTMLElement): string {
+  const style = getComputedStyle(frame);
+  const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, frame.offsetWidth / 2);
+  const n = cornerExponent(style.getPropertyValue("corner-shape") || "round");
+  const top = (y: number) => `calc(var(--ouro-composer-inset) + ${y.toFixed(3)}px)`;
+  // The corner from the left edge to the top edge, in px from the box's corner, sampled finely enough to lie within a tenth of a pixel.
+  const corner = Array.from({ length: 13 }, (_, i) => {
+    const t = (i / 12) * (Math.PI / 2);
+    const along = (v: number) => (n === Infinity ? 0 : n === -Infinity ? 1 : 1 - Math.max(0, v) ** (2 / n));
+    return [radius * along(Math.cos(t)), radius * along(Math.sin(t))] as const;
+  });
+  const left = corner.map(([x, y]) => `${x.toFixed(3)}px ${top(y)}`);
+  const right = [...corner].reverse().map(([x, y]) => `calc(100% - ${x.toFixed(3)}px) ${top(y)}`);
+  return `polygon(-4px calc(100% + 4px), -4px ${top(radius)}, ${left.join(", ")}, ${right.join(", ")}, calc(100% + 4px) ${top(radius)}, calc(100% + 4px) calc(100% + 4px))`;
+}
 
 /** Arrows: out to expand, in to collapse. */
 function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
@@ -981,6 +1014,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const maxRows = Math.max(baseMaxRows, rows);
   // The frame, and its height after the last render, from which it grows or shrinks when the box expands or collapses.
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLSpanElement | null>(null);
   const height = useRef<{ expanded: boolean; px: number } | null>(null);
   const move = useRef<{ end: (duringEffect?: boolean) => void; full: number } | null>(null);
   // A collapse keeps the toolbar on screen while it fades out; the render that collapses sets this.
@@ -1197,14 +1231,32 @@ export function Composer(props: ComposerProps): JSX.Element {
     const from = running ? shown : before.px;
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
+    // The ring is drawn only for a composer that expands, which is the only one that moves.
+    const ring = ringRef.current;
     // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
-    const elements = [frame, toolbarElement].filter((element) => element !== null);
+    const elements = [frame, ring, toolbarElement].filter((element) => element !== null);
+    const full = expanded ? px : Math.max(from, px);
+    if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
-    frame.style.setProperty("--ouro-composer-radius", getComputedStyle(frame).borderTopLeftRadius);
-    if (!expanded) frame.style.minHeight = `${Math.max(from, px)}px`;
+    // Stryker disable next-line ConditionalExpression: a ring is there whenever the box can expand, and only an app that stops controlling `expanded` mid-way can remove it.
+    if (!reduced && ring) {
+      ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
+      // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
+      // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
+      const style = getComputedStyle(frame);
+      frame.style.clipPath = moveClip(frame);
+      ring.style.setProperty("--ouro-composer-full", `${full}px`);
+      const around = frame.offsetParent as HTMLElement;
+      ring.style.bottom = `${around.getBoundingClientRect().bottom - parseFloat(getComputedStyle(around).borderBottomWidth) - frame.getBoundingClientRect().bottom}px`;
+      ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
+      ring.style.borderRadius = style.borderRadius;
+      ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
+      ring.style.outline = `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`;
+      ring.style.outlineOffset = style.outlineOffset;
+    }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
-    frame.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
+    for (const element of [frame, ring]) element?.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
     let finish!: () => void;
     const playing = new Promise<void>((resolve) => (finish = resolve));
     let frames = 0;
@@ -1228,15 +1280,17 @@ export function Composer(props: ComposerProps): JSX.Element {
       // has nothing left to draw. flushSync from inside React's own lifecycle is the call React warns against.
       if (!duringEffect) flushSync(() => setLeaving(false));
       frame.removeAttribute("data-ouro-moving");
+      ring?.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
+      frame.style.clipPath = "";
       frame.style.removeProperty("--ouro-composer-gap");
-      frame.style.removeProperty("--ouro-composer-radius");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
+      ring?.removeAttribute("style");
       move.current = null;
       finish();
     };
-    move.current = { end, full: expanded ? px : Math.max(from, px) };
+    move.current = { end, full };
     // The animations wait two frames, so the commit's own work does not eat their first ones.
     frames = requestAnimationFrame(() => {
       frames = requestAnimationFrame(() => {
@@ -1338,7 +1392,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
   return (
-    <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("box-border flex min-w-0 flex-col gap-2", className)}>
+    <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("relative box-border flex min-w-0 flex-col gap-2", className)}>
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
         {context && (
@@ -1510,6 +1564,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
       </div>
+      {expandable && <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-ouro-part="ring" className={ringClass} />}
       {(reasonDrawn || description) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
           {reasonDrawn && (
