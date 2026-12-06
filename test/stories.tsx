@@ -366,7 +366,12 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     for (let row = 1; row < 6; row += 1) for (let column = 1; column < 10; column += 1) points.push({ x: (box.width * column) / 10, y: (box.height * row) / 6 });
     const target = points.find(reaches);
     let position: { x: number; y: number } | undefined;
-    if (target !== undefined) {
+    if (target === undefined) {
+      // A press on a covered opener waits out the test's whole timeout for a hit that never comes: fail now, naming what covers it.
+      const cover = element.ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const named = cover === null ? "nothing" : `<${cover.localName}${cover.className ? ` class="${String(cover.className)}"` : ""}${cover.getAttribute("data-ouro") ? ` data-ouro="${cover.getAttribute("data-ouro")}"` : ""}>`;
+      throw new Error(`the opener ${accessibleName(element)} is covered at every point tried; at its center is ${named}`);
+    } else {
       // Scrolling an already hittable bar's whole box into view can hide that pointer-revealed bar.
       const style = getComputedStyle(element);
       position = { x: target.x - Number.parseFloat(style.borderLeftWidth), y: target.y - Number.parseFloat(style.borderTopWidth) };
