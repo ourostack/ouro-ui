@@ -117,19 +117,27 @@ describe("ConversationList section reorder", () => {
     const letGo = wrapper.getBoundingClientRect().top;
     // Held still past the drag's velocity window, so it is let go at rest: these moves came microseconds apart.
     await new Promise((done) => setTimeout(done, 150));
-    await pointer(window, "pointerup", x, y + 80);
-    expect(order(host)).toEqual(["Pinned", "Clubs", "Work", "Favorites"]);
-    const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
-    // A frame on, as the page first paints after the drop: drawn near where it was let go, now in its new place in the list,
-    // and on its way there.
-    await new Promise((done) => requestAnimationFrame(done));
-    const lift = new DOMMatrixReadOnly(getComputedStyle(moved).transform).m42;
-    const place = moved.getBoundingClientRect().top - lift;
-    const drawn = `drawn ${lift}px from its place (${moved.style.transform}), settling: ${moved.hasAttribute("data-ouro-settling")}`;
-    expect(lift, drawn).toBeGreaterThan((letGo - place) / 2);
-    expect(lift, drawn).toBeLessThanOrEqual(letGo - place + 0.5);
-    expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
-    await expect.poll(() => [moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
+    // The spring's frames on a held clock, so a slow frame on a busy machine cannot carry it home before it is read.
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    try {
+      await pointer(window, "pointerup", x, y + 80);
+      expect(order(host)).toEqual(["Pinned", "Clubs", "Work", "Favorites"]);
+      const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+      // A frame on, as the page first paints after the drop: drawn near where it was let go, now in its new place in the list,
+      // and on its way there.
+      vi.advanceTimersByTime(16);
+      const lift = new DOMMatrixReadOnly(getComputedStyle(moved).transform).m42;
+      const place = moved.getBoundingClientRect().top - lift;
+      const drawn = `drawn ${lift}px from its place (${moved.style.transform}), settling: ${moved.hasAttribute("data-ouro-settling")}`;
+      expect(lift, drawn).toBeGreaterThan((letGo - place) / 2);
+      expect(lift, drawn).toBeLessThanOrEqual(letGo - place + 0.5);
+      expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+      // Then it comes to rest in its place, and lets go of it.
+      vi.advanceTimersByTime(3000);
+      expect([moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("holds a header springing into place under a new press, and lets it go on into place when the press lifts without a drag", async () => {
