@@ -14,8 +14,12 @@ import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
-/** A themed panel, the width of a chat pane. It follows the page's scheme (the `.dark` class on the root). */
-function Surface({ children }: { children: ReactNode }) {
+/**
+ * A themed panel, the width of a chat pane, that follows the page's scheme (the `.dark` class on the root): the frame a
+ * story shows the composer in. `atBottom` holds it at the foot of a column, where a conversation keeps it: a box
+ * resized by its top edge then grows upward, its edge under the finger.
+ */
+function Surface({ children, atBottom = false }: { children: ReactNode; atBottom?: boolean }) {
   return (
     <div
       style={{
@@ -27,6 +31,7 @@ function Surface({ children }: { children: ReactNode }) {
         display: "grid",
         gap: 16,
         maxWidth: 640,
+        ...(atBottom ? { minHeight: 480, alignContent: "end" } : null),
       }}
     >
       {children}
@@ -462,7 +467,7 @@ export const BehindBackdrop: Story = {
  */
 export const Resizable: Story = {
   render: () => (
-    <Surface>
+    <Surface atBottom>
       <Composer label="Reply to Mia" resizable resizeLabel="Resize the reply box" rows={2} maxRows={8} defaultValue="See you Saturday" onSend={() => {}} />
     </Surface>
   ),
@@ -474,7 +479,7 @@ export const Resizable: Story = {
  */
 export const WithContext: Story = {
   render: () => (
-    <Surface>
+    <Surface atBottom>
       <Composer label="Reply to Mia" resizable resizeLabel="Resize the reply box" tallest={(frame) => frame.getBoundingClientRect().height + 160} context="Mia: Out until Monday" rows={2} maxRows={8} defaultValue="See you Saturday" onSend={() => {}} />
     </Surface>
   ),
