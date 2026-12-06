@@ -691,6 +691,34 @@ describe("dragging (Chromium)", () => {
     expect(duration).toBeLessThanOrEqual(springDuration());
   });
 
+  chromiumOnly("keeps going the way it was dragged when let go short of closing, before it springs back to rest", async () => {
+    const sheet = await openUncontrolled();
+    await dragSheet(sheet.offsetHeight * 0.1, { durationMs: 250, steps: 6 });
+    expect(popup()).toBe(sheet);
+    const settle = sheet.getAnimations().find((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "transform")!;
+    settle.pause();
+    const length = Number(settle.effect!.getComputedTiming().duration);
+    settle.currentTime = 0;
+    const letGo = translation(sheet).y;
+    settle.currentTime = length * 0.02;
+    // A frame after the lift it is still going down at the speed it had, rather than turning back at once.
+    expect(translation(sheet).y).toBeGreaterThanOrEqual(letGo);
+    settle.play();
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+    await expect.poll(() => sheet.style.getPropertyValue("--ouro-sheet-ease")).toBe("");
+  });
+
+  chromiumOnly("holds a settling sheet where it shows under a press on its body, and lets it settle on when the press lifts", async () => {
+    const sheet = await openUncontrolled();
+    await dragSheet(sheet.offsetHeight * 0.1, { durationMs: 400, steps: 8 });
+    await commands.pointerPress({ selector: "[data-ouro-sheet-content]", action: "down" });
+    const caught = sheet.getBoundingClientRect().top;
+    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
+    expect(sheet.getBoundingClientRect().top).toBe(caught);
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
   chromiumOnly("dismisses on a quick flick even over a short distance", async () => {
     const sheet = await openUncontrolled();
     await flickSheet(sheet.offsetHeight * 0.2, 40);
