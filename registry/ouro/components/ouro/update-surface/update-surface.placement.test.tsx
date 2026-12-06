@@ -45,14 +45,17 @@ describe("Update placement", () => {
         await expect.poll(() => warn.mock.calls.flat().join("\n")).toContain(`[ouro-ui] ${component}: an update must not block`);
         const messages = warn.mock.calls.filter(([text]: unknown[]) => String(text).startsWith(`[ouro-ui] ${component}:`));
         expect(messages).toHaveLength(1);
-        expect(messages[0]![0]).toContain("Fix: move the update to the page or a non-modal popover or Sheet");
+        expect(messages[0]![0]).toContain("Fix: give the update its own compact window");
         expect(messages[0]![0]).toContain("announceUpdated({ appName, version })");
       });
     }
 
-    it(`leaves ${component} on a page or non-modal Sheet without a placement message`, async () => {
-      await render(<>{child}<Sheet title="Updates" modal={false} open onOpenChange={none}>{child}</Sheet></>);
+    it(`names the own-window fix for ${component} in a non-modal Sheet, and not on a page`, async () => {
+      await render(<>{child}</>);
       expect(warn).not.toHaveBeenCalled();
+      await act(async () => root.render(<Sheet title="Updates" modal={false} open onOpenChange={none}>{child}</Sheet>));
+      await expect.poll(() => warn.mock.calls.flat().join("\n")).toContain(`[ouro-ui] ${component}: an update must not fill a Sheet`);
+      expect(warn.mock.calls.flat().join("\n")).toContain("its own compact window");
     });
 
     it(`leaves ${component} in a non-modal native dialog without a placement message`, async () => {
@@ -70,6 +73,22 @@ describe("Update placement", () => {
       expect(warn).toHaveBeenCalledOnce();
     });
   }
+
+  it("warns when the update sits alone in a container over twice its height, and not for a window or a snug container", async () => {
+    await render(<div style={{ height: 120 }}><UpdateSurface state="current" appName="Tandem" /></div>);
+    await expect.poll(() => warn.mock.calls.flat().join("\n")).toContain("an update is in a container much taller than itself");
+    await act(async () => root.render(<div style={{ height: 800 }}><UpdateSurface state="current" appName="Tandem" presentation="window" /></div>));
+    await act(async () => root.render(<div><UpdateSurface state="current" appName="Tandem" /></div>));
+    await act(async () => root.render(<div style={{ height: 800 }}><UpdateSurface state="current" appName="Tandem" /><p>More settings</p></div>));
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("re-checks the container when it resizes", async () => {
+    await render(<div id="box"><UpdateSurface state="current" appName="Tandem" /></div>);
+    expect(warn).not.toHaveBeenCalled();
+    await act(async () => { host.querySelector<HTMLElement>("#box")!.style.height = "900px"; });
+    await expect.poll(() => warn.mock.calls.length).toBe(1);
+  });
 
   it("checks a chit that becomes visible after mounting and preserves its ref", async () => {
     const ref = { current: null as (HTMLButtonElement & HTMLSpanElement) | null };

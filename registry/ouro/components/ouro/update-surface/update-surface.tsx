@@ -9,12 +9,15 @@ import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
+import { updatePlacementMessages, updatePlacementProblem } from "@/registry/ouro/lib/ouro/update-placement";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
-function useNonModalUpdate(component: string, element: RefObject<HTMLElement | null>): void {
+const placementFix = "give the update its own compact window (a desktop shell), a compact popover from UpdateChit (web) or an About or settings row; after restart call announceUpdated({ appName, version })";
+
+function useNonModalUpdate(component: string, element: RefObject<HTMLElement | null>, ownWindow = false): void {
   const key = useRef({});
   useEffect(() => {
     /* istanbul ignore else @preserve -- production only */
@@ -23,14 +26,20 @@ function useNonModalUpdate(component: string, element: RefObject<HTMLElement | n
       // UpdateChit renders nothing outside its two states.
       if (!node) return;
       const check = () => {
-        if (node.closest('[aria-modal="true"], dialog:modal')) devWarn(component, "an update must not block the app inside a modal", "move the update to the page or a non-modal popover or Sheet; after restart call announceUpdated({ appName, version })", key.current);
+        const problem = updatePlacementProblem(node, ownWindow);
+        if (problem) devWarn(component, updatePlacementMessages[problem], placementFix, key.current);
       };
       check();
       const observer = new MutationObserver(check);
       for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
         observer.observe(ancestor, { attributes: true, attributeFilter: ["aria-modal", "open"] });
       }
-      return () => observer.disconnect();
+      const resize = new ResizeObserver(check);
+      if (node.parentElement) resize.observe(node.parentElement);
+      return () => {
+        observer.disconnect();
+        resize.disconnect();
+      };
     }
   });
 }
@@ -69,11 +78,12 @@ export interface UpdateSurfaceProps {
   /** An earlier version the person can go back to; with `onGoBack` it adds the button. */
   back?: { version: string } | undefined;
   /**
-   * `inline` is an About or settings row; `prominent` is a non-modal banner.
+   * `inline` is an About or settings row; `prominent` is a non-modal banner; `window` fills a compact
+   * utility window about 420px wide whose height fits the content, for a shell that opens updates in a window of its own.
    * `installed` renders inline even when prominent is requested; use `announceUpdated` after restart.
    * @default "inline"
    */
-  presentation?: "inline" | "prominent" | (string & { 'Use "inline" or "prominent"': never }) | undefined;
+  presentation?: "inline" | "prominent" | "window" | (string & { 'Use "inline", "prominent" or "window"': never }) | undefined;
   /** Runs Check for Updates; it is also the retry after `failed`. */
   onCheck?: (() => void) | undefined;
   /** Runs Download Update, shown while `updateAvailable`. */
@@ -153,11 +163,12 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  * | `unavailable` | Unavailable | neutral | no | This build can't update itself. |
  * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try Again checks again. |
  *
- * Keep an update non-blocking: never blur or cover the window, use a modal, or ask the person to
- * acknowledge it. Use `UpdateChit` for an update that's ready. After restart, call
+ * An update opens in a compact window of its own (a desktop shell; `presentation="window"` fills it),
+ * a compact popover from `UpdateChit` (web) or an About or settings row. It never takes a Sheet or a bar, and
+ * is never blurred, covered, modal or acknowledged. Use `UpdateChit` for an update that's ready. After restart, call
  * `announceUpdated({ appName, version, onOpenRelease })` from `lib/ouro/toast`, with `Toaster` at the
  * app root, for a small toast; keep `installed` inline in About or settings.
- * Development messages name the fix for modal placement or a prominent installed surface.
+ * Development messages name the fix for a modal, a Sheet, a container much taller than the update, or a prominent installed surface.
  *
  * Use `Porthole` instead for a quiet status spot that shows only when something needs attention, `Alert`
  * for a notice that isn't about updates, and `Progress` for a bar on its own.
@@ -201,7 +212,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     error,
   } = props;
   const state: UpdateState = (updateStates as readonly string[]).includes(stateProp) ? (stateProp as UpdateState) : "notChecked";
-  const presentation = presentationProp === "prominent" && state !== "installed" ? "prominent" : "inline";
+  const presentation = presentationProp === "window" ? "window" : presentationProp === "prominent" && state !== "installed" ? "prominent" : "inline";
   const info = stateInfo[state];
   const line = statusLine(state, appName, version);
   const text = warning ?? message ?? detail;
@@ -245,7 +256,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
 
   // A press that changes the state may remove the button that held focus: keep focus in the surface.
   const surface = useRef<HTMLElement | null>(null);
-  useNonModalUpdate("UpdateSurface", surface);
+  useNonModalUpdate("UpdateSurface", surface, presentation === "window");
   const held = useRef(false);
   useEffect(() => {
     const element = surface.current;
@@ -263,7 +274,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const checking = state === "checking";
   const installing = state === "installing";
   const buttons = [
-    onCheck && (state === "notChecked" || state === "current" || state === "checking" || state === "failed") && (
+    onCheck && (state === "notChecked" || state === "current" || state === "checking" || state === "installed" || state === "failed") && (
       <Button
         key="check"
         data-ouro-control="update-surface"
@@ -378,7 +389,7 @@ export interface UpdateChitProps {
   state: UpdateSurfaceProps["state"];
   /** The version on offer, written into the chit: "Update 1.4 ready". */
   version?: string | undefined;
-  /** Opens the `UpdateSurface` in a non-modal popover, non-modal Sheet or page. Restarting is the person's, in the surface. */
+  /** Opens the `UpdateSurface` in its own compact window, a compact popover anchored to the chit, or an About or settings row; never a Sheet or a bar. Restarting is the person's, in the surface. */
   onOpen: () => void;
   /** Whether the surface it opens is showing, for a chit that opens a popover. */
   expanded?: boolean | undefined;
@@ -393,7 +404,7 @@ export interface UpdateChitProps {
  * A compact pill for a header or toolbar that says an update is ready, and opens the `UpdateSurface` where
  * the person acts. It shows for `readyToRelaunch` and `updateAvailable`, and is empty in other states.
  * It is a button that opts out of a window's drag region, and pressing it opens the surface, where the person restarts.
- * Keep it in the app window, outside modals: never blur or cover the window or ask for acknowledgement.
+ * Keep it in the app window, outside modals and Sheets: never blur or cover the window or ask for acknowledgement.
  * After restart use `announceUpdated` from `lib/ouro/toast`, not a confirmation card.
  *
  * Use `UpdateSurface` instead for the update's whole state, and `Porthole` for a quiet footer spot.
