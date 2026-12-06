@@ -1,9 +1,11 @@
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Composer, type ComposerMove } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { expectMotion, expectNoMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const roots: Root[] = [];
@@ -34,11 +36,18 @@ async function render(node: ReactNode) {
  * easing, and forces a layout the page never paints.
  */
 async function sampled(frame: HTMLElement, change: () => Promise<void>) {
-  const samples: Array<{ height: number; growing: boolean }> = [];
+  const samples: Array<{ height: number; growing: boolean; foot: boolean }> = [];
   let sampling = true;
+  // While it eases the frame shows its foot, the send button in it, and none of its words past its top edge.
+  const showsItsFoot = () => {
+    const box = frame.getBoundingClientRect();
+    const above = document.elementFromPoint(box.left + box.width / 2, box.top - 2);
+    return frame.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect().bottom <= box.bottom + 0.5 && (above === null || !frame.contains(above));
+  };
   const loop = () =>
     setTimeout(() => {
-      samples.push({ height: frame.getBoundingClientRect().height, growing: frame.hasAttribute("data-growing") });
+      const growing = frame.hasAttribute("data-growing");
+      samples.push({ height: frame.getBoundingClientRect().height, growing, foot: !growing || showsItsFoot() });
       if (sampling) requestAnimationFrame(loop);
     });
   requestAnimationFrame(loop);
@@ -52,6 +61,7 @@ async function sampled(frame: HTMLElement, change: () => Promise<void>) {
   // A read between the change and the frame that draws it lays the page out early, before the resize observer that starts
   // the easing has run, so it sees a height the page never paints; the frames drawn start where the easing does.
   const after = samples.slice(before);
+  expect(after.filter((sample) => !sample.foot).map((sample) => sample.height.toFixed(1))).toEqual([]);
   return [samples[before - 1]!, ...after.slice(after.findIndex((sample) => sample.growing))].map((sample) => sample.height);
 }
 
@@ -164,6 +174,23 @@ describe("Composer height", () => {
     await moves[0]!.playing;
     expect(frame.getBoundingClientRect().height).toBeCloseTo(moves[0]!.to, 0);
     expect(frame.style.height).toBe("");
+  });
+
+  it("reads no height in a render that comes before the first frame has measured the box", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    // Both commits run now, one after the other, before the browser draws a frame.
+    flushSync(() => root.render(<Composer label="Reply" value="One" onValueChange={() => {}} onSend={() => {}} />));
+    const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+    const reads = watchLayoutReads();
+    flushSync(() => root.render(<Composer label="Reply" value="One more" onValueChange={() => {}} onSend={() => {}} />));
+    reads.stop();
+    await act(async () => {});
+    // WebKit's textarea, which the browser cannot size by its content, reads its ancestors' scroll offsets as it measures (test/mount-reads.test.tsx says why).
+    expect(reads.reads.filter(({ target, name }) => target === frame && name !== "scrollTop").map(({ name }) => name)).toEqual([]);
   });
 
   it("stops growing at a share of the window, under maxRows, then scrolls", async () => {

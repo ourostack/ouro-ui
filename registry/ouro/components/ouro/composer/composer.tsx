@@ -525,7 +525,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     const observer = new ResizeObserver(([entry]) => {
       const size = entry!.borderBoxSize[0]!;
       // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: a report with no change of height has nothing to ease, and the check below finds it the same.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a report with no change of height has nothing to ease, and the check below finds it the same; in Chromium, where mutation testing runs, a change of width comes in the same report as the height it brings.
       if (seen && Math.abs(seen.height - size.blockSize) < 0.5) return;
       const before = seen;
       seen = { height: size.blockSize, width: size.inlineSize };
