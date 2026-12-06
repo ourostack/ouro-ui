@@ -62,6 +62,7 @@ describe("EmojiPicker on a phone", () => {
     const preview = sheet.querySelector<HTMLElement>('[data-slot="emoji-picker-preview"]')!;
     expect(preview.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     const tone = sheet.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
+    await userEvent.keyboard("{ArrowDown}");
     await act(async () => tone.focus({ focusVisible: true } as FocusOptions));
     const toneStyle = getComputedStyle(tone);
     const toneRing = parseFloat(toneStyle.outlineWidth) + parseFloat(toneStyle.outlineOffset);

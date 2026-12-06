@@ -1981,7 +1981,7 @@ describe("TimeGrid", () => {
         await expect.poll(() => viewport().scrollTop).toBe(0);
         const { top, height } = cursor.getBoundingClientRect();
         const steps = Math.ceil((toast.getBoundingClientRect().top - top) / height);
-        for (let step = 0; step < steps; step++) await userEvent.keyboard("{ArrowDown}");
+        await userEvent.keyboard("{ArrowDown}".repeat(steps));
         const gap = () => toast.getBoundingClientRect().top - cursor.getBoundingClientRect().bottom;
         await expect.poll(() => gap() >= 8 && gap() < 60).toBe(true);
         expect(cursor.style.scrollMarginBottom).toBe(`${innerHeight - toast.getBoundingClientRect().top + 8}px`);
@@ -2381,6 +2381,7 @@ describe("TimeGrid", () => {
   it("keeps the slots focus ring above the grid lines and events", async () => {
     const { grid } = await render({ view: "day", events: [forum], onSlotSelect: vi.fn() });
     const slots = grid.querySelector<HTMLElement>("[data-slot='time-grid-slots']")!;
+    await userEvent.keyboard("{ArrowDown}");
     await act(async () => slots.focus());
     expect(slots.matches(":focus-visible")).toBe(true);
     const level = Number(getComputedStyle(slots).zIndex);
@@ -3117,6 +3118,7 @@ describe("TimeGrid background events", () => {
 
   it("keeps a week's bar clear of its own focus ring, hovered or current, alone or beside others", async () => {
     const third: TimeGridEvent = { ...review, id: "third", title: "Other sync" };
+    await userEvent.keyboard("{ArrowDown}");
     for (const [behind, selectedId] of [[[hands], "hands"], [[hands, review, third], undefined], [[hands, review, third], "third"]] as const) {
       const { rerender } = await render({ view: "work-week", events: [forum], backgroundEvents: [...behind], selectedId, className: "h-[30rem] w-[390px]" });
       for (const bar of events().filter((element) => element.dataset.background !== undefined)) {
