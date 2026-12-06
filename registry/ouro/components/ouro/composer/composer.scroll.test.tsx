@@ -51,6 +51,9 @@ describe("Composer scroll thumb", () => {
     await frame();
     expect(getComputedStyle(thumb).display).not.toBe("none");
     expect(text.offsetWidth - text.clientWidth - parseFloat(getComputedStyle(text).borderLeftWidth) - parseFloat(getComputedStyle(text).borderRightWidth)).toBe(0);
+    // A test browser may hide its scrollbars of itself, so the text says outright that it draws none, and keeps its scroll from passing on to the page.
+    expect(getComputedStyle(text).scrollbarWidth).toBe("none");
+    expect(getComputedStyle(text).overscrollBehaviorY).toBe("contain");
     const top = along(text, thumb);
     expect(top.start).toBeCloseTo(0, 0);
     // As long as the share of the words in view, but never shorter than a line, so a long draft's thumb can still be seen.

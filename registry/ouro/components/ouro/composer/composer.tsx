@@ -535,8 +535,9 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
       // Stryker disable next-line all: as above.
       cancelAnimationFrame(frame);
     };
-    // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
-  }, [bodyRef, thumbRef, rich]);
+  },
+  // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  [bodyRef, thumbRef, rich]);
 }
 
 /** The text's line height and its padding and border in px, and its height now. */
