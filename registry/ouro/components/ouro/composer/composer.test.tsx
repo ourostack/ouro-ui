@@ -167,6 +167,7 @@ describe("Composer conversation", () => {
     };
     await userEvent.hover(view.send);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    await userEvent.keyboard("{ArrowDown}");
     await act(async () => view.send.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
     expect(view.send.matches(":focus-visible")).toBe(true);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
@@ -1135,6 +1136,7 @@ describe("Composer expanded", () => {
     const step = document.createElement("span");
     step.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
     host.append(step);
+    await userEvent.keyboard("{ArrowDown}");
     for (const control of [send, expand]) {
       await act(async () => control.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       const previous = expand.getBoundingClientRect();

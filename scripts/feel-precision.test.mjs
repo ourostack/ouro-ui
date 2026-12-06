@@ -375,6 +375,36 @@ test("subpixel shifts count only visible content, and a panel toggle skips the p
   }
 });
 
+test("subpixel shifts excuse the frame after an animation reports finished for its own subtree only", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    await page.setContent(`<style>body { margin:0 } #fin { position:absolute; top:0; left:0; width:100px; height:60px } .ink { position:absolute; left:0; width:20px; height:20px; background:#000 } #inside { top:10px } #outside { top:300px }</style><div id="fin"><div class="ink" id="inside"></div></div><div class="ink" id="outside"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      await frame();
+      await frame();
+      watch.phase("panel-toggle", document.getElementById("fin"));
+      const animation = document.getElementById("fin").animate([{ left: "0px" }, { left: "20px" }], { duration: 120, fill: "forwards" });
+      while (animation.playState !== "finished") await frame();
+      await frame();
+      document.getElementById("inside").style.top = "10.25px";
+      document.getElementById("outside").style.top = "300.25px";
+      for (let i = 0; i < 6; i += 1) await frame();
+      return watch.stop();
+    });
+        const shifted = result.details.filter((d) => d.measure === "subpixelShifts").map((d) => d.element);
+    assert.ok(shifted.some((e) => e.includes("#outside")), "an element outside the animation's subtree still counts");
+    assert.ok(!shifted.some((e) => e.includes("#inside")), "the animation's own subtree settles");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel's wrappers and followers reflow with it without being panel-toggle jumps, while a sibling that moves sideways still is", async () => {
   const browser = await chromium.launch();
   try {

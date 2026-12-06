@@ -343,6 +343,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
   let active = true;
   let inputSinceSample = false;
   let intended: Element | undefined;
+  // Elements animated one sample before the previous one: an engine can paint an animation's last step a frame after it reports finished.
+  let finishing = new Set<Element>();
+  let lastAnimated = new Set<Element>();
   const precisionComparisons: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const restingEdges: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const inputEvents = ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "mousemove", "click", "keydown", "keyup", "wheel", "touchstart", "touchmove", "touchend", "input", "scroll"];
@@ -425,6 +428,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       for (const [element, after] of sample.boxes) {
         const before = previous.boxes.get(element);
         if (!before || !previous.inked.has(element) || !sample.inked.has(element)) continue;
+        if ([...finishing].some((target) => target === element || target.contains(element))) continue;
         precisionComparisons[phase] += 1;
         const changes = [after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height].map(Math.abs);
         const valuePx = Math.max(0, ...changes.filter((value) => value > 0 && value < 1));
@@ -447,6 +451,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
         }
       }
     }
+    finishing = lastAnimated;
+    lastAnimated = sample.animated;
     inputSinceSample = false;
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
