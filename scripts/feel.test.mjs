@@ -71,9 +71,13 @@ test("Ouro Feel's report leads with a pass line, names units by suffix and shows
 
 test("Ouro Feel's report keeps chrome evidence in run order without page text", () => {
   const evidence = { textOffCenter: [{ element: "button[data-ouro-control=button]", bounds: { x: 1, y: 2, width: 40, height: 24 }, measurements: { centerDelta: 1.2, threshold: 0.5 } }] };
-  const entry = judge(spec, "webkit", [{ ...run({ jumps: 0, longestFrameMs: 10 }), evidence, evidenceOmitted: { textOffCenter: 2 } }]);
+  const motionDetails = [{ measure: "motionProperties", element: "button", detail: "animated properties: width" }];
+  const entry = judge(spec, "webkit", [{ ...run({ jumps: 0, longestFrameMs: 10, motionProperties: 1 }), evidence, evidenceOmitted: { textOffCenter: 2 }, motionDetails }]);
   assert.deepEqual(entry.evidence, [evidence]);
   assert.deepEqual(entry.evidenceOmitted, [{ textOffCenter: 2 }]);
+  assert.deepEqual(entry.motionDetails, [motionDetails]);
+  assert.equal(entry.measures.motionProperties.limit, 0);
+  assert.equal(entry.measures.motionProperties.pass, false);
   assert.doesNotMatch(JSON.stringify(entry.evidence), /Continue/);
 });
 
