@@ -322,9 +322,8 @@ const STIFFEST = (2 * Math.PI) / 250;
  * the stiffest spring a release is carried into, critically damped, which rests within that length. Its first step goes the way
  * the sheet was moving, so a sheet let go mid-flick keeps going that way before it turns back, rather than turning at once.
  * @claim "the stiffest spring a release is carried into" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ 250;/)
- * @internal
  */
-export function carriedSettle(speed: number, distance: number): { easing: string; duration: number } {
+function carriedSettle(speed: number, distance: number): { easing: string; duration: number } {
   // Progress from 0 to 1 at time t, in units of a settle `ms` long.
   const at = (ms: number, t: number) => 1 + (-1 + ((speed / distance - STIFFEST) * ms) * t) * Math.exp(-STIFFEST * ms * t);
   let ms = 100;

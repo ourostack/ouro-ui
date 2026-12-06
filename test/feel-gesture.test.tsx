@@ -107,8 +107,8 @@ function mountSurface(fault: Fault): HTMLElement {
       grab = { x: grab.x + Math.sign(event.clientX - grab.x) * lag, from: grab.from };
     }
     const moved = (event.clientX - grab.x) * (fault === "half" ? 0.5 : 1);
-    // A box that moves a line at a time, toward zero: whole 20px steps. A slider's thumb, at the notch nearest the finger: 7px.
-    offset = grab.from + (fault === "lines" ? Math.trunc(moved / 20) * 20 : fault === "notches" ? Math.round(moved / 7) * 7 : moved);
+    // A box that moves a line at a time, toward zero: whole 20px steps. A slider's thumb, at the notch nearest the finger: 4.4px, a little longer than a move.
+    offset = grab.from + (fault === "lines" ? Math.trunc(moved / 20) * 20 : fault === "notches" ? Math.round(moved / 4.4) * 4.4 : moved);
     samples.push({ t: event.timeStamp, x: event.clientX });
     draw();
   });
