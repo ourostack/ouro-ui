@@ -900,9 +900,10 @@ describe("Emoji helpers", () => {
   it("initializes grapheme matching only for the first nonempty conversion and reuses it", async () => {
     // Counted with a subclass rather than vi.spyOn: an app's Vitest 4 spy on this native class hands
     // back an instance without `segment` (spoonjoy/spoonjoy-v2#1074), where Vitest 5's does not.
-    const Native = Intl.Segmenter;
+    const intl = Intl as { Segmenter: typeof Intl.Segmenter };
+    const Native = intl.Segmenter;
     let constructed = 0;
-    Intl.Segmenter = class extends Native {
+    intl.Segmenter = class extends Native {
       constructor(...args: ConstructorParameters<typeof Native>) {
         super(...args);
         constructed += 1;
@@ -918,7 +919,7 @@ describe("Emoji helpers", () => {
       expect(fresh.emojiTextToTokens("👋🏽 🎉", catalogue)).toBe(":wave-tone3: :party:");
       expect(constructed).toBe(1);
     } finally {
-      Intl.Segmenter = Native;
+      intl.Segmenter = Native;
     }
   });
 
