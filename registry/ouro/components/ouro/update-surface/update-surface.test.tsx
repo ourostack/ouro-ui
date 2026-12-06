@@ -100,13 +100,20 @@ describe("UpdateSurface", () => {
     expect(host.textContent).toContain("Try Again");
   });
 
-  it("is the installed confirmation when prominent and installed, with Done and release notes", async () => {
+  it("corrects a prominent installed surface to inline and names announceUpdated once", async () => {
     const onDismiss = vi.fn();
-    const { host } = await render(<UpdateSurface {...base} state="installed" version="1.4.0" presentation="prominent" onDismiss={onDismiss} onOpenRelease={() => {}} />);
-    expect(host.textContent).toContain("Tandem 1.4.0 is installed");
-    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Done")!.click());
-    expect(onDismiss).toHaveBeenCalledOnce();
+    const node = <UpdateSurface {...base} state="installed" version="1.4.0" presentation="prominent" onDismiss={onDismiss} onOpenRelease={() => {}} />;
+    const { host, rerender } = await render(node);
+    await rerender(<UpdateSurface {...node.props} />);
+    expect(host.querySelector("[data-presentation]")!.getAttribute("data-presentation")).toBe("inline");
+    expect(host.textContent).toContain("Updated to 1.4.0 on this launch.");
+    expect(host.textContent).not.toContain("Done");
+    expect(host.querySelector('[data-slot="update-surface-confirmation"]')).toBeNull();
+    expect(onDismiss).not.toHaveBeenCalled();
     expect(host.textContent).toContain("View Release Notes");
+    expect(warn.mock.calls).toHaveLength(1);
+    expect(warn.mock.calls[0]![0]).toContain("[ouro-ui] UpdateSurface: installed updates belong inline");
+    expect(warn.mock.calls[0]![0]).toContain("Fix: announceUpdated({ appName, version, onOpenRelease })");
   });
 
   it("never takes focus, in either presentation", async () => {
