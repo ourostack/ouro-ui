@@ -171,7 +171,7 @@ export function ResizableGroupFrame({
     setKept(askedNow.map((h, i) => h && asked[i] === false && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)));
   }
   // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference
-  const release = useCallback((index: number) => setKept((now) => (now[index] ? now.map((k, i) => k && i !== index) : now)), []);
+  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   const panels: PanelLimits[] = panelElements.map(({ props }, index) => ({
     defaultSize: props.defaultSize,
     minSize: props.minSize ?? 10,
