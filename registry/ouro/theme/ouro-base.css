@@ -498,6 +498,14 @@
   }
 }
 
+/* A control the keyboard focused, and what it holds, changes state at once (MC-01). Ouro's last-input tracker marks a press's focus with data-ouro-pressed-focus, so the rule never reaches a pressed control. */
+@supports selector(:focus-visible) {
+  :is([data-ouro], [data-ouro-control], [data-ouro-part]):focus-visible:not([data-ouro-pressed-focus]),
+  :is([data-ouro], [data-ouro-control], [data-ouro-part]):focus-visible:not([data-ouro-pressed-focus]) * {
+    transition: none !important;
+  }
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
