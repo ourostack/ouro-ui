@@ -18,5 +18,13 @@
     { "id": "ia-misplaced", "title": "Information architecture breaks the platform's pattern", "ask": "Is something buried, missing from the aggregate that should list it (such as All), not under its parent, or laid out against the platform's convention, such as folders standing in for the message list?", "detector": null },
     { "id": "duplicate-or-misaligned", "title": "Duplicated rows or misaligned elements", "ask": "Is a row repeated, or an element (such as a hover overflow button) off its row's centre line or grid?", "detector": null },
     { "id": "control-design", "title": "A control does not look or behave like its kind", "ask": "Does a selector, toolbar or switcher look unlike the platform control it stands for, hide its affordance, or give no state?", "detector": null }
+  ],
+  "notDefects": [
+    "The first frame or two of a recording, before the app has painted anything (a blank or gray window, an empty shell): that is the recorder starting, not the app. Report a blank or half-built screen only when it stays up across several frames or comes back after the app had loaded.",
+    "A delivery or read status under a message (Sent, Delivered, Seen) is a status line, not a control that lacks an action.",
+    "A count badge anchored at an icon's corner is the platform's own pattern; report it only when it covers the icon's meaning, a label, or more than a corner.",
+    "A floating rounded header card whose edge is soft or fully inside the pane is a style. A header whose content is cut by a hard line, a card that overlaps the messages beneath it without a soft fade, or headers that differ between screens of the same kind are defects: report them.",
+    "A list row cut by a soft fade or the pane's own scroll edge while the list is scrolling is fine. A line of text cut by a hard edge inside its own row, control or toolbar is a defect: report it.",
+    "A pane that is blank or half drawn in one frame while a place or chat is switching, with the next sampled frame under half a second later drawn whole, is the recorder under load or the brief crossfade of the leaving screen, which is by design. Report a blank or half-drawn pane only when it is still there in frames at least half a second apart."
   ]
 }
