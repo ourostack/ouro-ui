@@ -222,11 +222,18 @@ export interface TimeGridOwnProps {
   /**
    * The working day, in hours from midnight (`{ start: 8.5, end: 17 }`). The hours outside it,
    * and weekend days, are shaded, and the grid opens half an hour before the earlier of its
-   * start and the first event shown. The now line shows when it falls in that window.
+   * start and the first event shown. A grid that shows today and would open with its now line below the first
+   * screen opens with that line in view instead.
    * @default { start: 8, end: 17 }
    * @claim "start: 8, end: 17" registry/ouro/components/ouro/time-grid/time-grid.tsx verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid.tsx, /const defaultWorkingHours = \{ start: 8, end: 17 \}/)
    */
   workingHours?: { start: number; end: number } | undefined;
+  /**
+   * Open a grid that shows today an hour above its now line, whatever the working day and the events are, so the
+   * reader meets the present, not the small hours. Days that don't include today open as without it.
+   * @default false
+   */
+  opensAtNow?: boolean | undefined;
   /**
    * The shortest an hour is drawn, in rem: `3`, or `3.5` on a touch screen, unless you give one. A taller hour gives a
    * short event lines for a longer title, as a week of narrow days needs (Teams' Week draws `5`). The hours still grow
@@ -371,6 +378,27 @@ export type TimeGridProps = Omit<HTMLAttributes<HTMLDivElement>, keyof TimeGridO
 const defaultStatusLabels: Record<TimeGridStatus, string> = { busy: "", tentative: "tentative", free: "free", unanswered: "needs your answer", cancelled: "cancelled", away: "out of office" };
 /** `value` when it is one of `list`, else `fallback`. */
 const oneOf = <Name extends string>(list: readonly Name[], value: string | undefined, fallback: Name): Name => ((list as readonly (string | undefined)[]).includes(value) ? (value as Name) : fallback);
+// Where each grid last opened, by its scroll viewport: the hours' place under the viewport's top, so scrollTimeGrid moves it
+// with the scroll, and the browser's own scroll anchoring (a header row that grows a pixel or two above the hours) leaves it be.
+const openedAt = new WeakMap<HTMLElement, { key: string; place: number }>();
+const placeOf = (viewport: HTMLElement) =>
+  viewport.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+
+/**
+ * Scrolls a grid's viewport to `top` for the page's own layout (a band above the grid came, went or changed height), not
+ * the reader: the grid still opens again at an earlier event that arrives later. `from` is where the scroll was before
+ * the page's change, when the browser has already clamped it. A grid that has not opened yet is left alone.
+ * @group Data
+ * @example
+ * scrollTimeGrid(viewport, viewport.scrollTop + bandHeight);
+ */
+export function scrollTimeGrid(viewport: HTMLElement, top: number, from = viewport.scrollTop): void {
+  const opened = openedAt.get(viewport);
+  if (!opened) return;
+  viewport.scrollTop = top;
+  opened.place -= viewport.scrollTop - from;
+}
+
 const defaultWorkingHours = { start: 8, end: 17 };
 const overlapMinWidth = "4.5rem";
 // The strip includes the chip and a half-spacing gap on each side.
@@ -499,6 +527,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     locale = "en-US",
     now: nowProp,
     workingHours: workingHoursProp,
+    opensAtNow = false,
     hourHeight,
     selectedId,
     onEventSelect,
@@ -758,38 +787,54 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   };
 
   // Open half an hour before the earlier of the working day's start and the first event of the days shown,
-  // so the grid never opens on empty hours and never hides an early event. Now is not the anchor: its line
-  // shows wherever it falls in the window, and a reader who wants it scrolls to it. Once for each set of
-  // days, and again when the earliest event changes (events fetched after mount), unless the reader has scrolled.
+  // so the grid never opens on empty hours and never hides an early event. Now is not the anchor, with `opensAtNow`
+  // off: its line shows wherever it falls in the window, unless that is below the first screen, and then the grid
+  // opens with it in view. Once for each set of days, and again when the earliest event changes (events fetched
+  // after mount), unless the reader has scrolled.
   // An event on any day shown that runs across that line opens whole: the grid opens at its start.
   const scrollKey = `${days[0]}:${days.length}`;
   // Where the first event of the days shown starts, in minutes, or the end of the day with none.
   const firstEvent = Math.min(dayLength, ...timed.flatMap((day) => day.map((placed) => placed.top)));
-  // Where the grid last opened, so today's events arriving after it opened (fetched after mount)
-  // move it once more, unless the reader has scrolled since.
-  const opened = useRef<{ key: string; top: number } | null>(null);
   useLayoutEffect(() => {
     const viewport = rootRef.current!.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const body = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
     // The observer's first callback runs after layout and before the first paint, so the grid opens scrolled and the commit reads nothing.
     const open = () => {
       // Stryker disable next-line EqualityOperator: a scroll of exactly a pixel is a rounding either way.
-      if (opened.current?.key === scrollKey && Math.abs(viewport.scrollTop - opened.current.top) > 1) return;
-      const line = Math.min(workingHours.start * 60, firstEvent) - 30;
+      // Today's events arriving after the grid opened (fetched after mount) move it once more, unless the reader has scrolled since.
+      const opened = openedAt.get(viewport);
+      if (opened?.key === scrollKey && Math.abs(placeOf(viewport) - opened.place) > 1) return;
+      let line = opensAtNow && nowAt && todayIndex >= 0 ? nowAt.minutes - 60 : Math.min(workingHours.start * 60, firstEvent) - 30;
+      // A now line past the first screen would open out of sight: scroll so it sits a little below the middle, as Outlook does.
+      const shown = (viewport.clientHeight / Math.max(1, body.offsetHeight)) * dayLength;
+      if (nowAt && todayIndex >= 0 && shown > 0 && nowAt.minutes > line + shown - 30) line = nowAt.minutes - shown * 0.6;
       // The line sits half an hour above every timed event, so no event is cut in half under the header.
       const top = (between(0, line, dayLength) / dayLength) * body.offsetHeight;
       // Opens a little above the line, so it sits clear of the header's own hairline instead of drawing a double edge against it. The browser clamps a negative scrollTop to the top.
       viewport.scrollTop = top - 8;
-      opened.current = { key: scrollKey, top: viewport.scrollTop };
+      openedAt.set(viewport, { key: scrollKey, place: placeOf(viewport) });
     };
+    // Laid out ahead under an inert ancestor, nobody sees the grid: it opens as that ancestor stops being inert, in the
+    // same task and before its first frame, so it never scrolls where nobody can.
+    let held: MutationObserver | null = null;
     const observer = new ResizeObserver(() => {
       // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
       observer.disconnect();
-      open();
+      const ahead = viewport.closest<HTMLElement>("[inert]");
+      if (!ahead) return open();
+      held = new MutationObserver(() => {
+        if (ahead.hasAttribute("inert")) return;
+        held!.disconnect();
+        open();
+      });
+      held.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
     });
     observer.observe(body);
-    // Stryker disable next-line ArrowFunction: once the grid is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    // Stryker disable next-line ArrowFunction: once the grid is gone, nothing reads what the observers would set.
+    return () => {
+      observer.disconnect();
+      held?.disconnect();
+    };
     // Only the days shown and the earliest event move the scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollKey, firstEvent]);
@@ -1141,7 +1186,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       const width = `min(max(${(placed.span * share) / 100} * ${wholeQ}, ${overlapMinWidth}), ${wholeQ} - ${unit} * ${placed.column})`;
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
-      const height = eventHeight(placed.top, placed.bottom);
+      const height = eventHeight(placed.top, placed.end);
       return (
         <li
           key={placed.key}
