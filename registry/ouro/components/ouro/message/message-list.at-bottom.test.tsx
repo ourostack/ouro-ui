@@ -61,3 +61,36 @@ it("counts a list back at the end it was last measured at as at the bottom, thou
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeGreaterThan(100);
   expect(jump()).toBe(false);
 });
+
+it("makes the content of a list that follows its end whole pixels tall, by a fraction above its rows, and lets it go once the reader leaves the end", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () =>
+    root.render(
+      <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+        {Array.from({ length: 30 }, (_, id) => (
+          <Message key={id} id={`m${id}`} role="assistant" name="Ouro" style={{ height: 40.37, boxSizing: "border-box" }}>
+            {`Message ${id}`}
+          </Message>
+        ))}
+      </MessageList>,
+    ),
+  );
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+  const height = () => parseFloat(getComputedStyle(content).height);
+  await expect.poll(async () => {
+    await frames();
+    return Math.abs(height() - Math.round(height())) < 0.01;
+  }).toBe(true);
+  expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+  expect(parseFloat((content.firstElementChild as HTMLElement).style.marginTop)).toBeGreaterThan(0);
+  scroller.scrollTop = 0;
+  scroller.dispatchEvent(new Event("scroll"));
+  await frames();
+  await frames();
+  expect((content.firstElementChild as HTMLElement).style.marginTop).toBe("");
+});

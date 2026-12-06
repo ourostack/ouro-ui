@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Resizable, ResizableHandle, ResizablePanel } from "@/registry/ouro/components/ouro/resizable/resizable";
-import { TimeGrid, type TimeGridEvent, type TimeGridProps } from "@/registry/ouro/components/ouro/time-grid/time-grid";
+import { scrollTimeGrid, TimeGrid, type TimeGridEvent, type TimeGridProps } from "@/registry/ouro/components/ouro/time-grid/time-grid";
 import { TimeGridNav } from "@/registry/ouro/components/ouro/time-grid/time-grid-parts";
 import {
   allDayLanes,
@@ -204,10 +204,10 @@ describe("TimeGrid date and layout math", () => {
         { key: "d", start: 800, end: 860 },
       ]),
     ).toEqual([
-      { key: "a", top: 600, bottom: 660, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 630, bottom: 720, column: 1, span: 1, columns: 2 },
-      { key: "c", top: 660, bottom: 690, column: 0, span: 1, columns: 2 },
-      { key: "d", top: 800, bottom: 860, column: 0, span: 1, columns: 1 },
+      { key: "a", top: 600, bottom: 660, end: 660, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 630, bottom: 720, end: 720, column: 1, span: 1, columns: 2 },
+      { key: "c", top: 660, bottom: 690, end: 690, column: 0, span: 1, columns: 2 },
+      { key: "d", top: 800, bottom: 860, end: 860, column: 0, span: 1, columns: 1 },
     ]);
     // c sits under a in the first column, and b, which a overlaps, keeps the second; e spreads
     // over both columns once nothing overlaps it in the second.
@@ -218,9 +218,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "e", start: 90, end: 110 },
       ]),
     ).toEqual([
-      { key: "a", top: 0, bottom: 120, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 60, bottom: 90, column: 1, span: 1, columns: 2 },
-      { key: "e", top: 90, bottom: 120, column: 1, span: 1, columns: 2 },
+      { key: "a", top: 0, bottom: 120, end: 120, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 60, bottom: 90, end: 90, column: 1, span: 1, columns: 2 },
+      { key: "e", top: 90, bottom: 120, end: 120, column: 1, span: 1, columns: 2 },
     ]);
     expect(
       layoutDay([
@@ -229,9 +229,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "late", start: 600, end: 660 },
       ]),
     ).toEqual([
-      { key: "long", top: 540, bottom: 720, column: 0, span: 1, columns: 2 },
-      { key: "short", top: 540, bottom: 570, column: 1, span: 1, columns: 2 },
-      { key: "late", top: 600, bottom: 660, column: 1, span: 1, columns: 2 },
+      { key: "long", top: 540, bottom: 720, end: 720, column: 0, span: 1, columns: 2 },
+      { key: "short", top: 540, bottom: 570, end: 570, column: 1, span: 1, columns: 2 },
+      { key: "late", top: 600, bottom: 660, end: 660, column: 1, span: 1, columns: 2 },
     ]);
   });
 
@@ -258,9 +258,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "c", start: 60, end: 90 },
       ]),
     ).toEqual([
-      { key: "a", top: 0, bottom: 60, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 0, bottom: 60, column: 1, span: 1, columns: 2 },
-      { key: "c", top: 60, bottom: 90, column: 0, span: 1, columns: 1 },
+      { key: "a", top: 0, bottom: 60, end: 60, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 0, bottom: 60, end: 60, column: 1, span: 1, columns: 2 },
+      { key: "c", top: 60, bottom: 90, end: 90, column: 0, span: 1, columns: 1 },
     ]);
     // x spreads into the third column, whose events end before it starts or start after it ends.
     expect(
@@ -298,6 +298,20 @@ describe("TimeGrid date and layout math", () => {
     ]);
   });
 
+  it("takes half an hour of its column for an event under 20 minutes, and draws it to its true length, a minute at least", () => {
+    expect(
+      layoutDay([
+        { key: "short", start: 600, end: 619 },
+        { key: "point", start: 700, end: 700 },
+        { key: "long", start: 800, end: 820 },
+      ]).map(({ key, top, bottom, end }) => [key, top, bottom, end]),
+    ).toEqual([
+      ["short", 600, 630, 619],
+      ["point", 700, 730, 701],
+      ["long", 800, 830, 830],
+    ]);
+  });
+
   it("draws an event at least half an hour tall, never past midnight, and spreads it where its neighbours end", () => {
     expect(
       layoutDay([
@@ -306,9 +320,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "late", start: 1430, end: 1440 },
       ]),
     ).toEqual([
-      { key: "a", top: 600, bottom: 630, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 615, bottom: 700, column: 1, span: 1, columns: 2 },
-      { key: "late", top: 1430, bottom: 1440, column: 0, span: 1, columns: 1 },
+      { key: "a", top: 600, bottom: 630, end: 610, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 615, bottom: 700, end: 700, column: 1, span: 1, columns: 2 },
+      { key: "late", top: 1430, bottom: 1440, end: 1440, column: 0, span: 1, columns: 1 },
     ]);
     expect(
       layoutDay([
@@ -318,10 +332,10 @@ describe("TimeGrid date and layout math", () => {
         { key: "d", start: 30, end: 60 },
       ]),
     ).toEqual([
-      { key: "a", top: 0, bottom: 60, column: 0, span: 1, columns: 3 },
-      { key: "b", top: 0, bottom: 30, column: 1, span: 1, columns: 3 },
-      { key: "c", top: 0, bottom: 30, column: 2, span: 1, columns: 3 },
-      { key: "d", top: 30, bottom: 60, column: 1, span: 2, columns: 3 },
+      { key: "a", top: 0, bottom: 60, end: 60, column: 0, span: 1, columns: 3 },
+      { key: "b", top: 0, bottom: 30, end: 30, column: 1, span: 1, columns: 3 },
+      { key: "c", top: 0, bottom: 30, end: 30, column: 2, span: 1, columns: 3 },
+      { key: "d", top: 30, bottom: 60, end: 60, column: 1, span: 2, columns: 3 },
     ]);
   });
 
@@ -1385,7 +1399,8 @@ describe("TimeGrid", () => {
     });
     expect(events().map((element) => plain(element.getAttribute("aria-label")))).toEqual(["Deadline, 5:00 PM, Thursday"]);
     expect(warnings().filter((message: string) => message.includes('"point"'))).toEqual([]);
-    expect(hours(named("Thursday"))).toEqual([17, 0.5]);
+    expect(hours(named("Thursday"))[0]).toBe(17);
+    expect(hours(named("Thursday"))[1]).toBeLessThan(0.2);
   });
 
   // The roving Tab stop, in parts: each key goes to the browser and back, about half a second
@@ -2596,6 +2611,48 @@ describe("TimeGrid", () => {
     expect(scroller.scrollTop / hour).toBeCloseTo(12, 1);
   });
 
+  it("opens with today's now line in view when the working day's opening would leave it below the first screen", async () => {
+    const { grid } = await render({ now: at(12, "20:00"), view: "day", events: [] });
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(7.5 * 48);
+    const label = grid.querySelector<HTMLElement>("[data-ouro-time-grid-now-label]")!;
+    expect(label.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
+    expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
+  });
+
+  it("opens an hour above the now line with opensAtNow, only where today is shown", async () => {
+    const opensAt = async (props: Partial<TimeGridProps>) => {
+      const { grid } = await render(props);
+      const hour = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 24;
+      const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      return scroller.scrollTop / hour;
+    };
+    expect(await opensAt({ now: at(12, "10:41"), opensAtNow: true, events: [] })).toBeCloseTo(9 + 41 / 60 - 8 / 48, 1);
+    expect(await opensAt({ now: at(12, "10:41"), opensAtNow: true, date: "2026-03-20", events: [] })).toBeCloseTo(7.5 - 8 / 48, 1);
+  });
+
+  it("scrollTimeGrid moves an opened grid for the page's own layout, and the grid still opens again where an earlier event arrives", async () => {
+    const { grid, rerender } = await render({ now: at(12, "10:41"), events: [] });
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const hour = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 24;
+    await expect.poll(() => scroller.scrollTop / hour).toBeCloseTo(7.5 - 8 / 48, 1);
+    scrollTimeGrid(scroller, hour * 12);
+    expect(scroller.scrollTop / hour).toBeCloseTo(12, 1);
+    await rerender({ now: at(12, "10:41"), events: [{ id: "early", title: "Early", start: at(12, "05:00"), end: at(12, "06:00") }] });
+    await expect.poll(() => scroller.scrollTop / hour).toBeCloseTo(4.5 - 8 / 48, 1);
+  });
+
+  it("opens a grid laid out under an inert ancestor as that ancestor stops being inert", async () => {
+    const wrap = (inert: boolean) => (inner: ReactNode) => <div {...(inert ? { inert: true } : {})}>{inner}</div>;
+    const { grid } = await render({ now: at(12, "10:41"), events: [] }, wrap(true));
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(scroller.scrollTop).toBe(0);
+    grid.parentElement!.removeAttribute("inert");
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+  });
+
   it("stacks a day's number over its weekday name before the name is cut, in a seven-day grid 580px wide", async () => {
     const { grid } = await render({ view: "week" }, (inner) => <div style={{ width: "580px" }}>{inner}</div>);
     const heads = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-head] > [data-ouro-time-grid-marked], [data-ouro-time-grid-head] > .group\\/day")];
@@ -2782,11 +2839,14 @@ describe("TimeGrid", () => {
     });
     roots.push(root!);
     expect(errors).not.toHaveBeenCalled();
-    // 14:00 UTC is 23:00 in Tokyo. Once the browser knows it is 23:41, the now line is drawn, and the grid still opens at the working day.
+    // 14:00 UTC is 23:00 in Tokyo. Once the browser knows it is 23:41, the now line is drawn, and the grid opens with it in view.
     expect(hours(host.querySelector("[data-ouro-event-key]")!)).toEqual([23, 1]);
     expect(host.querySelector('[data-ouro-time-grid-now="today"]')).not.toBeNull();
     const scroller = host.querySelector<HTMLElement>("[data-scroll-viewport]")!;
-    await expect.poll(() => Math.abs(scroller.scrollTop - (7.5 * 48 - 8))).toBeLessThan(1);
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(7.5 * 48);
+    const label = host.querySelector<HTMLElement>("[data-ouro-time-grid-now-label]")!;
+    expect(label.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
+    expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
   });
 
   it("draws every overlapping event, with no chip, until the browser has measured a day", () => {
@@ -2855,7 +2915,7 @@ describe("TimeGrid", () => {
     expect(document.activeElement).toBe(titled("Backup"));
     await press("{ArrowDown}");
     expect(document.activeElement).toBe(titled("Reminder"));
-    expect(hours(titled("Reminder"))).toEqual([0, 0.5]);
+    expect(hours(titled("Reminder"))[1]).toBeLessThan(0.2);
   });
 
   describe("development messages", () => {

@@ -73,6 +73,8 @@ const dayLength = 1440;
  * @claim "so its text never runs" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > draws an event at least half an hour tall, never past midnight, and spreads it where its neighbours end)
  */
 const minVisibleMinutes = 30;
+/** An event shorter than this is drawn at its true length, its title clipped: its text does not fit a line. */
+const shortMinutes = 20;
 
 /** An instant as a Date, or null when it is not one. */
 function toInstant(value: Date | string | number): Date | null {
@@ -173,6 +175,8 @@ interface DayPlacement<Key> {
   /** The minutes from midnight it is drawn from, and to. */
   top: number;
   bottom: number;
+  /** Where it truly ends, the height it is drawn to: a short event is drawn short, though its column takes `bottom`. */
+  end: number;
   /** Its column in its group of overlapping events, how many columns it spreads over, and how many the group has. */
   column: number;
   span: number;
@@ -228,13 +232,17 @@ function foldsOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>, widthRem: nu
  * Lays out one day's timed events side by side where they overlap. Events that overlap one
  * another, directly or through others, share the day's width in columns: each takes the first
  * column free at its start, then spreads over the columns beside it that nothing it overlaps
- * uses. Events are drawn at least `minVisibleMinutes` tall, and overlap as drawn.
+ * uses. Events take at least `minVisibleMinutes` of the column, and overlap as they take it; one shorter than
+ * `shortMinutes` is drawn to its `end`, short.
  * @claim "Lays out one day's" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > lays overlapping events side by side, spreading each over the columns free beside it)
  * @claim "Events that overlap one" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > lays overlapping events side by side, spreading each over the columns free beside it)
  */
 function layoutDay<Key>(items: ReadonlyArray<{ key: Key; start: number; end: number }>): Array<DayPlacement<Key>> {
   const drawn = items
-    .map(({ key, start, end }) => ({ key, top: start, bottom: Math.min(dayLength, Math.max(end, start + minVisibleMinutes)) }))
+    .map(({ key, start, end }) => {
+      const bottom = Math.min(dayLength, Math.max(end, start + minVisibleMinutes));
+      return { key, top: start, bottom, end: end - start < shortMinutes ? Math.min(dayLength, Math.max(end, start + 1)) : bottom };
+    })
     .sort((a, b) => a.top - b.top || b.bottom - a.bottom);
   const placed: Array<DayPlacement<Key>> = [];
   let group: Array<DayPlacement<Key>> = [];
