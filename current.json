@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-06T09:31:13.629Z",
+  "generatedAt": "2026-12-06T10:01:50.773Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -118,7 +118,7 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0177aa3",
+          "current": "commit c3dab15",
           "latest": "v1.3.883",
           "behind": true
         },
@@ -131,8 +131,8 @@
         }
       ],
       "pr": {
-        "number": 550,
-        "url": "https://github.com/ourostack/flow-review/pull/550"
+        "number": 573,
+        "url": "https://github.com/ourostack/flow-review/pull/573"
       }
     },
     {
@@ -313,7 +313,7 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0177aa3",
+          "current": "commit c3dab15",
           "latest": "v1.3.883",
           "behind": true
         },
@@ -326,8 +326,8 @@
         }
       ],
       "pr": {
-        "number": 612,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/612"
+        "number": 614,
+        "url": "https://github.com/ourostack/ouro-work-substrate/pull/614"
       }
     },
     {
