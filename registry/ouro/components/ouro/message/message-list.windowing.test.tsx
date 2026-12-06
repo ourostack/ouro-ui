@@ -1512,6 +1512,16 @@ describe("MessageList windowing", () => {
     expect(content.offsetTop).toBe(0);
   });
 
+  it("clears the space held above the first message as the list unmounts while the wheel still turns, leaving no margin-block-start behind", async () => {
+    const { content, root } = await wheelToTheTop();
+    await frame();
+    // The premise: a fling still carrying an unpaid shrink above left space reserved as a margin above the content.
+    expect(content.offsetTop).toBeGreaterThan(1);
+    expect(content.style.marginBlockStart).not.toBe("");
+    await act(async () => root.unmount());
+    expect(content.style.marginBlockStart).toBe("");
+  });
+
   it("lets the space above the first message and the held scroll range go once a wheel that stopped at the top rests, with no further turn of the wheel", async () => {
     const { scroller, content, clock } = await wheelToTheTop();
     await frame();

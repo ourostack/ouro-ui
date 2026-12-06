@@ -727,6 +727,22 @@ const INPUT_MS = 1000;
 const WHEEL_GAP = 4 * WHEEL_REST;
 /** How long, in ms, after a wheel turn the browser's first scroll is still the wheel's: a loaded machine begins an animated wheel scroll a frame or more after the turn, past the rest. */
 const WHEEL_START = 1000;
+/**
+ * How long, in ms, after hold()'s own write a scroll landing within its range (heldFrom to heldTop) is still that write's
+ * echo, not a later, unrelated scroll that happens to land nearby. A fixed three-frame window (under 50ms) used to time
+ * this out, and a loaded CI runner's WebKit could still be dispatching a split echo of the write well past it
+ * (ourostack/ouro-ui#5247); this matches the other windows this file already gives a loaded machine (SCROLL_QUIET,
+ * INPUT_MS, WHEEL_START), rather than inventing a shorter one with no evidence behind it.
+ *
+ * @claim "this matches the other windows this file already gives a loaded machine" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const SCROLL_QUIET = 1000/)
+ */
+const ECHO_MS = 1000;
+/** How far past heldTop, in px, in the direction the write moved the list, still counts as the write's echo: a rounding
+ * pixel or two a split delivery can land past its target once it finishes arriving, not a later scroll of its own.
+ *
+ * @claim "a rounding pixel or two" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const ECHO_ROUNDING = 2/)
+ */
+const ECHO_ROUNDING = 2;
 /** A message this close to its place, in px, and this slow, in px/ms, is at rest, once the reader's scroll has ended. */
 const REST = 0.25;
 const REST_SPEED = 0.01;
@@ -1832,9 +1848,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const before = readTop(scroller);
     writeTop(scroller, scroller.scrollHeight);
     ownTop.current = readTop(scroller);
-    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own three-frame window (armHeld,
-    // message-list.test.tsx) already puts a hold back on its own, and a loaded runner can spend that window on the click and the scroll it
-    // reads here before this line even runs, leaving nothing left for this write to be seen changing.
+    // Stryker disable next-line BooleanLiteral: not equivalent in intent, but unobservable here; hold()'s own echo window (ECHO_MS,
+    // onScroll) already ends on its own, and a loaded runner can spend that window on the click and the scroll it reads here
+    // before this line even runs, leaving nothing left for this write to be seen changing.
     held.current = false;
     springsRef.current?.moved(readTop(scroller) - before);
   }, []);
@@ -2188,13 +2204,23 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,CallExpression: the keepAnchor that follows every change of the space moves the mark to the content's end as well.
       if (moved) holdEnd(contentEnd());
     };
-    // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went.
-    const scrollOwn = (by: number) => {
+    // Scrolls the list by `by` itself, which the springs leave alone, and returns how far it went. `keepHeld`
+    // is for a stray that is the hold's own write still settling (onScroll below): that is not the reader
+    // ending the hold, so it stays armed for a growth right behind this one, rather than cleared as release()
+    // and pay() clear it for a scroll that is genuinely theirs to make.
+    const scrollOwn = (by: number, keepHeld = false) => {
       const before = readTop(scroller);
       writeTop(scroller, before + by);
       ownTop.current = readTop(scroller);
-      held.current = false;
       const applied = readTop(scroller) - before;
+      // A write without keepHeld ends the hold through the scrollTop setter itself (setTop, above): no need to clear it again here.
+      if (keepHeld) {
+        heldTop.current = ownTop.current;
+        // keepHeld is only ever asked for an echo onScroll already matched against the active chain (its own
+        // echo/ECHO_MS check, above), so this write continues that chain: never a fresh one, whatever writeTop's own
+        // ownership-ending write (setTop) just cleared held.current to.
+        armHeld(applied, true);
+      }
       springsRef.current?.moved(applied);
       return applied;
     };
@@ -2330,18 +2356,34 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     asked("scrollTo");
     asked("scrollBy");
-    // hold()'s write is put back to only for three frames: a stray can arrive in the frame after it or the one after that on a loaded
-    // machine, and a scroll later is another's.
-    let disarm = 0;
-    const armHeld = (applied: number) => {
-      held.current = applied !== 0;
-      // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
-      cancelAnimationFrame(disarm);
-      disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
+    const armHeld = (applied: number, wasHeld: boolean) => {
+      // Called only once a correction of half a pixel or more was due (hold()'s own gate). WebKit keeps scrollTop
+      // in whole pixels, so a second, redundant call for the same growth (childList and characterData can each
+      // open their own hold() for one change) can round its own write away to nothing: that zero is the write's
+      // rounding, not proof nothing is left to protect, so it must not clear a hold a moment ago already armed.
+      // heldAt marks the first write of this hold chain, not each one: a fling that keeps loading older history and
+      // keeps correcting within ECHO_MS of the last correction would otherwise re-arm the window every time and
+      // never time out. A chain starts here either because the last one already ended or gone stale (wasHeld
+      // false, taken by the caller before this write: held.current itself is unusable here, since the write just
+      // made -- setTop, below -- already cleared it, own write or not) or because it's gone stale since (its own
+      // heldAt is already past ECHO_MS): a growth that arrives then is its own new chain, not an extension of the
+      // old, already-expired one.
+      if (applied !== 0) {
+        if (!wasHeld || performance.now() - heldAt.current > ECHO_MS) heldAt.current = performance.now();
+        held.current = true;
+      }
     };
     const hold = () => {
       // A list unmounted before this ran has no scroller left to hold.
       if (scrollerRef.current === null) return;
+      // Taken before the anchors block below, which shadows `held` with its own local array of moved anchors: this
+      // is the real hold().current the moved block further down needs, read before that shadow exists to name it.
+      // Bounded by ECHO_MS, the same generous allowance onScroll's own echo match gives a late split delivery: without
+      // it, a hold a loaded machine never got around to ending (no stray yet landed outside its range) would read as
+      // still "the same growth" indefinitely, letting heldFrom pin to a correction from long before and the accepted
+      // echo range (heldFrom to heldTop) widen across an entire slow carry of many corrections rather than just the
+      // one closely following it.
+      const wasHeld = held.current && performance.now() - heldAt.current <= ECHO_MS;
       // Re-centres once real heights replace the estimate open() centred on; keepAnchor() refreshes the baseline so
       // the anchor correction below (same call) finds nothing left to correct.
       if (openTargetRef.current !== null) {
@@ -2412,7 +2454,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           writeTop(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
           const applied = readTop(scroller) - before;
-          armHeld(applied);
+          // A redundant, closely-following growth can round its own write away to nothing (applied === 0): that 0 is the
+          // write rounding away, not a new place to echo from, so it must not narrow the range a still-unarrived echo of
+          // the first growth is told apart by. Nor does a further real move while already held move it: a late re-measure
+          // can still move the list again by a few px while the first move's own hold is still armed (#4807), and the
+          // range an echo of any of these chained moves is told apart by starts where the chain itself started, not where
+          // its latest step did.
+          if (applied !== 0 && !wasHeld) heldFrom.current = before;
+          armHeld(applied, wasHeld);
           springsRef.current?.moved(applied);
           // What rounding left over, carried: under a pixel. A move the browser did not apply in full (the list's end or start stopped it, smooth scrolling or snapping took it) is not a debt a later write can pay.
           owed = Math.abs(moved - applied) < 1 ? moved - applied : 0;
@@ -2432,12 +2481,45 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // went: something put in a message that reaches past the end (a picture that loads beside its last line) moves the
     // end without resizing anything, so the resize observer would not see it. The list's one action bar moving between
     // messages is left out: it shows on hover, and following it would move the list under the pointer.
+    // A message rendered as a single growing text node (a loading placeholder shown while a lazy piece of its content
+    // still loads, or any other plain-text child) only ever mutates in place: React rewrites the Text node's data
+    // instead of adding or removing nodes, so no childList record fires for it. Left uncaught here, it fell through to
+    // the resize observer's own, later pass - still correct, but no longer in the same frame, opening a gap under heavy
+    // load that the follow test only exposed under extra CPU throttling, where the placeholder stays up long enough
+    // for the gap to be sampled.
+    // Only the newest message needs that same-frame catch: it is the one a pinned reader is watching grow (a
+    // streaming reply, a loading placeholder). An older message growing the same way still falls through to the
+    // resize observer's own pass, one frame later, exactly as it did before this fix - so watching characterData is
+    // scoped to just that one message's subtree, re-aimed whenever the newest message changes, rather than the whole
+    // list's `content`. A long history draws many messages that never mutate their own text again once rendered;
+    // asking the browser to track characterData across every one of them (not just whether any record fires) costs
+    // real time per node added or removed under subtree:true, growing with the list instead of staying flat.
+    let textWatch: HTMLElement | null = null;
+    const textGrowth = new MutationObserver(() => hold());
+    const rescopeTextGrowth = (target: HTMLElement | null) => {
+      // Stryker disable next-line ConditionalExpression: not equivalent to behavior, only to the work spared. Disconnecting
+      // and re-observing the same target changes nothing it watches for: re-observing an already-observed node only
+      // replaces its options (unchanged here), and disconnect() only discards records textGrowth has not yet delivered -
+      // textGrowth is registered before moves, so whenever both have pending records in the same flush, textGrowth's own
+      // callback (and so its delivery) always runs first; there is no point at which moves's own callback, reached only
+      // after textGrowth's already ran, could find an undelivered record left to discard. Forcing this to never
+      // short-circuit (always disconnect and re-observe on every call) still passes every test in the file.
+      if (target === textWatch) return;
+      textWatch = target;
+      textGrowth.disconnect();
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: "follows the end in the same pass when a
+      // message's own text node grows in place, not only when nodes are added or removed" (message-list.test.tsx)
+      // fails on both mutants, but per-test coverage attributes this observer callback to another test, so the
+      // shard never runs it.
+      if (target !== null) textGrowth.observe(target, { characterData: true, subtree: true });
+    };
     const moves = new MutationObserver((all) => {
       const records = all.filter((record) => !barOnly(record));
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.
       if (!opened) return open();
       const newest = [...content.querySelectorAll<HTMLElement>(items)].at(-1);
+      rescopeTextGrowth(newest ?? null);
       // The mark holds the scroll height, so a committed change of the content's own height is looked for too.
       // Stryker disable next-line ConditionalExpression,ArrowFunction: not equivalent; "drops the room at once when hasOlder ends" (message-list.test.tsx) fails on both mutants, but per-test coverage attributes this observer callback to another test, so the shard never runs it.
       const floorMoved = () => floor !== 0 && content.offsetHeight !== floor;
@@ -2468,11 +2550,30 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const onScroll = (event: Event) => {
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
-      // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
-      // its own scroll event, for three frames; input, focus and explicit writes always end it first.
-      const stray = readTop(scroller) - heldTop.current;
-      if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
-        scrollOwn(-stray);
+      // chosen by the reader or code. Chromium can coalesce several pixels of it into one event; WebKit can split it
+      // into more than one, arriving as more than one scroll, one of them still short of or past where hold() wrote
+      // (ourostack/ouro-ui#5247). Putting that back is the hold's own write still arriving, not the reader ending the
+      // hold, so it stays armed for a growth right behind this one. held.current alone, with no recent input or wheel
+      // turn, is not enough to tell the echo from a scroll code made without ever asking (scrollIntoView, a direct
+      // scrollTop write): those move the list without turning() or inputAt, too, and so can a native scroll with
+      // nothing behind it at all (find-in-page, VoiceOver, focus()). What tells the echo apart is both where it
+      // lands and when: no farther from the write's target (heldTop) than the write's own range, from heldFrom to
+      // heldTop, extended by ECHO_ROUNDING past heldTop in the direction the write moved the list (a split delivery
+      // can still be short of arriving in full, or overshoot the target by a rounding pixel or two once it does) -
+      // and within ECHO_MS of when hold() armed it (heldAt), a loaded machine's own generous allowance for a split
+      // echo arriving late, not an unbounded one: past ECHO_MS, a scroll landing in that same range is no longer
+      // presumed the write's, and is treated like any other scroll this check does not recognise as the hold's own,
+      // below. A stray that lands outside that range, or inside it but past ECHO_MS, is not the echo, and ends the
+      // hold below like any other scroll that is not.
+      const position = readTop(scroller);
+      const stray = position - heldTop.current;
+      const toward = Math.sign(heldTop.current - heldFrom.current) || 1;
+      const past = heldTop.current + toward * ECHO_ROUNDING;
+      const lo = Math.min(heldFrom.current, past);
+      const hi = Math.max(heldFrom.current, past);
+      const echo = position >= lo && position <= hi && performance.now() - heldAt.current <= ECHO_MS;
+      if (stray !== 0 && held.current && echo && !turning() && performance.now() - inputAt.current > INPUT_MS) {
+        scrollOwn(-stray, true);
         return;
       }
       // Any other move ends it: a scroll after that is the reader's or the app's, judged from where that move left the list.
@@ -2540,7 +2641,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
+    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), textGrowth.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
   }, [toBottom]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
@@ -2649,6 +2750,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Where hold() last put the scroll position to keep the reader's place, and whether a stray scroll just after it is still put back
   // to it (onScroll). Any other write of the list's clears it.
   const heldTop = useRef(0);
+  // Where the scroll position sat right before that write, so onScroll can tell the write's own echo from a later, unrelated
+  // scroll by where it lands (between here and heldTop, extended a little past heldTop by ECHO_ROUNDING) and by when
+  // (within ECHO_MS of heldAt below) - not by whether anything else could plausibly have moved the list meanwhile
+  // (code can: scrollIntoView, a test's own scrollTop write).
+  const heldFrom = useRef(0);
+  // When hold() last armed the place above, in ms (performance.now()): onScroll treats a scroll landing in the held
+  // range (heldFrom to heldTop) as that write's echo only within ECHO_MS of this, so a later native scroll with no
+  // input of its own (find-in-page, VoiceOver, focus(), scrollIntoView) that happens to land near heldTop is not
+  // mistaken for the write's own echo.
+  const heldAt = useRef(Number.NEGATIVE_INFINITY);
   // Stryker disable next-line BooleanLiteral: followEnd (toBottom) runs first, unconditionally, at the top of the mount effect,
   // clearing held before anything can read the ref, so true or false here changes nothing a test can see.
   const held = useRef(false);
