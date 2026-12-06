@@ -48,17 +48,26 @@ export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): 
       // skipped content (a ship's log the voyage's every press writes to).
       const resize = new ResizeObserver(update);
       const observe = () => {
+        frame = 0;
         resize.disconnect();
         resize.observe(element);
         for (const child of element.children) resize.observe(child);
       };
-      const children = new MutationObserver(observe);
+      // Observed afresh in the next frame, once for all of a frame's mutations: a mutation made inside another
+      // ResizeObserver's callback (a fit that redraws) would otherwise observe these boxes again in the middle of the
+      // browser's delivery, and a box observed there, above the one being delivered, is reported as a
+      // ResizeObserver loop.
+      let frame = 0;
+      const children = new MutationObserver(() => {
+        frame ||= requestAnimationFrame(observe);
+      });
       observe();
       children.observe(element, { childList: true, subtree: true, characterData: true });
       element.addEventListener("blur", update);
       return () => {
         resize.disconnect();
         children.disconnect();
+        cancelAnimationFrame(frame);
         element.removeEventListener("blur", update);
       };
     },
