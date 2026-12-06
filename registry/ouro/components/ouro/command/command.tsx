@@ -18,7 +18,6 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { usePlatform } from "@/registry/ouro/lib/ouro/use-platform";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
-import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import type { SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
@@ -319,7 +318,7 @@ export interface CommandBaseProps {
    */
   loading?: boolean | undefined;
   /**
-   * How long `loading` runs before the loading line shows, in milliseconds: a search that answers sooner flashes no placeholder.
+   * How long `loading` runs before the loading line shows, in milliseconds: a search that answers sooner draws the loading line for none of that time.
    * The list holds its height, and screen readers hear the search, from the start of `loading` either way.
    * @default 0
    */
@@ -566,9 +565,12 @@ export function Command(props: CommandProps): JSX.Element {
   const searchLabel = givenSearchLabel ?? "Search commands";
   const [late, setLate] = useState(false);
   useEffect(() => {
-    if (!searching || loadingDelay <= 0) return setLate(false);
+    if (!searching || loadingDelay <= 0) return;
     const timer = setTimeout(() => setLate(true), loadingDelay);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
   }, [searching, loadingDelay]);
   const loading = searching && (loadingDelay <= 0 || late);
 
