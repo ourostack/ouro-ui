@@ -251,8 +251,9 @@ test("Sheet's usage names the import of every part it tells you to use", () => {
 test("a function whose @see is a component's page is documented on that page", () => {
   const catalog = JSON.parse(readFileSync(join(root, "site/src/docs/catalog.json"), "utf8"));
   const pages = Object.fromEntries(catalog.filter((item) => item.functions).map((item) => [item.name, item.functions]));
-  assert.deepEqual(pages, { "color-scheme-toggle": ["colorSchemeScript", "useColorScheme"], hero: ["heroPreloadScript"], "install-prompt": ["useInstallPrompt"], link: ["usePrefetchIntent"], "reaction-bar": ["useOptimisticAction"], "share-button": ["canShare", "copyText", "share"], skeleton: ["useLoadingVisible"], timer: ["buzz", "chime", "createChimeContext", "formatDuration", "useTimer"], toaster: ["toast"] });
+  assert.deepEqual(pages, { "color-scheme-toggle": ["colorSchemeScript", "useColorScheme"], hero: ["heroPreloadScript"], "install-prompt": ["useInstallPrompt"], link: ["usePrefetchIntent"], "reaction-bar": ["useOptimisticAction"], "share-button": ["canShare", "copyText", "share"], skeleton: ["useLoadingVisible"], timer: ["buzz", "chime", "createChimeContext", "formatDuration", "useTimer"], toaster: ["toast"], "update-surface": ["announceUpdated"] });
   assert.match(doc("toast.md"), /^# toast$/m);
+  assert.match(doc("announceUpdated.md"), /^# announceUpdated$/m);
 });
 
 test("a parameter or prop table has only the columns it fills, and there is no table without rows", () => {
