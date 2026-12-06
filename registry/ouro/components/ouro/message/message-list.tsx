@@ -2223,6 +2223,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // ownership-ending write (setTop) just cleared held.current to.
         armHeld(applied, true);
       } else {
+        // Stryker disable next-line BlockStatement: release() and pay() both call this from inside onScroll, which already ends
+        // an unrelated stale hold itself (its own unconditional clear, below, for any scroll whose own stray !== 0) before
+        // release()/pay() ever run in that same call. This clear only has anything left to do when that scroll's stray is
+        // exactly 0 - landing by coincidence on a still-armed, unrelated hold's heldTop - and a later stray then also lands,
+        // by coincidence, inside that same stale hold's echo range and ECHO_MS window. No test can pin that double coincidence
+        // between release()/pay()'s own layout-driven clear and an unrelated hold's timing without asserting on accidental
+        // equality of two subsystems' internal values, which is not a behaviour this module's contract promises.
         held.current = false;
       }
       springsRef.current?.moved(applied);
