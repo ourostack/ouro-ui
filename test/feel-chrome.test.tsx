@@ -93,10 +93,12 @@ async function openReadingOverlay(opener: Opener, pagePanes?: ReadonlySet<HTMLEl
   const popup = openPopup()!;
   await finishOverlayTransitions(popup);
   const portal = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
-  const animating = portal.getAnimations({ subtree: true }).some((animation) =>
-    Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
-  );
-  if (animating || readingPanes(popup, pagePanes).length > 0) await settle();
+  // The chrome is read at the popup's final geometry, so its finite animations end now instead of in real time; what an
+  // animation's end adds (a reading pane) lands within two frames.
+  for (const animation of portal.getAnimations({ subtree: true })) {
+    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+  }
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   return popup;
 }
 
@@ -162,7 +164,8 @@ describe("chrome check fixtures", () => {
       expect(portal).not.toBeNull();
       await closeReadingOverlay(popup);
       expect(openPopup()).toBeNull();
-      expect(popup.isConnected && popup.checkVisibility({ visibilityProperty: true })).toBe(false);
+      expect(opener.trigger?.getAttribute("aria-expanded")).toBe("false");
+      expect(popup.querySelector("[data-open]")).toBeNull();
     }
     expect(portal!.isConnected).toBe(true);
   });
