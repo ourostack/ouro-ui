@@ -65,7 +65,7 @@ const rootClass = "flex min-w-0 gap-4 data-[orientation=horizontal]:flex-col dat
  * @internal
  */
 const listClass =
-  "relative z-0 m-0 box-border flex shrink-0 p-0 " +
+  "relative z-0 m-0 box-border flex shrink-0 p-0 supports-[anchor-scope:--a]:[anchor-scope:--ouro-tab-active] " +
   "data-[orientation=horizontal]:overflow-x-auto data-[orientation=horizontal]:[scrollbar-width:none] " +
   "data-[orientation=horizontal]:shadow-[inset_0_-1px_0_0_var(--border)] " +
   "data-[orientation=vertical]:flex-col data-[orientation=vertical]:shadow-[inset_-1px_0_0_0_var(--border)] " +
@@ -99,20 +99,23 @@ const tabClass =
   "h-(--ouro-tab-h) px-[max(calc(var(--spacing)*3),calc(4px_+_var(--spacing)))] [--ouro-tab-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-tab-h:calc(var(--spacing)*9)] pointer-fine:min-h-[calc(1.25rem_+_8px_+_var(--spacing)*2)] " +
   "pointer-coarse:min-h-ouro-11 pointer-coarse:min-w-ouro-11 justify-center data-[orientation=vertical]:justify-start " +
   "rounded-ouro-md border-0 bg-transparent text-base font-medium text-(--ouro-tabs-muted-ink,var(--muted-foreground)) sm:pointer-fine:text-sm " +
-  "forced-colors:border forced-colors:border-solid " +
+  "forced-colors:border forced-colors:border-solid supports-[anchor-scope:--a]:data-active:[anchor-name:--ouro-tab-active] " +
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "not-data-disabled:not-data-active:pointer-fine:hover:text-foreground data-active:text-foreground " +
   "forced-colors:data-active:bg-[Highlight] forced-colors:data-active:text-[HighlightText] " +
   "outline-ring outline-offset-[calc(-4px_-_var(--spacing)*0.5)] focus-visible:outline-2 focus-visible:outline-solid " +
-  "data-disabled:cursor-not-allowed data-disabled:opacity-50";
+  "data-disabled:cursor-not-allowed data-disabled:opacity-50 " +
+  "after:pointer-events-none after:absolute after:z-1 after:hidden after:bg-primary after:content-[''] not-supports-[anchor-scope:--a]:data-active:after:block " +
+  "data-[orientation=horizontal]:after:inset-x-0 data-[orientation=horizontal]:after:bottom-0 data-[orientation=horizontal]:after:h-ouro-0_5 " +
+  "data-[orientation=vertical]:after:inset-y-0 data-[orientation=vertical]:after:end-0 data-[orientation=vertical]:after:w-ouro-0_5";
 
 /**
  * The label and icon inside a tab, which take the press scale. The tab itself never
- * scales, because Base UI's indicator measures the tab's bounding box and a scaled box
- * would put the indicator off the tab.
+ * scales, because the line is anchored to the tab's box and a scaled box
+ * would put the line off the tab.
  *
  * @internal
- * @claim "The tab itself never scales, because" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and resizes it with scale only, on the ease-in-out token in the fast duration)
+ * @claim "The tab itself never scales, because" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the line along the anchor's edges, on the ease-in-out token in the fast duration)
  * @claim "The tab itself never scales, because" registry/ouro/components/ouro/tabs/tabs-styles.ts verify:fileLine(registry/ouro/components/ouro/tabs/tabs-styles.ts, /motion-safe:group-not-data-disabled/tab:group-active/tab:scale-\(--ouro-press-scale\)/)
  */
 const tabFaceClass =
@@ -120,29 +123,24 @@ const tabFaceClass =
   "motion-safe:group-not-data-disabled/tab:group-active/tab:scale-(--ouro-press-scale)";
 
 /**
- * The line under the selected tab (beside it, in a column). It is 1px long and scaled to the
- * selected tab's width (a unitless factor from Base UI's length), so it slides with `translate`
- * and resizes with `scale`, both on the ease-in-out token, and nothing lays out again. It has
- * square ends because a scaled radius would distort. The line is never what Base UI measures,
- * and the tab never scales. With reduced motion, or while the keys move the selection, it
+ * The line under the selected tab (beside it, in a column). The selected tab is its CSS anchor and
+ * the line's edges are the anchor's edges, so nothing measures in script and the line is right on
+ * the page's first frame; it slides by the transition on those edges, on the ease-in-out token in
+ * the fast duration. Where the browser has no CSS anchor positioning, the tab draws its own static
+ * line and this one stays hidden. With reduced motion, or while the keys move the selection, it
  * moves without a transition.
  *
  * @internal
- * @claim "It is 1px long and scaled" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and resizes it with scale only, on the ease-in-out token in the fast duration)
- * @claim "It is 1px long and scaled" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator under the selected tab)
- * @claim "It is 1px long and scaled" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > resizes the indicator between tabs of different width without ever changing its layout box, and keeps its ends square)
- * @claim "The line is never what Base" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and resizes it with scale only, on the ease-in-out token in the fast duration)
- * @claim "The line is never what Base" registry/ouro/components/ouro/tabs/tabs-styles.ts verify:fileLine(registry/ouro/components/ouro/tabs/tabs-styles.ts, /motion-safe:group-not-data-disabled/tab:group-active/tab:scale-\(--ouro-press-scale\)/)
+ * @claim "The selected tab is its CSS anchor" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > anchors the line to the selected tab in CSS, so it is under that tab before any script measures)
+ * @claim "it slides by the" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the line along the anchor's edges, on the ease-in-out token in the fast duration)
  */
 const indicatorClass =
-  "pointer-events-none absolute z-1 bg-primary " +
-  "[transition-property:translate,scale] duration-(--ouro-duration-fast) ease-(--ouro-ease-in-out) motion-reduce:transition-none in-data-ouro-keyboard:transition-none " +
-  "data-[orientation=horizontal]:bottom-0 data-[orientation=horizontal]:left-0 data-[orientation=horizontal]:h-ouro-0_5 " +
-  "data-[orientation=horizontal]:w-px data-[orientation=horizontal]:origin-left data-[orientation=horizontal]:translate-x-(--active-tab-left) " +
-  "data-[orientation=horizontal]:scale-x-[tan(atan2(var(--active-tab-width,0px),1px))] " +
-  "data-[orientation=vertical]:top-0 data-[orientation=vertical]:end-0 data-[orientation=vertical]:w-ouro-0_5 " +
-  "data-[orientation=vertical]:h-px data-[orientation=vertical]:origin-top data-[orientation=vertical]:translate-y-(--active-tab-top) " +
-  "data-[orientation=vertical]:scale-y-[tan(atan2(var(--active-tab-height,0px),1px))]";
+  "pointer-events-none absolute z-1 hidden bg-primary supports-[anchor-scope:--a]:block [position-anchor:--ouro-tab-active] " +
+  "duration-(--ouro-duration-fast) ease-(--ouro-ease-in-out) [transition-property:var(--ouro-line-moves)] motion-reduce:transition-none in-data-ouro-keyboard:transition-none " +
+  "in-data-[orientation=horizontal]:h-ouro-0_5 in-data-[orientation=horizontal]:[inset-inline:anchor(start)_anchor(end)] " +
+  "in-data-[orientation=horizontal]:[bottom:anchor(bottom)] in-data-[orientation=horizontal]:[--ouro-line-moves:inset-inline-start,inset-inline-end] " +
+  "in-data-[orientation=vertical]:w-ouro-0_5 in-data-[orientation=vertical]:end-0 " +
+  "in-data-[orientation=vertical]:[top:anchor(top)] in-data-[orientation=vertical]:[bottom:anchor(bottom)] in-data-[orientation=vertical]:[--ouro-line-moves:top,bottom]";
 
 /**
  * The list of links when the tabs are links: the tab row's look, without the list's bullets.
@@ -163,7 +161,7 @@ const linkItemClass = "m-0 flex p-0";
  *
  * @internal
  */
-const tabLinkClass = "flex-1 no-underline";
+const tabLinkClass = "flex-1 no-underline not-supports-[anchor-scope:--a]:data-active:after:hidden";
 
 /**
  * The line under the current link (beside it, in a column). It is drawn inside the current
