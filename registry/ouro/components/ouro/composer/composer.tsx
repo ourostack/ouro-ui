@@ -155,6 +155,12 @@ export interface ComposerOwnProps {
   sendLabel?: string | undefined;
   /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
   showSendLabel?: boolean | undefined;
+  /** An answer is streaming: the send button becomes Stop, enabled, and a press calls this. Enter still sends the next message. */
+  onStop?: (() => void) | undefined;
+  /** The Stop button's name, which its tooltip shows too. @default "Stop" */
+  stopLabel?: string | undefined;
+  /** The `aria-keyshortcuts` value of the Stop button, for a key the caller binds to the same stop. */
+  stopKeys?: string | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
@@ -549,6 +555,15 @@ function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
   );
 }
 
+/** A square: stop. */
+function StopIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="size-ouro-5 shrink-0">
+      <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
+    </svg>
+  );
+}
+
 /** A paper plane. */
 function SendIcon(): JSX.Element {
   return (
@@ -909,6 +924,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
     showSendLabel = false,
+    onStop,
+    stopLabel = "Stop",
+    stopKeys,
     sending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
@@ -1480,17 +1498,20 @@ export function Composer(props: ComposerProps): JSX.Element {
               const sendButton = (
                 <Button
                   data-ouro-control="composer"
-                  data-ouro-part="send"
+                  data-ouro-part={onStop ? "stop" : "send"}
                   size={actions || showSendLabel ? "md" : "sm"}
-                  variant={showSendLabel ? undefined : "plain"}
-                  aria-label={sendLabel}
+                  variant={showSendLabel && !onStop ? "solid" : "plain"}
+                  aria-label={onStop ? stopLabel : sendLabel}
+                  {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
                   aria-describedby={notes[0]}
-                  disabled={!ready && !sending}
-                  loading={sending}
+                  disabled={!onStop && !ready && !sending}
+                  loading={onStop ? false : sending}
                   loadingLabel={sendingLabel}
-                  onClick={send}
+                  onClick={onStop ?? send}
                 >
-                  {showSendLabel ? (
+                  {onStop ? (
+                    <StopIcon />
+                  ) : showSendLabel ? (
                     <>
                       <SendIcon />
                       {sendLabel}
@@ -1500,7 +1521,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                   )}
                 </Button>
               );
-              return showSendLabel ? sendButton : <Tooltip content={sendLabel}>{sendButton}</Tooltip>;
+              return showSendLabel && !onStop ? sendButton : <Tooltip content={onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
             })()}
           </div>
         </div>
