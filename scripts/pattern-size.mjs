@@ -67,10 +67,12 @@ const prefix = "ourostack/ouro-ui/";
 // request's tree (scripts 3/3); main sat within 6 bytes of both ceilings.
 // SegmentedControl's compact count, raw value for screen readers and hydration-safe store: JavaScript ceilings rise by
 // 146, 163 and 67 bytes for dashboard-page, list-detail-page and settings-page, measured by CI over this pull request's tree (scripts 3/3).
+// settings-page's JavaScript ceiling raised 4 bytes to 106,474 (#5312): Select's fade under reduced motion, measured by
+// the merge queue over main (run 47582507813, scripts 2/2).
 export const CEILINGS = {
   "dashboard-page": { js: 87_614, css: 11_127 + 256 },
   "list-detail-page": { js: 87_824, css: 10_405 + 512 },
-  "settings-page": { js: 106_470, css: 14_586 + 256 },
+  "settings-page": { js: 106_474, css: 14_586 + 256 },
 };
 
 /**
