@@ -33,19 +33,39 @@ jobs:
       - name: Install (head)
         run: pnpm i --frozen-lockfile
       - name: Probe #3892 on this head
+        id: head
+        continue-on-error: true
         env:
           VITE_OURO_HOLD_PROBE: "1"
-        run: pnpm exec vitest run registry/ouro/components/ouro/message/message-list.prepend.test.tsx -t "#3892" --reporter=verbose
+        # Shard 9/18 is the one the real CI run failed in (ourostack/ouro-ui#5247, run 47605970020);
+        # running that exact slice, not just the one test file, keeps the same event-loop contention
+        # from its neighbouring suites that a lone #3892 run would not reproduce.
+        run: pnpm exec vitest run --shard=9/18
+      - name: Read this head's probe timelines
+        if: always()
+        run: |
+          shopt -s nullglob
+          for f in .vitest/timelines/HOLD-PROBE-*.json; do echo "=== $f ==="; cat "$f"; echo; done
       - name: Set up a main worktree, with this probe's instrumentation
+        if: always()
         run: |
           git fetch origin main
           git worktree add /tmp/main-probe origin/main
           cp registry/ouro/components/ouro/message/message-list.prepend.test.tsx /tmp/main-probe/registry/ouro/components/ouro/message/message-list.prepend.test.tsx
       - name: Install (main)
+        if: always()
         working-directory: /tmp/main-probe
         run: pnpm i --frozen-lockfile
       - name: Probe #3892 on main
+        if: always()
+        continue-on-error: true
         working-directory: /tmp/main-probe
         env:
           VITE_OURO_HOLD_PROBE: "1"
-        run: pnpm exec vitest run registry/ouro/components/ouro/message/message-list.prepend.test.tsx -t "#3892" --reporter=verbose
+        run: pnpm exec vitest run --shard=9/18
+      - name: Read main's probe timelines
+        if: always()
+        working-directory: /tmp/main-probe
+        run: |
+          shopt -s nullglob
+          for f in .vitest/timelines/HOLD-PROBE-*.json; do echo "=== $f ==="; cat "$f"; echo; done

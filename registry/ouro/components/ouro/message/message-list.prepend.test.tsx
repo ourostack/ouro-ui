@@ -80,13 +80,15 @@ const probeWatch = (scroller: HTMLElement) => {
   scroller.addEventListener("scroll", onScroll);
   return () => scroller.removeEventListener("scroll", onScroll);
 };
-const probeDump = (label: string) => {
+const probeDump = async (label: string) => {
   if (!HOLD_PROBE) return;
   const first = probeLog[0]?.t ?? 0;
-  // eslint-disable-next-line no-console -- the probe's whole point is a CI-readable log.
-  console.log(
-    `HOLD_PROBE ${label} browser=${server.browser} entries=${probeLog.length}\n` +
-      probeLog.map((entry) => `  +${(entry.t - first).toFixed(1)}ms ${entry.type} ${entry.detail}`).join("\n"),
+  // commands.saveTimeline round-trips to the test-runner process (outside the page's own console),
+  // so this writes a file rather than tripping the "test output must stay clean" console guard
+  // (testing/setup.ts) that a plain console.log would.
+  await commands.saveTimeline(
+    `HOLD-PROBE-${label.replace(/[^\w.-]+/g, "-")}`,
+    JSON.stringify({ label, browser: server.browser, entries: probeLog.map((entry) => ({ ...entry, t: Number((entry.t - first).toFixed(1)) })) }, null, 1),
   );
 };
 
@@ -518,7 +520,7 @@ describe("MessageList prepending older history", () => {
       await draw(false);
       await settleCarry(scroller);
       probeMark("done", `total=${(performance.now() - prependStart).toFixed(1)}ms`);
-      probeDump(`#3892 rested=${rested}`);
+      await probeDump(`#3892 rested=${rested}`);
       unwatch();
       // The premise: the older page went in above the reader.
       expect(scroller.scrollTop).toBeGreaterThan(0);
