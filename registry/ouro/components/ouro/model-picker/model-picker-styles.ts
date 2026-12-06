@@ -112,12 +112,8 @@ const triggerClass =
  */
 const chevronClass = "size-ouro-4 shrink-0 text-muted-foreground";
 
-/**
- * Out of a sheet, the list is as wide as its widest row, so a name, its line and its badge fit, up to
- * 22rem or the room there is; a sheet takes no width of its own and spans the screen.
- *
- * @internal
- */
+// Out of a sheet, the list is as wide as its widest row, so a name, its line and its badge fit, up to
+// 22rem or the room there is; a sheet takes no width of its own and spans the screen.
 const popupWidthClass = "w-max max-w-[min(22rem,var(--available-width))]";
 
 /**
