@@ -9,5 +9,7 @@ test("an update flows from unchecked to installed, each state said in words", as
   await expect(surface).toContainText("Update 1.4.0 is available.");
   await surface.getByRole("button", { name: "Download Update" }).click();
   await surface.getByRole("button", { name: "Relaunch to Update" }).click();
-  await expect(surface).toContainText("Tandem 1.4.0 is installed");
+  await expect(surface).toContainText("Updated to 1.4.0 on this launch.");
+  await expect(surface).toHaveAttribute("data-presentation", "inline");
+  await expect(surface.getByRole("button", { name: "Done" })).toHaveCount(0);
 });

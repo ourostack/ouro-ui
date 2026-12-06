@@ -1,3 +1,6 @@
 - New: `UpdateSurface` shows where an app's update is (the states of Ouro's release-update model), with progress, What's New, Check, Download, Relaunch and Try Again, inline or as a prominent banner.
 - New: `readUpdateProjection` reads an app's own update projection (state and actions from its `surface`) as the UpdateSurface agent snapshot.
 - New: `UpdateChit` is a compact header pill that says an update is ready or available and opens the UpdateSurface, where the person restarts.
+- Use `announceUpdated` after restart for a self-dismissing toast, with optional What's new; keep installed status inline in About or settings, and use UpdateChit when an update is ready.
+- Keep updates outside modals: UpdateSurface and UpdateChit development messages point to a non-blocking surface; prominent installed status falls back to inline.
+- Draw toast shadows on a separate plane to keep native and fallback squircle surfaces consistent.
