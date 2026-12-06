@@ -240,6 +240,8 @@ interface CheckOptions {
   /** Downloads the browser when Playwright lacks it; without it, a missing browser stops the check. */
   install?: () => Promise<void>;
   readyTimeout?: number;
+  /** How long one page, at one size and theme, may take in all before it fails by name; two minutes when left out. */
+  pageDeadline?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
   fetch?: typeof fetch;
@@ -754,7 +756,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, log = console.log, fetch: ask = fetch } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, log = console.log, fetch: ask = fetch } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -1305,15 +1307,21 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await Promise.all(
           Array.from({ length: Math.min(TABS, active.length) }, async () => {
             for (let target = queue.shift(); target; target = queue.shift()) {
+              log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
               const context = await contextFor(width, height, theme);
               let timer: NodeJS.Timeout | undefined;
-              const deadline = new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(new Error(`${pageOf(target)} at ${width}×${height} ${theme} did not finish in ${PAGE_DEADLINE_MS / 1000} s`)), PAGE_DEADLINE_MS);
+              const hung = Symbol("hung");
+              const deadline = new Promise<typeof hung>((resolve) => {
+                timer = setTimeout(() => resolve(hung), pageDeadline);
               });
               try {
                 const work = checkPage(await context.newPage(), target, width, height, theme);
                 work.catch(() => undefined);
-                await Promise.race([work, deadline]);
+                if ((await Promise.race([work, deadline])) === hung) {
+                  const detail = `did not finish its checks in ${pageDeadline / 1000} s`;
+                  log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
+                  findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
+                }
               } finally {
                 clearTimeout(timer);
                 // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
