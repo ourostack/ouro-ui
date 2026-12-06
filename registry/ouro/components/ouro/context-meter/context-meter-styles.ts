@@ -89,12 +89,12 @@ const rootClass = "relative inline-flex min-w-0 shrink-0 items-center";
 const ringClass = "size-ouro-4 shrink-0";
 
 /**
- * The percentage beside the ring once the window is 80% full.
+ * The percentage beside the ring once the window is 80% full, trimmed to its digits' height so it centres on the ring.
  *
  * @internal
  * @claim "once the window is 80% full" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > at %i of 200K tokens it is %s, showing %s, by the percentage it shows)
  */
-const percentClass = "text-xs leading-4 font-medium tabular-nums";
+const percentClass = "text-xs leading-4 font-medium tabular-nums [text-box:trim-both_cap_alphabetic]";
 
 /**
  * The level's text colour: the muted foreground while calm, then the tone mixed 20% toward the

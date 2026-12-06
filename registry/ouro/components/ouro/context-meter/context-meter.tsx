@@ -176,7 +176,8 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
             tone="secondary"
             aria-label={label}
             aria-describedby={described}
-            className={level === "calm" ? undefined : "px-2"}
+            // A ring in a round wash: a circle, or a capsule with its percentage, with true round ends.
+            className={cn("[--ouro-control-radius:9999px] [--ouro-control-corner-shape:round]", level !== "calm" && "px-2")}
           >
             {/* The ring and the percentage say the level, in its colour. Alone, the ring makes the button a square. */}
             <span data-slot="context-meter-glyph" className={cn("inline-flex items-center gap-1", levelText[level])}>
