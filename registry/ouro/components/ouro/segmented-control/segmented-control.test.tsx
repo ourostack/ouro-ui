@@ -895,4 +895,40 @@ describe("SegmentedControl revealOnHover", () => {
     );
     for (const root of screen.host.querySelectorAll('[data-ouro="segmented-control"]')) expect(getComputedStyle(root).opacity).toBe("1");
   });
+
+  it("reports a right-click, the context-menu key and ⇧F10 on a segment, and a double-click, and draws its icon count and live dot", async () => {
+    const menu = vi.fn();
+    const twice = vi.fn();
+    const icon = <svg width="16" height="16" />;
+    const screen = await render(
+      <SegmentedControl
+        label="Places"
+        hideLabel
+        glass
+        defaultValue="a"
+        items={[
+          { value: "a", label: "A", icon },
+          { value: "b", label: "B", icon, iconCount: 7, live: true, onContextMenu: menu, onDoubleClick: twice },
+        ]}
+      />,
+    );
+    const [a, b] = screen.segments;
+    expect(a!.querySelector('[data-slot="segmented-control-icon-count"]')).toBeNull();
+    expect(a!.querySelector('[data-slot="segmented-control-live"]')).toBeNull();
+    expect(b!.querySelector('[data-slot="segmented-control-icon-count"]')?.textContent).toBe("7");
+    expect(b!.querySelector('[data-slot="segmented-control-live"]')).not.toBeNull();
+    const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 11, clientY: 12 });
+    await act(async () => void b!.dispatchEvent(right));
+    expect(right.defaultPrevented).toBe(true);
+    expect(menu).toHaveBeenLastCalledWith({ x: 11, y: 12 });
+    await act(async () => void b!.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
+    expect(menu).toHaveBeenLastCalledWith(b);
+    await act(async () => void b!.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true })));
+    expect(menu).toHaveBeenCalledTimes(3);
+    await act(async () => void b!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(twice).toHaveBeenCalledTimes(1);
+    const plain = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => void a!.dispatchEvent(plain));
+    expect(plain.defaultPrevented).toBe(false);
+  });
 });
