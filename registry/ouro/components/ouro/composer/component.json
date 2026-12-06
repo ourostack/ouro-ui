@@ -12,6 +12,13 @@
           },
           "tests": ["registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > clips and fades the box in over a moment, and only fades the toolbar in with reduced motion"]
         },
+        "data-growing": {
+          "kind": "motion",
+          "parts": {
+            "frame": {"properties": ["height"], "reduced": []}
+          },
+          "tests": ["registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > eases the frame's height to a new line, and takes it at once with reduced motion"]
+        },
         "data-dragging": {
           "kind": "motion",
           "parts": {
