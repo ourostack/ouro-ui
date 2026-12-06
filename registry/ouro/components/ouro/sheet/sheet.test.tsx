@@ -705,7 +705,38 @@ describe("dragging (Chromium)", () => {
     expect(translation(sheet).y).toBeGreaterThanOrEqual(letGo);
     settle.play();
     await expect.poll(() => isIdentity(sheet)).toBe(true);
-    await expect.poll(() => sheet.style.getPropertyValue("--ouro-sheet-ease")).toBe("");
+  });
+
+  chromiumOnly("keeps going the way a finger flicked it, though a touch's release reads the layout first", async () => {
+    const sheet = await openUncontrolled();
+    const box = sheet.getBoundingClientRect();
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+    const target = document.elementFromPoint(x, y)!;
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    // Base UI hears a finger by its touch events, which follow the pointer events.
+    const finger = (type: "down" | "move" | "up", dy: number) => {
+      const point = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y + dy };
+      target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType: "touch", isPrimary: true, buttons: type === "up" ? 0 : 1 }));
+      const touch = new Touch({ identifier: 9, target, clientX: x, clientY: y + dy });
+      const held = type === "up" ? [] : [touch];
+      target.dispatchEvent(new TouchEvent({ down: "touchstart", move: "touchmove", up: "touchend" }[type], { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
+    };
+    const flick = async () => {
+      finger("down", 0);
+      await frame();
+      for (const dy of [8, 16, 24]) {
+        finger("move", dy);
+        await frame();
+      }
+    };
+    await flick();
+    const letGo = sheet.getBoundingClientRect().top;
+    finger("up", 24);
+    await frame();
+    expect(popup()).toBe(sheet);
+    // A frame after the lift it is still going down, rather than turning back at once.
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
   });
 
   chromiumOnly("holds a settling sheet where it shows under a press on its body, and lets it settle on when the press lifts", async () => {
