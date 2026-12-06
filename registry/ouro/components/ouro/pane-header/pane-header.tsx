@@ -6,7 +6,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 const pillClass =
-  "flex h-11 shrink-0 items-center gap-1 rounded-[22px] border border-(--ouro-glass-rim) p-1.5 shadow-(--ouro-shadow-float) backdrop-blur-xl " +
+  "flex h-11 shrink-0 items-center gap-1 rounded-full border border-(--ouro-glass-rim) p-1.5 shadow-(--ouro-shadow-float) backdrop-blur-xl " +
   "bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "contrast-more:bg-(--ouro-glass-solid) contrast-more:border-current contrast-more:backdrop-blur-none";
