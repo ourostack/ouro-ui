@@ -535,7 +535,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       const to = frame.getBoundingClientRect().height;
       // The frame was as much shorter or taller as the text was, or, partway through an easing, where that easing had it.
       const from = running ? current : to - (size.blockSize - (before?.height ?? size.blockSize));
-      const edge = frame.querySelector('[data-ouro-part="resize-edge"]');
+      const edge = frame.querySelector('[data-slot="composer-resize-edge"]');
       // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
       if (!before || Math.abs(to - from) < 0.5 || Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
       const direction = to > from ? "grow" : "shrink";
