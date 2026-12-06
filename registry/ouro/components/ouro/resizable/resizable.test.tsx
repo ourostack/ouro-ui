@@ -1508,6 +1508,35 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("brings in a panel that shows as another one hides, from the row's end to the place the other leaves", async () => {
+    const swap = (second: boolean) => (
+      <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "0 0 0 37px" }}>
+        <Resizable>
+          <ResizablePanel label="List" defaultSize={40} hidden={second}>
+            List
+          </ResizablePanel>
+          <ResizablePanel label="Stage" hidden={!second}>
+            Stage
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(swap(false));
+    await settle();
+    const [list, stage] = screen.panels as [HTMLElement, HTMLElement];
+    const rowBox = screen.group.getBoundingClientRect();
+    await screen.rerender(swap(true));
+    const [from, to] = slideOf(stage);
+    expect(from).toBeCloseTo(screen.group.clientWidth, 2);
+    // It ends where the row puts it when the list has gone: back by the room the list still holds.
+    expect(stage.offsetLeft).toBeGreaterThan(100);
+    expect(to).toBeCloseTo(-stage.offsetLeft, 0);
+    expect(list.getAnimations()).toHaveLength(1);
+    await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
+    expect(stage.getBoundingClientRect().left).toBeCloseTo(rowBox.left, 0);
+    await screen.unmount();
+  });
+
   it("hides at once a panel that was not measured, was yielded, or started hidden", async () => {
     // Hidden before the group has reported anything: an observer that never reports makes that so on every run, where a real one
     // reports on its own schedule and a panel it had measured by then would slide out instead.
