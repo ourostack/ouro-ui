@@ -921,6 +921,75 @@ describe("MessageList", () => {
     }
   });
 
+  chromiumOnly("keeps heldFrom pinned to the chain's first write when a growth lands within an already-held chain, not reset to that growth's own before (ourostack/ouro-ui#5247)", async () => {
+    // heldFrom marks where the current chain's echo range starts from; only the chain's first growth may set it
+    // (applied !== 0 && !wasHeld, above) - a second growth arriving while the chain is already held (wasHeld true)
+    // must leave it alone, or the range a still-unarrived echo of the first growth is told apart by would narrow to
+    // just the latest growth's own range: a mutant that always updated heldFrom (dropping the `&& !wasHeld` half)
+    // would do exactly that.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const before1 = scroller.scrollTop;
+    const after1 = await armHeld(scroller, items, rerender);
+    // A second growth, right behind the first, within the same still-armed chain (no stray or delay in between, so
+    // held.current is still true and wasHeld reads true for it, same as the first write's own echo window).
+    const reordered = [...items.slice(1), items[0]!];
+    const after2 = await armHeld(scroller, reordered, rerender);
+    expect(after2).toBeLessThan(after1);
+    expect(before1).toBeGreaterThan(after1 + 1);
+    // Just past after1 (the second growth's own before, not the chain's real start before1): within the real range
+    // (heldFrom pinned to before1, extending down to just past after2), but outside a mutant's narrower one
+    // (heldFrom reset to after1) - a mutant that always updates heldFrom would leave this stray exactly where it
+    // landed instead of putting it back to after2.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, after1 + 1);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(scroller.scrollTop).toBe(after2);
+  });
+
+  chromiumOnly("starts a fresh chain, heldFrom reset to its own before, for a growth that lands once the earlier hold has gone stale by the clock alone, not cleared by any stray (ourostack/ouro-ui#5247)", async () => {
+    // wasHeld (hold()'s own local) is true only while held.current is set AND within ECHO_MS of heldAt - the clock
+    // half of that pair, not just the flag half. A growth landing just past that window must read wasHeld false and
+    // start a fresh chain of its own (heldFrom reset to its own before), even though held.current itself was never
+    // cleared by a stray in between (the companion test above shows the opposite case, a growth still within the
+    // window): a mutant that dropped the clock check (always "not stale" once held.current is true) would wrongly
+    // read this growth as still part of the earlier chain and leave heldFrom pinned to it instead.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      clock.mockReturnValue(1000);
+      const before1 = scroller.scrollTop;
+      const after1 = await armHeld(scroller, items, rerender);
+      // Past ECHO_MS of the first growth's own arm time (1000), with no stray in between to clear held.current
+      // itself: only the clock makes this growth's own chain stale.
+      clock.mockReturnValue(2001);
+      const reordered = [...items.slice(1), items[0]!];
+      const after2 = await armHeld(scroller, reordered, rerender);
+      expect(after2).toBeLessThan(after1);
+      expect(before1).toBeGreaterThan(after1 + 1);
+      clock.mockReturnValue(2050);
+      // Just past after1 (this second growth's own before, now reset as heldFrom for its own fresh chain): outside
+      // the real, narrow range that reset gives (heldFrom = after1, extending down to just past after2), so this
+      // stray is left where it landed; a mutant that left heldFrom at before1 (the first, now-stale chain's own
+      // start, never reset) would give a far wider range this same stray falls inside of, and wrongly put it back.
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, after1 + 1);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(after1 + 1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   chromiumOnly("puts a stray back to the place a message moving to the end held, and keeps the hold armed for a later stray right behind it (ourostack/ouro-ui#5247)", async () => {
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat items={items} />);

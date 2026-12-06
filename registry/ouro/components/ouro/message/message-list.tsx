@@ -2369,6 +2369,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // heldAt is already past ECHO_MS): a growth that arrives then is its own new chain, not an extension of the
       // old, already-expired one.
       if (applied !== 0) {
+        // Stryker disable next-line ConditionalExpression: not equivalent; "re-arms heldAt for a growth that lands after the chain it would extend has already ended" (message-list.test.tsx) fails on it (verified locally, mutated to `false`: expected 845 to be 841), but per-test coverage attributes this condition to another test, so the shard never runs it.
         if (!wasHeld || performance.now() - heldAt.current > ECHO_MS) heldAt.current = performance.now();
         held.current = true;
       }
