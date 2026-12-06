@@ -284,6 +284,12 @@ function fingerOn(sheet: HTMLElement) {
         await nextFrame();
       }
     },
+    /** Moves to `dy` px below where it pressed, and waits a frame. */
+    async to(dy: number) {
+      at = dy;
+      fire("move");
+      await nextFrame();
+    },
     up: () => fire("up"),
   };
 }
@@ -749,6 +755,20 @@ describe("dragging (Chromium)", () => {
     // A frame after the lift it is still going down, rather than turning back at once.
     expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
     await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("lets go of a sheet dragged back to where it rests as Base UI does, with no settle to carry", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    // Down and back up: Base UI follows from the first move, so the sheet is at rest as the finger lifts, still moving.
+    await finger.drag(24, 3);
+    await finger.to(16);
+    await finger.to(8);
+    expect(isIdentity(sheet)).toBe(true);
+    finger.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
+    expect(isIdentity(sheet)).toBe(true);
   });
 
   chromiumOnly("holds a settling sheet where it shows under a press on its body, and lets it settle on when the press lifts", async () => {

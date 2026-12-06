@@ -400,6 +400,7 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         // A tap leaves nothing to settle, and a finger that stood still before it lifted lets go of a sheet at rest.
         if (!last || last.t <= first!.t || event.timeStamp - last.t > 100 || !popup.hasAttribute("data-swiping")) return;
         const position = fromRest(popup);
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: a release within a pixel of rest has under a pixel to settle, the same to see with either timing; at rest Base UI starts no settle at all.
         if (Math.abs(position) < 1) return;
         const settle = carriedSettle((last.at - first!.at) / (last.t - first!.t), -position);
         // Before the page draws the settle Base UI started as the drag ended: a sheet that is leaving keeps Base UI's timing.
