@@ -8,6 +8,7 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -453,6 +454,7 @@ function ScrollRow(props: {
   const { labelId, outerRef, onKeyDown, pressedKey, children } = props;
   const pressedRef = useRef<HTMLDivElement>(null);
   const rowRef = useMergedRef(outerRef, pressedRef);
+  const scrollerRef = useMergedRef(rowRef, scrollThumbsRef);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     // Stryker disable next-line OptionalChaining: the ref is attached by the time this effect runs
@@ -466,7 +468,7 @@ function ScrollRow(props: {
   }, [pressedKey]);
   return (
     <div
-      ref={rowRef}
+      ref={scrollerRef}
       data-slot="toggle-group-scroller"
       role="group"
       aria-labelledby={labelId}

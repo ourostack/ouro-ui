@@ -1,0 +1,177 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
+import { drawScrollThumbs, scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
+
+const stops: (() => void)[] = [];
+const hosts: HTMLElement[] = [];
+
+afterEach(() => {
+  stops.splice(0).forEach((stop) => stop());
+  hosts.splice(0).forEach((host) => host.remove());
+});
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+/** A positioned host with a 200 by 100 px scroller holding content of the given size, its thumbs drawn. */
+async function scroller(content: { width: number; height: number }, style = "", className = "") {
+  const host = document.createElement("div");
+  host.style.cssText = "position: relative; padding: 16px; width: 260px";
+  const element = document.createElement("div");
+  element.style.cssText = `width: 200px; height: 100px; overflow: auto; ${style}`;
+  element.className = className;
+  const inner = document.createElement("div");
+  inner.style.cssText = `width: ${content.width}px; height: ${content.height}px`;
+  element.append(inner);
+  host.append(element);
+  document.body.append(host);
+  hosts.push(host);
+  stops.push(drawScrollThumbs(element));
+  await frame();
+  const thumb = (axis: "x" | "y") => host.querySelector<HTMLElement>(`[data-ouro-scroll-affordance="${axis}"]`)!;
+  return { host, element, inner, y: thumb("y"), x: thumb("x") };
+}
+
+const box = (element: HTMLElement) => element.getBoundingClientRect();
+
+describe("drawScrollThumbs", () => {
+  it("shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll", async () => {
+    const { element, y, x } = await scroller({ width: 800, height: 400 });
+    expect(y.hidden).toBe(false);
+    expect(x.hidden).toBe(false);
+    expect(y.getAttribute("aria-hidden")).toBe("true");
+    expect(getComputedStyle(y).opacity).not.toBe("0");
+    const at = box(element);
+    // Down the inline-end edge, 2px in: 4px wide, as long as the quarter of the content in view.
+    expect(box(y).right).toBeCloseTo(at.right - 2, 0);
+    expect(box(y).width).toBeCloseTo(4, 0);
+    expect(box(y).top).toBeCloseTo(at.top + 2, 0);
+    expect(box(y).height).toBeCloseTo((100 - 4) * (100 / 400), 0);
+    // Across the bottom edge, as long as the quarter of the content in view.
+    expect(box(x).bottom).toBeCloseTo(at.bottom - 2, 0);
+    expect(box(x).height).toBeCloseTo(4, 0);
+    expect(box(x).left).toBeCloseTo(at.left + 2, 0);
+    expect(box(x).width).toBeCloseTo((200 - 4) * (200 / 800), 0);
+    // Halfway down and across the content, each thumb is halfway along its track; at the end, at the end.
+    element.scrollTop = 150;
+    element.scrollLeft = 300;
+    await frame();
+    expect(box(y).top - at.top - 2).toBeCloseTo((96 - 24) / 2, 0);
+    expect(box(x).left - at.left - 2).toBeCloseTo((196 - 49) / 2, 0);
+    element.scrollTop = 300;
+    await frame();
+    expect(box(y).bottom).toBeCloseTo(at.bottom - 2, 0);
+  });
+
+  it("keeps a long scroll's thumb at least 24px long", async () => {
+    const { y } = await scroller({ width: 100, height: 4000 });
+    expect(box(y).height).toBeCloseTo(24, 0);
+  });
+
+  it("sits on the inline-end edge and runs from the inline start, right to left too", async () => {
+    const { element, y, x } = await scroller({ width: 800, height: 400 }, "direction: rtl");
+    const at = box(element);
+    expect(box(y).left).toBeCloseTo(at.left + 2, 0);
+    // At the start of a right-to-left scroll the thumb is at the right, and it runs left as the content scrolls.
+    expect(box(x).right).toBeCloseTo(at.right - 2, 0);
+    element.scrollLeft = -600;
+    await frame();
+    expect(box(x).left).toBeCloseTo(at.left + 2, 0);
+  });
+
+  it("draws none beside a scrollbar of the browser's that takes room, and none where nothing scrolls", async () => {
+    const style = document.createElement("style");
+    style.textContent = ".roomy::-webkit-scrollbar { width: 12px; height: 12px } .roomy::-webkit-scrollbar-thumb { background: gray }";
+    document.head.append(style);
+    try {
+      const roomy = await scroller({ width: 800, height: 400 }, "", "roomy");
+      // Headless WebKit draws a styled scrollbar that takes room; headless Chromium hides every scrollbar.
+      const room = roomy.element.offsetWidth - roomy.element.clientWidth;
+      expect(room).toBe(server.browser === "webkit" ? 12 : 0);
+      expect(roomy.y.hidden).toBe(room > 0);
+      expect(roomy.x.hidden).toBe(room > 0);
+    } finally {
+      style.remove();
+    }
+    const fits = await scroller({ width: 200, height: 100 });
+    expect(fits.y.hidden).toBe(true);
+    expect(fits.x.hidden).toBe(true);
+    const clipped = await scroller({ width: 800, height: 400 }, "overflow: hidden");
+    expect(clipped.y.hidden).toBe(true);
+    expect(clipped.x.hidden).toBe(true);
+  });
+
+  it("follows content that changes, adds nothing to it, and takes the thumbs away when stopped", async () => {
+    const { host, element, inner, y } = await scroller({ width: 100, height: 100 });
+    expect(y.hidden).toBe(true);
+    inner.style.height = "200px";
+    await expect.poll(() => y.hidden).toBe(false);
+    expect(box(y).height).toBeCloseTo(96 / 2, 0);
+    const more = document.createElement("div");
+    more.style.height = "200px";
+    element.append(more);
+    await expect.poll(() => Math.round(box(y).height)).toBe(Math.round(96 / 4));
+    expect(element.scrollHeight).toBe(400);
+    // The thumbs are beside the scroller, not in it, and say nothing to a screen reader.
+    expect(element.contains(y)).toBe(false);
+    expect(y.previousElementSibling).toBe(element);
+    stops.pop()!();
+    expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+    // Stopped, it no longer reads the scroller, so a change after it schedules nothing.
+    inner.style.height = "600px";
+    await frame();
+    expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+  });
+
+  it("places the thumbs against a scrolled containing block, and against the page where there is none", async () => {
+    const outer = document.createElement("div");
+    outer.style.cssText = "position: relative; height: 120px; overflow: auto; border: 3px solid";
+    const spacer = document.createElement("div");
+    spacer.style.height = "80px";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    element.innerHTML = "<div style='height: 400px'></div>";
+    const after = document.createElement("div");
+    after.style.height = "200px";
+    outer.append(spacer, element, after);
+    document.body.append(outer);
+    hosts.push(outer);
+    outer.scrollTop = 50;
+    stops.push(drawScrollThumbs(element));
+    await frame();
+    const y = outer.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    expect(box(y).top).toBeCloseTo(box(element).top + 2, 0);
+    expect(box(y).right).toBeCloseTo(box(element).right - 2, 0);
+    // With no positioned ancestor, the thumb is placed against the page, scrolled or not.
+    const page = document.createElement("div");
+    const free = document.createElement("div");
+    free.style.cssText = "width: 200px; height: 100px; overflow: auto; margin-top: 40px";
+    free.innerHTML = "<div style='height: 400px'></div>";
+    page.append(free);
+    document.body.append(page);
+    hosts.push(page);
+    stops.push(drawScrollThumbs(free));
+    await frame();
+    const pageThumb = page.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    expect(box(pageThumb).top).toBeCloseTo(box(free).top + 2, 0);
+    expect(box(pageThumb).right).toBeCloseTo(box(free).right - 2, 0);
+  });
+});
+
+describe("scrollThumbsRef", () => {
+  it("draws the thumbs for the element it is given, and takes them away when React lets it go", async () => {
+    const host = document.createElement("div");
+    host.style.position = "relative";
+    const element = document.createElement("div");
+    element.style.cssText = "height: 100px; overflow: auto";
+    element.innerHTML = "<div style='height: 400px'></div>";
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    expect(scrollThumbsRef(null)).toBeUndefined();
+    const stop = scrollThumbsRef(element)!;
+    await frame();
+    expect(host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!.hidden).toBe(false);
+    stop();
+    expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+  });
+});
