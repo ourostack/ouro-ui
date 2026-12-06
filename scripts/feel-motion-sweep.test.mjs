@@ -11,7 +11,7 @@ test("motion sweep accounts for each story and never treats unobserved measures 
   try {
     writeFileSync(`${out}/keep.txt`, "keep");
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--out", out]);
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-motion-work-") } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
