@@ -9,12 +9,12 @@
 //
 // A pull request sweeps the stories of the components whose stories can render differently (scripts/test-impact.mjs's
 // `rendered`); a change to anything shared, the gate's own files included, or a diff that cannot be read sweeps every
-// story, and so do the merge queue and main.
+// story, and so do the merge queue and main. `plan --full` loads nothing outside Node, so a plan that installed nothing (a
+// push whose tree already passed) can still ask it.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { storyFolders, testImpact } from "./test-impact.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const componentsDir = "registry/ouro/components/ouro";
@@ -61,10 +61,11 @@ export const shardsFor = (count) => Math.min(fullShards, Math.max(1, Math.ceil(c
  * of the components whose stories can render differently, in as many jobs per engine as they need; `run` is false when
  * no story can render differently. `reasons` says why.
  */
-export function feelGatePlan(changedFiles, root = repoRoot) {
+export async function feelGatePlan(changedFiles, root = repoRoot) {
   const full = (reasons) => ({ run: true, full: true, stories: [], shards: fullShards, reasons });
   const shared = changedFiles.flatMap((path) => sharedPaths.filter(([pattern]) => pattern.test(path)).map(([, why]) => `${path}: ${why}, so every story is swept`));
   if (shared.length > 0) return full(shared);
+  const { storyFolders, testImpact } = await import("./test-impact.mjs");
   const impact = testImpact(changedFiles, root);
   if (impact.full) return full(impact.reasons);
   const folders = storyFolders(impact.rendered, root).split(",").filter(Boolean);
@@ -97,12 +98,12 @@ function changedBetween(base, head, root) {
 }
 
 /* istanbul ignore next @preserve -- the command line, which the workflow runs */
-function main(args) {
+async function main(args) {
   const output = (lines) => appendFileSync(process.env["GITHUB_OUTPUT"] ?? "/dev/null", `${lines.join("\n")}\n`);
   if (args[0] === "plan") {
     const plan = args[1] === "--full"
       ? { run: true, full: true, stories: [], shards: fullShards, reasons: ["every story is swept outside a pull request into main"] }
-      : feelGatePlan(changedBetween(args[1], args[2], repoRoot));
+      : await feelGatePlan(changedBetween(args[1], args[2], repoRoot));
     console.log(plan.run ? `Feel gate (${gatedMeasures.join(", ")}): ${plan.full ? "every story" : plan.stories.join(", ")}, ${plan.shards} jobs per engine.` : "Feel gate: no story can render differently, so it does not run.");
     for (const reason of plan.reasons) console.log(`  ${reason}`);
     output(outputsFor(plan));
@@ -119,4 +120,4 @@ function main(args) {
 }
 
 /* istanbul ignore next @preserve -- run as a command, not when imported */
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
