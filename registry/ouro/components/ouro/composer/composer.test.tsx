@@ -1491,6 +1491,29 @@ describe("Composer expanded motion", () => {
     expect(heights[0]!).toBeGreaterThan(heights[1]!);
   });
 
+  it("moves what sits below it with the visible edge over several frames, never in one", async () => {
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const footer = document.createElement("footer");
+    footer.style.height = "20px";
+    host.append(footer);
+    const frame = frameOf(root);
+    for (const open of [true, false]) {
+      const tops: number[] = [];
+      const samples = await sampled(frame, [footer], () => userEvent.click(expandButton()!));
+      samples.forEach((sample) => tops.push(JSON.parse(sample.others[0]!).top as number));
+      const start = tops[0]!;
+      const end = footer.getBoundingClientRect().top;
+      const change = Math.abs(end - start);
+      expect(change).toBeGreaterThan(20);
+      const between = tops.filter((top) => Math.abs(top - start) > 1 && Math.abs(top - end) > 1);
+      expect(between.length).toBeGreaterThan(1);
+      tops.slice(1).forEach((top, index) => {
+        expect(open ? top - tops[index]! : tops[index]! - top).toBeGreaterThanOrEqual(-0.5);
+        expect(Math.abs(top - tops[index]!)).toBeLessThan(change * 0.9);
+      });
+    }
+  });
+
   it("tells the surroundings the heights it moves between, and when it has stopped", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
     const moves: ComposerMove[] = [];
