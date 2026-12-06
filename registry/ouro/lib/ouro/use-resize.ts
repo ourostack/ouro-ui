@@ -25,6 +25,12 @@ export interface ResizeOptions {
   /** Sets the box to `px`. `settled` is false while a drag is under way, and true once a key or the release has landed it. */
   onResize: (px: number, settled: boolean) => void;
   /**
+   * Called as a drag moves, with the size the pointer asks for, before it lands on a step or meets the floor or the
+   * ceiling, and the range read when the drag began, so the box can follow the pointer between steps and give past its ends.
+   * @claim "so the box can follow the pointer between steps and give past its ends" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release)
+   */
+  onPull?: ((px: number, range: ResizeRange) => void) | undefined;
+  /**
    * Which way the box grows when the edge is dragged away from it: `up` for an edge along the top of the box, `down` for one along its bottom.
    * @default "up"
    */
@@ -51,7 +57,8 @@ function snap(px: number, r: ResizeRange): number {
  * A resizable edge you can drag and also reach with the keyboard: it is a separator that takes focus, with its values in px.
  * A press starts the drag at once, and the box follows the pointer in whole steps. ArrowUp and
  * ArrowDown move it a step (ArrowUp grows an edge along the top), Home takes it to the floor and End to the ceiling.
- * Nothing animates: the box is at its new size at once. Spread `props` on the edge's element and give it a position and size.
+ * The box lands on a step at once; `onPull` hands over the pointer's own size, for a box that follows it between steps.
+ * Spread `props` on the edge's element and give it a position and size.
  *
  * Use `Composer` with `resizable` for a message box. Use `ResizableHandle` instead when the edge sits between two panels
  * that share a space. Use this when an app's own box needs the same edge.
@@ -60,15 +67,15 @@ function snap(px: number, r: ResizeRange): number {
  * const { props } = useResize({ label: "Resize the box", read: () => ({ least: 80, most: 400, step: 20, offset: 0, now: height }), onResize: (px) => setHeight(px) });
  * return <div {...props} className="absolute inset-x-0 -top-1 h-2" />;
  */
-export function useResize({ label, read, onResize, grow = "up" }: ResizeOptions): Resize {
+export function useResize({ label, read, onResize, onPull, grow = "up" }: ResizeOptions): Resize {
   const sign = grow === "up" ? 1 : -1;
   const drag = useRef<{ id: number; y: number; range: ResizeRange; last: number } | null>(null);
   const [values, setValues] = useState<ResizeRange | null>(null);
   const [focus, setFocus] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const latest = useRef({ read, onResize });
+  const latest = useRef({ read, onResize, onPull });
   useLayoutEffect(() => {
-    latest.current = { read, onResize };
+    latest.current = { read, onResize, onPull };
   });
   const refresh = useCallback(() => setValues(latest.current.read()), []);
   // The edge says its values from the start, and again each time it takes focus and each time it moves the box.
@@ -104,7 +111,9 @@ export function useResize({ label, read, onResize, grow = "up" }: ResizeOptions)
     onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
       const d = drag.current;
       if (d?.id !== event.pointerId) return;
-      const to = snap(d.range.now + sign * (d.y - event.clientY), d.range);
+      const asked = d.range.now + sign * (d.y - event.clientY);
+      latest.current.onPull?.(asked, d.range);
+      const to = snap(asked, d.range);
       if (to === d.last) return;
       d.last = to;
       land(to, false);
