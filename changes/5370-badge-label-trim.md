@@ -1,0 +1,1 @@
+- Fixed: a Badge's label is trimmed to its cap height, so its ink sits at the middle of the badge in every engine, as Button's label does.

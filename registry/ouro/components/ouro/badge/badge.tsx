@@ -141,7 +141,7 @@ export type BadgeProps = BadgeCommonProps & (BadgeLinkModeProps | BadgeButtonMod
 const base =
   "relative isolate box-border inline-flex shrink-0 items-center gap-1 align-middle " +
   // Stryker disable next-line StringLiteral: a class string in a class position, unchanged but for the joining plus
-  "h-ouro-6 rounded-ouro-md border border-solid px-2 text-xs/none font-medium whitespace-nowrap no-underline " +
+  "h-ouro-6 rounded-ouro-md border border-solid px-2 text-xs/none font-medium whitespace-nowrap no-underline [text-box:trim-both_cap_alphabetic] " +
   // The state layer (ouro-base.css) paints the hover and pressed wash on the control itself and its border colour from --ouro-bd.
   "bg-(--ouro-bg) state-layer";
 

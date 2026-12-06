@@ -92,6 +92,11 @@ describe("Badge looks off when marked data-disabled", () => {
 });
 
 describe("Badge", () => {
+  it("trims a label to its cap height, so the ink sits in the middle of the badge in every engine, as Button's label does", async () => {
+    const { badge } = await render(<Badge>Beta</Badge>);
+    expect(badge.classList.contains("[text-box:trim-both_cap_alphabetic]")).toBe(true);
+  });
+
   it("keeps an icon with no label to see in its middle, and tucks it toward its edge before a label", async () => {
     const alone = await render(
       <Badge icon={StarIcon} onClick={() => {}}>
