@@ -790,6 +790,19 @@ describe("dragging (Chromium)", () => {
     await expect.poll(() => popup()).toBeNull();
   });
 
+  chromiumOnly("settles a sheet moved once after a long hold on the carried spring, from a standstill", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    await finger.drag(16, 2);
+    // Held still past the window a release's speed is read over, then one move and the lift.
+    await new Promise((done) => setTimeout(done, 150));
+    await finger.to(24);
+    finger.up();
+    await nextFrame();
+    expect(String(sheet.getAnimations()[0]?.effect?.getTiming().easing)).toMatch(/^linear\(/);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
   chromiumOnly("leaves an animation the app paused on the sheet paused through a press", async () => {
     const sheet = await openUncontrolled();
     const held = sheet.animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 60_000 });
