@@ -22,6 +22,7 @@ import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-a
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { observeSize } from "@/registry/ouro/lib/ouro/size-observer";
 import { navigationKey } from "@/registry/ouro/lib/ouro/navigation-key";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { renamedTones } from "@/registry/ouro/lib/ouro/tones";
@@ -445,9 +446,14 @@ const hourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-
 const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid border-[color-mix(in_oklab,var(--border)_50%,transparent)]";
 
 /** A length in minutes as a share of the grid's hour height. */
-const minutesTall = (minutes: number) => `calc(var(--ouro-time-grid-hour) * ${minutes / 60})`;
+// Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
+const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
-const eventHeight = (minutes: number) => `max(calc(${minutesTall(minutes)} * 0.5), calc(${minutesTall(minutes)} - var(--spacing, 0.25rem) * 0.5))`;
+// The height runs between two rounded edges, so events that meet stay flush and an end lands on its hour line.
+const eventHeight = (top: number, bottom: number) => {
+  const tall = `(${minutesTall(bottom)} - ${minutesTall(top)})`;
+  return `max(calc(${tall} * 0.5), calc(${tall} - var(--spacing, 0.25rem) * 0.5))`;
+};
 
 /**
  * A day, work week or week of hours, with events placed by their times: the calendar grid of
@@ -794,10 +800,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     if (!hasLane) return;
     const lane = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-background]")!;
     const measure = () => setLaneWidth(lane.getBoundingClientRect().width);
-    const observer = new ResizeObserver(measure);
-    observer.observe(lane);
-    // Stryker disable next-line ArrowFunction: once the lane is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize(lane, measure);
   }, [hasLane]);
 
   const dayKey = days.join();
@@ -816,10 +819,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // now decides the fold before that paint. A grid with no events has nothing to fold, so it
     // keeps forcing no layout while it mounts.
     if (timed.some((placements) => placements.length > 0)) measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(day);
-    // Stryker disable next-line ArrowFunction: once the day is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize(day, measure);
     // The day column is replaced when the dates change, so the observer follows it; a change to the
     // events alone still measures, once the ResizeObserver's own notification lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -847,14 +847,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // Measure after the day's width and before the first paint, so all layout reads precede the sizing writes.
     // A grid with no events forces no layout while it mounts.
     if (timed.some((placements) => placements.length > 0)) fill();
-    const observer = new ResizeObserver(fill);
-    // Stryker disable next-line CallExpression: a change that resizes the room in a test resizes the header's sticky box with it, which measures again.
-    observer.observe(viewport);
-    observer.observe(head);
     // The hour drawn changes with the fill, a touch screen's pointer and hourHeight.
-    observer.observe(body);
-    // Stryker disable next-line ArrowFunction: once the grid is gone, nothing reads what the observer would set.
-    return () => observer.disconnect();
+    return observeSize([viewport, head, body], fill);
     // The events only decide whether the first measure runs before the first paint; the observer keeps it after.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaries]);
@@ -1147,7 +1141,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       const width = `min(max(${(placed.span * share) / 100} * ${wholeQ}, ${overlapMinWidth}), ${wholeQ} - ${unit} * ${placed.column})`;
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
-      const height = eventHeight(placed.bottom - placed.top);
+      const height = eventHeight(placed.top, placed.bottom);
       return (
         <li
           key={placed.key}
@@ -1179,7 +1173,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const key = stack[0]!.key;
     const top = Math.min(...stack.map((placed) => placed.top));
     const bottom = Math.max(...stack.map((placed) => placed.bottom));
-    const height = eventHeight(bottom - top);
+    const height = eventHeight(top, bottom);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
@@ -1233,7 +1227,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const key = folded[0]!.key;
     const top = Math.min(...folded.map((placed) => placed.top));
     const bottom = Math.max(...folded.map((placed) => placed.bottom));
-    const height = eventHeight(bottom - top);
+    const height = eventHeight(top, bottom);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
@@ -1351,7 +1345,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             <ul
               role="list"
               aria-label={allDayLabel}
-              className="m-0 grid list-none auto-rows-[1.375rem] gap-y-0.5 p-0 py-2"
+              className="m-0 grid list-none auto-rows-[1.5rem] gap-y-0.5 p-0 py-2"
               style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
               {allDay.map((span) => (

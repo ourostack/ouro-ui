@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import {
   Children,
   createContext,
@@ -213,6 +214,22 @@ export function ResizableGroupFrame({
   const [own, setOwn] = useState<number[] | null>(null);
   const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
   const [resizing, setResizing] = useState(false);
+  // A drag selects no text: the selection starts are refused for as long as it lasts, and one already made is cleared. `user-select`
+  // inherits, so setting it on the group restyled every element inside for each press and release.
+  useEffect(() => {
+    if (!resizing) return;
+    const frameElement = frame.current;
+    /* istanbul ignore next @preserve -- the frame is mounted whenever a drag has started; the guard only satisfies the type */
+    // Stryker disable next-line ConditionalExpression: the frame is mounted whenever a drag has started, so the guard only satisfies the type.
+    if (!frameElement) return;
+    /* istanbul ignore next @preserve -- a window with a document always has a selection; the optional call only satisfies the type */
+    // Stryker disable next-line OptionalChaining: a window with a document always has a selection; the optional call only satisfies the type.
+    window.getSelection()?.removeAllRanges();
+    const refuse = (event: Event) => event.preventDefault();
+    const doc = frameElement.ownerDocument;
+    doc.addEventListener("selectstart", refuse);
+    return () => doc.removeEventListener("selectstart", refuse);
+  }, [resizing]);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -232,9 +249,9 @@ export function ResizableGroupFrame({
         const hold = held.current;
         const was = hold.length;
         hold.length = next;
-        setLength(next);
         // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a zero length leaves the same sizes and anchor either way, and a change under half a pixel rescales to the same width from the anchor's px, so neither guard shows.
-        if (hold.on && was && next > 0 && Math.abs(was - next) >= 0.5) {
+        if (!(hold.on && was && next > 0 && Math.abs(was - next) >= 0.5)) setLength(next);
+        else {
           const first = hold.panels[0]!;
           // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
           // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
@@ -243,7 +260,12 @@ export function ResizableGroupFrame({
           hold.anchor = { size, px };
           // Read again before the next render, so two reports in one frame do not scale from a stale size.
           hold.sizes = [size, 100 - size];
-          setOwn(hold.sizes);
+          // Flushed in the observer's frame: a render queued from it is painted a frame late, with the old share.
+          const sizes = hold.sizes;
+          flushSync(() => {
+            setLength(next);
+            setOwn(sizes);
+          });
         }
       }
     });
@@ -387,6 +409,12 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /**
+   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
+   */
+  slideDuration?: string | undefined;
+  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
+  slideEase?: string | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -442,7 +470,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const yielded = group.yielded[index] === true;
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
-  const slide = useSlide(panel, hidden);
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase });
   const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.

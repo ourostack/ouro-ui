@@ -304,6 +304,7 @@ describe("NavigationRail counts", () => {
     ];
     const rail = await render(<NavigationRail label="Main" items={counted} hideLabels={hideLabels} />, 200);
     const modality = document.documentElement.getAttribute("data-ouro-modality");
+    const seen = document.documentElement.getAttribute("data-ouro-input-seen");
     try {
       await pressTab();
       expect(rail.nav.contains(document.activeElement)).toBe(true);
@@ -329,6 +330,8 @@ describe("NavigationRail counts", () => {
     } finally {
       if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
       else document.documentElement.setAttribute("data-ouro-modality", modality);
+      if (seen === null) document.documentElement.removeAttribute("data-ouro-input-seen");
+      else document.documentElement.setAttribute("data-ouro-input-seen", seen);
     }
   });
 
@@ -815,6 +818,41 @@ describe("NavigationRail fit", () => {
     }
   });
 
+  it("keeps its rail when a font loads in a browser whose canvas draws nothing", async () => {
+    const rail = await render(<NavigationRail label="Main" items={items} />);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      await act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      });
+      expect(rail.nav.querySelector("ul")).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("does not measure again for a font that starts loading and changes no label's width, so an open menu's items stay", async () => {
+    const rail = await render(<NavigationRail label="Main" items={items} />);
+    const list = rail.nav.querySelector("ul")!;
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const report = () => act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    // The first report reads the widths the rail keeps; a later one that finds them the same reads nothing more.
+    await report();
+    const spy = vi.spyOn(HTMLElement.prototype, "getClientRects");
+    try {
+      await report();
+      await report();
+      expect(spy.mock.contexts.filter((element) => element === list)).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("measures nothing once it is gone, for a font that finishes loading or a size the observer sees", async () => {
     // A face fetched from an address that has none, so the fonts are still loading when the rail goes.
     const face = new FontFace("OuroRailGone", "url(/__ouro-no-such-font.woff2)");
@@ -916,6 +954,8 @@ describe("NavigationRail labels", () => {
   it("sets a word too wide for the rail a size smaller, whole and centred when it fits there, and never clips it mid-letter", async () => {
     // Words a little wider than the label at its own size; which ones depends on the font, so the test measures.
     const words = ["Customers", "Workspaces", "Developers", "Approvals", "Assistants", "Downloads", "Favourites", "Documents"];
+    // A face loads on first use; have it before the rail sizes its words, as the first test in a fresh page would otherwise size them in the fallback.
+    await document.fonts.load('10px "Ouro Text"').catch(() => []);
     const { items: links } = await render(
       <div lang="zxx" style={{ display: "flex" }}>
         <NavigationRail label="Main" items={[...words, "Supercalifragilistic", "Supercalifragilistic and more"].map((word) => ({ label: word, href: `/${word}`, icon: icon(word) }))} />
@@ -923,6 +963,7 @@ describe("NavigationRail labels", () => {
       900,
     );
     const labels = links.map((link) => link.querySelector<HTMLElement>("[data-ouro-navigation-rail-label]")!);
+    await document.fonts.ready;
     const room = labels[0]!.clientWidth;
     const widthAt = (word: string, size: string, weight: string) => {
       const context = document.createElement("canvas").getContext("2d")!;
@@ -936,8 +977,8 @@ describe("NavigationRail labels", () => {
     expect(squeezed.length).toBeGreaterThan(0);
     for (const [index, label] of labels.entries()) {
       const word = label.textContent;
-      // Nothing runs past the label's edge, where it would be cut off mid-letter.
-      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+      // Nothing runs past the label's edge, where it would be cut off mid-letter; a word too wide even a size smaller breaks within itself, and the label's pixel of side padding holds the last line's side bearing.
+      expect(label.scrollWidth, `"${word}" at ${getComputedStyle(label).fontSize}, ${label.getBoundingClientRect().width}px of ${label.clientWidth}px in ${getComputedStyle(label).fontFamily}`).toBeLessThanOrEqual(label.clientWidth + (word.startsWith("Supercalifragilistic") ? 1 : 0));
       const size = parseFloat(getComputedStyle(label).fontSize);
       if (squeezed.includes(word)) {
         expect(size).toBe(small);

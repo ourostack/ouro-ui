@@ -414,7 +414,7 @@ function Spinner({ fadeIn }: { fadeIn: boolean }): JSX.Element {
         data-ouro-spinner=""
         viewBox="0 0 24 24"
         fill="none"
-        className="size-[1.25em] animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]"
+        className="size-[1.25em] animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none"
       >
         <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
         <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
@@ -610,7 +610,7 @@ export function Button(props: ButtonProps): JSX.Element {
         data-slot="button-label"
         data-ouro-label=""
         // The label takes the room a wider button has, aligned as the button aligns it (centred, or the app's
-        // justify-start), so an end icon after it sits at the end.
+        // justify-start), so an end icon after it sits at the end. Its text is trimmed to the cap height, so it sits at the middle of the button.
         className={cn("inline-flex min-w-0 grow items-center gap-[inherit] [justify-content:inherit]", fade)}
       >
         {StartIcon && <StartIcon aria-hidden="true" className={cn(iconClass, "-ms-0.5")} />}

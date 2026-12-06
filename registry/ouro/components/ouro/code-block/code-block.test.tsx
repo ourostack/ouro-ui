@@ -148,6 +148,7 @@ describe("CodeBlock", () => {
     await userEvent.hover(copy);
     expectClear();
     await userEvent.unhover(copy);
+    await userEvent.keyboard("{ArrowDown}");
     copy.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(copy.matches(":focus-visible")).toBe(true);
     expectClear();

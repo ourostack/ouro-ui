@@ -277,6 +277,7 @@ describe("Resizable handle (window splitter)", () => {
     const screen = await render(<Editor orientation={orientation} />);
     const handle = screen.handles[0]!;
     const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    await userEvent.keyboard("{ArrowDown}");
     handle.focus({ focusVisible: true } as FocusOptions);
     for (const size of ["6px", "12px"]) {
       screen.host.style.setProperty("--ouro-size-1_5", size);
@@ -399,17 +400,26 @@ describe("Resizable handle (window splitter)", () => {
     await expect.poll(() => rtl.handles[0]!.getAttribute("aria-valuenow")).toBe("40");
   });
 
-  it("marks the group while a drag is in progress, so text is not selected", async () => {
+  it("selects no text while a drag is in progress, without setting user-select on the group", async () => {
     const screen = await render(<Editor />);
     const handle = screen.handles[0]!;
     const rect = handle.getBoundingClientRect();
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
+    const words = document.createElement("p");
+    words.textContent = "Some words to select";
+    document.body.append(words);
+    window.getSelection()!.selectAllChildren(words);
+    expect(window.getSelection()!.toString()).not.toBe("");
     await commands.drag({ from: [x, y], to: [x + 20, y], steps: 4, durationMs: 80, hold: true });
     expect(screen.group.hasAttribute("data-ouro-resizing")).toBe(true);
-    expect(getComputedStyle(screen.group).userSelect).toBe("none");
+    expect(window.getSelection()!.toString()).toBe("");
+    expect(getComputedStyle(screen.group).userSelect).not.toBe("none");
+    expect(words.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))).toBe(false);
     await commands.pointerPress({ action: "up" });
     await expect.poll(() => screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
+    expect(words.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))).toBe(true);
+    words.remove();
   });
 
   it("stretches the handle with resistance past the end of its range, and springs it back on release", async () => {
@@ -1338,6 +1348,47 @@ describe("Resizable slide", () => {
   };
   const lefts = (panels: HTMLElement[]) => panels.map((panel) => panel.getBoundingClientRect().left);
 
+  it("slides a panel on the duration and easing it names, a token or a time, and the others with it", async () => {
+    const own = (hidden: boolean, duration: string, ease: string) => (
+      <div style={{ width: "100%", height: "100%", ["--slide-ms" as string]: "200ms", ["--slide-ease" as string]: "cubic-bezier(0.2, 0, 0, 1)" }}>
+        <Resizable>
+          <ResizablePanel label="Left" defaultSize={20}>
+            Left
+          </ResizablePanel>
+          <ResizablePanel label="Middle" defaultSize={30} hidden={hidden} slideDuration={duration} slideEase={ease}>
+            Middle
+          </ResizablePanel>
+          <ResizablePanel label="Right">Right</ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(own(false, "var(--slide-ms)", "var(--slide-ease)"));
+    await settle();
+    const [, middle, right] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    expect(right.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    if (/Chrome/.test(navigator.userAgent)) expect(middle.getAnimations()[0]!.effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
+    await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+    await screen.rerender(own(false, "0.3s", "ease"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await screen.rerender(own(true, "soon", "var(--missing)"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: 240 });
+    await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+    // A time with spaces round it still reads; a token with words round it is no token, so the group's own duration holds.
+    await screen.rerender(own(false, " 0.3s ", "ease"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+    for (const written of ["x var(--slide-ms)", "var(--slide-ms) x", "9ms x", "x 9ms"]) {
+      await screen.rerender(own(true, written, "ease"));
+      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(240);
+      await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+      await screen.rerender(own(false, "0.3s", "ease"));
+      await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+      middle.getAnimations().forEach((a) => a.cancel());
+    }
+  });
+
   it("slides the hidden panel out from where it was, with the rest following it", async () => {
     const screen = await render(tree(false));
     await settle();
@@ -1609,6 +1660,42 @@ describe("Resizable holdFirst", () => {
     await settle();
     expect(widths(screen.panels)[0]).toBe(first);
     expect(widths(screen.panels)[1]).toBe(second - 300);
+    await screen.unmount();
+  });
+
+  it("never paints the first panel at another width while the group resizes", async () => {
+    const screen = await render(<Editor holdFirst />, { width: 900 });
+    await settle();
+    const first = widths(screen.panels)[0]!;
+    const seen: number[] = [];
+    new ResizeObserver((entries) => {
+      // Read at delivery: the group's own observer, made first, has already run, so a stale share is what a frame would paint.
+      for (const entry of entries) seen.push(entry.target.getBoundingClientRect().width);
+    }).observe(screen.panels[0]!);
+    screen.host.style.width = "700px";
+    await settle();
+    screen.host.style.width = "900px";
+    await settle();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((width) => Math.abs(width - first) < 1)).toBe(true);
+    await screen.unmount();
+  });
+
+  it("still yields the first panel under its yieldBelow when the group narrows while holding it", async () => {
+    const screen = await render(
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={20} maxSize={60} yieldBelow={500}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>,
+      { width: 900 },
+    );
+    await settle();
+    expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(false);
+    screen.host.style.width = "400px";
+    await settle();
+    expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(true);
     await screen.unmount();
   });
 

@@ -1100,6 +1100,12 @@ const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
+test("the WKWebView sweep's corners step reports gaps without failing on them and fails on any error, so a crash cannot leave the run green", () => {
+  const feel = workflow("feel.yml");
+  assert.doesNotMatch(feel, /continue-on-error|\|\| true/);
+  assert.match(feel, /node feel\/corners\.mts --engine wkwebview --report-only /);
+});
+
 test("Feel corners gates a pull request, skips a merge group its pull request checked, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
@@ -1239,6 +1245,23 @@ test("Pages names GitHub's newest release before it builds, whatever main's pack
   assert.ok(pages.indexOf("pnpm run docs", set) > set, "then regenerates the docs that name it");
   assert.ok(pages.indexOf("pnpm site:build") > set, "before the site builds");
   assert.ok(pages.indexOf("scripts/namespace.sh _site/r") > set, "and before the namespace builds");
+});
+
+test("Pages builds the site, Storybook and the namespace side by side, and fails when any of them does", () => {
+  const script = stepScript(workflow("pages.yml"), "Build the site, Storybook and the namespace together");
+  assert.match(script, /pnpm build-storybook --output-dir _site\/storybook &/);
+  assert.match(script, /scripts\/namespace\.sh _site\/r &/);
+  assert.match(script, /wait "\$storybook" \|\| status=1/);
+  assert.match(script, /wait "\$namespace" \|\| status=1/);
+  assert.match(script, /exit "\$status"/);
+});
+
+test("Pages fetches the newest release's tag once, before the builds that read it run side by side", () => {
+  const pages = workflow("pages.yml");
+  const fetch = pages.indexOf('git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"');
+  assert.ok(fetch > 0, "pages.yml fetches the tag in a step of its own");
+  assert.ok(fetch < pages.indexOf("pnpm build-storybook --output-dir _site/storybook &"), "before the builds fan out, so none of them fetches into the same .git at once");
+  assert.equal(pages.split("git fetch").length - 1, 1, "and no other step of pages.yml fetches");
 });
 
 test("Pages writes core's newest release into the Platforms pages before it builds, and keeps main's copies when GitHub cannot be read", () => {
@@ -3169,6 +3192,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "chromium-floor-smoke.yml": "  group: chromium-floor-smoke-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "lcd-text-windows.yml": "  group: lcd-text-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "feel-corners.yml": "  group: feel-corners-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "feel-stability.yml": "  group: feel-stability-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
   };
   for (const { file, text } of workflows) {
     const on = text.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
@@ -3275,9 +3299,9 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
-  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 58\n *else\n +node scripts\/design-pages\.mjs --full 6/);
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 58/);
-  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 58/);
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 116\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 116/);
+  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 116/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
@@ -4610,6 +4634,29 @@ test("rerun-guard.yml starts on CI going in_progress (requested never fires for 
   assert.match(guard, /RUN_ATTEMPT: \$\{\{ github\.event\.workflow_run\.run_attempt \}\}/);
   assert.match(guard, /RUN_URL: \$\{\{ github\.event\.workflow_run\.html_url \}\}/);
   assert.match(guard, /RUN_ACTOR: \$\{\{ github\.event\.workflow_run\.triggering_actor\.login \}\}/);
+});
+
+test("family drift keeps scheduled and Release checks strict, and dispatches sync from trusted CI", () => {
+  const sync = workflow("sync-brand.yml");
+  assert.match(sync, /schedule:\n\s+- cron: "\*\/10 \* \* \* \*"/);
+  assert.match(sync, /FAMILY_DRIFT_STRICT: "true"\n\s+run: node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
+
+  const release = workflow("release.yml");
+  assert.match(release, /FAMILY_DRIFT_STRICT=true node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
+  assert.match(release, /gh workflow run sync-brand\.yml --repo "\$GITHUB_REPOSITORY" --ref main/);
+  assert.match(release, /Release cannot proceed with stale or unverifiable family data/);
+
+  const drift = workflow("sync-brand-on-drift.yml");
+  assert.match(drift, /workflows: \[CI\]\n\s+types: \[completed\]/);
+  assert.match(drift, /workflow_run\.conclusion == 'success'/);
+  assert.match(drift, /github\.event\.workflow_run\.event == 'pull_request'/);
+  assert.match(drift, /actions: write\n\s+contents: read/);
+  assert.doesNotMatch(drift, /actions\/checkout/);
+  assert.match(drift, /PULL_NUMBER: \$\{\{ github\.event\.workflow_run\.pull_requests\[0\]\.number \}\}/);
+  assert.match(drift, /pulls\/\$PULL_NUMBER" --jq \.merge_commit_sha/);
+  assert.match(drift, /contents\/site\/src\/family\.json\?ref=\$tested_sha/);
+  assert.match(drift, /cmp -s "\$RUNNER_TEMP\/family-tested\.json" "\$RUNNER_TEMP\/family-canonical\.json"/);
+  assert.match(drift, /gh workflow run sync-brand\.yml --repo "\$GH_REPO" --ref main/);
 });
 
 test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, report-only and outside the required ci check", () => {

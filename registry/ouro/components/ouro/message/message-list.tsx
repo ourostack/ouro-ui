@@ -1162,17 +1162,23 @@ interface Spoken {
  * before the list: call `preventDefault()` there and the list leaves the key alone. Or set
  * `pageKeys={false}` to leave Page Up, Page Down, ⌥↑ and ⌥↓ to the app.
  *
- * Your own message components work too: mark each one's root `data-ouro-message-list-item`, the
- * reader's own with `data-role="user"` and one still streaming with `aria-busy="true"`, and put its
+ * Your own message components work too: build them on `MessageListRow`, which already spreads
+ * `useMessageListItem()` on its root for the list's own attributes (`tabindex`, `aria-posinset`,
+ * `aria-setsize` and the rest), from its first render, marks it `data-ouro-message-list-item`, the
+ * reader's own with `data-role="user"` and one still streaming with `aria-busy="true"`, and puts its
  * author's name and its text in elements marked `data-ouro-message-author` and
  * `data-ouro-message-content`, as `Message` does. The list keeps the reader's place among them and
- * announces them as it does `Message`s, and moves focus among them. Give your component a focus
- * ring (`focus-visible:outline-2`), as `Message` has. Leave `data-ouro="message"` to Ouro's `Message`: it names
- * the element Ouro's Message, and X-ray outlines it as one.
+ * announces them as it does `Message`s, and moves focus among them. `MessageListRow` carries its
+ * own focus ring, as `Message` has. Leave `data-ouro="message"` to Ouro's `Message`: it names the
+ * element Ouro's Message, and X-ray outlines it as one.
  *
- * To have your component's root carry the list's attributes (`tabindex`, `aria-posinset`, `aria-setsize` and the
- * rest) from its first render, spread `useMessageListItem()` (from `lib/ouro/message-list-item`) on it; otherwise the
- * list writes them after the row mounts.
+ * `MessageListRow`'s `author` is optional: an item tracked for growth but not meant to interrupt a
+ * screen reader mid-turn, such as a thinking step or a tool call, omits it. The list then follows
+ * its growth the same way, but never announces it, instead of requiring a name nothing shows.
+ *
+ * For a custom row `MessageListRow` doesn't fit, spread `useMessageListItem()` (from
+ * `lib/ouro/message-list-item`) on your own root to carry the list's attributes from its first
+ * render; otherwise the list writes them after the row mounts.
  *
  * Use a plain list instead for messages that do not arrive live, such as an inbox.
  *
@@ -1196,10 +1202,9 @@ interface Spoken {
  *   }}
  * >
  *   {posts.map((post) => (
- *     <article key={post.id} id={post.id} data-ouro-message-list-item="" data-role={post.mine ? "user" : "assistant"}>
- *       <span data-ouro-message-author="">{post.author}</span>
- *       <p data-ouro-message-content="">{post.text}</p>
- *     </article>
+ *     <MessageListRow key={post.id} id={post.id} role={post.mine ? "user" : "assistant"} author={post.author}>
+ *       {post.text}
+ *     </MessageListRow>
  *   ))}
  * </MessageList>
  * @claim "Every message re-keyed at once is held that way in a named conversation" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > holds the reader's place through a full re-key of a named conversation, with its rows not yet measured, in messages of varied heights)
@@ -1210,6 +1215,7 @@ interface Spoken {
  * @claim "`springy={false}` turns it off" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves nothing with reduced motion, or with springy={false})
  * @claim "the list keeps room above" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps room above the first message while hasOlder, so loading older messages covers no message or focus ring and moves nothing)
  * @claim "Your own message components work too" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps the reader's place among an app's own messages marked data-ouro-message-list-item, and announces them as it does Messages)
+ * @claim "but never announces it, instead of requiring" registry/ouro/components/ouro/message/message-list-row.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-row.test.tsx::MessageListRow > is announced once, by its author and text, only after streaming clears; an item with no author never is)
  * @claim "A conversation: `Message`s in a scrolling" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > is a named region that opens at the newest message, which is its Tab stop)
  * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back)
  * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests)
@@ -3207,9 +3213,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
           continue;
         }
         if (message.getAttribute("data-role") === "user") continue;
-        const author = message.querySelector<HTMLElement>("[data-ouro-message-author]")!.innerText;
+        // An own message component (MessageListRow) tracked for growth but given no author - a thinking step or a
+        // tool call, say - has no [data-ouro-message-author]. It's tracked so the list follows its growth, but never
+        // read aloud: skip it instead of crashing the lookup below.
+        const authorEl = message.querySelector<HTMLElement>("[data-ouro-message-author]");
+        if (!authorEl) continue;
         const text = spokenTextOf(message);
-        fresh.push(labelFor.current(author, text));
+        fresh.push(labelFor.current(authorEl.innerText, text));
       }
       waiting = still;
       publish();
@@ -3715,7 +3725,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         <div aria-live="polite">
           {loadingOlder && (
             <span className={cn(olderClass, mounted && olderFadeClass)}>
-              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]">
+              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               </svg>

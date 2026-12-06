@@ -395,6 +395,15 @@ describe("sheet shadows", () => {
   });
 });
 
+describe("float shadow", () => {
+  it("--ouro-shadow-float draws three layers, deeper under .dark", () => {
+    const host = mount('<i style="box-shadow: var(--ouro-shadow-float)"></i><div class="dark"><i style="box-shadow: var(--ouro-shadow-float)"></i></div>');
+    const [light, dark] = [...host.querySelectorAll("i")].map((element) => getComputedStyle(element).boxShadow);
+    expect(light!.split(/,\s*(?![^(]*\))/)).toHaveLength(3);
+    expect(dark).not.toBe(light);
+  });
+});
+
 describe("motion tokens", () => {
   const root = () => getComputedStyle(document.documentElement);
 
@@ -462,6 +471,13 @@ describe("fixed sizes", () => {
     const [spaced, fixed] = widths(compact);
     expect(spaced).toBeCloseTo(25.6, 1);
     expect(fixed).toBe(32);
+  });
+});
+
+describe("default transition easing", () => {
+  it("is the ease-out token inside an Ouro component, so Tailwind's transition utilities use Ouro's own curve", () => {
+    const inside = mount('<div data-ouro="x"><span class="transition-colors"></span></div>').querySelector("span")!;
+    expect(getComputedStyle(inside).transitionTimingFunction).toBe("cubic-bezier(0.23, 1, 0.32, 1)");
   });
 });
 
@@ -737,5 +753,24 @@ describe("current, toggle, segment and option classes for plain markup", () => {
     expect(selected!.backgroundColor).toBe(color("accent"));
     expect(selected!.color).toBe(color("accent-foreground"));
     expect(other!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+});
+
+describe("a message's arrival mark", () => {
+  it("tints the bubble alone while on: no outline, no edge, and fades over a second once it is off", () => {
+    const host = document.createElement("div");
+    host.innerHTML = '<article data-arrived="on"><div data-ouro-arrival-target="">Hi</div></article>';
+    document.body.append(host);
+    try {
+      const bubble = host.querySelector<HTMLElement>("[data-ouro-arrival-target]")!;
+      const layer = getComputedStyle(bubble, "::after");
+      expect(layer.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+      expect(layer.boxShadow).toBe("none");
+      expect(layer.outlineStyle).toBe("none");
+      host.firstElementChild!.setAttribute("data-arrived", "off");
+      expect(getComputedStyle(bubble, "::after").transitionDuration).toBe("1s");
+    } finally {
+      host.remove();
+    }
   });
 });

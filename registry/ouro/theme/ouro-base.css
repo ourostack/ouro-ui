@@ -58,6 +58,8 @@
  *   scroll fade drawn with no script.
  * - The shadow under each side of a sheet, --ouro-shadow-sheet-<side>, which shadcn's
  *   --shadow-* scale has no upward or sideways step for, with a hairline on the open edge.
+ * - The shadow under a surface that floats over scrolling content (a glass pill, a composer), --ouro-shadow-float: a
+ *   half-pixel edge and a close and a wide soft shadow, stronger on .dark.
  * Ouro's states as classes for markup that is not an Ouro component are in ouro-plain.css, which
  * only an app with such markup adds.
  *
@@ -215,6 +217,9 @@
   --ouro-duration-draw: 240ms; /* a stroke drawn along its path: the checkbox tick, a checklist strike */
   --ouro-duration-slow: 300ms; /* dialogs, backdrops */
   --ouro-duration-sheet: 500ms; /* sheets only */
+  --ouro-duration-reading: 1000ms; /* a mark that fades while the eye finds it: a message's arrival tint */
+  --ouro-duration-column: 200ms; /* a column sliding in from an edge: a left or right sheet, a pane, a drawer */
+  --ouro-ease-column: cubic-bezier(0.1, 0.9, 0.2, 1);
   /* A dialog's enter and exit, popup and backdrop (also Command and Lightbox): an app sets these on :root. */
   --ouro-dialog-duration: var(--ouro-duration-slow);
   --ouro-dialog-ease: var(--ouro-ease-out);
@@ -229,6 +234,8 @@
   --ouro-shadow-sheet-top: 0 1px 0 var(--border), 0 8px 32px rgb(0 0 0 / 0.12);
   --ouro-shadow-sheet-left: 1px 0 0 var(--border), 8px 0 32px rgb(0 0 0 / 0.12);
   --ouro-shadow-sheet-right: -1px 0 0 var(--border), -8px 0 32px rgb(0 0 0 / 0.12);
+  /* The shadow under a surface that floats over content: an edge, then a close and a wide soft shadow. */
+  --ouro-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.08);
   /*
    * The stacking level of sheet and dialog portals, 50 as in shadcn's overlays. To raise
    * it, add a :root rule of your own after the Ouro tokens, outside any @layer, such as
@@ -258,6 +265,7 @@
 }
 
 .dark {
+  --ouro-shadow-float: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 2px 6px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
   /*
    * --ouro-row-radius, --ouro-row-selected*, and --ouro-row-hover-shadow
    * are not repeated here: their formulas already read theme-dependent variables (or are fixed
@@ -364,6 +372,7 @@
   /* Body copy in an Ouro component avoids a last line of one word, and its headings balance their lines. In the base layer, so a text-wrap utility on the element, or the app's own rule, wins. */
   [data-ouro] {
     text-wrap-style: pretty;
+    --default-transition-timing-function: var(--ouro-ease-out);
   }
   [data-ouro] :is(h1, h2, h3, h4, h5, h6, [role="heading"]), :is(h1, h2, h3, h4, h5, h6, [role="heading"])[data-ouro] {
     text-wrap-style: balance;
@@ -387,14 +396,55 @@
   }
 }
 
-/* Keyboard-only focus rings. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. It never reaches a ring that a keyboard drew. */
+/* A message's arrival mark: the message an app brings the reader to (a jump, a search, an opened item) takes data-arrived="on", then data-arrived="off" or no mark. Only its bubble is tinted, the brand's tint or the warning's when it @mentions the reader, then fades. The tint alone, never an outline or edge: a mark that fades is still no ring. It is a layer over the bubble, so its colour changes and nothing moves. A message with no bubble (pictures or files alone) tints its body instead. */
+@layer base {
+  [data-arrived] {
+    --arrived-tint: color-mix(in oklab, var(--primary) 14%, transparent);
+  }
+  [data-arrived]:has([data-mention][data-self="true"]) {
+    --arrived-tint: color-mix(in oklab, var(--warning) 20%, transparent);
+  }
+  [data-arrived] [data-ouro-arrival-target] {
+    position: relative;
+  }
+  [data-arrived] [data-ouro-arrival-target]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    pointer-events: none;
+    background-color: transparent;
+    transition: background-color var(--ouro-duration-reading) var(--ouro-ease-out);
+  }
+  [data-arrived="on"] [data-ouro-arrival-target]::after {
+    background-color: var(--arrived-tint);
+    transition: none;
+  }
+  @media (forced-colors: active) {
+    [data-arrived="on"] [data-ouro-arrival-target]::after {
+      background-color: Mark;
+    }
+  }
+}
+
+/* Keyboard-only focus rings. Before the first input the root's missing data-ouro-input-seen hides the ring without writing into unhydrated markup. The tracker writes that attribute once, at the first press or key, and never changes it again, so no later switch between keyboard and pointer restyles the page (#2524); a rule that read data-ouro-modality, which switches, would. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. Plain buttons have no field cue and follow the other buttons. It never reaches a ring that a keyboard drew. */
 @supports selector(:focus-visible) {
+  :root:not([data-ouro-input-seen]) [data-ouro="button"][data-variant="plain"]:focus-visible,
+  [data-ouro="button"][data-variant="plain"][data-ouro-pressed-focus]:focus-visible,
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):focus-visible,
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> :is(input, textarea):focus-visible),
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> * > :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-focus]:focus-visible,
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
   [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
     outline-style: none;
   }
+  :root:not([data-ouro-input-seen]) [data-ouro-carousel-viewport]:focus-visible [data-ouro-lightbox-image] {
+    outline-style: none;
+  }
+  :root:not([data-ouro-input-seen]) .ouro-field-cue:has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
   .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
     --ouro-bd: var(--ring);
     border-color: var(--ring);
@@ -786,5 +836,29 @@
   }
   [data-ouro-veil]:not([data-ouro-veil=""])::after {
     content: "Not designed yet: " attr(data-ouro-veil);
+  }
+}
+
+/*
+ * "Ouro Text": the platform's own UI font with its vertical metrics set so the cap height centres in the line
+ * box. System fonts carry asymmetric ascent and descent, and the browser rounds them to whole pixels, so 14px
+ * text in a 20px line sat 0.57px low in a button or field. An app puts "Ouro Text" first in its --font-sans
+ * to use it. WebKit and WebView2 adjust a system font this way; Chromium cannot, so the face falls through
+ * to the next font there; field text is centred by the trim below instead.
+ */
+@font-face {
+  font-family: "Ouro Text";
+  src: local("system-ui");
+  ascent-override: 85.25%;
+  descent-override: 14.75%;
+}
+
+/* A button's label and a field's text are trimmed to their cap height, so the text sits at the middle of the button or field in every engine, whether or not the face took effect. */
+@layer base {
+  [data-slot="button-label"],
+  input[data-ouro-part="input"],
+  input[data-ouro-part="control"],
+  input[data-ouro-part="slot"] {
+    text-box: trim-both cap alphabetic;
   }
 }

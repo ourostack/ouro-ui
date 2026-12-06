@@ -39,8 +39,8 @@ const storageKey = (autoSaveId: string) => `ouro-resizable:${autoSaveId}`;
 
 /** @internal */
 const groupClass = {
-  horizontal: "flex h-full w-full min-h-0 min-w-0 data-ouro-resizing:select-none",
-  vertical: "flex h-full w-full min-h-0 min-w-0 flex-col data-ouro-resizing:select-none",
+  horizontal: "flex h-full w-full min-h-0 min-w-0",
+  vertical: "flex h-full w-full min-h-0 min-w-0 flex-col",
 } as const;
 
 /** A panel's scroll box: it fills the panel and scrolls its own content when the content is larger. @internal */

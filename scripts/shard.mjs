@@ -37,6 +37,8 @@ export const slicedSuites = [
   "site/src/site.test.tsx",
   "test/controls.test.tsx",
   "test/controls.touch.test.tsx",
+  "test/feel-chrome.test.tsx",
+  "test/feel-layers.test.tsx",
   "test/first-frame.test.tsx",
   "test/stories.test.tsx",
   "test/text-size.touch.test.tsx",
@@ -157,7 +159,13 @@ function apartFromWindowing(shards, timings) {
 export const projectOf = (key) => key.slice(0, key.indexOf(") ") + 1);
 
 /** The modules `file` (relative to `rootDir`) imports for their runtime, not for types only: the specifiers. */
-const runtimeImports = (file, rootDir) => [...readFileSync(join(rootDir, file), "utf8").matchAll(/^import (?!type )[^;]*?from "([^"]+)";/gms)].map((match) => match[1]);
+const runtimeImports = (file, rootDir) => {
+  const source = readFileSync(join(rootDir, file), "utf8");
+  return [
+    ...source.matchAll(/^import (?!type )[^;]*?from "([^"]+)";/gms),
+    ...source.matchAll(/\bimport\(\s*"([^"]+)"\s*\)/g),
+  ].map((match) => match[1]);
+};
 
 /**
  * Whether the script test `file` drives a browser: it, or a module of this repository it imports
@@ -314,14 +322,17 @@ const sortedObject = (object) => Object.fromEntries(Object.entries(object).sort(
 /** Script tests that run as their own CI jobs, in pieces (scripts/check-node-coverage.mjs), so no scripts-browser shard runs them. */
 export const ownJobs = ["scripts/check.test.mjs"];
 
+/** Tests whose import graph includes an optional browser loader that they never call. */
+export const browserlessScriptTests = ["scripts/adoption/ledger.test.mjs"];
+
 function main([command, ...args]) {
   if (command === "scripts-browser") {
-    const files = scriptTestFiles().filter((file) => drivesBrowser(file) && !ownJobs.includes(file));
+    const files = scriptTestFiles().filter((file) => drivesBrowser(file) && !browserlessScriptTests.includes(file) && !ownJobs.includes(file));
     console.log((args[0] ? shardKeys(files, parseShard(args[0]), readTimings("scripts")) : files).join("\n"));
     return 0;
   }
   if (command === "scripts") {
-    const files = scriptTestFiles().filter((file) => !drivesBrowser(file));
+    const files = scriptTestFiles().filter((file) => browserlessScriptTests.includes(file) || !drivesBrowser(file));
     console.log(shardKeys(files, parseShard(args[0]), readTimings("scripts")).join("\n"));
     return 0;
   }

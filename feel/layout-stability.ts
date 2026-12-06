@@ -1,0 +1,814 @@
+import { moves, type Box } from "./transition-check.ts";
+
+type LayoutPhase = "boot" | "panel-toggle" | "split";
+
+interface LayoutDetail {
+  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops";
+  phase: LayoutPhase;
+  element: string;
+  measurement: string;
+  frame: number;
+  atMs: number;
+  valuePx: number;
+  before?: Box;
+  after?: Box;
+  devicePixelRatio?: number;
+  physicalPosition?: number;
+}
+
+interface LayoutResult {
+  measures: Record<string, number>;
+  unmeasured?: Record<string, string>;
+  details: LayoutDetail[];
+}
+
+interface LayoutWatch {
+  ready(): Promise<void>;
+  phase(name: LayoutPhase, scope?: Element | null): void;
+  stop(): LayoutResult;
+}
+
+interface Hooks {
+  painted(): Promise<void>;
+  quietly<T>(fn: () => T): T;
+}
+
+interface Snapshot {
+  boxes: Map<Element, Box>;
+  edges: Map<Element, Map<string, number>>;
+  inked: Set<Element>;
+  splitContainers: Map<Element, Box>;
+  splitContent: Map<Element, Box>;
+  capsules: Map<Element, { box: Box; overflowX: number; overflowY: number }>;
+  animated: Set<Element>;
+  scroll: Map<Element | Window, [number, number]>;
+  focus: FocusSample;
+}
+
+type Side = "top" | "right" | "bottom" | "left";
+
+/** What draws focus for the focused element: its own outline, an outline an element around it draws for it, or a field cue's border. */
+interface FocusIndicator {
+  owner: Element;
+  kind: "outline" | "field-cue";
+  /** The indicator's outer edge: the outline's, or the cue's border box. */
+  box: Box;
+  /** What every clip leaves of it, or null when nothing is left. */
+  visible: Box | null;
+  /** The deepest cut no other element draws the indicator along, or undefined when it is whole or unmeasurable. */
+  cut?: { side: Side; px: number };
+  stroke: number;
+}
+
+interface FocusSample {
+  element: Element | null;
+  indicator?: FocusIndicator;
+}
+
+type Finding = LayoutDetail;
+
+const BOX_THRESHOLD_PX = 0.5;
+const CAPSULE_OVERFLOW_THRESHOLD_PX = 1;
+const FOCUS_CUT_THRESHOLD_PX = 0.5;
+const GEOMETRY_PROPERTIES = new Set([
+  "blockSize",
+  "bottom",
+  "columnGap",
+  "flex",
+  "flexBasis",
+  "gap",
+  "gridTemplateColumns",
+  "gridTemplateRows",
+  "height",
+  "inlineSize",
+  "inset",
+  "insetBlock",
+  "insetInline",
+  "left",
+  "margin",
+  "marginBottom",
+  "marginLeft",
+  "marginRight",
+  "marginTop",
+  "maxHeight",
+  "maxWidth",
+  "minHeight",
+  "minWidth",
+  "padding",
+  "paddingBottom",
+  "paddingLeft",
+  "paddingRight",
+  "paddingTop",
+  "right",
+  "rotate",
+  "scale",
+  "top",
+  "transform",
+  "translate",
+  "width",
+]);
+const MEASURES: LayoutResult["measures"] = {
+  bootGeometryJumps: 0,
+  panelToggleGeometryJumps: 0,
+  splitContainerMotion: 0,
+  splitContentMotion: 0,
+  capsuleOverflows: 0,
+  restingOffPixelElements: 0,
+  subpixelShifts: 0,
+  focusRingDrops: 0,
+};
+
+function describe(element: Element): string {
+  const parts: string[] = [];
+  for (let node: Element | null = element; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const ouro = node.getAttribute("data-ouro");
+    const part = node.getAttribute("data-ouro-part");
+    const id = node.id ? `#${node.id}` : "";
+    const index = node.parentElement ? [...node.parentElement.children].indexOf(node) : 0;
+    parts.unshift(`${node.tagName.toLowerCase()}${id}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
+  }
+  return parts.join(">");
+}
+
+function radiusPx(value: string): number {
+  return Math.max(0, ...value.split(/[ /]+/).map((part) => Number.parseFloat(part) || 0));
+}
+
+function alpha(color: string): number {
+  if (color === "transparent") return 0;
+  const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(color);
+  if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
+  const rgba = /^rgba\(\s*[^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/.exec(color);
+  return rgba ? Number(rgba[1]) : 1;
+}
+
+function shadowRings(value: string): number[] {
+  if (value === "none") return [];
+  const layers: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === "(") depth += 1;
+    else if (value[i] === ")") depth -= 1;
+    else if (value[i] === "," && depth === 0) {
+      layers.push(value.slice(from, i));
+      from = i + 1;
+    }
+  }
+  layers.push(value.slice(from));
+  const spreads: number[] = [];
+  for (const layer of layers) {
+    if (/\binset\b/.test(layer) || alpha(layer.replace(/-?[\d.]+px/g, "").trim()) === 0) continue;
+    const lengths = [...layer.matchAll(/(-?[\d.]+)px/g)].map((match) => Number(match[1]));
+    const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
+    if (x === 0 && y === 0 && blur === 0 && spread > 0) spreads.push(spread);
+  }
+  return spreads;
+}
+
+/** The edges a person can see at the element's own box: a border, a hairline ring, an outline or a line of text. */
+function visibleEdges(element: Element, style: CSSStyleDeclaration, box: Box): Map<string, number> {
+  const edges = new Map<string, number>();
+  const solid = (side: "Top" | "Bottom") => {
+    const lineStyle = style[`border${side}Style`];
+    return parseFloat(style[`border${side}Width`]) > 0 && lineStyle !== "none" && lineStyle !== "hidden" && alpha(style[`border${side}Color`]) > 0;
+  };
+  if (solid("Top")) edges.set("top-border", box.y);
+  if (solid("Bottom")) edges.set("bottom-border", box.y + box.height);
+  const [spread] = shadowRings(style.boxShadow).sort((a, b) => b - a);
+  if (spread !== undefined) {
+    edges.set("top-ring", box.y - spread);
+    edges.set("bottom-ring", box.y + box.height + spread);
+  }
+  const outline = parseFloat(style.outlineWidth);
+  if (outline > 0 && style.outlineStyle !== "none" && alpha(style.outlineColor) > 0) {
+    const reach = outline + (parseFloat(style.outlineOffset) || 0);
+    edges.set("top-outline", box.y - reach);
+    edges.set("bottom-outline", box.y + box.height + reach);
+  }
+  const leading = parseFloat(style.lineHeight);
+  if (alpha(style.color) > 0 && leading > 0) {
+    // Glyph rect tops depend on font ascent; the line box top is the grid-relevant edge.
+    const content = box.y + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.paddingTop) || 0);
+    let line = 0;
+    for (const node of element.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const tops = new Set<number>();
+      for (const rect of range.getClientRects()) if (rect.width > 0 && rect.height > 0) tops.add(Math.round((rect.top - content) / leading));
+      for (const index of [...tops].sort((a, b) => a - b)) edges.set(`text-baseline-${line++}`, content + index * leading);
+    }
+  }
+  return edges;
+}
+
+function hasInk(element: Element, style: CSSStyleDeclaration, edges: Map<string, number>): boolean {
+  if (edges.size > 0 || alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none") return true;
+  return element.matches("img, svg, canvas, video, picture, input, textarea, select, progress, meter");
+}
+
+/** A computed length in px: px, a percentage of `basis`, or calc(), min() and max() of them. NaN for anything else (em, var()). */
+function lengthPx(value: string, basis: number): number {
+  const tokens: string[] = [];
+  const pattern = /\s*(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:px|%)?|calc\(|min\(|max\(|[()+\-*/,])/iy;
+  for (let at = 0; at < value.trim().length;) {
+    pattern.lastIndex = at;
+    const match = pattern.exec(value.trim());
+    if (!match) return Number.NaN;
+    tokens.push(match[1]!.toLowerCase());
+    at = pattern.lastIndex;
+  }
+  let i = 0;
+  const sum = (): number => {
+    let total = product();
+    while (tokens[i] === "+" || tokens[i] === "-") total = tokens[i++] === "+" ? total + product() : total - product();
+    return total;
+  };
+  const product = (): number => {
+    let total = factor();
+    while (tokens[i] === "*" || tokens[i] === "/") total = tokens[i++] === "*" ? total * factor() : total / factor();
+    return total;
+  };
+  const factor = (): number => {
+    const token = tokens[i++];
+    if (token === undefined) return Number.NaN;
+    if (token === "-") return -factor();
+    if (token === "(" || token === "calc(") {
+      const inner = sum();
+      return tokens[i++] === ")" ? inner : Number.NaN;
+    }
+    if (token === "min(" || token === "max(") {
+      const values = [sum()];
+      while (tokens[i] === ",") {
+        i += 1;
+        values.push(sum());
+      }
+      if (tokens[i++] !== ")") return Number.NaN;
+      return token === "min(" ? Math.min(...values) : Math.max(...values);
+    }
+    const number = Number.parseFloat(token);
+    if (Number.isNaN(number)) return Number.NaN;
+    return token.endsWith("%") ? (basis * number) / 100 : number;
+  };
+  const result = sum();
+  return i === tokens.length ? result : Number.NaN;
+}
+
+/** Splits at `separator` outside parentheses. */
+function splitTop(value: string, separator: RegExp): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === "(") depth += 1;
+    else if (value[i] === ")") depth -= 1;
+    else if (depth === 0 && separator.test(value[i]!)) {
+      parts.push(value.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(value.slice(from));
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+function intersect(a: Box, b: Box): Box | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.width, b.x + b.width);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
+}
+
+const BOX_KEYWORDS = /(?:^|\s)(border-box|padding-box|content-box|margin-box|fill-box|stroke-box|view-box)(?=\s|$)/;
+
+/**
+ * The box an element's `clip-path` leaves, in viewport px: an `inset()` exactly, a `polygon()` by its bounding box. Null for
+ * no clip; undefined for a shape this cannot read (circle(), ellipse(), path(), shape(), url()), which therefore cuts nothing.
+ */
+function clipPathBox(style: CSSStyleDeclaration, rect: DOMRect): Box | null | undefined {
+  const value = style.clipPath;
+  if (!value || value === "none") return null;
+  const keyword = BOX_KEYWORDS.exec(value)?.[1] ?? "border-box";
+  const shape = /^(inset|polygon)\((.*)\)$/s.exec(value.replace(BOX_KEYWORDS, " ").trim());
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+  const [top, right, bottom, left] =
+    keyword === "padding-box" ? [px("border-top-width"), px("border-right-width"), px("border-bottom-width"), px("border-left-width")]
+    : keyword === "content-box" ? (["top", "right", "bottom", "left"] as const).map((side) => px(`border-${side}-width`) + px(`padding-${side}`))
+    : keyword === "margin-box" ? (["top", "right", "bottom", "left"] as const).map((side) => -px(`margin-${side}`))
+    : [0, 0, 0, 0];
+  const reference = { x: rect.x + left!, y: rect.y + top!, width: rect.width - left! - right!, height: rect.height - top! - bottom! };
+  if (!shape) return undefined;
+  if (shape[1] === "inset") {
+    const lengths = splitTop(shape[2]!.split(/\sround\s/)[0]!, /\s/);
+    const [t, r = t, b = t, l = r] = lengths;
+    const cut = [lengthPx(t!, reference.height), lengthPx(r!, reference.width), lengthPx(b!, reference.height), lengthPx(l!, reference.width)];
+    if (cut.some(Number.isNaN)) return undefined;
+    return { x: reference.x + cut[3]!, y: reference.y + cut[0]!, width: reference.width - cut[1]! - cut[3]!, height: reference.height - cut[0]! - cut[2]! };
+  }
+  const points = splitTop(shape[2]!, /,/).filter((point) => !/^(nonzero|evenodd)$/.test(point));
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const point of points) {
+    const [x, y] = splitTop(point, /\s/);
+    xs.push(lengthPx(x ?? "", reference.width));
+    ys.push(lengthPx(y ?? "", reference.height));
+  }
+  if (xs.length === 0 || [...xs, ...ys].some(Number.isNaN)) return undefined;
+  return { x: reference.x + Math.min(...xs), y: reference.y + Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+}
+
+/**
+ * The boxes that clip what an element paints, outline included: its own and every ancestor's `clip-path`, and the padding box
+ * of each ancestor on its containing-block chain whose overflow on an axis is not `visible` or that contains paint.
+ */
+function clipsOf(element: Element): Box[] {
+  const clips: Box[] = [];
+  const own = getComputedStyle(element);
+  const ownClip = clipPathBox(own, element.getBoundingClientRect());
+  if (ownClip) clips.push(ownClip);
+  let position = own.position;
+  for (let around = element.parentElement; around && around !== document.body && around !== document.documentElement; around = around.parentElement) {
+    const style = getComputedStyle(around);
+    const rect = around.getBoundingClientRect();
+    const clip = clipPathBox(style, rect);
+    if (clip) clips.push(clip);
+    const holdsFixed = [style.transform, style.translate, style.rotate, style.scale, style.perspective, style.filter, style.backdropFilter].some((value) => Boolean(value) && value !== "none") ||
+      /paint|layout|strict|content/.test(style.contain) || /transform|perspective|filter/.test(style.willChange);
+    const holds = position === "fixed" ? holdsFixed : position === "absolute" ? holdsFixed || style.position !== "static" : true;
+    if (!holds) continue;
+    position = style.position;
+    const paint = /paint|strict|content/.test(style.contain);
+    const clipX = paint || style.overflowX !== "visible";
+    const clipY = paint || style.overflowY !== "visible";
+    if (!clipX && !clipY) continue;
+    const border = (side: string) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) || 0;
+    clips.push({
+      x: clipX ? rect.x + border("left") : -Infinity,
+      y: clipY ? rect.y + border("top") : -Infinity,
+      width: clipX ? rect.width - border("left") - border("right") : Infinity,
+      height: clipY ? rect.height - border("top") - border("bottom") : Infinity,
+    });
+  }
+  return clips;
+}
+
+function shown(box: Box, clips: Box[]): Box | null {
+  let left: Box | null = box;
+  for (const clip of clips) left = left && intersect(left, clip);
+  return left;
+}
+
+function grow(rect: Box, by: number): Box {
+  return { x: rect.x - by, y: rect.y - by, width: rect.width + 2 * by, height: rect.height + 2 * by };
+}
+
+function drawsOutline(style: CSSStyleDeclaration): boolean {
+  return style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0 && alpha(style.outlineColor) > 0;
+}
+
+function outlineReach(style: CSSStyleDeclaration): number {
+  return Number.parseFloat(style.outlineWidth) + (Number.parseFloat(style.outlineOffset) || 0);
+}
+
+const SIDE_NAMES: Record<Side, "Top" | "Right" | "Bottom" | "Left"> = { top: "Top", right: "Right", bottom: "Bottom", left: "Left" };
+
+function drawsBorder(style: CSSStyleDeclaration, side: Side): boolean {
+  const name = SIDE_NAMES[side];
+  const lineStyle = style[`border${name}Style`];
+  return Number.parseFloat(style[`border${name}Width`]) > 0 && lineStyle !== "none" && lineStyle !== "hidden" && alpha(style[`border${name}Color`]) > 0;
+}
+
+/** Ouro's field cue: after a press, a field marks focus with its border in the ring colour (ouro-base's keyboard-only focus rings). */
+function isFieldCue(element: Element, style: CSSStyleDeclaration): boolean {
+  return element.matches(".ouro-field-cue[data-ouro-pressed-within]") && (["top", "right", "bottom", "left"] as const).some((side) => drawsBorder(style, side));
+}
+
+function cuts(box: Box, visible: Box | null): [Side, number][] {
+  if (!visible) return [["top", box.height], ["right", box.width], ["bottom", box.height], ["left", box.width]];
+  return [
+    ["top", visible.y - box.y],
+    ["right", box.x + box.width - (visible.x + visible.width)],
+    ["bottom", box.y + box.height - (visible.y + visible.height)],
+    ["left", visible.x - box.x],
+  ];
+}
+
+/**
+ * Whether another element draws the indicator along a cut side: the same outline colour (or, for a field cue, that side's
+ * border colour), its own edge on that side, after its own clips, at the clipped edge or no further out than its outline
+ * reaches, and spanning the visible edge. This is how a component keeps a ring whole over a clip (Composer's ring layer).
+ */
+function redrawn(indicator: FocusIndicator, side: Side): boolean {
+  const { owner, kind, visible } = indicator;
+  if (!visible) return false;
+  const ownerStyle = getComputedStyle(owner);
+  const color = kind === "outline" ? ownerStyle.outlineColor : ownerStyle[`border${SIDE_NAMES[side]}Color`];
+  const scope = owner.parentElement?.closest("[data-ouro]") ?? owner.parentElement;
+  if (!scope) return false;
+  for (const other of scope.querySelectorAll("*")) {
+    if (other === owner) continue;
+    const style = getComputedStyle(other);
+    if (style.display === "none" || style.visibility !== "visible" || style.opacity === "0") continue;
+    let reach = 0;
+    if (kind === "outline") {
+      if (!drawsOutline(style) || style.outlineColor !== color) continue;
+      reach = Math.max(0, outlineReach(style));
+    } else if (!drawsBorder(style, side) || style[`border${SIDE_NAMES[side]}Color`] !== color) continue;
+    const edge = shown(grow(other.getBoundingClientRect(), kind === "outline" ? outlineReach(style) : 0), clipsOf(other));
+    if (!edge) continue;
+    const spansX = edge.x <= visible.x + 1 && edge.x + edge.width >= visible.x + visible.width - 1;
+    const spansY = edge.y <= visible.y + 1 && edge.y + edge.height >= visible.y + visible.height - 1;
+    const near = (at: number, to: number, outward: number) => outward * (to - at) >= -1 && outward * (to - at) <= reach + 1;
+    if (side === "top" && spansX && near(edge.y, visible.y, 1)) return true;
+    if (side === "bottom" && spansX && near(edge.y + edge.height, visible.y + visible.height, -1)) return true;
+    if (side === "left" && spansY && near(edge.x, visible.x, 1)) return true;
+    if (side === "right" && spansY && near(edge.x + edge.width, visible.x + visible.width, -1)) return true;
+  }
+  return false;
+}
+
+/**
+ * The focused element and what draws its focus: its own outline (unless it is visually hidden, as a native input a
+ * custom control wraps is), else the nearest element around it that draws an outline or is a pressed field cue.
+ */
+function focusSample(): FocusSample {
+  let element = document.activeElement;
+  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+  if (!element || element === document.body || element === document.documentElement) return { element: null };
+  const rect = element.getBoundingClientRect();
+  const hidden = rect.width <= 1 && rect.height <= 1;
+  for (let owner: Element | null = element; owner && owner !== document.body && owner !== document.documentElement; owner = owner.parentElement) {
+    const style = getComputedStyle(owner);
+    const outline = drawsOutline(style) && !(owner === element && hidden);
+    const cue = !outline && isFieldCue(owner, style);
+    if (!outline && !cue) continue;
+    const kind = outline ? "outline" : "field-cue";
+    const box = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
+    const visible = shown(box, clipsOf(owner));
+    const stroke = outline ? Number.parseFloat(style.outlineWidth) : Math.max(...(["Top", "Right", "Bottom", "Left"] as const).map((side) => Number.parseFloat(style[`border${side}Width`]) || 0));
+    const indicator: FocusIndicator = { owner, kind, box, visible, stroke };
+    for (const [side, px] of cuts(box, visible).sort((a, b) => b[1] - a[1])) {
+      if (px <= FOCUS_CUT_THRESHOLD_PX) break;
+      if (redrawn(indicator, side)) continue;
+      indicator.cut = { side, px };
+      break;
+    }
+    return { element, indicator };
+  }
+  return { element };
+}
+
+function snapshot(): Snapshot {
+  const boxes = new Map<Element, Box>();
+  const edges = new Map<Element, Map<string, number>>();
+  const inked = new Set<Element>();
+  const contexts = new Map<Element, { transparent: boolean; transformed: boolean }>();
+  function context(element: Element, suppliedStyle?: CSSStyleDeclaration): { transparent: boolean; transformed: boolean } {
+    const cached = contexts.get(element);
+    if (cached) return cached;
+    const style = suppliedStyle ?? getComputedStyle(element);
+    const parent = element.parentElement ? context(element.parentElement) : undefined;
+    const result = {
+      transparent: style.opacity === "0" || parent?.transparent === true,
+      transformed: [style.transform, style.translate, style.rotate, style.scale, style.perspective].some((value) => Boolean(value) && value !== "none") || parent?.transformed === true,
+    };
+    contexts.set(element, result);
+    return result;
+  }
+  const splitContainers = new Map<Element, Box>();
+  const splitContent = new Map<Element, Box>();
+  const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
+  const animated = new Set<Element>();
+  const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
+  const continuous = new Set<Element>();
+  const resizableComposers = new Set<Element>();
+  const resizableEditors = new Set<Element>();
+  for (const composer of document.body.querySelectorAll('[data-ouro="composer"]')) {
+    if (!composer.querySelector('[data-ouro-part="resize-edge"]')) continue;
+    resizableComposers.add(composer);
+    for (const editor of composer.querySelectorAll('textarea, [data-ouro-part="editor"]')) resizableEditors.add(editor);
+  }
+  const active = document.getAnimations().filter((animation) => {
+    if (animation.playState !== "running" && !animation.pending) return false;
+    if (!(animation.effect instanceof KeyframeEffect)) return false;
+    try {
+      return animation.effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => GEOMETRY_PROPERTIES.has(property)));
+    } catch {
+      return false;
+    }
+  });
+  for (const animation of active) {
+    const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+    if (target instanceof Element) {
+      if (animation.effect?.getComputedTiming().iterations === Infinity) {
+        continuous.add(target);
+        continue;
+      }
+      animated.add(target);
+      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
+      const componentRoot = target.closest("[data-ouro]");
+      if (componentRoot) animated.add(componentRoot);
+    }
+  }
+  for (const element of document.body.querySelectorAll("*")) {
+    if (element.scrollLeft !== 0 || element.scrollTop !== 0) scroll.set(element, [element.scrollLeft, element.scrollTop]);
+    if (element.tagName === "SCRIPT" || element.tagName === "STYLE") continue;
+    if ([...continuous].some((target) => target === element || target.contains(element))) continue;
+    const style = getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    const { x, y, width, height } = element.getBoundingClientRect();
+    if (width <= 0 || height <= 0) continue;
+    if (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none")) continue;
+    const box = { x, y, width, height };
+    boxes.set(element, box);
+    const ownContext = context(element, style);
+    const parentContext = element.parentElement ? context(element.parentElement) : undefined;
+    if (style.visibility === "visible" && !ownContext.transparent) {
+      const own = visibleEdges(element, style, box);
+      if (hasInk(element, style, own)) inked.add(element);
+      if (!parentContext?.transformed && own.size > 0) edges.set(element, own);
+    }
+    if (element.matches('[data-ouro="resizable"]') || resizableComposers.has(element)) splitContainers.set(element, box);
+    if (element.matches('[data-ouro="resizable-panel"]') || resizableEditors.has(element)) splitContent.set(element, box);
+    const shortest = Math.min(width, height);
+    const radius = Math.max(radiusPx(style.borderTopLeftRadius), radiusPx(style.borderTopRightRadius), radiusPx(style.borderBottomLeftRadius), radiusPx(style.borderBottomRightRadius));
+    if (radius > 0 && radius >= shortest / 2 - BOX_THRESHOLD_PX) {
+      capsules.set(element, {
+        box,
+        overflowX: style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
+        overflowY: style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
+      });
+    }
+  }
+  return { boxes, edges, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample() };
+}
+
+function scrolled(before: Snapshot, after: Snapshot): boolean {
+  for (const element of new Set([...before.scroll.keys(), ...after.scroll.keys()])) {
+    const old = before.scroll.get(element) ?? [0, 0];
+    const next = after.scroll.get(element) ?? [0, 0];
+    if (old[0] !== next[0] || old[1] !== next[1]) return true;
+  }
+  return false;
+}
+
+function comparable(before: Map<Element, Box> | undefined, after: Map<Element, Box>, previous: Snapshot | undefined, sample: Snapshot): number {
+  if (!before || !previous || previous.animated.size > 0 || sample.animated.size > 0) return 0;
+  return [...after.keys()].filter((element) => before.has(element)).length;
+}
+
+function createWatch(hooks: Hooks): LayoutWatch {
+  const started = performance.now();
+  const measures = { ...MEASURES };
+  const unmeasured: Record<string, string> = {};
+  const seenPhases = new Set<LayoutPhase>();
+  const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
+  const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0 };
+  let capsuleSuppressedFrames = 0;
+  const findings = new Map<string, Finding>();
+  const elementIds = new Map<Element, number>();
+  const foundElements = new Map<Finding["measure"], Set<Element>>();
+  let phase: LayoutPhase = "boot";
+  seenPhases.add(phase);
+  let previous: Snapshot | undefined;
+  let active = true;
+  let inputSinceSample = false;
+  let intended: Element | undefined;
+  // Elements animated one sample before the previous one: an engine can paint an animation's last step a frame after it reports finished.
+  let finishing = new Set<Element>();
+  let lastAnimated = new Set<Element>();
+  const precisionComparisons: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
+  const restingEdges: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
+  const inputEvents = ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "mousemove", "click", "keydown", "keyup", "wheel", "touchstart", "touchmove", "touchend", "input", "scroll"];
+  const onInput = () => { inputSinceSample = true; };
+  for (const event of inputEvents) window.addEventListener(event, onInput, true);
+  // A press takes a keyboard-only ring away on purpose (ouro-base's keyboard-only focus rings).
+  let pressSinceSample = false;
+  const pressEvents = ["pointerdown", "mousedown", "touchstart"];
+  const onPress = () => { pressSinceSample = true; };
+  for (const event of pressEvents) window.addEventListener(event, onPress, true);
+  let frame = 0;
+  let readyResolve!: () => void;
+  const ready = new Promise<void>((resolve) => (readyResolve = resolve));
+
+  function record(finding: Finding, element: Element): void {
+    if (!elementIds.has(element)) elementIds.set(element, elementIds.size);
+    const key = `${finding.measure}\u0000${elementIds.get(element)}${finding.measure === "restingOffPixelElements" ? `\u0000${finding.measurement}` : ""}`;
+    const old = findings.get(key);
+    if (old === undefined || finding.valuePx > old.valuePx) findings.set(key, finding);
+    if (!foundElements.has(finding.measure)) foundElements.set(finding.measure, new Set());
+    foundElements.get(finding.measure)!.add(element);
+  }
+
+  function recordMoves(
+    before: Map<Element, Box>,
+    after: Map<Element, Box>,
+    measure: Finding["measure"],
+    atMs: number,
+    wasAnimated: Set<Element>,
+    nowAnimated: Set<Element>,
+  ): void {
+    if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
+    const named = new Map([...after.keys()].map((element) => [describe(element), element]));
+    const panelBefore = intended && before.get(intended);
+    const panelAfter = intended && after.get(intended);
+    const panelDh = panelBefore && panelAfter ? panelAfter.height - panelBefore.height : 0;
+    // The panel's own subtree, the elements that wrap it (they grow with it) and the ones after it that its height pushes down are the toggle working.
+    const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
+      if (phase !== "panel-toggle" || intended === undefined) return false;
+      if (intended.contains(element)) return true;
+      if (element.contains(intended)) return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(dw) < 1 && Math.abs(dh - panelDh) < 1;
+      const follows = Boolean(intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return follows && Math.abs(dx) < 1 && Math.abs(dw) < 1 && Math.abs(dh) < 1 && Math.abs(dy - panelDh) < 1;
+    };
+    for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
+      const element = named.get(move.element);
+      if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
+      const beforeBox = before.get(element)!;
+      const afterBox = after.get(element)!;
+      const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
+      record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
+    }
+  }
+
+  function recordCapsules(sample: Snapshot, atMs: number): void {
+    if (sample.animated.size > 0) {
+      capsuleSuppressedFrames += 1;
+      return;
+    }
+    for (const [element, capsule] of sample.capsules) {
+      observed.capsule += 1;
+      const valuePx = Math.max(capsule.overflowX, capsule.overflowY);
+      if (valuePx < CAPSULE_OVERFLOW_THRESHOLD_PX) continue;
+      const measurement = capsule.overflowX >= capsule.overflowY ? "horizontal-overflow" : "vertical-overflow";
+      record({
+        measure: "capsuleOverflows",
+        phase,
+        element: describe(element),
+        measurement,
+        frame,
+        atMs: Math.round(atMs),
+        valuePx,
+        after: capsule.box,
+      }, element);
+    }
+  }
+
+  // Every frame counts, moving or not: a clip that cuts a ring mid-move is what this is for.
+  function recordFocus(sample: Snapshot, atMs: number): void {
+    const was = previous?.focus;
+    const now = sample.focus;
+    if (!now.element || was?.element !== now.element || (!was.indicator && !now.indicator)) return;
+    observed.focus += 1;
+    if (now.indicator?.cut) {
+      const { owner, kind, box, visible, cut } = now.indicator;
+      record({ measure: "focusRingDrops", phase, element: describe(owner), measurement: `${kind}-cut-${cut.side}`, frame, atMs: Math.round(atMs), valuePx: cut.px, before: box, ...(visible ? { after: visible } : {}) }, owner);
+    } else if (was.indicator && !now.indicator && !pressSinceSample) {
+      const { owner, kind, box, stroke } = was.indicator;
+      record({ measure: "focusRingDrops", phase, element: describe(owner), measurement: `${kind}-dropped`, frame, atMs: Math.round(atMs), valuePx: stroke, before: box }, owner);
+    }
+  }
+
+  function update(sample: Snapshot, atMs: number): void {
+    frame += 1;
+    phaseFrames[phase] += 1;
+    if (sample.animated.size > 0) suppressedFrames[phase] += 1;
+    if (previous && !inputSinceSample && !scrolled(previous, sample) && previous.animated.size === 0 && sample.animated.size === 0) {
+      for (const [element, after] of sample.boxes) {
+        const before = previous.boxes.get(element);
+        if (!before || !previous.inked.has(element) || !sample.inked.has(element)) continue;
+        if ([...finishing].some((target) => target === element || target.contains(element))) continue;
+        precisionComparisons[phase] += 1;
+        const changes = [after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height].map(Math.abs);
+        const valuePx = Math.max(0, ...changes.filter((value) => value > 0 && value < 1));
+        if (valuePx > 0) {
+          record({ measure: "subpixelShifts", phase, element: describe(element), measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before, after }, element);
+        }
+      }
+      for (const [element, now] of sample.edges) {
+        const was = previous.edges.get(element);
+        const after = sample.boxes.get(element);
+        if (!was || !after) continue;
+        for (const [edge, position] of now) {
+          if (was.get(edge) !== position) continue;
+          restingEdges[phase] += 1;
+          const dpr = window.devicePixelRatio;
+          const physicalPosition = position * dpr;
+          const distance = Math.abs(physicalPosition - Math.round(physicalPosition));
+          if (distance < 1e-6) continue;
+          record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: distance / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
+        }
+      }
+    }
+    finishing = lastAnimated;
+    lastAnimated = sample.animated;
+    inputSinceSample = false;
+    if (phase === "boot") {
+      observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
+      const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
+      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated);
+    } else if (phase === "panel-toggle") {
+      observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
+    } else {
+      observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
+      observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
+      if (previous) {
+        recordMoves(previous.splitContainers, sample.splitContainers, "splitContainerMotion", atMs, previous.animated, sample.animated);
+        recordMoves(previous.splitContent, sample.splitContent, "splitContentMotion", atMs, previous.animated, sample.animated);
+      }
+    }
+    recordCapsules(sample, atMs);
+    recordFocus(sample, atMs);
+    pressSinceSample = false;
+    previous = sample;
+  }
+
+  function everyFrameSuppressed(name: LayoutPhase): boolean {
+    return phaseFrames[name] > 0 && suppressedFrames[name] === phaseFrames[name];
+  }
+
+  async function sampleLoop(): Promise<void> {
+    await hooks.painted();
+    if (!active) {
+      readyResolve();
+      return;
+    }
+    update(hooks.quietly(snapshot), performance.now() - started);
+    readyResolve();
+    while (active) {
+      await hooks.painted();
+      if (!active) break;
+      const current = hooks.quietly(snapshot);
+      update(current, performance.now() - started);
+    }
+  }
+
+  void sampleLoop();
+
+  return {
+    ready: () => ready,
+    phase(name, scope) {
+      phase = name;
+      intended = scope ?? undefined;
+      seenPhases.add(name);
+      if (previous !== undefined) previous = hooks.quietly(snapshot);
+    },
+    stop() {
+      active = false;
+      for (const event of inputEvents) window.removeEventListener(event, onInput, true);
+      for (const event of pressEvents) window.removeEventListener(event, onPress, true);
+      if (precisionComparisons[phase] === 0) unmeasured.subpixelShifts = "no comparable frames in this phase without input, scrolling or finite geometry animation";
+      if (restingEdges[phase] === 0) unmeasured.restingOffPixelElements = "no resting edges were measured in this phase without input, scrolling or finite geometry animation";
+      for (const [measure, seen] of [
+        ["bootGeometryJumps", observed.boot],
+        ["panelToggleGeometryJumps", observed.panel],
+        ["splitContainerMotion", observed.container],
+        ["splitContentMotion", observed.content],
+        ["capsuleOverflows", observed.capsule],
+        ["focusRingDrops", observed.focus],
+      ] as const) {
+        if (measure === "bootGeometryJumps" && (seen === 0 || phaseFrames.boot < 2)) {
+          unmeasured[measure] = everyFrameSuppressed("boot") ? "all painted frames overlapped a finite geometry animation" : "no painted frames contained measurable elements";
+        }
+        else if (measure === "panelToggleGeometryJumps" && (!seenPhases.has("panel-toggle") || phaseFrames["panel-toggle"] < 2 || seen === 0)) {
+          unmeasured[measure] = !seenPhases.has("panel-toggle")
+            ? "the panel-toggle phase was not observed"
+            : everyFrameSuppressed("panel-toggle")
+              ? "all panel-toggle frames overlapped a finite geometry animation"
+              : "no painted panel-toggle frames contained measurable elements";
+        } else if (measure === "splitContainerMotion" && (!seenPhases.has("split") || phaseFrames.split < 2 || seen === 0)) {
+          unmeasured[measure] = !seenPhases.has("split")
+            ? "the split phase was not observed"
+            : everyFrameSuppressed("split")
+              ? "all split frames overlapped a finite geometry animation"
+              : "no resizable split container was measured";
+        } else if (measure === "splitContentMotion" && (!seenPhases.has("split") || phaseFrames.split < 2 || seen === 0)) {
+          unmeasured[measure] = !seenPhases.has("split")
+            ? "the split phase was not observed"
+            : everyFrameSuppressed("split")
+              ? "all split frames overlapped a finite geometry animation"
+              : "no resizable panel content was measured";
+        } else if (measure === "capsuleOverflows" && seen === 0) {
+          unmeasured[measure] = capsuleSuppressedFrames > 0 ? "capsule samples overlapped finite geometry animations" : "no capsule-shaped element was measured";
+        } else if (measure === "focusRingDrops" && seen === 0) {
+          unmeasured[measure] = "no two sampled frames in a row held focus on one element with a focus indicator drawn";
+        }
+      }
+      for (const measure of Object.keys(measures) as Finding["measure"][]) {
+        measures[measure] = foundElements.get(measure)?.size ?? 0;
+      }
+      const result: LayoutResult = { measures, details: [...findings.values()] };
+      if (Object.keys(unmeasured).length > 0) {
+        for (const measure of Object.keys(unmeasured)) delete result.measures[measure];
+        result.unmeasured = unmeasured;
+      }
+      return result;
+    },
+  };
+}
+
+const install = window as unknown as { ouroFeelLayoutStability?: (hooks: Hooks) => LayoutWatch };
+install.ouroFeelLayoutStability = createWatch;

@@ -10,11 +10,11 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 |---|---|---|---|---|
 | Kit | this repository | [ourostack/ouro-ui-apple v1.12.1](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.12.1") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
 
-Components: Web has 149 of 153, Apple has 21 of 153, Android has 27 of 153, Windows has 30 of 153.[^matrix]
+Components: Web has 151 of 155, Apple has 21 of 155, Android has 27 of 155, Windows has 30 of 155.[^matrix]
 
 Claims covered: Web 7 of 14, Apple 14 of 14, Android 7 of 14, Windows 7 of 14.[^matrix]
 
-Gap cells: 406.[^matrix]
+Gap cells: 412.[^matrix]
 
 ### Components
 
@@ -94,6 +94,7 @@ Gap cells: 406.[^matrix]
 | [chart](https://ui.ouroboros.bot/docs/chart/) | `chart` | Not yet | Not yet | Not yet |
 | [message](https://ui.ouroboros.bot/docs/message/) | `message` | Not yet | `OuroMessage` | `OuroMessage` |
 | [message-list](https://ui.ouroboros.bot/docs/message-list/) | `message-list` | Not yet | `OuroMessageList` | `OuroMessageList` |
+| [message-list-row](https://ui.ouroboros.bot/docs/message-list-row/) | `message-list-row` | Not yet | Not yet | Not yet |
 | [attachment](https://ui.ouroboros.bot/docs/attachment/) | `attachment` | Not yet | Not yet | Not yet |
 | [thread-summary](https://ui.ouroboros.bot/docs/thread-summary/) | `thread-summary` | Not yet | Not yet | Not yet |
 | [checklist](https://ui.ouroboros.bot/docs/checklist/) | `checklist` | Not yet | Not yet | Not yet |
@@ -168,6 +169,7 @@ Gap cells: 406.[^matrix]
 | [markdown](https://ui.ouroboros.bot/docs/markdown/) | `markdown` | Not yet | Not yet | Not yet |
 | [pane-header](https://ui.ouroboros.bot/docs/pane-header/) | `pane-header` | Not yet | Not yet | Not yet |
 | [agent-pane](https://ui.ouroboros.bot/docs/agent-pane/) | `agent-pane` | Not yet | Not yet | Not yet |
+| [context-meter](https://ui.ouroboros.bot/docs/context-meter/) | `context-meter` | Not yet | Not yet | Not yet |
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |

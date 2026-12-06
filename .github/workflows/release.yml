@@ -92,6 +92,11 @@ jobs:
           [ "$rel" = identical ] || [ "$rel" = behind ] || { echo "::error::$sha is not a commit of main ($rel)."; exit 1; }
           git fetch -q --depth=1 origin "$sha"
           git checkout -q --detach "$sha"
+          FAMILY_DRIFT_STRICT=true node --test --test-name-pattern=family site/scripts/brand.test.mjs || {
+            gh workflow run sync-brand.yml --repo "$GITHUB_REPOSITORY" --ref main
+            echo "::error::Release cannot proceed with stale or unverifiable family data."
+            exit 1
+          }
           # The workflows that report the checks main's rules require (CI, conformance exemptions:
           # scripts/required-producers.mjs), which this run dispatches where GITHUB_TOKEN starts none.
           producers=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique | .[]' | node scripts/required-producers.mjs) || { echo "::error::Could not tell which workflows report main's required checks."; exit 1; }

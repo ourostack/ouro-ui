@@ -1,8 +1,9 @@
 // Ouro Feel's report: judges each case's runs against its limits, and writes them as JSON, Markdown
-// and HTML. It holds counts and timings only, never page content.
+// and HTML. It holds counts, timings, element selectors and bounded geometry, never page content.
 import { basename } from "node:path";
 import type { FeelCaseSpec } from "./cases.ts";
-import type { RunResult } from "./probe/probe.ts";
+import { motionLimit } from "./motion-critic.ts";
+import type { ReadingChromeFinding, RunResult } from "./probe/probe.ts";
 
 export type Engine = "wkwebview" | "webkit" | "chromium";
 
@@ -40,8 +41,16 @@ export interface ReportEntry {
   os: string;
   settled: boolean;
   measures: Record<string, MeasureEntry>;
+  /** Motion findings from each run, in run order. */
+  motionDetails?: NonNullable<RunResult["motionDetails"]>[];
+  /** Findings from each run, in run order; null means that run supplied no details. */
+  details?: Array<RunResult["details"] | null>;
+  evidence: NonNullable<RunResult["evidence"]>[];
+  evidenceOmitted: NonNullable<RunResult["evidenceOmitted"]>[];
   pass: boolean;
   shots: string[];
+  /** Unjudged geometry details retain the run that produced them; the named counts above are judged. */
+  chrome?: (ReadingChromeFinding & { run: number })[];
 }
 
 /**
@@ -79,7 +88,7 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
     const entry: MeasureEntry = values.length === 0 ? { unit: unitOf(name), runs: values } : { unit: unitOf(name), runs: values, median: median(values), spread: [Math.min(...values), Math.max(...values)] };
     const unmeasured = runs.find((run) => run.unmeasured?.[name] !== undefined)?.unmeasured![name];
     if (unmeasured !== undefined) entry.unmeasured = unmeasured;
-    const limit = spec.limits[name];
+    const limit = motionLimit(name, spec.limits[name]);
     if (limit !== undefined) {
       entry.limit = limit;
       // A limit holds on every run: one that a run left unmeasured fails, so a gate never passes on what it did not see.
@@ -97,13 +106,26 @@ export function judge(spec: FeelCaseSpec, engine: Engine, runs: Run[]): ReportEn
     os: runs[0]!.os,
     settled,
     measures,
+    ...(runs.some((run) => run.motionDetails !== undefined) ? { motionDetails: runs.map((run) => run.motionDetails ?? []) } : {}),
+    ...(runs.some((run) => run.details !== undefined) ? { details: runs.map((run) => run.details ?? null) } : {}),
+    evidence: runs.map((run) => run.evidence ?? {}),
+    evidenceOmitted: runs.map((run) => run.evidenceOmitted ?? {}),
     pass: settled && Object.values(measures).every((entry) => entry.pass !== false),
     shots: runs.map((run) => basename(run.shot)),
+    ...(runs.some((run) => run.chrome !== undefined) ? { chrome: runs.flatMap((run, index) => (run.chrome ?? []).map((finding) => ({ ...finding, run: index + 1 }))) } : {}),
   };
 }
 
 /** What each measure means, in a few words, for people reading the report. */
 export const LABELS: Record<string, string> = {
+  motionProperties: "Observed animations using properties other than transform or opacity",
+  motionDurations: "Observed animation durations unlike Ouro tokens",
+  motionEasing: "Observed animation easings unlike Ouro tokens",
+  motionFrequent: "Observed frequent-interaction durations not matching a token at or under fast",
+  motionReduced: "Observed reduced-motion animations using properties other than opacity",
+  motionKeyboard: "Observed animations following keyboard input, including typing",
+  motionGesture: "Sampled pointer movements not followed 1:1",
+  motionInterruption: "Sampled interruptions that did not stop in place",
   frames: "Frames painted",
   blankFrames: "Blank frames: none of 5 points down the list lands on a row",
   blankFramesInset: "Blank frames, strict: no row 40 px inside the view",
@@ -131,7 +153,25 @@ export const LABELS: Record<string, string> = {
   inputToMotionMaxFrames: "Frames from a wheel event to the one that moved, at most",
   inputNeverMoved: "Wheel events the list never moved for",
   inputAtEdge: "Wheel events at the end of the list they turned toward",
+  chromeBudgetOver: "Reading panes with chrome over 25% of their visible height",
+  chromeOcclusion: "Chrome/content pairs with positive-area overlap",
+  paneEdgeMismatch: "Pane edges or facing corners differ",
+  nestedSurface: "Nested surface, unbalanced divider or empty chrome band",
+  labelGrouping: "A label is nearer another control's icon",
+  elevationMismatch: "Surface elevation differs from its level",
+  textOffCenter: "Text ink is not vertically centred",
+  agentPresence: "Presence indicator on an agent identity",
 };
+
+function chromeLines(entry: ReportEntry): string[] {
+  return (entry.chrome ?? []).map((finding) =>
+    `Run ${finding.run}, ${finding.measure}: ${finding.element} in ${finding.pane}; pane ${finding.paneHeightPx}px; ${
+      finding.measure === "chromeBudgetOver"
+        ? `chrome ${finding.chromeHeightPx}px (${(finding.share! * 100).toFixed(2)}%, limit 25%)`
+        : `content ${finding.content}; overlap ${finding.overlapWidthPx} × ${finding.overlapHeightPx}px`
+    }`,
+  );
+}
 
 const ENGINES: Record<Engine, string> = { wkwebview: "WKWebView", webkit: "Playwright's WebKit", chromium: "Playwright's Chromium" };
 
@@ -191,7 +231,10 @@ export function markdown(entries: ReportEntry[], does: Record<string, string> = 
       "| --- | --- | --- | --- | --- |",
       ...judged.map(([name, measure]) => `| ${LABELS[name] ?? name} | \`${name}\` | ${shown(measure)} | ${value(measure, measure.limit)} | ${result(measure)} |`),
       "",
+      ...chromeLines(entry).map((line) => `- ${line}`),
+      "",
       ...(reported.length ? ["| Reported | Measure | Value |", "| --- | --- | --- |", ...reported.map(([name, measure]) => `| ${LABELS[name] ?? name} | \`${name}\` | ${shown(measure)} |`), ""] : []),
+      ...(entry.motionDetails?.flatMap((run, index) => run.map((finding) => `- Run ${index + 1}, ${finding.measure}, ${finding.element}: ${finding.detail}`)) ?? []),
       `Values are the median of the runs, with the range in brackets. A count or a distance fails if any run is over its limit; a time, on the median.`,
       "",
     );
@@ -222,7 +265,9 @@ ${judged.map(row).join("\n")}
 ${reported.length ? `<table><caption>Reported</caption><thead><tr><th>Measure</th><th>Value</th></tr></thead><tbody>
 ${reported.map(row).join("\n")}
 </tbody></table>` : ""}
+${entry.motionDetails?.flatMap((run, index) => run.map((finding) => `<p>Run ${index + 1}, ${escape(finding.measure)}, ${escape(finding.element)}: ${escape(finding.detail)}</p>`)).join("\n") ?? ""}
 <p class="note">Values are the median of the runs, with the range in brackets. A count or a distance fails if any run is over its limit; a time, on the median.</p>
+${entry.chrome?.length ? `<ul>${chromeLines(entry).map((line) => `<li>${escape(line)}</li>`).join("")}</ul>` : ""}
 </div>
 <figure><img src="${escape(entry.shots.at(-1)!)}" alt="${escape(caption(entry, does[entry.case]))}"><figcaption>${escape(caption(entry, does[entry.case]))}</figcaption></figure></div>
 </section>`;
