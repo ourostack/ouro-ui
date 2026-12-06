@@ -1,1 +1,1 @@
-- Changed: a control the keyboard focused, and what it holds, changes state at once, while a pointer press keeps its transitions.
+- Changed: a button, link, tab, option or choice the keyboard focused changes its own colours and ring at once, while a pointer press, a container and a slider keep their transitions.

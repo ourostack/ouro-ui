@@ -498,11 +498,11 @@
   }
 }
 
-/* A control the keyboard focused, and what it holds, changes state at once (MC-01). Ouro's last-input tracker marks a press's focus with data-ouro-pressed-focus, so the rule never reaches a pressed control. */
+/* A button, link, tab, option or choice the keyboard focused changes its own colours and ring at once (MC-01). Ouro's last-input tracker marks a press's focus with data-ouro-pressed-focus, so a pressed control keeps its transitions. Containers (dialogs, sheets, popovers, a composer's frame), a slider's thumb and what a control holds are left alone: a key did not change them. */
 @supports selector(:focus-visible) {
-  :is([data-ouro], [data-ouro-control], [data-ouro-part]):focus-visible:not([data-ouro-pressed-focus]),
-  :is([data-ouro], [data-ouro-control], [data-ouro-part]):focus-visible:not([data-ouro-pressed-focus]) * {
-    transition: none !important;
+  :is(button, a, input, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]):is([data-ouro], [data-ouro-control], [data-ouro-part]):focus-visible:not([data-ouro-pressed-focus]) {
+    transition-property: color, background-color, border-color, box-shadow, outline-color !important;
+    transition-duration: 0s !important;
   }
 }
 
