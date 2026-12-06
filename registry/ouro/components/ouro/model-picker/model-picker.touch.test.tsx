@@ -58,6 +58,8 @@ it("opens as a bottom sheet headed by its label, with 44px rows, and a tap choos
   await expect.poll(() => sheet()).not.toBeNull();
   await expect.poll(() => Math.round(sheet()!.getBoundingClientRect().bottom)).toBe(innerHeight);
   expect(sheet()!.textContent).toMatch(/^Model/);
+  // A sheet takes no width of its own: the screen's.
+  expect(getComputedStyle(sheet()!).maxWidth).toBe("none");
   expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
   const row = page.getByRole("option", { name: /^Claude Sonnet 5/ }).element();
   expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);

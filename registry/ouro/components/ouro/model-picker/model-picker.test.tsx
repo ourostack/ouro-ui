@@ -133,6 +133,8 @@ describe("ModelPicker", () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
     await open(trigger());
     await expect.poll(() => popup()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(trigger().getBoundingClientRect().top);
+    // As wide as its widest row, up to 22rem.
+    expect(parseFloat(getComputedStyle(popup()!).maxWidth)).toBeLessThanOrEqual(22 * parseFloat(getComputedStyle(document.documentElement).fontSize));
   });
 
   it("chooses a model with a click, calls onValueChange with its value, shows its name and closes", async () => {
