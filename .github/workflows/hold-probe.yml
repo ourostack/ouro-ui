@@ -43,9 +43,7 @@ jobs:
         run: pnpm exec vitest run --shard=9/18
       - name: Read this head's probe timelines
         if: always()
-        run: |
-          shopt -s nullglob
-          for f in .vitest/timelines/HOLD-PROBE-*.json; do echo "=== $f ==="; cat "$f"; echo; done
+        run: for f in .vitest/timelines/HOLD-PROBE-*.json; do [ -e "$f" ] || continue; echo "=== $f ==="; cat "$f"; echo; done
       - name: Set up a main worktree, with this probe's instrumentation
         if: always()
         run: |
@@ -66,6 +64,4 @@ jobs:
       - name: Read main's probe timelines
         if: always()
         working-directory: /tmp/main-probe
-        run: |
-          shopt -s nullglob
-          for f in .vitest/timelines/HOLD-PROBE-*.json; do echo "=== $f ==="; cat "$f"; echo; done
+        run: for f in .vitest/timelines/HOLD-PROBE-*.json; do [ -e "$f" ] || continue; echo "=== $f ==="; cat "$f"; echo; done
