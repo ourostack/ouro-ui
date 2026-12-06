@@ -3,6 +3,7 @@ export interface MotionDetail {
   measure: string;
   element: string;
   detail: string;
+  owner?: string;
 }
 
 export interface MotionOptions {
@@ -52,7 +53,8 @@ export function createMotionProbe(options: MotionOptions) {
     }
     perMeasure.set(measure, { action: actionId, index: details.length });
     counts[measure] = (counts[measure] ?? 0) + 1;
-    details.push({ measure, element: name(element), detail });
+    const owner = element.closest("[data-ouro-part], [data-ouro-control], [data-ouro]");
+    details.push({ measure, element: name(element), detail, owner: [owner?.getAttribute("data-ouro"), owner?.getAttribute("data-ouro-part"), String(element.getAttribute("class") ?? "").split(/\s+/).filter((token) => /^(transition|duration|ease|animate|press)/.test(token)).join(" ")].filter(Boolean).join(" ") });
   };
   const coordinate = (event: PointerEvent) => options.axis === "y" ? event.clientY : event.clientX;
   const position = (element: Element) => {

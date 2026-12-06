@@ -268,6 +268,9 @@ function Choices(props: {
       aria-labelledby={field.labelId}
       aria-describedby={field.describedBy}
       className={choicesClass[orientation]}
+      // A key checks a radio at once; only a pointer animates the dot.
+      onKeyDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", true)}
+      onPointerDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", false)}
     >
       {children}
     </BaseRadioGroup>

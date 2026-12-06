@@ -104,6 +104,17 @@ afterEach(async () => {
 });
 
 describe("Checkbox", () => {
+  it("draws no tick or box change under a keyboard-quiet ancestor, and animates them without one", async () => {
+    for (const quiet of [true, false]) {
+      const { host, box } = await render(<div {...(quiet ? { "data-ouro-keyboard": "" } : {})}><Checkbox label="Agree" /></div>);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      flushSync(() => box.click());
+      const running = host.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running");
+      if (quiet) expect(running).toHaveLength(0);
+      else expect(running.length).toBeGreaterThan(0);
+    }
+  });
+
   it("is a checkbox named by its label, with the label to its right", async () => {
     const { root, box, label } = await render(<Checkbox label="Email me new recipes" />);
     expect(root).not.toBeNull();

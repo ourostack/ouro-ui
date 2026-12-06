@@ -491,6 +491,21 @@
   corner-shape: var(--ouro-check-corner-shape, var(--ouro-corner-shape));
 }
 
+/* Under a keyboard action (an ancestor marked data-ouro-keyboard) the part changes at once, with no transition (MC-01). */
+@utility keyboard-quiet {
+  :where([data-ouro-keyboard]) & {
+    transition: none !important;
+  }
+}
+
+/* A button, link, tab, option or choice the keyboard focused changes its own colours and ring at once (MC-01). Ouro's last-input tracker marks a press's focus with data-ouro-pressed-focus, so a pressed control keeps its transitions. Containers (dialogs, sheets, popovers, a composer's frame), a slider's thumb and what a control holds are left alone: a key did not change them. */
+@supports selector(:focus-visible) {
+  :is(button, a, input, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]):is([data-ouro], [data-ouro-control], [data-ouro-part]):focus-visible:not([data-ouro-pressed-focus]) {
+    transition-property: color, background-color, border-color, box-shadow, outline-color !important;
+    transition-duration: 0s !important;
+  }
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
