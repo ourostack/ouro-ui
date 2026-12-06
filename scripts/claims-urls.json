@@ -555,10 +555,6 @@
     "status": 200,
     "checked": "2026-12-06"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/2f4d2b11aa5da1f0efdc43e76169f5b6355cacee/parity.json": {
-    "status": 200,
-    "checked": "2026-12-06"
-  },
   "https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md": {
     "status": 200,
     "checked": "2026-12-06"
@@ -667,6 +663,10 @@
     "status": 200,
     "checked": "2026-12-06"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/c4ef4b38c8d2b44f660de392d063891bf041724e/parity.json": {
+    "status": 200,
+    "checked": "2026-12-06"
+  },
   "https://github.com/ourostack/ouro-ui-core/blob/c90da442be466dfd0f80b435c3a44d3c175c6092/docs/decisions/2026-11-18-composed-tree-updates.md": {
     "status": 200,
     "checked": "2026-12-06"
@@ -715,7 +715,7 @@
     "status": 200,
     "checked": "2026-12-06"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.14.0": {
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.14.1": {
     "status": 200,
     "checked": "2026-12-06"
   },
