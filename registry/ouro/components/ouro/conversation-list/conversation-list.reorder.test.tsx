@@ -106,14 +106,10 @@ describe("ConversationList section reorder", () => {
   it("springs a dropped header from where the pointer let it go into its new place, then lets go of it at rest", async () => {
     const { host } = await render(list({ onSectionsReorder: () => {} }));
     const [, favorites, , work] = headers(host);
-<<<<<<< HEAD
-    await dragOnto(favorites!, work!, { release: false, below: true });
-=======
     const from = favorites!.getBoundingClientRect().top;
     await dragOnto(favorites!, work!, { release: false, below: true });
     // It follows the pointer down.
     expect(favorites!.getBoundingClientRect().top).toBeGreaterThan(from + 20);
->>>>>>> origin/main
     // Carried on past the end of the list, so it is let go well away from the place it lands in.
     const [x, y] = middle(work!);
     await pointer(window, "pointermove", x, y + 80);
@@ -121,19 +117,6 @@ describe("ConversationList section reorder", () => {
     const letGo = wrapper.getBoundingClientRect().top;
     // Held still past the drag's velocity window, so it is let go at rest: these moves came microseconds apart.
     await new Promise((done) => setTimeout(done, 150));
-<<<<<<< HEAD
-    await pointer(window, "pointerup", x, y + 80);
-    expect(order(host)).toEqual(["Pinned", "Clubs", "Work", "Favorites"]);
-    const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
-    // A frame on, it shows near where it was let go, now in its new place in the list, on its way there.
-    await new Promise((done) => requestAnimationFrame(done));
-    expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
-    const shown = moved.getBoundingClientRect().top;
-    const slot = shown - Number(/translateY\((-?[\d.]+)px\)/.exec(moved.style.transform)?.[1]);
-    expect(Math.abs(slot - letGo)).toBeGreaterThan(20);
-    expect(Math.abs(shown - letGo)).toBeLessThan(Math.abs(slot - letGo) / 2);
-    await expect.poll(() => [moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
-=======
     // The spring's frames on a held clock, so a slow frame on a busy machine cannot carry it home before it is read.
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     try {
@@ -155,7 +138,6 @@ describe("ConversationList section reorder", () => {
     } finally {
       vi.useRealTimers();
     }
->>>>>>> origin/main
   });
 
   it("holds a header springing into place under a new press, and lets it go on into place when the press lifts without a drag", async () => {
