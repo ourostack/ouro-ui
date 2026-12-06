@@ -1,0 +1,51 @@
+name: Feel bounds sweep probe
+on:
+  push:
+    branches: ["probe/feel-harness-errors"]
+permissions:
+  contents: read
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        component: [Toolbar, StackedLayout, EmojiPicker]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Sweep every story
+        continue-on-error: true
+        env:
+          OURO_FEEL_STORY: ${{ matrix.component }}
+          OURO_FEEL_BROWSER: ${{ matrix.engine }}
+          OURO_FEEL_LAYOUT_OUT: .tmp/feel-layout-${{ matrix.engine }}-${{ matrix.component }}.jsonl
+        run: |
+          mkdir -p .tmp
+          pnpm exec vitest run --config feel/layout-sweep.config.ts
+      - name: Summarize
+        if: always()
+        continue-on-error: true
+        run: |
+          f=.tmp/feel-layout-${{ matrix.engine }}-${{ matrix.component }}.jsonl
+          { echo "### ${{ matrix.engine }}"; tail -n 3 "$f" | cut -c1-3000; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: feel-layout-${{ matrix.engine }}-${{ matrix.component }}
+          path: .tmp/feel-layout-${{ matrix.engine }}-${{ matrix.component }}.jsonl
