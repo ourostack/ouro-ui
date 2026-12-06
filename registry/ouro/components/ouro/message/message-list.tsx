@@ -65,7 +65,9 @@ export interface MessageListOwnProps {
    * first, and it follows new messages only once the reader reaches the end. The list reads it when
    * it first has messages, so it can come with them, and again at each switch to another `conversation`, which opens that
    * conversation at it the same way. A message it does not hold, or the newest, opens at the end, and while the conversation
-   * stays the same a later change moves nothing.
+   * stays the same a later change moves nothing. A scroll by code or the reader before the first hold keeps that place rather
+   * than re-centring the anchor.
+   * @claim "A scroll by code or the reader before the first hold" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps a %s scroll chosen before the first hold instead of re-centering the initialAnchor)
    * @claim "or the `key` of the child that holds it" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > reveals a row component that takes no id by its key, and opens at one by its key, resolving once it is in place)
    * @claim "The list opens with that message in" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > opens at the message initialAnchor names, never drawing the newest first, and stops following new messages)
    * @claim "The list reads it when it first" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > opens at initialAnchor when it comes with the first messages, after the list mounted empty)
@@ -1856,6 +1858,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const topProperty = previousTop ?? Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
     const setTop = (top: number) => {
       held.current = false;
+      openTargetRef.current = null;
       topProperty.set!.call(scroller, top);
     };
     Object.defineProperty(scroller, "scrollTop", {
@@ -2042,6 +2045,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let opened = false;
     // Where code scrolled the list to a message before the newest, until a scroll moves it from there.
     let placed: number | null = null;
+    // Where open() left scrollTop when arming openTargetRef, so a native scroll before hold() drops it.
+    let openTop: number | null = null;
     // Every message node drawn so far, so a message moved to the end (a reply bumping a post) is told from one that is
     // new there (the reader's own, just sent): only a node never drawn before counts as new.
     const seenMessages = new WeakSet<Element>();
@@ -2088,6 +2093,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const reachesEnd = centre(target);
       // Heights above it may still be estimates: hold(), below, re-centres on this once they are known.
       openTargetRef.current = target;
+      openTop = scroller.scrollTop;
       // Held from here, so older messages loading before the browser reports this scroll leave it where it opened, and
       // following only if it opened at the end (the anchor was the newest).
       keepAnchor();
@@ -2107,6 +2113,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       placed = scroller.scrollTop;
     };
     reopen.current = () => {
+      openTargetRef.current = null;
+      openTop = null;
       // Stryker disable next-line BooleanLiteral: a switch adds messages, so the observer holds in the microtask after the commit, before any frame or event, and a hold with the list at its end pins it again.
       pinned.current = true;
       // Another conversation opens at its end: space the one before kept above its first message goes with it.
@@ -2297,6 +2305,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       else rest();
     };
     const onWheel = (event: WheelEvent) => {
+      openTargetRef.current = null;
       heading = Math.sign(event.deltaY) || heading;
       const now = performance.now();
       const gap = now - wheelAt;
@@ -2320,7 +2329,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scroller.addEventListener("wheel", onWheel, { passive: true });
     // When the reader last did something that may scroll the list, besides the wheel (turning), or code asked the list to scroll
     // (scrollTo, scrollBy: a find's smooth scroll to its match, an app's own), which may take frames to get there.
-    const onInput = () => void (inputAt.current = performance.now());
+    const onInput = () => {
+      openTargetRef.current = null;
+      inputAt.current = performance.now();
+    };
     // Stryker disable next-line BooleanLiteral: passive only tells the browser these listeners never cancel the event; onInput never calls preventDefault, so no test can observe it.
     for (const type of ["pointerdown", "keydown", "touchstart"]) scroller.addEventListener(type, onInput, { capture: true, passive: true });
     const asked = (name: "scrollTo" | "scrollBy") => {
@@ -2347,7 +2359,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (openTargetRef.current !== null) {
         const target = openTargetRef.current;
         openTargetRef.current = null;
-        if (target.isConnected) {
+        const moved = openTop !== null && scroller.scrollTop !== openTop && !(
+          // Stryker disable next-line EqualityOperator: equal positions already short-circuit above, with no scroll between the reads.
+          openTop > scroller.scrollTop &&
+          scroller.scrollTop >= farthest() - 1
+        );
+        openTop = null;
+        if (target.isConnected && !moved) {
           centre(target);
           // Stryker disable next-line all: the same guard as the place check below, which keeps only a pixel or two of overflow from reading as the end.
           if (placed !== null) placed = readTop(scroller);
@@ -2482,6 +2500,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // in, as a scroll the page makes in that frame (a scrollbar, a jump) is none of the wheel's, and with no scrollend after it
       // would keep the place held by drawing for good. The list's own write is none of the wheel's, and leaves the turn's start.
       if (readTop(scroller) !== ownTop.current) {
+        openTargetRef.current = null;
         if (event.isTrusted && ended) endSoon();
         if (event.isTrusted && "onscrollend" in scroller && wheelStarts && performance.now() - wheelAt < WHEEL_START) wheelScrolling = true;
         wheelStarts = false;
