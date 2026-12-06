@@ -12,14 +12,14 @@ export interface FeelLimit {
   report?: boolean;
   /** Why the case can't produce this measure, so it isn't held: it reads as not applicable. */
   notApplicable?: string;
-  /** Held only on these legs; on any other leg the check is left out, not failed. A limit without legs is held on all of them. */
+  /** Held only on these legs; on any other leg the check is left out, not failed. A limit lacking legs applies on whichever leg runs. */
   legs?: string[];
 }
 
 /** What a measure reads when the source could not take it. */
 export interface FeelMeasure {
   value?: number | boolean | null;
-  /** Why the source was blind to it. A limit on it fails with this reason, and the reading is taken as missing, not as 0. */
+  /** Why the source was blind to it. A limit on it fails with this reason, and the reading counts as missing rather than zero. */
   unmeasured?: string;
 }
 
@@ -68,7 +68,7 @@ export function judgeCase(measures: Record<string, FeelMeasure | number | boolea
   return out;
 }
 
-/** Whether a case passes: its checks hold or are only reported. A case with no checks fails, since nothing was held. */
+/** Whether a case passes: its checks hold or are only reported. A case that held nothing fails. */
 export function casePasses(checks: FeelCheck[]): boolean {
   return checks.length > 0 && checks.every((check) => check.pass || check.reported === true);
 }
