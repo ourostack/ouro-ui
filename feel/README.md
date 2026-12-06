@@ -346,6 +346,7 @@ The chrome measures ([`checks/chrome/`](checks/chrome/index.ts)) read the page's
 - `genericTitle`: a heading, title or badge whose whole text names a kind of thing (`Untitled`, `Item`).
 - `badgeInconsistent`: badges on sibling avatars or tabs that sit at a different offset or size.
 - `stackedAction`: a banner or alert that stacks its one action under its text when the text would keep 12rem beside it.
+- `containerFit`: a status surface (alert, empty, update surface, toast) whose box is at least 24px and half its content taller than the content plus its own padding.
 
 The story-wide run (`test/feel-chrome-craft.test.tsx`) runs the measures over the stories and fails on a finding. A finding that stays for now goes in [`checks/chrome/known.ts`](checks/chrome/known.ts) with its reason and an open issue.[^chrome-craft]
 

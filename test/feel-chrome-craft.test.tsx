@@ -115,6 +115,14 @@ describe("chrome measures prove they can fail", () => {
     expect(chromeMeasures().stackedAction).toBe(0);
   });
 
+  it("faults a status surface much taller than its content, and passes one fitted to it", () => {
+    mount(`<div role="status" style="${surface}padding:16px;width:600px;height:240px"><p style="margin:0">Nothing here yet.</p></div>`);
+    expect(only("containerFit")).toBe(1);
+    document.body.replaceChildren();
+    mount(`<div role="status" style="${surface}padding:16px;width:600px"><p style="margin:0">Nothing here yet.</p></div>`);
+    expect(chromeMeasures().containerFit).toBe(0);
+  });
+
   it("passes badges placed the same on siblings", () => {
     const avatar = `<span data-ouro="avatar" style="position:relative;display:inline-block;width:40px;height:40px"><span data-ouro-avatar-presence="" style="position:absolute;right:0;bottom:0;width:10px;height:10px;background:green"></span></span>`;
     mount(`<div>${avatar}${avatar}</div>`);

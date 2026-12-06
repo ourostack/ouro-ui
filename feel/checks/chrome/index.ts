@@ -2,6 +2,7 @@ import { agentPresence } from "../../probe/chrome/agent-presence.ts";
 import { textOffCenter } from "../../probe/chrome/text-off-center.ts";
 import { badgeInconsistent } from "./badge-inconsistent.ts";
 import type { ChromeFinding } from "./common.ts";
+import { containerFit } from "./container-fit.ts";
 import { elevationMismatch } from "./elevation-mismatch.ts";
 import { genericTitle } from "./generic-title.ts";
 import { labelGrouping } from "./label-grouping.ts";
@@ -19,6 +20,7 @@ export const chromeChecks = {
   genericTitle,
   badgeInconsistent,
   stackedAction,
+  containerFit,
 } as const;
 
 export type ChromeMeasure = keyof typeof chromeChecks;
