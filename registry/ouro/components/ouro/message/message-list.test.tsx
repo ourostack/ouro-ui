@@ -812,6 +812,115 @@ describe("MessageList", () => {
     return seen;
   }
 
+  chromiumOnly("extends the echo range below heldTop, not above it, when a chained write lands back past where the chain started (ourostack/ouro-ui#5247)", async () => {
+    // heldFrom stays pinned to the chain's first write; heldTop takes the latest write's own result. The direction
+    // the range's rounding tolerance (ECHO_ROUNDING) extends past heldTop must follow which side of heldFrom the
+    // write actually landed on - not always the chain's usual direction (up, toward a smaller scrollTop at rest, a
+    // bigger one here since this list measures scroll growth as a decrease): a second write within the chain that
+    // overshoots past where it started (more messages above leaving than the first write put there) lands heldTop
+    // below heldFrom, the opposite of the chain's first leg, and the tolerance must extend further below it, not
+    // above.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const before1 = scroller.scrollTop;
+    await armHeld(scroller, items, rerender);
+    // Two leading messages leaving at once (not armHeld's usual one), still within the same chain (no delay, no
+    // scroll between the two writes): overshoots past the chain's own start, landing heldTop below heldFrom.
+    const twice = [...items.slice(2), items[0]!, items[1]!];
+    const heldAt2 = await armHeld(scroller, twice, rerender);
+    expect(heldAt2).toBeLessThan(before1);
+    // Just past the second write's own target, on the side the range must extend to (toward=-1): within the real
+    // tolerance (ECHO_ROUNDING=2 below heldTop), recognized and put back. A mutant that always extended the range
+    // above heldTop instead (forcing toward=1, whether by replacing the whole fallback with `true` or by reading the
+    // chain's displacement with the wrong sign) would leave this stray exactly where it landed.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt2 - 1);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(scroller.scrollTop).toBe(heldAt2);
+  });
+
+  chromiumOnly("does not arm a hold for a growth whose own write rounds away to nothing, before any hold exists to protect (ourostack/ouro-ui#5247)", async () => {
+    // WebKit keeps scrollTop in whole pixels, so even a growth's own first write can round away to nothing
+    // (applied === 0) if the underlying move is itself sub-pixel: the comment above this guard only names the
+    // redundant-second-call case (characterData following childList for the same change, already held), but the
+    // guard's condition is unconditional on that - and the same zero must not arm a hold when none is already armed,
+    // either, or a later stray anywhere would be wrongly put back as if a real correction were in flight.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const before = scroller.scrollTop;
+    // Pins the scroller's own scrollTop so the growth's write rounds away to nothing (applied === 0), while the
+    // reordered messages still move for real underneath (anchors measure that from layout, not from scrollTop), so
+    // hold()'s own correction gate (moved >= 0.5px) still fires and still calls armHeld - with applied === 0.
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => before, set: () => {} });
+    try {
+      await rerender(<Chat items={[...items.slice(1), items[0]!]} />);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    } finally {
+      Object.defineProperty(scroller, "scrollTop", native);
+    }
+    // Within the range a wrongly-armed hold would still protect (heldFrom defaults to 0, so the range runs from
+    // there to just past heldTop, set unconditionally above regardless of applied): if the zero-applied write
+    // wrongly armed a hold anyway, this stray would be put back; the real gate leaves it alone since nothing is held.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, before - 10);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(scroller.scrollTop).toBe(before - 10);
+  });
+
+  chromiumOnly("re-arms heldAt for a growth that lands after the chain it would extend has already ended, not just for a growth with no chain at all (ourostack/ouro-ui#5247)", async () => {
+    // heldAt marks when the current chain's own ECHO_MS window started, re-armed whenever a growth either starts a
+    // fresh chain (wasHeld false because nothing is held) or, held.current still true, finds its own window already
+    // stale - two different reasons a chain is not validly still open, joined by `||`, either enough on its own. A
+    // stray ending a chain clears held.current alone (ourostack/ouro-ui#5247's onScroll), leaving heldAt.current
+    // pointing at that chain's own, now-irrelevant start: a mutant that required both reasons at once (`&&`), or
+    // dropped the re-arm entirely (always false), would leave the next growth's own window measured from that
+    // stale time instead of from when it itself landed.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      clock.mockReturnValue(1000);
+      const heldAt1 = await armHeld(scroller, items, rerender);
+      // Ends the chain via a stray clearly outside the echo range (held.current alone can't tell this apart from the
+      // chain's own echo arriving split; this one is too far off to be read as anything else) - clearing
+      // held.current, but not heldAt.current, exactly as onScroll's own `if (stray !== 0) held.current = false;` does.
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, Math.max(0, heldAt1 - 50));
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      // Shortly after (well within ECHO_MS of the chain that just ended): a second growth arrives with held.current
+      // already false, so wasHeld is false regardless of heldAt.current's own age - the scenario this guard's `||`
+      // exists for, not the one its other half (staleness) is needed for.
+      clock.mockReturnValue(1050);
+      const reordered = [...items.slice(1), items[0]!];
+      const heldAt2 = await armHeld(scroller, reordered, rerender);
+      // 1001ms past the first, now-ended chain's own arm time (1000), but only 951ms past this second growth's own
+      // (1050): real code re-arms heldAt here to 1050, so a stray at this point still reads as within its window;
+      // a mutant that left heldAt pointing at the first chain's now-stale 1000 (or never armed it at all) would
+      // already read this as past ECHO_MS and let the stray through instead.
+      clock.mockReturnValue(2001);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt2 + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   chromiumOnly("puts a stray back to the place a message moving to the end held, and keeps the hold armed for a later stray right behind it (ourostack/ouro-ui#5247)", async () => {
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat items={items} />);
