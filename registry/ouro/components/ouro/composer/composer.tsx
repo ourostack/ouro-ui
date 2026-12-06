@@ -503,6 +503,7 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
       const hidden = text.scrollHeight - text.clientHeight;
       // Stryker disable next-line EqualityOperator: a pixel of overflow is rounding, not words out of sight.
       thumb.hidden = hidden <= 1;
+      // Stryker disable next-line ConditionalExpression: a hidden thumb's place is never seen, and the report that shows it places it first.
       if (thumb.hidden) return;
       const style = getComputedStyle(text);
       const padTop = parseFloat(style.paddingTop);
