@@ -115,6 +115,8 @@ export interface MomentOwnProps {
    * @claim "3, and no heading with" registry/ouro/components/ouro/moment/moment.test.tsx verify:testExists(registry/ouro/components/ouro/moment/moment.test.tsx::Moment sizes > is one row inline, with a plain-text title unless given a heading level)
    */
   headingLevel?: 2 | 3 | 4 | 5 | 6 | (number & { "Use 2 to 6, one below the section's heading": never }) | undefined;
+  /** The title's size: `sm` in a pane whose own heading is `sm`, so the title never outranks it. Defaults to `md`, or `sm` when quiet or inline. */
+  titleSize?: "sm" | "md" | undefined;
   /**
    * `default` stacks the art, title, line and actions in the space it is given. `hero` does too,
    * with art up to 220px tall, for the main state of a large, otherwise empty pane; narrower than
@@ -309,6 +311,7 @@ export function Moment(props: MomentProps): JSX.Element | null {
     action,
     secondaryAction,
     headingLevel,
+    titleSize,
     size: sizeProp = "default",
     quiet: quietProp,
     celebrate,
@@ -474,7 +477,7 @@ export function Moment(props: MomentProps): JSX.Element | null {
     level === undefined ? (
       <span className="min-w-0 truncate text-sm font-medium text-foreground">{title}</span>
     ) : (
-      <Heading level={level} size={layout === "default" ? "md" : "sm"} className={layout === "default" ? undefined : "min-w-0 truncate text-nowrap"}>
+      <Heading level={level} size={titleSize ?? (layout === "default" ? "md" : "sm")} className={layout === "default" ? undefined : "min-w-0 truncate text-nowrap"}>
         {title}
       </Heading>
     );
