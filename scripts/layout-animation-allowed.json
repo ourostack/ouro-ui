@@ -17,5 +17,8 @@
   "registry/ouro/components/ouro/navigation-menu/navigation-menu.tsx": {
     "motion-safe:data-sliding:transition-[left,right]": "moving between panels, the one popup slides along under the bar to the new button instead of closing and opening again; it sits in its own fixed layer, so nothing in the page moves, and with reduced motion it jumps",
     "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out),scale_var(--ouro-duration-base)_var(--ouro-ease-out),width_var(--ouro-duration-slow)_var(--ouro-ease-out),height_var(--ouro-duration-slow)_var(--ouro-ease-out)]": "the one popup resizes to the next panel (Base UI's --popup-width and --popup-height) instead of closing and opening again; it is in its own fixed layer, so the page does not reflow, and with reduced motion only opacity changes"
+  },
+  "registry/ouro/components/ouro/reaction-bar/reaction-bar.tsx": {
+    "transition-[max-width]": "a count's width eases open from nothing and closed again in a reaction's own pill, so the reactions after it glide instead of jumping, which a transform would overlap or leave a gap beside; it is off with reduced motion"
   }
 }
