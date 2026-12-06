@@ -283,7 +283,7 @@ export interface ConversationListOwnProps {
    * Set it when the list sits in a panel much shorter than the window; leave it out and the window's height is used, which is an upper bound.
    */
   firstViewHeight?: number | undefined;
-  /** How many lines the rows draw; the list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set. */
+  /** How many lines the rows draw. The list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set, and every row keeps at least that height, a row with less to show centred in it, so the list has one pitch. */
   lines?: ConversationListLines | undefined;
   /**
    * How tall a row is, in pixels, before it is measured: the first render mounts as many rows as fill the view at this height, and the space of rows not drawn is counted with it.
@@ -466,6 +466,7 @@ type RowProps = {
   selected: boolean;
   tabStop: boolean;
   windowed: boolean;
+  minHeight: number | undefined;
   top: number | undefined;
   paddingTop: string | undefined;
   slotClass?: string | undefined;
@@ -483,7 +484,7 @@ type RowProps = {
 
 // A row renders again only when its own conversation, place or state changes, so opening another conversation renders
 // the row that closes and the row that opens, not the list.
-const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
+const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, minHeight, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
   // An avatar the app passes in (an object, not Avatar's own initials) can carry its own accessible name
   // (a presence dot's words); aria-labelledby reads the title and the rest of the row first, the avatar last,
   // whatever order the DOM draws them in for the visual layout.
@@ -537,6 +538,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         type="button"
         data-ouro-control="conversation-list"
         data-ouro-part="row"
+        style={minHeight === undefined ? undefined : { minHeight }}
         tabIndex={tabStop ? 0 : -1}
         aria-current={selected ? "true" : undefined}
         onClick={(event) => onPick(item.id, event)}
@@ -1495,6 +1497,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         selected={item.id === selectedId}
         tabStop={key === tabStop}
         windowed={windowed}
+        minHeight={lines && density === "comfortable" ? CONVERSATION_ROW_HEIGHT[lines] : undefined}
         top={windowed ? placement!.style.top : 0}
         paddingTop={placement?.style.paddingTop}
         slotClass={placement?.className}

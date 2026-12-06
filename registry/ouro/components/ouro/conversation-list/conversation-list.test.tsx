@@ -51,6 +51,16 @@ afterEach(async () => {
 });
 
 describe("ConversationList", () => {
+  it("holds every row to the pitch `lines` names, a row with no preview centred in it", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" items={[items[0]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([76, 76]);
+  });
+
+  it("keeps a compact list's rows short whatever `lines` says", async () => {
+    const view = await render(<ConversationList label="Chats" density="compact" lines="three-line" items={items} onSelect={() => {}} />);
+    expect(view.rows.every((row) => row.getBoundingClientRect().height < 76)).toBe(true);
+  });
+
   it("is a named list of buttons, one per conversation, in order", async () => {
     const { rows } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
     await expect.element(page.getByRole("list", { name: "Conversations" })).toBeVisible();
