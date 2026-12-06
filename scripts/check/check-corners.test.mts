@@ -693,6 +693,43 @@ test("squircle-paint keeps a fixed descendant inside a transformed clipping surf
   }
 });
 
+// ThemePicker's chosen look: an unpainted button whose tile has its box and native squircle, a ring layer 4px out whose
+// radius is the tile's plus 4px, and a paper gap 2px out. Each layer is a squircle of its own that nests with the tile.
+function nestedLayers({ ring = true, squareRing = false } = {}) {
+  return `<style>
+    body { margin: 0; background: rgb(245, 239, 224); }
+    button { position: absolute; left: 154px; top: 86.6px; width: 133.55px; height: 40px; margin: 0; padding: 0; border: 0;
+      background: transparent; border-radius: 9.6px; corner-shape: squircle; isolation: isolate; }
+    button::before { content: ""; position: absolute; inset: -2px; z-index: -10; border-radius: 11.6px; corner-shape: squircle;
+      background: rgb(245, 239, 224); }
+    .ring { position: absolute; inset: -4px; pointer-events: none; border: 2px solid rgb(31, 36, 28);
+      border-radius: ${squareRing ? 0 : 13.6}px; corner-shape: squircle; }
+    .tile { position: relative; isolation: isolate; box-sizing: border-box; display: flex; align-items: center; width: 100%;
+      height: 100%; padding: 0 12px; border: 1px solid rgb(203, 214, 196); border-radius: 9.6px; corner-shape: squircle;
+      background: rgb(245, 239, 224); font: 600 20px serif; color: rgb(31, 36, 28); }
+  </style><button aria-selected="true">${ring ? '<span class="ring"></span>' : ""}<span class="tile">Ouroboros</span></button>`;
+}
+
+test("squircle-paint passes layers that nest with a native squircle and judges each as its own surface", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const density of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: density });
+      await bindCapture(tab);
+      for (const ring of [true, false]) {
+        await tab.setContent(nestedLayers({ ring }));
+        assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `ring ${ring} at ${density}x`);
+      }
+      await tab.setContent(nestedLayers({ squareRing: true }));
+      const found = await tab.evaluate(findSquirclePaint);
+      assert.deepEqual(found.map((issue) => issue.rule), ["squircle-paint"], `square ring at ${density}x`);
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint compares restored native antialiasing with the surface alone", async () => {
   const browser = await chromium.launch({ headless: true });
   try {

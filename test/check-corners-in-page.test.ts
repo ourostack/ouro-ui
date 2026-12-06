@@ -828,6 +828,43 @@ it("keeps an independent pill and a hairline inside an unpainted squircle", asyn
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
+function nestedLayers(layer: string, radius = "9.6px"): string {
+  return `<style>
+    .nest-stage { position: relative; width: 220px; height: 80px; background: rgb(245, 239, 224); }
+    .nest-stage button { position: absolute; left: 40px; top: 20px; width: 133.55px; height: 40px; margin: 0; padding: 0; border: 0;
+      background: transparent; border-radius: ${radius}; corner-shape: squircle; isolation: isolate; }
+    .nest-stage button::before { content: ""; position: absolute; inset: -2px; z-index: -10; border-radius: 11.6px; corner-shape: squircle;
+      background: rgb(245, 239, 224); }
+    .nest-stage .layer { position: absolute; pointer-events: none; border: 2px solid rgb(31, 36, 28); corner-shape: squircle; }
+    .nest-stage .tile { position: relative; box-sizing: border-box; display: block; width: 100%; height: 100%; border: 1px solid rgb(203, 214, 196);
+      border-radius: ${radius}; corner-shape: squircle; background: rgb(245, 239, 224); }
+  </style><div class="nest-stage"><button>${layer}<span class="tile"><span>Ouroboros</span></span>
+    <span style="display:none"></span><svg width="1" height="1"></svg></button></div>`;
+}
+
+it.each([
+  ["a ring that nests outside", '<span class="layer" style="inset:-4px;border-radius:13.6px"></span>', "9.6px", ["layer", "tile"]],
+  ["no ring", "", "9.6px", ["tile"]],
+  ["a ring with square corners on a partly square surface", '<span class="layer" style="inset:-4px;border-radius:13.6px 13.6px 0 0"></span>', "9.6px 9.6px 0 0", ["layer", "tile"]],
+  ["a ring rounder than the surface's corners allow", '<span class="layer" style="inset:-4px;border-radius:20px"></span>', "9.6px", ["tile"]],
+  ["a ring whose vertical radius does not nest", '<span class="layer" style="inset:-4px;border-radius:13.6px / 20px"></span>', "9.6px", ["tile"]],
+  ["a ring that rounds the surface's square corners", '<span class="layer" style="inset:-4px;border-radius:13.6px"></span>', "9.6px 9.6px 0 0", ["tile"]],
+  ["a ring inside the surface", '<span class="layer" style="inset:4px;border-radius:5.6px"></span>', "9.6px", ["tile"]],
+] as const)("judges a native squircle's nested layers as their own surfaces: %s", async (_name, layer, radius, own) => {
+  const root = render(nestedLayers(layer, radius));
+  const seen = new Set<string>();
+  state.__ouroPaintCapture = (clip) => {
+    if (root.querySelector("button")!.matches(":has([data-ouro-paint-own])")) {
+      for (const el of root.querySelectorAll("[data-ouro-paint-own]")) seen.add(el.className);
+    }
+    return commands.squircleCapture(clip);
+  };
+  await findSquirclePaint();
+  expect([...seen].sort()).toEqual(own);
+  expect(root.querySelector("[data-ouro-paint-own]")).toBeNull();
+  expect(document.adoptedStyleSheets.some((sheet) => [...sheet.cssRules].some((rule) => rule.cssText.includes("data-ouro-paint-own")))).toBe(false);
+}, paintTimeout);
+
 it.each([
   ["light", "clipped", false], ["dark", "clipped", false],
   ["light", "fill", true], ["dark", "fill", true],
