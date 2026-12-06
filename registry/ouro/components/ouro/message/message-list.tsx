@@ -2461,6 +2461,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // can still move the list again by a few px while the first move's own hold is still armed (#4807), and the
           // range an echo of any of these chained moves is told apart by starts where the chain itself started, not where
           // its latest step did.
+          // Stryker disable next-line ConditionalExpression: not equivalent for the whole condition (message-list.test.tsx's
+          // "does not arm a hold for a growth whose own write rounds away to nothing, before any hold exists to protect" kills
+          // that one), but isolating just applied !== 0 here is: heldFrom's only reader is onScroll's echo range, gated by the
+          // same held.current/heldAt recency this guard shares (armHeld, right below, applies that recency identically). A
+          // zero-applied growth with !wasHeld leaves held.current/heldAt untouched either way (armHeld's own applied !== 0
+          // guard skips them), so whatever made !wasHeld true here - staleness or no chain yet - already keeps every later
+          // stray's echo check failing too, on the very same heldAt this branch cannot refresh. No sequence of real events can
+          // reach a stray whose echo match differs between this guard present and this guard's applied !== 0 half dropped.
           if (applied !== 0 && !wasHeld) heldFrom.current = before;
           armHeld(applied, wasHeld);
           springsRef.current?.moved(applied);
