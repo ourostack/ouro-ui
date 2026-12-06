@@ -979,6 +979,7 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
   assert.equal(shipped, feelProbeScript(root));
   assert.deepEqual(item("ouro-feel-probe").files.map((file) => [file.type, file.target]), [["registry:file", "~/scripts/ouro/feel/ouro-feel-probe.js"]]);
   assert.doesNotMatch(shipped, /^\s*(import|export)\b/m, "a plain script, not a module");
+  assert.match(shipped, /function createWatch\(hooks\)/, "the shipped script includes the layout sampler");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -988,16 +989,23 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
       const { ouroFeel } = globalThis;
       ouroFeel.watch({ case: "shipped", scroller: "#list", rows: ".row" });
       await ouroFeel.painted();
-      return { version: ouroFeel.version, result: ouroFeel.stop(true), leaked: "JUMP_PX" in globalThis };
+      const chrome = ouroFeel.stop(true);
+      const layout = ouroFeel.layoutStability();
+      await layout.ready();
+      await ouroFeel.painted();
+      await ouroFeel.painted();
+      return { version: ouroFeel.version, chrome, layout: layout.stop(), leaked: "JUMP_PX" in globalThis };
     });
     assert.equal(result.version, 1);
-    assert.ok(result.result.measures.frames >= 1);
-    assert.equal(result.result.measures.offscreenOverlays, 1);
-    assert.ok(result.result.details.some((detail) => detail.measure === "offscreenOverlays"));
+    assert.ok(result.chrome.measures.frames >= 1);
+    assert.equal(result.chrome.measures.offscreenOverlays, 1);
+    assert.ok(result.chrome.details.some((detail) => detail.measure === "offscreenOverlays"));
     for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]) {
-      assert.equal(result.result.measures[name], 0);
+      assert.equal(result.chrome.measures[name], 0);
     }
-    assert.deepEqual(Object.keys(result.result.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.ok(result.layout.measures.bootGeometryJumps >= 0);
+    assert.ok(result.layout.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
     assert.equal(result.leaked, false, "the probe's names stay out of the page's");
   } finally {
     await browser.close();
