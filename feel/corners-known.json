@@ -1,6 +1,16 @@
 {
   "reason": "the squircle fallback's corners that build-time CSS cannot draw as corner-shape does yet: capsules, a radius over half a non-square box, a translucent border's seam, glass inset highlights, components with their own ::before or ::after, and shadows that follow the holding circle",
   "issue": 4682,
+  "raised": [
+    {
+      "story": "time-grid/BackgroundEvents",
+      "engine": "webkit",
+      "scale": 3,
+      "from": 36586,
+      "to": 36592,
+      "why": "One corner, the third event's top-right (ul:4 > li:2 > button), gains 1 gap pixel in each of 6 states (rest, focus and disabled, light and dark) once #5328 put event edges on whole pixels. The fallback corner draws one more gap pixel there; the 676 other corners are unchanged, and snapping down (#5361, closed) gives the same count. Runs: 47630168943 (before, 36586) and 47621535815 (after, 36592). Crop fallback work: #5331."
+    }
+  ],
   "budgets": {
     "webkit": {
       "1": {
@@ -238,7 +248,7 @@
         "thread-layout/Closed": 1252,
         "thread-rail/Controlled": 1252,
         "thread-summary/Playground": 11736,
-        "time-grid/BackgroundEvents": 36586,
+        "time-grid/BackgroundEvents": 36592,
         "timer-tray/InContext": 2408,
         "timer/Finished": 1365,
         "toaster/AtTheTop": 8102,
