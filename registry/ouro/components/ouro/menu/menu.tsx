@@ -459,8 +459,7 @@ function MenuSurface({
   point,
   label,
   finalFocus,
-  collisionBoundary,
-  collisionPadding = 8,
+  collision = { collisionPadding: 8 },
 }: {
   sheet: boolean;
   context: boolean;
@@ -478,10 +477,8 @@ function MenuSurface({
   label?: string | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
-  /** The area the popup is confined to; see {@link MenuBaseProps.collisionBoundary}. */
-  collisionBoundary?: Element | Element[] | DOMRect | undefined;
-  /** See {@link MenuBaseProps.collisionPadding}. */
-  collisionPadding?: number | undefined;
+  /** See {@link MenuBaseProps.collisionBoundary} and {@link MenuBaseProps.collisionPadding}. */
+  collision?: Pick<MenuBaseProps, "collisionBoundary" | "collisionPadding">;
 }): JSX.Element {
   const Positioner = context ? ContextMenu.Positioner : BaseMenu.Positioner;
   const portal = usePortalContainer("Menu", true);
@@ -523,8 +520,7 @@ function MenuSurface({
           data-ouro="menu-positioner"
           className={sheet ? menuSheetPositionerClass : menuPositionerClass}
           sideOffset={context || point ? 0 : 4}
-          collisionPadding={collisionPadding}
-          collisionBoundary={collisionBoundary}
+          {...collision}
           anchor={anchor}
           // Placed fixed from its first frame, as every floating layer is (see floatingPositionMethod): placed absolutely, a
           // popup's first frame could be drawn offset by where the portal layer sits on the page, then corrected a frame later.
@@ -633,7 +629,7 @@ export function Menu(props: MenuProps): JSX.Element {
     asChild,
     options,
     collisionBoundary,
-    collisionPadding,
+    collisionPadding = 8,
   } = props as MenuBaseProps &
     MenuPlacementProps & {
       trigger?: ReactElement;
@@ -708,6 +704,7 @@ export function Menu(props: MenuProps): JSX.Element {
         "menu"
       : "auto",
   );
+  const collision = { collisionBoundary, collisionPadding };
   const body = items !== undefined ? renderEntries(items) : children;
   // Focus that moves anywhere else closes a dropdown (a menubar's menus are the bar's). Left open, Base UI keeps its
   // focus guards beside the trigger, and the one before it, met by a forward Tab, sends focus back to what Tab was
@@ -774,8 +771,7 @@ export function Menu(props: MenuProps): JSX.Element {
           point={point !== undefined}
           label={ariaLabel}
           finalFocus={finalFocus}
-          collisionBoundary={collisionBoundary}
-          collisionPadding={collisionPadding}
+          collision={collision}
         >
           {body}
         </MenuSurface>
@@ -825,8 +821,7 @@ export function Menu(props: MenuProps): JSX.Element {
         className={className}
         closeLabel={closeLabel}
         finalFocus={backToTrigger}
-        collisionBoundary={collisionBoundary}
-        collisionPadding={collisionPadding}
+        collision={collision}
       >
         {body}
       </MenuSurface>
