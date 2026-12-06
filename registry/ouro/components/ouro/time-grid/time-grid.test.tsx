@@ -1220,6 +1220,25 @@ describe("TimeGrid", () => {
     expect(Math.abs(box.height - Math.round(box.height))).toBeLessThan(0.01);
   });
 
+  it("keeps back-to-back events flush, and an end on its hour line, when the hour is drawn at a fractional height", async () => {
+    await render({
+      view: "day",
+      style: { height: 2917 },
+      events: [
+        { id: "a", title: "First slot", start: at(12, "09:00"), end: at(12, "09:30") },
+        { id: "b", title: "Second slot", start: at(12, "09:30"), end: at(12, "10:00") },
+        { id: "c", title: "Third slot", start: at(12, "10:00"), end: at(12, "10:30") },
+      ],
+    });
+    // Each piece stops a gap short of its end, so the gap is the same between every pair.
+    const gap = 2;
+    const box = (title: string) => titled(title).parentElement!.getBoundingClientRect();
+    expect(Math.abs(box("First slot").bottom + gap - box("Second slot").top)).toBeLessThan(0.01);
+    expect(Math.abs(box("Second slot").bottom + gap - box("Third slot").top)).toBeLessThan(0.01);
+    const line = [...document.querySelectorAll<HTMLElement>("[data-slot='time-grid-line']")].find((el) => el.style.top.includes("* 10.5)"))!;
+    expect(Math.abs(box("Third slot").bottom + gap - line.getBoundingClientRect().top)).toBeLessThan(0.01);
+  });
+
   it("keeps an event's lines in step as a tall grid shrinks and its minimum hour changes", async () => {
     const half = { id: "half", title: "Standup", start: at(12, "09:30"), end: at(12, "10:00") };
     const { rerender } = await render({ view: "day", style: { height: 2200 }, hourHeight: 3, events: [half] });

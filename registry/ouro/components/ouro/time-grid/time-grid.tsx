@@ -449,7 +449,11 @@ const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid bor
 // Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
 const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
-const eventHeight = (minutes: number) => `max(calc(${minutesTall(minutes)} * 0.5), calc(${minutesTall(minutes)} - var(--spacing, 0.25rem) * 0.5))`;
+// The height runs between two rounded edges, so events that meet stay flush and an end lands on its hour line.
+const eventHeight = (top: number, bottom: number) => {
+  const tall = `(${minutesTall(bottom)} - ${minutesTall(top)})`;
+  return `max(calc(${tall} * 0.5), calc(${tall} - var(--spacing, 0.25rem) * 0.5))`;
+};
 
 /**
  * A day, work week or week of hours, with events placed by their times: the calendar grid of
@@ -1137,7 +1141,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       const width = `min(max(${(placed.span * share) / 100} * ${wholeQ}, ${overlapMinWidth}), ${wholeQ} - ${unit} * ${placed.column})`;
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
-      const height = eventHeight(placed.bottom - placed.top);
+      const height = eventHeight(placed.top, placed.bottom);
       return (
         <li
           key={placed.key}
@@ -1169,7 +1173,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const key = stack[0]!.key;
     const top = Math.min(...stack.map((placed) => placed.top));
     const bottom = Math.max(...stack.map((placed) => placed.bottom));
-    const height = eventHeight(bottom - top);
+    const height = eventHeight(top, bottom);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
@@ -1223,7 +1227,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const key = folded[0]!.key;
     const top = Math.min(...folded.map((placed) => placed.top));
     const bottom = Math.max(...folded.map((placed) => placed.bottom));
-    const height = eventHeight(bottom - top);
+    const height = eventHeight(top, bottom);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
