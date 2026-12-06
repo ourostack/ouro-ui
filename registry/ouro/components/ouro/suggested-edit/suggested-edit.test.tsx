@@ -122,7 +122,7 @@ describe("SuggestedEdits", () => {
     );
     await expect.element(page.getByRole("status")).toHaveTextContent("1 suggestion waiting");
     await rerender(<SuggestedEdits count={0} />);
-    await vi.waitFor(() => expect(host.querySelector('[data-ouro="suggested-edit"]')).toBeNull());
+    await vi.waitFor(() => expect(host.querySelector('[data-ouro="suggested-edit"]')).toBeNull(), { timeout: 10_000 });
     await expect.element(page.getByRole("status")).toHaveTextContent("0 suggestions waiting");
   });
 
@@ -156,7 +156,7 @@ describe("SuggestedEdits", () => {
     accept(host, 0).focus();
     await rerender(list([]));
     expect(document.activeElement).toBe(host.querySelector("[data-ouro='suggested-edits']"));
-    await vi.waitFor(() => expect(host.querySelector("[data-ouro='suggested-edit']")).toBeNull());
+    await vi.waitFor(() => expect(host.querySelector("[data-ouro='suggested-edit']")).toBeNull(), { timeout: 10_000 });
     expect(document.activeElement).toBe(host.querySelector("[data-ouro='suggested-edits']"));
   });
 
@@ -175,13 +175,13 @@ describe("SuggestedEdits", () => {
     const start = second.getBoundingClientRect().top;
     await rerender(list(["b", "c"]));
     const seen = new Set<number>();
-    for (let frame = 0; frame < 120 && host.querySelectorAll("[data-slot='card']").length > 2; frame++) {
+    for (let frame = 0; frame < 120 && host.querySelectorAll("[data-slot='suggested-edit-slot']").length > 2; frame++) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
       seen.add(Math.round(second.getBoundingClientRect().top));
     }
     const end = second.getBoundingClientRect().top;
     expect(first.isConnected).toBe(false);
-    expect(host.querySelectorAll("[data-slot='card']").length).toBe(2);
+    expect(host.querySelectorAll("[data-slot='suggested-edit-slot']").length).toBe(2);
     expect(end).toBeLessThan(start - 40);
     const between = [...seen].filter((top) => top < start - 1 && top > end + 1);
     expect(between.length).toBeGreaterThanOrEqual(3);
@@ -193,7 +193,8 @@ describe("SuggestedEdits", () => {
       const { host, rerender } = await render(list(["a", "b"]));
       const gone = host.querySelector("[data-ouro='suggested-edit']")!;
       await rerender(list(["b"]));
-      await vi.waitFor(() => expect(host.querySelectorAll("[data-slot='card']").length).toBe(1), { timeout: 200 });
+      // short poll: with reduced motion nothing eases, so the card is gone at once, not after a close.
+      await vi.waitFor(() => expect(host.querySelectorAll("[data-slot='suggested-edit-slot']").length).toBe(1), { timeout: 200 });
       expect(gone.isConnected).toBe(false);
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });

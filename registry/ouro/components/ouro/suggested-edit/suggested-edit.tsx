@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type JSX, type Key, type ReactElement, type ReactNode, type Ref } from "react";
+import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type Key, type ReactElement, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 
@@ -34,12 +34,12 @@ export function SuggestionMark(props: SuggestionMarkProps): JSX.Element {
   const { old, text, by, className, ...rest } = props;
   const said = old && text ? `${by} suggests replacing "${old}" with "${text}"` : text ? `${by} suggests adding "${text}"` : `${by} suggests removing "${old ?? ""}"`;
   return (
-    <span {...rest} data-ouro="suggestion-mark" className={cn("rounded-ouro-sm bg-muted/60 px-0.5", className)}>
-      <span className="sr-only">{said}</span>
-      <span aria-hidden="true">
-        {old ? <del className="text-[color-mix(in_oklab,var(--destructive)_55%,var(--foreground))] decoration-2">{old}</del> : null}
+    <span data-slot="suggested-edit-mark" {...rest} data-ouro="suggestion-mark" className={cn("rounded-ouro-sm bg-muted/60 px-0.5", className)}>
+      <span data-slot="suggested-edit-said" className="sr-only">{said}</span>
+      <span data-slot="suggested-edit-change" aria-hidden="true">
+        {old ? <del data-slot="suggested-edit-old" className="text-[color-mix(in_oklab,var(--destructive)_55%,var(--foreground))] decoration-2">{old}</del> : null}
         {old && text ? " " : null}
-        {text ? <ins className="text-[color-mix(in_oklab,var(--success)_55%,var(--foreground))] underline decoration-2 underline-offset-2">{text}</ins> : null}
+        {text ? <ins data-slot="suggested-edit-new" className="text-[color-mix(in_oklab,var(--success)_55%,var(--foreground))] underline decoration-2 underline-offset-2">{text}</ins> : null}
       </span>
     </span>
   );
@@ -109,6 +109,7 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
   const reasonId = useId();
   return (
     <div
+      data-slot="suggested-edit"
       {...rest}
       data-ouro="suggested-edit"
       data-state={stale ? "stale" : "open"}
@@ -182,28 +183,27 @@ const waiting = (count: number) => `${count} ${count === 1 ? "suggestion" : "sug
 export function SuggestedEdits(props: SuggestedEditsProps): JSX.Element {
   const { count, countLabel = waiting, children, className, ...rest } = props;
   const sectionRef = useRef<HTMLElement>(null);
-  const current = Children.toArray(children).filter(isValidElement);
-  const latest = useRef<ReactElement[]>(current);
+  const current = useMemo(() => Children.toArray(children).filter(isValidElement), [children]);
+  const keys = useMemo(() => new Set(current.map((card) => card.key)), [current]);
+  const [seen, setSeen] = useState<ReactElement[]>(current);
   const [leaving, setLeaving] = useState<Leaving[]>([]);
   // A card the parent dropped stays, as it was, until its height has eased closed.
-  const keys = new Set(current.map((card) => card.key));
-  const dropped = latest.current.filter((card) => !keys.has(card.key) && !leaving.some((gone) => gone.card.key === card.key));
-  const stillHere = leaving.filter((gone) => !keys.has(gone.card.key));
-  if (dropped.length > 0 || stillHere.length !== leaving.length) {
-    const was = latest.current;
-    const added = dropped.map((card) => ({ card, after: was[was.indexOf(card) - 1]?.key ?? null }));
-    setLeaving([...stillHere, ...added]);
+  if (seen !== current) {
+    const dropped = seen.filter((card) => !keys.has(card.key) && !leaving.some((gone) => gone.card.key === card.key));
+    const stillHere = leaving.filter((gone) => !keys.has(gone.card.key));
+    if (dropped.length > 0 || stillHere.length !== leaving.length) {
+      const added = dropped.map((card) => ({ card, after: seen[seen.indexOf(card) - 1]?.key ?? null }));
+      setLeaving([...stillHere, ...added]);
+    }
+    setSeen(current);
   }
   const shown = showing(current, leaving);
-  useLayoutEffect(() => {
-    latest.current = current;
-  });
   // Focus left inside a card that is going moves to the next card's decision, the previous card's, or the list.
   useLayoutEffect(() => {
     const section = sectionRef.current;
     const focused = document.activeElement;
     if (!section || !focused) return;
-    const cards = [...section.querySelectorAll<HTMLElement>(":scope > [data-slot='card']")];
+    const cards = [...section.querySelectorAll<HTMLElement>(":scope > [data-slot='suggested-edit-slot']")];
     const at = cards.findIndex((card) => card.contains(focused) && card.hasAttribute("data-leaving"));
     if (at < 0) return;
     const live = (card: HTMLElement) => !card.hasAttribute("data-leaving");
@@ -214,6 +214,7 @@ export function SuggestedEdits(props: SuggestedEditsProps): JSX.Element {
   const none = count <= 0 && shown.length === 0;
   return (
     <section
+      data-slot="suggested-edits"
       {...rest}
       ref={sectionRef}
       tabIndex={-1}
@@ -239,7 +240,7 @@ interface Leaving {
   after: Key | null;
 }
 
-/** The cards in order, with each dropped card back in below the card it followed. */
+/** The cards in order, with a dropped card back in below the card it followed. */
 function showing(current: ReactElement[], leaving: Leaving[]): { card: ReactElement; gone: boolean }[] {
   const out = current.map((card) => ({ card, gone: false }));
   for (const one of leaving) {
@@ -277,7 +278,7 @@ function CardSlot({ gone, onGone, children }: { gone: boolean; onGone: () => voi
   return (
     <div
       ref={ref}
-      data-slot="card"
+      data-slot="suggested-edit-slot"
       data-leaving={gone ? "" : undefined}
       inert={gone}
       aria-hidden={gone ? true : undefined}
@@ -286,8 +287,8 @@ function CardSlot({ gone, onGone, children }: { gone: boolean; onGone: () => voi
         "data-leaving:grid-rows-[0fr] data-leaving:opacity-0 motion-reduce:transition-none"
       }
     >
-      <div className="min-h-0 overflow-hidden">
-        <div className="pt-2">{children}</div>
+      <div data-slot="suggested-edit-clip" className="min-h-0 overflow-hidden">
+        <div data-slot="suggested-edit-body" className="pt-2">{children}</div>
       </div>
     </div>
   );
