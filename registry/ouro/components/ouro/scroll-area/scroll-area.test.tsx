@@ -142,7 +142,6 @@ describe("ScrollArea", () => {
         {wide}
       </ScrollArea>,
     );
-    expect(getComputedStyle(viewport).maskImage).toBe("none");
     await expect.poll(() => viewport.tabIndex).toBe(0);
     const ring = area.querySelector<HTMLElement>("[data-scroll-focus-ring]")!;
     expect(getComputedStyle(ring).outlineStyle).toBe("none");
@@ -244,6 +243,72 @@ describe("ScrollArea", () => {
     expect(fits.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("0px");
   });
 
+  it("fades the edge that hides content sideways, until scrolled to the end, with no ring and no overlay", async () => {
+    const { area, viewport } = await render(<ScrollArea orientation="horizontal" label="Tags" className="w-60">{wide}</ScrollArea>);
+    const hidden = () => viewport.scrollWidth - viewport.clientWidth;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(true);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe(`${hidden()}px`);
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-left")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("32px");
+    expect(getComputedStyle(viewport).maskImage).not.toBe("none");
+    viewport.scrollLeft = 10;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-left")).toBe("10px");
+    viewport.scrollLeft = hidden();
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-left")).toBe("32px");
+    // Nothing lies over the content, and the keyboard still scrolls it.
+    expect(getComputedStyle(area.querySelector("[data-scroll-focus-ring]")!).outlineStyle).toBe("none");
+    viewport.scrollLeft = 0;
+    viewport.focus();
+    if (server.browser === "chromium") {
+      await userEvent.keyboard("{ArrowRight}");
+      await expect.poll(() => viewport.scrollLeft).toBeGreaterThan(0);
+    }
+    const { viewport: fits } = await render(<ScrollArea orientation="horizontal"><div style={{ width: 20 }} /></ScrollArea>);
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(getComputedStyle(fits).maskImage).toBe("none");
+  });
+
+  it("treats a single pixel of sideways overflow as a fit: no fade, no marks", async () => {
+    const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div data-probe style={{ width: 1, height: 40, flex: "none" }} /></ScrollArea>);
+    const probe = viewport.querySelector<HTMLElement>("[data-probe]")!;
+    probe.style.width = `${viewport.clientWidth + 1}px`;
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(viewport.scrollWidth - viewport.clientWidth).toBe(1);
+    expect(viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+  });
+
+  it("marks no sideways overflow on an area that scrolls only up and down, however wide its content", async () => {
+    const { viewport } = await render(<ScrollArea orientation="vertical" label="Steps" className="w-60 h-20">{wide}</ScrollArea>);
+    await expect.poll(() => viewport.scrollWidth > viewport.clientWidth).toBe(true);
+    await act(async () => new Promise(requestAnimationFrame));
+    expect(getComputedStyle(viewport).overflowX).toBe("hidden");
+    expect(viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe("0px");
+    expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
+    expect(getComputedStyle(viewport).maskImage).toBe("none");
+  });
+
+  it("reads the sideways distance from the right edge in a right-to-left area", async () => {
+    const { viewport } = await render(<div dir="rtl"><ScrollArea orientation="horizontal" label="Tags" className="w-60">{wide}</ScrollArea></div>);
+    const hidden = () => viewport.scrollWidth - viewport.clientWidth;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(true);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(false);
+    viewport.scrollLeft = -10;
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-start")).toBe("10px");
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-x-end")).toBe(`${hidden() - 10}px`);
+    viewport.scrollLeft = -hidden();
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(viewport.hasAttribute("data-overflow-x-start")).toBe(true);
+  });
+
   it("is a keyboard-scrollable region named by label", async () => {
     const { area, viewport } = await render(
       <ScrollArea className="h-40" label="Method">
@@ -320,8 +385,8 @@ describe("ScrollArea", () => {
     }
     expect(reads).not.toHaveBeenCalled();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // One read: its two overflow edges.
-    expect(reads).toHaveBeenCalledTimes(2);
+    // One read: its two overflow edges, down and sideways.
+    expect(reads).toHaveBeenCalledTimes(4);
   });
 
   it("follows a disabled button turning enabled, with no resize", async () => {
