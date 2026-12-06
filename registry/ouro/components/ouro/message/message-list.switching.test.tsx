@@ -437,7 +437,7 @@ describe("MessageList switching conversations", () => {
     await list.commit(<Switcher open="mari" keyed={false} count={3} />);
     // The content is as tall as the view, no taller: nothing to keep from shrinking.
     expect(content().offsetHeight).toBe(list.scroller.clientHeight);
-    expect(mark().style.display).toBe("");
+    expect(mark().getAttribute("data-ouro-message-list-floor")).toBe("");
   });
 
   it("looks again for another conversation only when the first or newest messages change, so a change inside leaves the keys it compares with as they were", async () => {
@@ -510,10 +510,10 @@ describe("MessageList switching conversations", () => {
     const mark = () => list.host.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
     await list.commit(<Switcher open="mara" keyed={false} count={60} />);
     await settle(list.scroller);
-    expect(mark().style.display).toBe("block");
+    expect(mark().getAttribute("data-ouro-message-list-floor")).toBe("held");
     await list.commit(<Switcher open="mari" keyed={false} count={1} />);
     await settle(list.scroller);
-    expect(mark().style.display).toBe("");
+    expect(mark().getAttribute("data-ouro-message-list-floor")).toBe("");
   });
 
   it("does not read the content's height when a change at its end moves nothing and no floor is held", async () => {
