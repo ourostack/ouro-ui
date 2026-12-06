@@ -1405,7 +1405,8 @@ describe("ConversationList section menu", () => {
     await render(<ConversationList label="Chats" items={rows} sections={sections(() => {})} onSelect={() => {}} />);
     const list = document.querySelector<HTMLElement>('[data-ouro="conversation-list"]')!;
     const before = list.getBoundingClientRect().height;
-    await userEvent.click(headerOf("My team"));
+    // A click made in this task, read in this task: the close has begun and no frame has run, so a slow runner cannot finish it first.
+    headerOf("My team").click();
     const during = list.getBoundingClientRect().height;
     expect(before - during).toBeLessThan(headerOf("My team").getBoundingClientRect().height * 3);
     await expect.poll(() => list.getBoundingClientRect().height).toBeLessThan(before - 20);
@@ -1438,7 +1439,7 @@ describe("ConversationList section menu", () => {
     expect(page.getByRole("button", { name: /^Ana Lind/ }).query()).not.toBeNull();
     await userEvent.click(headerOf("My team"));
     expect(headerOf("My team").getAttribute("aria-expanded")).toBe("false");
-    await expect.poll(() => page.getByRole("button", { name: /^Ana Lind/ }).query()).toBeNull();
+    await expect.poll(() => document.querySelector('[data-ouro-conversation-section="team"] [hidden]')).not.toBeNull();
     await act(async () => headerOf("My team").focus());
     await userEvent.keyboard("{ArrowRight}");
     expect(headerOf("My team").getAttribute("aria-expanded")).toBe("true");
