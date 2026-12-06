@@ -83,7 +83,7 @@ function submitted(form: HTMLFormElement): Record<string, FormDataEntryValue> {
 
 describe("DatePicker", () => {
   it.each(["ltr", "rtl"] as const)("keeps its hovered and focused calendar button clear of the field frame (%s)", async (direction) => {
-    const { host } = await render(<DatePicker label="Delivery date" name="delivery" />);
+    const { host, input } = await render(<DatePicker label="Delivery date" name="delivery" />);
     host.setAttribute("dir", direction);
     host.style.setProperty("--ouro-gap-min", "12px");
     const frame = host.querySelector<HTMLElement>("[data-ouro-input-group]")!;
@@ -98,7 +98,9 @@ describe("DatePicker", () => {
     };
     await userEvent.hover(button);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    input.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(button);
     expect(button.matches(":focus-visible")).toBe(true);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
     const box = frame.getBoundingClientRect();

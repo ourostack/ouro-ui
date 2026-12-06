@@ -16,7 +16,7 @@ test("the browser shards skip a change to change fragments, Node script tests, e
     "changes/dialog.md",
     "AGENTS.md",
     "flows/sign-in.yml",
-    "feel/probe/probe.ts",
+    "feel/probe/README.md",
     "scripts/source-rules.test.mjs",
     "scripts/agent-usability/runs/2026-10-15/results.md",
     "site/e2e/stage.spec.ts",
@@ -35,6 +35,7 @@ test("the browser shards skip a change to change fragments, Node script tests, e
 test("the browser shards run for anything they may read, for a path nobody listed, and for an empty diff", () => {
   for (const path of [
     ".github/workflows/ci.yml",
+    "feel/probe/probe.ts",
     "scripts/ci-relevance.mjs",
     "scripts/source-rules.mjs",
     "scripts/vitest-shards.mts",
@@ -161,6 +162,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/probe/probe.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
     ),
@@ -256,6 +258,12 @@ test("a change to a CI helper, a Node script test or another workflow starts no 
   assert.equal(runs("browser", ["scripts/shard.mjs"]), true);
   assert.equal(runs("installs", ["scripts/install-test.sh"]), true);
   assert.equal(runs("browser", ["scripts/gen-docs.mts"]), true);
+});
+
+test("the Feel motion timeout script test reaches the script browser shard, not the component tiers", () => {
+  const path = "scripts/feel-motion-timeout.test.mjs";
+  assert.equal(classify(path)?.scope, "scoped");
+  for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, [path]), false, target);
 });
 
 test("Ouro Current reaches the install test and no browser, design or heavy tier", () => {
