@@ -169,3 +169,25 @@ it("leaves the element alone when disabled (the app set its own tabIndex)", asyn
   const { host } = await render(<Scroller lines={10} enabled={false} />);
   expect(scroller(host).hasAttribute("tabindex")).toBe(false);
 });
+
+it("raises no ResizeObserver loop error when a child changes inside another observer's callback", async () => {
+  const errors: string[] = [];
+  const listen = (event: ErrorEvent) => errors.push(event.message);
+  window.addEventListener("error", listen);
+  const { host } = await render(<Scroller lines={3} />);
+  await frames();
+  const box = scroller(host);
+  let grown = 0;
+  const other = new ResizeObserver(() => {
+    if (grown++ < 3) box.append(document.createElement("p"));
+  });
+  other.observe(box);
+  other.observe(box.firstElementChild!);
+  (box.firstElementChild as HTMLElement).style.height = "70px";
+  await frames();
+  await frames();
+  other.disconnect();
+  window.removeEventListener("error", listen);
+  expect(grown).toBeGreaterThan(0);
+  expect(errors.filter((message) => /ResizeObserver loop/.test(message))).toEqual([]);
+});
