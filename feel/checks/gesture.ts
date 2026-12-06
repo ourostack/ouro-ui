@@ -124,7 +124,7 @@ export function stopGestures(): void {
 }
 
 /** The page's clock while a flick's first frame is read: `requestAnimationFrame` and `performance.now`, which the check moves. */
-let held: { advance(ms: number): Promise<void>; release(): void } | null = null;
+let held: { advance(ms: number): Promise<void>; waiting(): boolean; release(): void } | null = null;
 
 /**
  * Holds the page's frame clock, so the first frame after a lift is one 60 Hz frame of the page's own time however long the
@@ -132,7 +132,7 @@ let held: { advance(ms: number): Promise<void>; release(): void } | null = null;
  * Frames the page asks for wait until `advance`, which runs them at the clock's new time, each followed by the work it
  * queued, as a browser does; `release` hands the ones left to the browser and puts the clock back.
  */
-function holdClock(): { advance(ms: number): Promise<void>; release(): void } {
+function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; release(): void } {
   const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
   let now = performance.now();
   let next = 0;
@@ -154,6 +154,7 @@ function holdClock(): { advance(ms: number): Promise<void>; release(): void } {
         await Promise.resolve();
       }
     },
+    waiting: () => waiting.size > 0,
     release() {
       if (held !== clock) return;
       held = null;
@@ -458,7 +459,9 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
       animation.currentTime = atLift.includes(animation) ? FRAME_MS : 0;
     }
     back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
-    for (const animation of fresh) animation.play();
+    // Then on to rest on the same clock, so the next drag need not wait out the settle frame by frame.
+    for (const animation of fresh) animation.finish();
+    for (let step = 0; step < 600 && clock.waiting(); step++) await clock.advance(FRAME_MS);
   } finally {
     clock.release();
   }
