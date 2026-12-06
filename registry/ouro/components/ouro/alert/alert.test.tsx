@@ -50,6 +50,8 @@ describe("Alert", () => {
     expect(alert.getAttribute("data-tone")).toBe("secondary");
     await expect.element(page.getByRole("status")).toHaveTextContent("Recipe savedIt's in your cookbook now.");
     expect(alert.querySelector("[data-ouro-alert-icon]")!.getAttribute("aria-hidden")).toBe("true");
+    // With no action, the title and description stack in the body's own column, with no text block.
+    expect(alert.querySelector("[data-slot='alert-text']")).toBeNull();
   });
 
   it.each([
