@@ -1061,6 +1061,8 @@ async function bridge(feel: OuroFeel, base: string): Promise<void> {
       if (command.type === "run") reply = { ok: true, result: JSON.parse(await feel.run(command.case)) as RunResult };
       else if (command.type === "call") {
         // A page's own function, which a measure other than the cases drives (the corner measure's page, feel/fixture/corners.tsx).
+        // The probe loads first in the head, so the page's module scripts, which define the calls, have not all run when the first command arrives, so a call waits for the page to load.
+        if (document.readyState !== "complete") await new Promise((resume) => window.addEventListener("load", resume, { once: true }));
         const call = (window as unknown as { ouroFeelCalls?: Record<string, (...args: unknown[]) => unknown> }).ouroFeelCalls?.[command.name];
         if (call === undefined) throw new Error(`Ouro Feel: this page defines no call "${command.name}".`);
         reply = { ok: true, value: await call(...command.args) };
