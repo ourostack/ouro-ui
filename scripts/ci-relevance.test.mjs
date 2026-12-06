@@ -98,6 +98,7 @@ test("Screens runs for what the site build and Ouro check read, for a path nobod
     "feel/probe/chrome/index.ts",
     "site/e2e/voyage-presets.spec.ts",
     "site/src/voyage/home.tsx",
+    "feel/probe/inspection.ts",
     "docs/Dialog.md",
     "docs/guides/testing.md",
     "scripts/gen-docs.mts",
@@ -158,6 +159,8 @@ const namedButUnread = {
     "scripts/registry.mts registry/ouro/e2e/mcp-app-host/": "the repository-only specs, which no item ships and no page shows",
     "scripts/registry.mts registry/ouro/e2e/probes/": "the repository-only probes, which no item ships and no page shows",
     "scripts/registry.mts feel/probe/probe.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
     ),
