@@ -25,7 +25,12 @@ async function gesturesOf({ id, Story, parameters }: StoryEntry): Promise<string
   for (const opener of overlayOpeners(id, host, parameters)) {
     if (!opener.trigger?.isConnected && opener.trigger !== undefined) continue;
     const trigger = opener.trigger ? `${opener.trigger.closest("[data-ouro]")?.getAttribute("data-ouro")}|${opener.trigger.getAttribute("aria-haspopup")}` : opener.name;
-    if (covered.has(trigger)) continue;
+    // A trigger a component repeats, one per row or photo (its own part, not a Button the app passed), opens the same overlay
+    // as the first of its kind.
+    const part = opener.trigger?.hasAttribute("data-ouro") === false && opener.trigger.getAttribute("data-ouro-part");
+    const repeated = part ? `${trigger}|${opener.trigger!.getAttribute("data-ouro-control")}|${part}` : null;
+    if (covered.has(trigger) || (repeated !== null && covered.has(repeated))) continue;
+    if (repeated !== null) covered.add(repeated);
     const popup = await openOverlay(opener);
     const scope = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
     const reports = await measureGestures(scope, seen);
