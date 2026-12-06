@@ -287,10 +287,10 @@ export function TabsTab(allProps: TabsTabProps): JSX.Element {
   return reason.wrapped ? <Tooltip content={reason.reason}>{tab}</Tooltip> : tab;
 }
 
-/** Part: the line that slides to the selected tab. Put it last inside `TabsList`. */
-export const TabsIndicator = memo(function TabsIndicator(props: Omit<BaseTabs.Indicator.Props, "className">): JSX.Element {
+/** Part: the line under the selected tab. It is anchored to that tab in CSS, so nothing measures while the page renders; keep it last inside `TabsList`. */
+export const TabsIndicator = memo(function TabsIndicator(): JSX.Element {
   useTabsPart("TabsIndicator", "<TabsIndicator />");
-  return <BaseTabs.Indicator data-slot="tabs-indicator" {...props} data-ouro-tabs-indicator="" className={indicatorClass} />;
+  return <span aria-hidden="true" data-slot="tabs-indicator" data-ouro-tabs-indicator="" className={indicatorClass} />;
 });
 
 /** Props for {@link TabsPanel}. */
