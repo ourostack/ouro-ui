@@ -17,6 +17,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   type SyntheticEvent,
 } from "react";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
@@ -25,7 +26,7 @@ import { emojiToken, searchCatalogue, toneOf } from "@/registry/ouro/components/
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
-import { floatingMotionClass, floatingPortalClass, floatingPositionMethod, floatingSurfaceClass } from "@/registry/ouro/lib/ouro/floating";
+import { floatingMotionClass, floatingPlacementWarnings, floatingPortalClass, floatingPositionMethod, floatingSide, floatingSurfaceClass, type FloatingSide } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
@@ -104,6 +105,21 @@ export interface AutocompleteTrigger {
 export interface AutocompleteProps {
   /** The characters that open suggestions, such as `@` for people and `:` for emoji, with their lists. */
   triggers: readonly AutocompleteTrigger[];
+  /**
+   * What the list is anchored to: the trigger's caret, the text control's box, or an element (or
+   * ref) around it, such as a composer's frame. The caret sets the horizontal alignment; the
+   * selected anchor's top and bottom set placement and collision flipping.
+   * @default "caret"
+   * @claim "The caret sets the horizontal alignment" registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx verify:fileLine(registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx, /anchors to the container edges while keeping the caret's horizontal alignment/)
+   * @claim "the selected anchor's top and bottom set placement" registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx verify:testExists(registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx::Autocomplete positioning > flips below the whole container when there is no room above it)
+   */
+  anchor?: "caret" | "field" | Element | RefObject<Element | null> | (string & { 'Use "caret", "field" or an element/ref': never }) | undefined;
+  /**
+   * The side the list opens on; it flips to the other side when there is no room.
+   * @default "bottom"
+   * @claim "it flips to the other side when there is no room" registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx verify:testExists(registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx::Autocomplete positioning > flips below the whole container when there is no room above it)
+   */
+  side?: FloatingSide | (string & { 'Use "top", "bottom", "left" or "right"': never }) | undefined;
   /**
    * The text control: one `TextArea`, `TextField`, `Composer`, `<textarea>` or `<input>`. Autocomplete
    * gives it the list's ARIA, its keys while the list is open, and its ref.
@@ -195,7 +211,7 @@ const optionClass =
  * </Autocomplete>
  */
 export function Autocomplete(props: AutocompleteProps): JSX.Element {
-  const { triggers, children, resultsLabel = defaultResultsLabel, emptyLabel = "No matches" } = props;
+  const { triggers, children, resultsLabel = defaultResultsLabel, emptyLabel = "No matches", side: sideProp = "bottom" } = props;
   // A Server Component's field can arrive as a lazy wrapper; resolve it before cloning.
   const child = serverElement(children);
   useAutocompleteChecks(props, child);
@@ -234,6 +250,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
   // A web font that loads moves the trigger without resizing the field, and only a new
   // anchor object makes Base UI place the list again.
   const { anchorAt } = state;
+  const anchorSource = isAutocompleteAnchor(props.anchor) ? props.anchor ?? "caret" : "caret";
   const [fontsLoaded, setFontsLoaded] = useState(0);
   useEffect(() => {
     if (!open) return;
@@ -243,15 +260,26 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
   const anchor = useMemo(
-    () => ({
-      getBoundingClientRect: () => caretRect(controlRef.current!, anchorAt),
-      get contextElement() {
-        return controlRef.current!;
-      },
-    }),
+    () => {
+      const element = () => {
+        if (anchorSource === "caret" || anchorSource === "field") return controlRef.current!;
+        return "current" in anchorSource ? anchorSource.current ?? controlRef.current! : anchorSource;
+      };
+      return {
+        getBoundingClientRect: () => {
+          const caret = caretRect(controlRef.current!, anchorAt);
+          if (anchorSource === "caret") return caret;
+          const bounds = element().getBoundingClientRect();
+          return new DOMRect(caret.left, bounds.top, caret.width, bounds.height);
+        },
+        get contextElement() {
+          return element();
+        },
+      };
+    },
     // A font load changes no value the anchor reads; it makes a new object, which Base UI places again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [anchorAt, fontsLoaded],
+    [anchorAt, anchorSource, fontsLoaded],
   );
 
   return (
@@ -273,6 +301,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         items={items}
         current={current}
         anchor={anchor}
+        side={floatingSide(sideProp, "bottom")}
         onHover={state.setActive}
         onPick={(item) => pick(item, controlRef.current!)}
       />
@@ -320,10 +349,23 @@ function triggerWarnings(triggers: readonly AutocompleteTrigger[]): DevWarning[]
 function hintWarnings(props: AutocompleteProps): DevWarning[] {
   const { trigger: triggerHint, suggestions, onSelect } = props;
   return [
+    !isAutocompleteAnchor(props.anchor) && ['anchor is not "caret", "field" or an element/ref', '<Autocomplete anchor="caret">'],
+    ...floatingPlacementWarnings("<Autocomplete", props.side, "bottom", undefined, undefined),
     triggerHint !== undefined && ["trigger is not a prop; Autocomplete takes a list", '<Autocomplete triggers={[{ char: "@", label: "People", items }]}>'],
     suggestions !== undefined && ["suggestions is not a prop; a trigger's items holds them", '{ char: "@", label: "People", items: (query) => […] }'],
     onSelect !== undefined && ["onSelect is not a prop; a trigger takes onPick", '{ char: "@", label: "People", items, onPick: (item) => … }'],
   ];
+}
+
+function isAutocompleteAnchor(value: unknown): value is "caret" | "field" | Element | RefObject<Element | null> | undefined {
+  return (
+    value === undefined ||
+    value === "caret" ||
+    value === "field" ||
+    (typeof value === "object" &&
+      value !== null &&
+      ("current" in value || typeof (value as Element).getBoundingClientRect === "function"))
+  );
 }
 
 /** A suggestion's text where it was inserted: its trigger's position and what follows the trigger. */
@@ -482,18 +524,19 @@ interface SuggestionListProps {
   items: readonly AutocompleteItem[];
   current: number;
   anchor: { getBoundingClientRect: () => DOMRect; contextElement: Element };
+  side: FloatingSide;
   onHover: (index: number) => void;
   onPick: (item: AutocompleteItem) => void;
 }
 
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
-function SuggestionList({ open, emptyLabel, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
+function SuggestionList({ open, emptyLabel, listId, label, query, items, current, anchor, side, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
   return (
     <BasePopover.Root open={open}>
       <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
-          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side="bottom" align="start" sideOffset={4} collisionPadding={8} data-ouro="autocomplete-positioner">
+          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side={side} align="start" sideOffset={4} collisionPadding={8} data-ouro="autocomplete-positioner">
             <BasePopover.Popup initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
               {emptyLabel !== undefined && (
                 <div role="option" aria-disabled="true" aria-selected="false" data-slot="autocomplete-empty" className={cn(optionClass, "text-muted-foreground")}>
