@@ -362,7 +362,8 @@ describe("Item with href", () => {
       </div>,
     );
     const link = item.querySelector<HTMLAnchorElement>("a")!;
-    await act(async () => link.focus({ focusVisible: true } as FocusOptions));
+    await pressTab();
+    expect(document.activeElement).toBe(link);
     const style = getComputedStyle(item);
     expect(style.outlineStyle).toBe("solid");
     const edge = parseFloat(style.outlineWidth);
