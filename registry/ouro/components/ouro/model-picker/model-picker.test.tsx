@@ -7,6 +7,7 @@ import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/re
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
+import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
 
 const roots: Root[] = [];
@@ -52,9 +53,13 @@ const models: ModelPickerModels = [
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open]');
 const option = (name: string | RegExp) => page.getByRole("option", { name });
 
+/**
+ * Opens a list and waits until it has stopped scaling in, so a click lands on a row at rest. Playwright
+ * retries a click on a row that is still moving, waiting longer each time.
+ */
 async function open(trigger: HTMLElement) {
   await userEvent.click(trigger);
-  await expect.poll(() => popup()).not.toBeNull();
+  await settled(popup);
 }
 
 async function closed() {
