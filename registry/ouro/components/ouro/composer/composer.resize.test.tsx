@@ -294,6 +294,24 @@ describe("Composer resizable edge", () => {
     await expect.poll(() => wholeLines(view.textarea)).toBeCloseTo(3, 1);
   });
 
+  it("drops the drag highlight at once when a drag ends with the pointer off the edge, and fades again after the pointer re-enters", async () => {
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={6} onSend={() => {}} />);
+    const lineEl = view.edge.querySelector<HTMLElement>('[data-ouro-part="resize-line"]')!;
+    view.edge.setAttribute("data-dragging", "");
+    await expect.poll(() => getComputedStyle(lineEl).opacity).toBe("1");
+    view.edge.removeAttribute("data-dragging");
+    const rect = view.edge.getBoundingClientRect();
+    await act(async () => {
+      view.edge.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 7, clientX: rect.left + 4, clientY: rect.bottom + 40 }));
+    });
+    expect(getComputedStyle(lineEl).opacity).toBe("0");
+    expect(view.edge.hasAttribute("data-released")).toBe(true);
+    await act(async () => {
+      view.edge.dispatchEvent(new PointerEvent("pointerenter", { pointerId: 7 }));
+    });
+    expect(view.edge.hasAttribute("data-released")).toBe(false);
+  });
+
   it("fades its line in on a drag with opacity only, at rest and with reduced motion", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={6} onSend={() => {}} />);
     const fast = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast"));
