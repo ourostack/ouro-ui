@@ -90,7 +90,7 @@ afterEach(async () => {
 
 describe("Chart", () => {
   it("draws the plot and what follows it on whole device pixels at a width whose 16:9 height is fractional", async () => {
-    const { chart } = await render(<Chart title="Cooked" data={rows} categoryKey="month" series={[{ key: "cooked" }]} />, 601);
+    const { chart } = await render(<Chart title="Cooked" data={rows} categoryKey="month" config={config} />, 601);
     const plot = chart.querySelector<HTMLElement>("[data-ouro-chart-plot]")!;
     const next = plot.nextElementSibling!;
     const whole = (value: number) => Math.abs(value * devicePixelRatio - Math.round(value * devicePixelRatio));
