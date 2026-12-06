@@ -127,8 +127,16 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const element = panel.current!;
     const row = element.parentElement!;
     const at = boxRef.current;
-    if (!at || reduced()) return;
     const timing = { duration, ease };
+    if (reduced()) {
+      // Under reduced motion a panel that shows fades in, with no travel.
+      if (!hidden && wasHidden.current) {
+        const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: timingOf(element, timing).duration, easing: "linear" });
+        return () => fade.cancel();
+      }
+      return;
+    }
+    if (!at) return;
     if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The group lays the others out in the same commit that drops the slide, so no frame shows the panel back in place.
         setLeaving(false);
