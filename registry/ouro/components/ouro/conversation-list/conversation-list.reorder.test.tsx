@@ -123,10 +123,11 @@ describe("ConversationList section reorder", () => {
     // A frame on, as the page first paints after the drop: drawn near where it was let go, now in its new place in the list,
     // and on its way there.
     await new Promise((done) => requestAnimationFrame(done));
-    const lift = Number(/^translateY\((-?[\d.]+)px\)$/.exec(moved.style.transform)?.[1]);
+    const lift = new DOMMatrixReadOnly(getComputedStyle(moved).transform).m42;
     const place = moved.getBoundingClientRect().top - lift;
-    expect(lift).toBeGreaterThan((letGo - place) / 2);
-    expect(lift).toBeLessThanOrEqual(letGo - place + 0.5);
+    const drawn = `drawn ${lift}px from its place (${moved.style.transform}), settling: ${moved.hasAttribute("data-ouro-settling")}`;
+    expect(lift, drawn).toBeGreaterThan((letGo - place) / 2);
+    expect(lift, drawn).toBeLessThanOrEqual(letGo - place + 0.5);
     expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
     await expect.poll(() => [moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
   });
