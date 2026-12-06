@@ -37,7 +37,7 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Look for layout that is unstable after first paint or an interaction
         continue-on-error: true
-        run: node feel/stability.mts --all --shard ${{ matrix.shard }}/6 --out .tmp/feel/stability
+        run: node feel/stability.mts --all --story message-list --story time-grid --story conversation-list --shard ${{ matrix.shard }}/6 --out .tmp/feel/stability
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
