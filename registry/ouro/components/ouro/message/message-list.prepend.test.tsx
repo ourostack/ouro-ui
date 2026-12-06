@@ -66,22 +66,54 @@ const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 };
 
+// A diagnostic-only probe for ourostack/ouro-ui#5247's Headroom regression (#3892 against its
+// budget): logs the scroll position over time around a big prepend, so the two sides of a bisect
+// can be compared in CI without guessing at the mechanism. Never on by default; OURO_HOLD_PROBE=1
+// turns it on for one run, and it changes no test's pass/fail outcome.
+const HOLD_PROBE = process.env["OURO_HOLD_PROBE"] === "1";
+let probeLog: Array<{ t: number; type: string; detail: string }> = [];
+const probeStart = () => void (probeLog = []);
+const probeMark = (type: string, detail: string) => void (HOLD_PROBE && probeLog.push({ t: performance.now(), type, detail }));
+const probeWatch = (scroller: HTMLElement) => {
+  if (!HOLD_PROBE) return () => {};
+  const onScroll = () => probeMark("scroll", String(scroller.scrollTop));
+  scroller.addEventListener("scroll", onScroll);
+  return () => scroller.removeEventListener("scroll", onScroll);
+};
+const probeDump = (label: string) => {
+  if (!HOLD_PROBE) return;
+  const first = probeLog[0]?.t ?? 0;
+  // eslint-disable-next-line no-console -- the probe's whole point is a CI-readable log.
+  console.log(
+    `HOLD_PROBE ${label} browser=${server.browser} entries=${probeLog.length}\n` +
+      probeLog.map((entry) => `  +${(entry.t - first).toFixed(1)}ms ${entry.type} ${entry.detail}`).join("\n"),
+  );
+};
+
 /** Waits until the scroll position reads the same across two frames, and no message springs. */
 async function settle(scroller: HTMLElement) {
   let last = -1;
+  let polls = 0;
+  const settleStart = performance.now();
   await expect.poll(async () => {
     await frames(1);
     const same = scroller.scrollTop === last;
     last = scroller.scrollTop;
+    polls++;
     return same;
   }).toBe(true);
+  probeMark("settle-stable", `scrollTop=${last} polls=${polls} elapsed=${(performance.now() - settleStart).toFixed(1)}ms`);
+  const springStart = performance.now();
   await expect.poll(() => scroller.querySelector("[data-ouro-settling]")).toBeNull();
+  probeMark("settle-no-springs", `elapsed=${(performance.now() - springStart).toFixed(1)}ms`);
 }
 
 /** Waits until the list has settled and the wheel has rested, so nothing it carries is still drawn by a translate. */
 async function settleCarry(scroller: HTMLElement) {
   await settle(scroller);
+  const carryStart = performance.now();
   await expect.poll(() => scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!.style.translate).toBe("");
+  probeMark("settle-carry-translate", `elapsed=${(performance.now() - carryStart).toFixed(1)}ms`);
   await settle(scroller);
 }
 
@@ -480,8 +512,14 @@ describe("MessageList prepending older history", () => {
       const reading = firstVisible(scroller);
       // The page goes in above the reader, the last there is.
       older = 120;
+      probeStart();
+      const unwatch = probeWatch(scroller);
+      const prependStart = performance.now();
       await draw(false);
       await settleCarry(scroller);
+      probeMark("done", `total=${(performance.now() - prependStart).toFixed(1)}ms`);
+      probeDump(`#3892 rested=${rested}`);
+      unwatch();
       // The premise: the older page went in above the reader.
       expect(scroller.scrollTop).toBeGreaterThan(0);
       expect(Math.abs(reading.message.getBoundingClientRect().top - reading.top)).toBeLessThanOrEqual(ROUNDING);
