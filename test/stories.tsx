@@ -343,6 +343,9 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     // The click lands at a point measured now: a late font or layout shift would move the trigger from under it,
     // and the press would open nothing. Press only once the box has held still across two frames.
     await document.fonts.ready;
+    // Centered first, so the press never has the browser scroll it: the scroll it makes to reach a trigger can leave it under a
+    // sticky header (TimeGrid's day header), where the press waits for a hit it never gets.
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     let last = "";
     await vi.waitFor(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
