@@ -6,7 +6,9 @@ import { test } from "node:test";
 import { webkit } from "playwright";
 import { judge, readKnown, storiesToMeasure, totals, writeKnown } from "../feel/corners-known.mts";
 import { gaps } from "../feel/gaps.mts";
+import { buildAll, work } from "../feel/engines.mts";
 import { stateCss } from "../feel/fixture/states.ts";
+import { serveWithProbe } from "../feel/service.mts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
 import { scratchDir } from "./scratch.mjs";
 
@@ -58,6 +60,26 @@ test("Ouro Feel's corner page forces the squircle fallback as an engine without 
   const css = fallbackCss("@supports (corner-shape: squircle){.a{x:1}}@supports not (corner-shape:squircle){.a{y:1}}");
   assert.match(css, /@supports \(ouro-native-corner-shape: squircle\)\{\.a\{x:1\}\}@supports not \(ouro-native-corner-shape: squircle\)/);
   assert.match(css, /corner-shape: round !important/);
+});
+
+test("Ouro Feel's synthetic focus pictures the keyboard outline in both corner modes", { timeout: 300_000 }, async () => {
+  const probe = await buildAll();
+  const service = await serveWithProbe(join(work, "page"), probe);
+  const browser = await webkit.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${service.url}corners.html`);
+    await page.waitForFunction(() => globalThis.ouroFeelCalls);
+    await page.evaluate(() => globalThis.ouroFeelCalls.mount("button/Playground"));
+    for (const mode of ["own", "fallback"]) {
+      await page.evaluate((mode) => globalThis.ouroFeelCalls.set("focus", "light", mode), mode);
+      const outline = await page.locator('[data-ouro-control="button"]').first().evaluate((element) => globalThis.getComputedStyle(element).outlineStyle);
+      assert.equal(outline, "solid", mode);
+    }
+  } finally {
+    await browser.close();
+    service.close();
+  }
 });
 
 test("Ouro Feel's corner measure sees no difference between two pictures of the same corners, so every difference it reports is paint", { timeout: 300_000 }, async () => {

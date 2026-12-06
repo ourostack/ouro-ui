@@ -1,0 +1,1 @@
+- Fixed: TimeGrid snaps event edges and hour lines to whole pixels, so they sit on the device pixel grid however tall the hour is drawn.
