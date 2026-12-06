@@ -1580,6 +1580,34 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("brings in a panel to the place the other leaves when that place is not the row's start", async () => {
+    const swap = (second: boolean) => (
+      <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "0 0 0 37px" }}>
+        <Resizable>
+          <ResizablePanel label="Nav" defaultSize={12}>
+            Nav
+          </ResizablePanel>
+          <ResizablePanel label="List" defaultSize={30} hidden={second}>
+            List
+          </ResizablePanel>
+          <ResizablePanel label="Stage" hidden={!second}>
+            Stage
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(swap(false));
+    await settle();
+    const [, list, stage] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    const leaves = list.offsetLeft;
+    expect(leaves).toBeGreaterThan(20);
+    await screen.rerender(swap(true));
+    const [, to] = slideOf(stage);
+    expect(to).toBeCloseTo(leaves - stage.offsetLeft, 0);
+    await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
+    await screen.unmount();
+  });
+
   it("hides at once a panel that was not measured, was yielded, or started hidden", async () => {
     // Hidden before the group has reported anything: an observer that never reports makes that so on every run, where a real one
     // reports on its own schedule and a panel it had measured by then would slide out instead.
