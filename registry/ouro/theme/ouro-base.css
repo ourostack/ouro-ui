@@ -217,6 +217,7 @@
   --ouro-duration-draw: 240ms; /* a stroke drawn along its path: the checkbox tick, a checklist strike */
   --ouro-duration-slow: 300ms; /* dialogs, backdrops */
   --ouro-duration-sheet: 500ms; /* sheets only */
+  --ouro-duration-reading: 1000ms; /* a mark that fades while the eye finds it: a message's arrival tint */
   --ouro-duration-column: 200ms; /* a column sliding in from an edge: a left or right sheet, a pane, a drawer */
   --ouro-ease-column: cubic-bezier(0.1, 0.9, 0.2, 1);
   /* A dialog's enter and exit, popup and backdrop (also Command and Lightbox): an app sets these on :root. */
@@ -396,31 +397,34 @@
 }
 
 /* A message's arrival mark: the message an app brings the reader to (a jump, a search, an opened item) takes data-arrived="on", then data-arrived="off" or no mark. Only its bubble is tinted, the brand's tint or the warning's when it @mentions the reader, then fades. The tint alone, never an outline or edge: a mark that fades is still no ring. It is a layer over the bubble, so its colour changes and nothing moves. A message with no bubble (pictures or files alone) tints its body instead. */
-[data-arrived] {
-  --arrived-tint: color-mix(in oklab, var(--primary) 14%, transparent);
-}
-[data-arrived]:has([data-mention][data-self="true"]) {
-  --arrived-tint: color-mix(in oklab, var(--warning) 20%, transparent);
-}
-[data-arrived] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden])))) {
-  position: relative;
-}
-[data-arrived] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background-color: transparent;
-  transition: background-color 1s ease-out;
-}
-[data-arrived="on"] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
-  background-color: var(--arrived-tint);
-  transition: none;
-}
-@media (forced-colors: active) {
+@layer base {
+  [data-arrived] {
+    --arrived-tint: color-mix(in oklab, var(--primary) 14%, transparent);
+  }
+  [data-arrived]:has([data-mention][data-self="true"]) {
+    --arrived-tint: color-mix(in oklab, var(--warning) 20%, transparent);
+  }
+  [data-arrived] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden])))) {
+    position: relative;
+  }
+  [data-arrived] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    pointer-events: none;
+    background-color: transparent;
+    transition: background-color var(--ouro-duration-reading) var(--ouro-ease-out);
+  }
   [data-arrived="on"] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
-    background-color: Mark;
+    background-color: var(--arrived-tint);
+    transition: none;
+  }
+  @media (forced-colors: active) {
+    [data-arrived="on"] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
+      background-color: Mark;
+    }
   }
 }
 
