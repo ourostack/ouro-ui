@@ -159,6 +159,15 @@ describe("Composer rich Tab", () => {
     expect(document.activeElement).toBe(before);
   });
 
+  it("adds no tab in code for a key other than Tab, Option held or not", async () => {
+    const { editor } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\nzz\n```" }));
+    editor.focus();
+    await expect.poll(() => editor.querySelector("code")?.textContent).toBe("zz");
+    await userEvent.keyboard("{End}{ArrowLeft}{Alt>}{ArrowLeft}{/Alt}");
+    expect(editor.querySelector("code")!.textContent).toBe("zz");
+    expect(inEditor(editor)).toBe(true);
+  });
+
   it("takes off a tab on a line below other lines of the Markdown's code", async () => {
     const seen: string[] = [];
     const { editor } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\nx\ny\n\tz\n```", onValueChange: (value: string) => seen.push(value) }));
