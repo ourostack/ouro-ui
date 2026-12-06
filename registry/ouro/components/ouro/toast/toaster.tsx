@@ -1,4 +1,5 @@
 "use client";
+// probe: throwaway, no-op comment to reproduce Feel corners (3x) on main via a PR touching a measured file (see ouro-ui#5247 investigation)
 
 import { Toast } from "@base-ui/react/toast";
 import type { BaseUIEvent } from "@base-ui/react/types";
