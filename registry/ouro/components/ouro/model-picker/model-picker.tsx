@@ -114,18 +114,21 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
   // Stryker disable next-line BooleanLiteral: the button takes focus, which sets this, before its list can open or close.
   const fromText = useRef(false);
   const root = useRef<HTMLSpanElement>(null);
-  const returnTo = useMemo<ReturnTo>(() => {
-    // Stryker disable next-line OptionalChaining: the root is mounted before a focus or a close calls this.
-    const text = () => root.current?.closest('[data-ouro="composer"]')?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]") ?? null;
-    return {
-      // Where focus came from as the button took it, by a press or a key. Outside a Composer there is no text, so it is the button.
-      onFocus: (related) => {
-        fromText.current = related === text();
-      },
-      finalFocus: () => (fromText.current ? (text() ?? true) : true),
-    };
+  const returnTo = useMemo<ReturnTo>(
+    () => {
+      // Stryker disable next-line OptionalChaining: the root is mounted before a focus or a close calls this.
+      const text = () => root.current?.closest('[data-ouro="composer"]')?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]") ?? null;
+      return {
+        // Where focus came from as the button took it, by a press or a key. Outside a Composer there is no text, so it is the button.
+        onFocus: (related) => {
+          fromText.current = related === text();
+        },
+        finalFocus: () => (fromText.current ? (text() ?? true) : true),
+      };
+    },
     // Stryker disable next-line ArrayDeclaration: the handlers read refs, so no value ever needs them remade.
-  }, []);
+    [],
+  );
   return [root, returnTo];
 }
 
