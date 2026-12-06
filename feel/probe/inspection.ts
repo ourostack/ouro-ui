@@ -91,7 +91,8 @@ function clippedRect(element: Element): { left: number; right: number; top: numb
   let bottom = rect.bottom;
   for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
     const style = getComputedStyle(ancestor);
-    if (!(ancestor instanceof HTMLElement)) continue;
+    // The root's overflow is the viewport's edge, which is what an overlay is measured against, not a clip of it.
+    if (!(ancestor instanceof HTMLElement) || ancestor === document.body || ancestor === document.documentElement) continue;
     const bounds = ancestor.getBoundingClientRect();
     if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
       left = Math.max(left, bounds.left + ancestor.clientLeft);

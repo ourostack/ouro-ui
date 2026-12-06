@@ -82,6 +82,7 @@ test(`Ouro Feel distinguishes a clean inspection from unavailable evidence in ${
 for (const fixture of [
   { title: "offscreen listbox", html: '<div role="listbox" style="position:fixed;left:390px;width:40px;height:20px">secret</div>', measure: "offscreenOverlays" },
   { title: "overlay clipped by an ancestor", html: '<div style="position:relative;width:20px;height:20px;overflow:hidden"><div role="dialog" style="position:absolute;left:200px;width:30px;height:30px">secret</div></div>', measure: "offscreenOverlays", expected: 0, details: 0 },
+  { title: "offscreen menu in a window whose root clips", html: '<style>html,body{overflow:clip}</style><div role="menu" style="position:fixed;top:40px;left:-120px;width:200px;height:60px">secret</div>', measure: "offscreenOverlays" },
   { title: "text cut at a scroll edge", html: '<div style="width:160px;height:12px;overflow:auto;line-height:20px">secret</div>', measure: "clippedTextLines" },
   { title: "text cut at a horizontal clip edge", html: '<div style="width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', measure: "clippedTextLines" },
   { title: "screen-reader-only text clipped to zero area", html: '<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Hidden title</h1>', measure: "clippedTextLines", expected: 0, details: 0 },
