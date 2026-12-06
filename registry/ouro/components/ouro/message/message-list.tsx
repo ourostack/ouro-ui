@@ -3667,8 +3667,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
         <div
           ref={setScroller}
           role="region"
-          data-ouro-message-list-jump-guard=""
           aria-label={label}
+          data-ouro-message-list-jump-guard=""
           data-ouro-message-list-scroller=""
           data-ouro-control="message-list"
           data-ouro-part="scroller"
