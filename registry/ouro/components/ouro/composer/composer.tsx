@@ -517,7 +517,6 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       frame.removeAttribute("data-growing");
       frame.style.height = "";
       frame.style.overflow = "";
-      frame.style.justifyContent = "";
     };
     const ended = (event: TransitionEvent) => {
       // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
@@ -546,6 +545,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       // Stryker disable next-line all: away from an easing the frame is always as far from its new height as the text moved, more than half a pixel above; only a line that lands just where an easing had the frame leaves nothing to ease, which no test can time.
       if (Math.abs(to - from) < 0.5) return;
       const edge = frame.querySelector('[data-slot="composer-resize-edge"]');
+      // Stryker disable next-line EqualityOperator: no test changes the width by exactly half a pixel.
       if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
       // Stryker disable next-line EqualityOperator: the heights differ by half a pixel or more here, so they are never equal.
       const direction = to > from ? "grow" : "shrink";
@@ -555,10 +555,9 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
         requestAnimationFrame(() => frame.removeAttribute("data-growing"));
         return;
       }
-      // The frame shows its foot, where the caret and the send button are, while the words above wait for its top edge.
+      // The frame clips what is past its edge while it eases, so its foot, where the caret and the send button are, stays in view.
       growing = true;
       frame.style.overflow = "hidden";
-      frame.style.justifyContent = "flex-end";
       frame.style.height = `${from}px`;
       // The transition runs from the height just set, so the style is read before the target goes in.
       void getComputedStyle(frame).height;

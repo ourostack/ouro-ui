@@ -30,11 +30,23 @@ async function render(node: ReactNode) {
   return { host, frame, textarea, send: host.querySelector<HTMLButtonElement>('[data-ouro-part="send"]')! };
 }
 
-/** The frame's running height transition, once there is one. */
-async function heightTransition(frame: HTMLElement): Promise<CSSTransition> {
-  const find = () => frame.getAnimations().find((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "height");
-  await expect.poll(find).toBeDefined();
-  return find()!;
+/**
+ * The next height easing that starts on the frame, held where it starts. A MutationObserver's callback runs right after
+ * the frame is marked growing, before any frame is drawn, and reading the animations there starts the transition, so it is
+ * caught on any runner, however slow, before it can finish.
+ */
+function nextEasing(frame: HTMLElement, except?: Animation): Promise<CSSTransition> {
+  return new Promise((resolve) => {
+    const watch = new MutationObserver(() => {
+      if (!frame.hasAttribute("data-growing")) return;
+      const transition = frame.getAnimations().find((animation): animation is CSSTransition => animation !== except && animation instanceof CSSTransition && animation.transitionProperty === "height");
+      if (!transition) return;
+      watch.disconnect();
+      transition.pause();
+      resolve(transition);
+    });
+    watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+  });
 }
 
 /** While it eases the frame shows its foot, the send button in it, and none of its words past its top edge. */
@@ -50,9 +62,9 @@ function showsItsFoot(frame: HTMLElement): boolean {
  */
 async function sampled(frame: HTMLElement, change: () => Promise<void>) {
   const first = frame.getBoundingClientRect().height;
+  const easing = nextEasing(frame);
   await change();
-  const transition = await heightTransition(frame);
-  transition.pause();
+  const transition = await easing;
   const duration = Number(transition.effect!.getComputedTiming().duration);
   const heights = [first];
   for (const share of [0.25, 0.5, 0.75]) {
@@ -98,8 +110,9 @@ describe("Composer height", () => {
     }
   });
 
-  it("grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it", async () => {
-    const { frame, textarea, send } = await render(<Composer label="Reply" onSend={() => {}} />);
+  it.each([false, true])("grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s)", async (quoting) => {
+    const quote = quoting ? { author: "Ana", excerpt: "Thanks", onRemove: () => {} } : undefined;
+    const { frame, textarea, send } = await render(<Composer label="Reply" quote={quote} onSend={() => {}} />);
     const oneLine = frame.getBoundingClientRect().height;
     await userEvent.click(textarea);
     await userEvent.keyboard("One");
@@ -134,19 +147,17 @@ describe("Composer height", () => {
   it("takes a line that comes while it eases on from where the easing has it, and a keystroke that adds no line leaves it easing", async () => {
     const { frame, textarea } = await render(<Composer label="Reply" defaultValue="One" onSend={() => {}} />);
     await userEvent.click(textarea);
+    const caught = nextEasing(frame);
     await userEvent.keyboard("{End}{Shift>}{Enter}{/Shift}Two");
-    const firstEasing = await heightTransition(frame);
-    firstEasing.pause();
+    const firstEasing = await caught;
     firstEasing.currentTime = Number(firstEasing.effect!.getComputedTiming().duration) / 2;
     const midway = frame.getBoundingClientRect().height;
     await userEvent.keyboard("x");
     expect(frame.hasAttribute("data-growing")).toBe(true);
     expect(firstEasing.playState).toBe("paused");
+    const following = nextEasing(frame, firstEasing);
     await userEvent.keyboard("{Shift>}{Enter}{/Shift}Three");
-    const nextEasing = () => frame.getAnimations().find((animation) => animation !== firstEasing && animation instanceof CSSTransition);
-    await expect.poll(nextEasing).toBeDefined();
-    const next = nextEasing()!;
-    next.pause();
+    const next = await following;
     next.currentTime = 0;
     expect(frame.getBoundingClientRect().height).toBeCloseTo(midway, 0);
     next.finish();
