@@ -7,7 +7,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const builds: readonly BuildChipBuild[] = [
   { id: "official", label: "Official 1.2.3" },
-  { id: "w1", label: "feature/x · a1b2c3d", dirty: true },
+  { id: "w1", label: "feature/x", dirty: true },
 ];
 
 const roots: Root[] = [];
@@ -37,14 +37,14 @@ describe("BuildChip", () => {
 
   it("adds the dirty word after a dirty build's label", async () => {
     await render(<BuildChip builds={builds} current="w1" />);
-    expect(page.getByRole("button", { name: "feature/x · a1b2c3d + edits" }).element()).toBeTruthy();
+    expect(page.getByRole("button", { name: "feature/x + edits" }).element()).toBeTruthy();
   });
 
   it("opens a picker of every build, the official one included, with the current one marked", async () => {
     await render(<BuildChip builds={builds} current="official" />);
     await userEvent.click(page.getByRole("button", { name: "Official 1.2.3" }));
     await expect.element(page.getByRole("menuitemradio", { name: "Official 1.2.3" })).toHaveAttribute("aria-checked", "true");
-    await expect.element(page.getByRole("menuitemradio", { name: "feature/x · a1b2c3d + edits" })).toHaveAttribute("aria-checked", "false");
+    await expect.element(page.getByRole("menuitemradio", { name: "feature/x + edits" })).toHaveAttribute("aria-checked", "false");
     await expect.element(page.getByText("Build")).toBeVisible();
   });
 
@@ -58,14 +58,14 @@ describe("BuildChip", () => {
     const onSelect = vi.fn();
     await render(<BuildChip builds={builds} current="official" onSelect={onSelect} />);
     await userEvent.click(page.getByRole("button", { name: "Official 1.2.3" }));
-    await userEvent.click(page.getByRole("menuitemradio", { name: "feature/x · a1b2c3d + edits" }));
+    await userEvent.click(page.getByRole("menuitemradio", { name: "feature/x + edits" }));
     expect(onSelect).toHaveBeenCalledWith("w1");
   });
 
   it("shows the skew message and runs its fix, in no warning tone", async () => {
     const onFix = vi.fn();
     await render(<BuildChip builds={builds} current="w1" skew={{ message: "2 commits behind main", fixLabel: "Update", onFix }} />);
-    await userEvent.click(page.getByRole("button", { name: "feature/x · a1b2c3d + edits" }));
+    await userEvent.click(page.getByRole("button", { name: "feature/x + edits" }));
     await expect.element(page.getByText("2 commits behind main")).toBeVisible();
     const fix = page.getByRole("menuitem", { name: "Update" });
     expect(getComputedStyle(fix.element()).color).toBe(getComputedStyle(page.getByRole("menuitemradio", { name: "Official 1.2.3" }).element()).color);
@@ -75,7 +75,7 @@ describe("BuildChip", () => {
 
   it("takes the words in another language", async () => {
     await render(<BuildChip builds={builds} current="w1" labels={{ dirty: "(local edits)" }} />);
-    expect(page.getByRole("button", { name: "feature/x · a1b2c3d (local edits)" }).element()).toBeTruthy();
+    expect(page.getByRole("button", { name: "feature/x (local edits)" }).element()).toBeTruthy();
   });
 
   it("names the fix for a current id that is not in builds, without the empty-list message", async () => {

@@ -6,8 +6,8 @@ import { BuildChip } from "@/registry/ouro/components/ouro/build-chip/build-chip
 
 const builds = [
   { id: "official", label: "Official 1.4.0" },
-  { id: "w1", label: "feature/build-chip · a1b2c3d", dirty: true },
-  { id: "w2", label: "fix/skew · 9e8d7c6" },
+  { id: "w1", label: "feature/build-chip", builtAt: Date.now() - 12 * 60_000, info: "feature/build-chip at the commit that added the chip", dirty: true },
+  { id: "w2", label: "fix/skew", builtAt: Date.now() - 3 * 3_600_000 },
 ];
 
 const meta = {
