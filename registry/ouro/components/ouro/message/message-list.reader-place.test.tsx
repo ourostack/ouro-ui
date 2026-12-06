@@ -28,6 +28,12 @@ async function settle(scroller: HTMLElement) {
   }).toBe(true);
 }
 
+function pressMessage(scroller: HTMLElement) {
+  scroller.querySelector<HTMLElement>("[data-ouro=message]")!.dispatchEvent(
+    new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }),
+  );
+}
+
 async function open(count = 300, timed = false) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -83,7 +89,7 @@ async function open(count = 300, timed = false) {
       count = size;
       flushSync(() => {
         root.render(list("one"));
-        scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+        pressMessage(scroller);
       });
     },
     moveDuringBandChange(top: number, atEnd: "clamp" | "advance" | null = null, anotherInput = false) {
@@ -137,7 +143,7 @@ async function open(count = 300, timed = false) {
 
 it("keeps the reader's scroll position when layout moves it during a band change", async () => {
   const { scroller, moveDuringBandChange } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   moveDuringBandChange(chosen);
@@ -149,7 +155,7 @@ it("keeps the reader's scroll position when layout moves it during a band change
 
 it("keeps the reader's place across a band change with time dividers", async () => {
   const { scroller, moveDuringBandChange } = await open(300, true);
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   const writes = vi.spyOn(scroller, "scrollTop", "set");
@@ -168,7 +174,7 @@ it("keeps the reader's place across a band change with time dividers", async () 
 
 it("keeps the pending reader position when another input arrives before the band changes", async () => {
   const { scroller, moveDuringBandChange } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   moveDuringBandChange(chosen, null, true);
@@ -178,7 +184,7 @@ it("keeps the pending reader position when another input arrives before the band
 
 it("keeps the reader's place when a held short list grows into a windowed one", async () => {
   const { scroller, grow, moveDuringBandChange } = await open(20);
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   grow(300);
   await settle(scroller);
   scroller.scrollTop -= 4000;
@@ -209,7 +215,7 @@ it("leaves a band-change move before reader input to code", async () => {
 
 it("does not restore the reader's old place after code scrolls the list", async () => {
   const { scroller, moveDuringBandChange } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 400;
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
@@ -225,7 +231,7 @@ it("does not restore the reader's old place after code scrolls the list", async 
 
 it("does not overwrite a list-owned jump during a reader's band change", async () => {
   const { scroller, jumpDuringBandChange } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   const writes = vi.spyOn(scroller, "scrollTop", "set");
@@ -238,7 +244,7 @@ it("does not overwrite a list-owned jump during a reader's band change", async (
 
 it("leaves a layout move alone when messages change but the band does not", async () => {
   const { scroller, appendDuringUnchangedBand } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
@@ -251,7 +257,7 @@ it("leaves a layout move alone when messages change but the band does not", asyn
 
 it("leaves a layout move alone when a windowed list becomes whole", async () => {
   const { scroller, shrinkDuringBandChange } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop = 500;
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
@@ -265,7 +271,7 @@ it("leaves a layout move alone when a windowed list becomes whole", async () => 
 it("leaves a band-change move to native scroll anchoring when an app turns it on", async () => {
   const { scroller, moveDuringBandChange } = await open();
   scroller.style.overflowAnchor = "auto";
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   moveDuringBandChange(chosen);
@@ -275,7 +281,7 @@ it("leaves a band-change move to native scroll anchoring when an app turns it on
 
 it("accepts a browser clamp at the end when the scroll range shrinks during a band change", async () => {
   const { scroller, moveDuringBandChange } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   const writes = vi.spyOn(scroller, "scrollTop", "set");
@@ -289,7 +295,7 @@ it("accepts a browser clamp at the end when the scroll range shrinks during a ba
 
 it("restores a reader's place when layout moves it toward the end instead of clamping it", async () => {
   const { scroller, moveDuringBandChange } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   const moved = moveDuringBandChange(chosen, "advance");
@@ -301,7 +307,7 @@ it("restores a reader's place when layout moves it toward the end instead of cla
 
 it("opens another conversation at its end instead of restoring the previous reader's place", async () => {
   const { scroller, switchConversation } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
@@ -314,7 +320,7 @@ it("opens another conversation at its end instead of restoring the previous read
 
 it("does not restore the previous reader's place if another conversation opens before a scroll event", async () => {
   const { scroller, jumpToLatest, switchConversation } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
@@ -328,7 +334,7 @@ it("does not restore the previous reader's place if another conversation opens b
 
 it("keeps the reader's new place after another conversation opens", async () => {
   const { scroller, moveDuringBandChange, switchConversation } = await open();
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
@@ -336,7 +342,7 @@ it("keeps the reader's new place after another conversation opens", async () => 
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
   switchConversation(previous);
   await settle(scroller);
-  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  await act(async () => void pressMessage(scroller));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   moveDuringBandChange(chosen);
