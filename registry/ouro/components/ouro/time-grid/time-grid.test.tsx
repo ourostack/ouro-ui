@@ -2392,7 +2392,7 @@ describe("TimeGrid", () => {
     const { grid } = await render({ events: [forum], nowAdornment: <span data-testid="sun">☀</span> });
     const lines = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-now]")];
     expect(lines.map((line) => line.dataset.ouroTimeGridNow)).toEqual(["", "", "", "", "today", "", ""]);
-    expect(lines.every((line) => line.style.top === "round(down, calc(var(--ouro-time-grid-hour) * 10.683333333333334), 1px)" && line.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect(lines.every((line) => line.style.top === "round(up, calc(var(--ouro-time-grid-hour) * 10.683333333333334), 1px)" && line.getAttribute("aria-hidden") === "true")).toBe(true);
     const line = lines[4]!;
     const event = titled("Architecture forum");
     expect(Number(getComputedStyle(line).zIndex)).toBeLessThan(Number(getComputedStyle(event).zIndex));
@@ -2446,9 +2446,9 @@ describe("TimeGrid", () => {
     vi.setSystemTime(new Date("2026-03-12T14:41:30Z"));
     const { grid } = await render({ now: undefined });
     const top = () => grid.querySelector<HTMLElement>('[data-ouro-time-grid-now="today"]')!.style.top;
-    expect(top()).toBe("round(down, calc(var(--ouro-time-grid-hour) * 10.683333333333334), 1px)");
+    expect(top()).toBe("round(up, calc(var(--ouro-time-grid-hour) * 10.683333333333334), 1px)");
     await act(async () => vi.advanceTimersByTime(30_000));
-    expect(top()).toBe("round(down, calc(var(--ouro-time-grid-hour) * 10.7), 1px)");
+    expect(top()).toBe("round(up, calc(var(--ouro-time-grid-hour) * 10.7), 1px)");
     expect(warnings()).toEqual([]);
   });
 

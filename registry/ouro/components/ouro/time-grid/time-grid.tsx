@@ -447,7 +447,7 @@ const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid bor
 
 /** A length in minutes as a share of the grid's hour height. */
 // Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
-const minutesTall = (minutes: number) => `round(down, calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
+const minutesTall = (minutes: number, rounding: "down" | "up" = "down") => `round(${rounding}, calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
 // The height runs between two rounded edges, so events that meet stay flush and an end lands on its hour line.
 const eventHeight = (top: number, bottom: number) => {
@@ -994,7 +994,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 
   const columns = `var(--ouro-time-grid-gutter) repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`;
   const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
-  const nowTop = nowAt ? minutesTall(nowAt.minutes) : undefined;
+  // Rounded up where lines round down, so the now line keeps its distance from an hour line (Ouro check's doubled-line rule).
+  const nowTop = nowAt ? minutesTall(nowAt.minutes, "up") : undefined;
   // The now label leaves out AM and PM, which the hours beside it already show, so it fits the gutter.
   const nowText = formats.time
     .formatToParts(nowTime)
