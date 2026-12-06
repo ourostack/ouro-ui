@@ -47,7 +47,7 @@ const resizedViewport = new WeakMap<object, ViewportSize>();
  * the default for a later file sharing the same page. Vitest's `browser.viewport` is not it: Vitest
  * always resolves one (414x896 when unset), and it sizes the test frame, not the page.
  *
- * @claim "Rather than guess that value, this reads the page's real size the first time a file in its worker asks for it" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::projectDefaultViewport reads the page's own unconfigured viewport instead of a hardcoded guess)
+ * @claim "This reads the page's real size the first time a file in its worker asks for it" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::projectDefaultViewport reads the page's own unconfigured viewport instead of a hardcoded guess)
  * @claim "Vitest's `browser.viewport` is not it" scripts/reset-viewport-page.test.mjs verify:testExists(scripts/reset-viewport-page.test.mjs::a test that resizes the page is put back to the context's size, not the frame's)
  */
 const originalViewport = new WeakMap<object, ViewportSize>();
