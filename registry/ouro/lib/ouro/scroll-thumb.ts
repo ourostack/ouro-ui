@@ -32,6 +32,8 @@ const shortest = 24;
  * @claim "A thumb shows on each axis that scrolls" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
  * @claim "so a classic scrollbar (Windows, or macOS set to always show them) stands alone" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > draws none beside a scrollbar of the browser's that takes room, and none where nothing scrolls)
  * @claim "its track clear of the nearest rounded corners" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps its track clear of the rounded corners of the nearest box around the scroller that has them)
+ * @claim "Each is `aria-hidden` and marked `data-ouro-scroll-affordance`." registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
+ * @claim "They measure only when the browser reports a resize" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > moves the thumb of a thousand-row list in the frame it scrolls in, reading only how far it is scrolled)
  * @claim "no shorter than 24px" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps a long scroll's thumb at least 24px long)
  * @claim "right to left too" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > sits on the inline-end edge and runs from the inline start, right to left too)
  * @claim "so they never scroll with the content or add to it" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > follows content that changes, adds nothing to it, and takes the thumbs away when stopped)
@@ -158,7 +160,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
 
 /**
  * `drawScrollThumbs` as a ref: pass it to an Ouro scroll surface's element, and React 19 stops the thumbs when the
- * element goes. It is one function for every element, so passing it never changes a ref between renders.
+ * element goes.
  *
  * Internal: Ouro UI's scroll surfaces use it; apps don't need to.
  *
