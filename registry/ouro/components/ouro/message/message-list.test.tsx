@@ -772,6 +772,20 @@ describe("MessageList", () => {
     expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
   });
 
+  it("keeps the reader's place when a list drawn whole grows past the window as its first message moves to the end", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    const text = before.message.textContent;
+    await rerender(<Chat items={[...items.slice(1), items[0]!, ...history(5, 500)]} />);
+    await settle(scroller);
+    // The window starts at the first row drawn before, which is not the edge's own place further down.
+    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent === text);
+    expect(live).toBeDefined();
+    expect(Math.abs(live!.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
   function Found({ items, initialAnchor, windowing }: { items: Item[]; initialAnchor?: string; windowing?: boolean }) {
     return (
