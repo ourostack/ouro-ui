@@ -745,9 +745,14 @@ describe("EmojiPicker categories", () => {
     await userEvent.click(categoryButtons()[4]!);
     expect(focused()).toBe(cells()[75]);
     await expect.poll(() => categoryButtons()[4]!.getAttribute("aria-current")).toBe("true");
+    // WebKit reveals the focused first emoji after its own layout, which can carry the grid back to the jump's place and
+    // coalesce with the scroll to the top, so the scroll to the top is made again until the first category is marked.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const bottom = scroller.scrollTop;
-    scroller.scrollTop = 0;
-    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
+    await expect.poll(() => {
+      if (scroller.scrollTop !== 0) scroller.scrollTop = 0;
+      return categoryButtons()[0]!.getAttribute("aria-current");
+    }).toBe("true");
     scroller.scrollTop = bottom;
     await expect.poll(() => categoryButtons()[3]!.getAttribute("aria-current")).toBe("true");
     expect(categoryButtons().filter((button) => button.tabIndex !== 0).every((button) => button.tabIndex === -1)).toBe(true);
