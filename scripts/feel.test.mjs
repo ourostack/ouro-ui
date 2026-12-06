@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -906,4 +906,14 @@ test("Ouro Feel's probe still reads dead input when the page scrolled the list a
       await browser.close();
     }
   }
+});
+
+test("Ouro Feel's sweeps run from script tests each in their own work folder, since sweeps run side by side in a shard and each empties its folder as it builds", () => {
+  const dir = fileURLToPath(new URL(".", import.meta.url));
+  const spawns = [];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".test.mjs"))) {
+    for (const call of readFileSync(join(dir, file), "utf8").match(/spawn\([^;]*?feel\/\w+\.mts[^;]*;/gs) ?? []) spawns.push({ file, call });
+  }
+  assert.ok(spawns.length >= 3, "the guard finds the sweeps the script tests start");
+  assert.deepEqual(spawns.filter(({ call }) => !call.includes("OURO_FEEL_WORK")).map(({ file }) => file), [], "pass OURO_FEEL_WORK: scratchDir(...) in the spawn's env");
 });
