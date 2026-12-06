@@ -1348,6 +1348,47 @@ describe("Resizable slide", () => {
   };
   const lefts = (panels: HTMLElement[]) => panels.map((panel) => panel.getBoundingClientRect().left);
 
+  it("slides a panel on the duration and easing it names, a token or a time, and the others with it", async () => {
+    const own = (hidden: boolean, duration: string, ease: string) => (
+      <div style={{ width: "100%", height: "100%", ["--slide-ms" as string]: "200ms", ["--slide-ease" as string]: "cubic-bezier(0.2, 0, 0, 1)" }}>
+        <Resizable>
+          <ResizablePanel label="Left" defaultSize={20}>
+            Left
+          </ResizablePanel>
+          <ResizablePanel label="Middle" defaultSize={30} hidden={hidden} slideDuration={duration} slideEase={ease}>
+            Middle
+          </ResizablePanel>
+          <ResizablePanel label="Right">Right</ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(own(false, "var(--slide-ms)", "var(--slide-ease)"));
+    await settle();
+    const [, middle, right] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    expect(right.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    if (/Chrome/.test(navigator.userAgent)) expect(middle.getAnimations()[0]!.effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
+    await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+    await screen.rerender(own(false, "0.3s", "ease"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await screen.rerender(own(true, "soon", "var(--missing)"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: 240 });
+    await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+    // A time with spaces round it still reads; a token with words round it is no token, so the group's own duration holds.
+    await screen.rerender(own(false, " 0.3s ", "ease"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+    for (const written of ["x var(--slide-ms)", "var(--slide-ms) x", "9ms x", "x 9ms"]) {
+      await screen.rerender(own(true, written, "ease"));
+      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(240);
+      await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+      await screen.rerender(own(false, "0.3s", "ease"));
+      await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+      middle.getAnimations().forEach((a) => a.cancel());
+    }
+  });
+
   it("slides the hidden panel out from where it was, with the rest following it", async () => {
     const screen = await render(tree(false));
     await settle();
