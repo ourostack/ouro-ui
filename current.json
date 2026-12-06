@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-06T22:39:15.494Z",
+  "generatedAt": "2026-12-06T23:00:36.766Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -329,7 +329,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -341,15 +341,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 7228aaf",
+          "current": "commit 76971ff",
           "latest": "v1.3.892",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2151,
-        "url": "https://github.com/ourostack/ouroboros/pull/2151"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
