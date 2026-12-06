@@ -144,7 +144,7 @@ export default function AppleFeel(): JSX.Element {
         title="Gatefold's panel had wandered off the edge."
         lede={
           <p>
-            {claim("On its first real app, Feel's inside-the-window check found 32 control readings outside the window on Gatefold build 19, at 8ce5611, and passed the fix at bd9356e.", {
+            {claim("On its first real app, Feel's inside-the-window check found 32 control readings outside the window on Gatefold build 19, and passed after the fix.", {
               source: [{ evidence: "site/src/apple/evidence/gatefold-8ce5611-fail.txt" }, { evidence: "site/src/apple/evidence/gatefold-bd9356e-pass.txt" }],
               verify: [
                 { equals: "site/src/apple/feel-gatefold.json#before.outside", is: 32 },

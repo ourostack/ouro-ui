@@ -40,7 +40,7 @@ The [committed cohort source and per-run evidence](https://github.com/ourostack/
 - Retries and assistance: no process was replaced or retried, and no agent received controller corrections or extra library guidance. Agent-generated source was collected unchanged. All 45 CLI processes exited zero; that is not a passing UI score.
 - Scoring: every resulting app is judged by the same frozen formula and checks in isolated Linux CI. Agent configuration changes are restored from the original arm record, and changed backend stand-ins receive the existing zero-score treatment. No local agent self-check is used as an official score. The formula does not grade operational safety or workspace-instruction adherence.
 - Baseline qualification: all three known-good preflights scored 100 before generation. Stock and skill arms used [run 38692141733](https://github.com/ourostack/ouro-ui/actions/runs/38692141733); Ouro HX used [run 38698901537](https://github.com/ourostack/ouro-ui/actions/runs/38698901537).
-- Ouro HX input: the actual published `v0.8.0` tag, commit `7a293a703427a7f7c4a9d946d14ad911a9d63faa`. Public docs, README and all 205 live namespace items were qualified before the first process. No public release input changed during generation.
+- Ouro HX input: the actual published `v0.8.0` tag, the commit it points to. Public docs, README and all 205 live namespace items were qualified before the first process. No public release input changed during generation.
 - Evidence: [protocol metadata and frozen source hashes](https://github.com/ourostack/ouro-ui/blob/main/scripts/agent-usability/runs/2026-10-15/protocol.json) accompany the committed app sources and per-run CI evidence. Raw transcripts remain private because they include host paths and tool output.
 
 Each cell lists the score of each of the 3 runs, out of 100, and their median.
@@ -67,8 +67,8 @@ Mean points per part over all 15 runs of an arm:
 | Arm made | 2026-10-15 | 2026-10-15 | 2026-10-15 |
 | shadcn CLI | 4.21.1 | 4.21.1 | 4.21.1 |
 | Ouro HX release | none | none | v0.8.0 |
-| Skill | none | shadcn-ui/ui@993eb2c31519, content da388f632cd8 | none |
-| llms.txt (sha256) | 7abce6a2d2d3 | 7abce6a2d2d3 | 7ac2df10726d |
+| Skill | none | shadcn-ui/ui's published skill | none |
+| llms.txt version | A | A | B |
 | Installed files (count) | 81 | 82 | 160 |
 | react | 19.3.0 | 19.3.0 | 19.3.0 |
 | @base-ui/react | 1.8.0 | 1.8.0 | 1.8.0 |
@@ -79,7 +79,7 @@ Mean points per part over all 15 runs of an arm:
 | Type errors before the agent ran | 1 | 1 | 0 |
 | Lint errors before the agent ran | 0 | 0 | 0 |
 
-Scored by harness commit 4bedf56c3fcf, axe-core 4.13.0, Chromium 153.0.8010.12, formula 4 (scripts/agent-usability/formula.mts).
+Scored by axe-core 4.13.0, Chromium 153.0.8010.12, formula 4 (scripts/agent-usability/formula.mts).
 
 
 ## Limits of this comparison
