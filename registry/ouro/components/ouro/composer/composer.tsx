@@ -494,9 +494,8 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
   useLayoutEffect(() => {
     const body = bodyRef.current!;
     const thumb = thumbRef.current!;
-    const text = body.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]");
-    // Stryker disable next-line ConditionalExpression: the text is drawn whenever the body is.
-    if (!text) return;
+    // The text is drawn whenever the body is.
+    const text = body.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
     let frame = 0;
     const update = () => {
       frame = 0;
