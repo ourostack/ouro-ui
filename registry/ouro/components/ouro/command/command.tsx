@@ -318,7 +318,7 @@ export interface CommandBaseProps {
    */
   loading?: boolean | undefined;
   /**
-   * How long `loading` runs before the loading line shows, in milliseconds: a search that answers sooner draws the loading line for none of that time.
+   * How long `loading` runs before the loading line shows, in milliseconds: a quick answer arrives before the line would show.
    * The list holds its height, and screen readers hear the search, from the start of `loading` either way.
    * @default 0
    */
