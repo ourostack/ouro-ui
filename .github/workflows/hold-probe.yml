@@ -5,6 +5,7 @@ name: Hold probe
 # this branch's head and against main in one job, and prints both scroll timelines side by side.
 # Not part of any required check; delete once #5247's root cause is found. Session: a3db3a5e-ebf5-48ae-befb-23cf0fe766b7
 on:
+  workflow_dispatch: {}
   push:
     branches:
       - probe/hold-3892
