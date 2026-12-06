@@ -2011,8 +2011,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: only spares writing the values the mark already holds.
       if (px === floor) return;
       floor = px;
-      // Out of the layout when it holds nothing, so moving it never stops the browser's own scroll anchoring.
-      floorMark.style.display = px > 0 ? "block" : "";
+      // Always drawn, so the first frame holds the elements the settled one does; it takes no part in scroll anchoring.
+      floorMark.setAttribute("data-ouro-message-list-floor", px > 0 ? "held" : "");
       placeFloor();
     };
     // The mark sits at the content's height below the content's top, which the space kept above the first message moves down.
@@ -3667,6 +3667,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         <div
           ref={setScroller}
           role="region"
+          data-ouro-message-list-jump-guard=""
           aria-label={label}
           data-ouro-message-list-scroller=""
           data-ouro-control="message-list"
@@ -3704,7 +3705,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           {Layer && !hydrating && <Layer scroller={scrollerRef} layer={layer} />}
           {/* The slide draws nothing until a press, so it can hydrate with the list: server HTML has nothing of it either. */}
           {Slide && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
-          <span ref={floorRef} aria-hidden="true" data-ouro-message-list-floor="" className="pointer-events-none absolute start-0 top-0 hidden size-px" />
+          <span
+            ref={floorRef}
+            aria-hidden="true"
+            data-ouro-message-list-floor=""
+            // Stryker disable next-line ObjectLiteral: the inline offset only keeps the attribute names steady; the class places the mark alike.
+            style={{ top: 0 }}
+            className="pointer-events-none absolute start-0 top-0 size-px [overflow-anchor:none]"
+          />
           <span ref={endMarkRef} aria-hidden="true" data-ouro-message-list-end-mark="" data-slot="message-list-end-mark" className="pointer-events-none absolute start-0 top-0 hidden size-px [overflow-anchor:none]" />
         </div>
         {/* There only while the scroller has focus: at rest nothing lies over the content, so a contrast check sees the text's own background. */}
