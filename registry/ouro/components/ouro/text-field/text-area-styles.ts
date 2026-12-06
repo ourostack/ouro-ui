@@ -150,7 +150,8 @@ function fitHeight(textarea: HTMLTextAreaElement, rows: number, maxRows: number 
   const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
   const border = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
   const min = rows * line + padding + border;
-  const max = maxRows === undefined ? Infinity : Math.max(min, maxRows * line + padding + border);
+  // A max-height of the page's own (a Composer's share of the window) caps it too, so the text scrolls rather than being cut off.
+  const max = Math.min(maxRows === undefined ? Infinity : Math.max(min, maxRows * line + padding + border), parseFloat(style.maxHeight.replace("none", "Infinity")));
   // Collapse first so scrollHeight measures the content, not the current height. Collapsing can
   // pull up the end of what scrolls around it (a conversation it sits at the end of), and the
   // browser then scrolls that back into range, so each of those is put back where it was.

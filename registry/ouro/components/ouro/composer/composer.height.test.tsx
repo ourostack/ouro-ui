@@ -34,22 +34,25 @@ async function render(node: ReactNode) {
  * easing, and forces a layout the page never paints.
  */
 async function sampled(frame: HTMLElement, change: () => Promise<void>) {
-  const heights: number[] = [];
+  const samples: Array<{ height: number; growing: boolean }> = [];
   let sampling = true;
   const loop = () =>
     setTimeout(() => {
-      heights.push(frame.getBoundingClientRect().height);
+      samples.push({ height: frame.getBoundingClientRect().height, growing: frame.hasAttribute("data-growing") });
       if (sampling) requestAnimationFrame(loop);
     });
   requestAnimationFrame(loop);
-  await expect.poll(() => heights.length).toBeGreaterThan(1);
-  const before = heights.length;
+  await expect.poll(() => samples.length).toBeGreaterThan(1);
+  const before = samples.length;
   await change();
-  await expect.poll(() => heights.length).toBeGreaterThan(before + 1);
+  await expect.poll(() => samples.slice(before).some((sample) => sample.growing)).toBe(true);
   await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   sampling = false;
-  return heights.slice(before - 1);
+  // A read between the change and the frame that draws it lays the page out early, before the resize observer that starts
+  // the easing has run, so it sees a height the page never paints; the frames drawn start where the easing does.
+  const after = samples.slice(before);
+  return [samples[before - 1]!, ...after.slice(after.findIndex((sample) => sample.growing))].map((sample) => sample.height);
 }
 
 describe("Composer height", () => {

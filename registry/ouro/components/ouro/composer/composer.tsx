@@ -2,7 +2,7 @@
 
 import "@/registry/ouro/lib/ouro/last-input";
 import { Children, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
+import type { ClipboardEvent, CSSProperties, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
@@ -269,9 +269,9 @@ export interface ComposerOwnProps {
   /** Lines the expanded box starts with. @default 6 */
   expandedRows?: number | undefined;
   /**
-   * Lines the expanded box grows to before it scrolls, or fewer where 40% of the window holds fewer (see `rows`).
+   * Lines the expanded box grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`).
    * @default 20
-   * @claim "or fewer where 40% of the window holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
    */
   expandedMaxRows?: number | undefined;
   /**
@@ -305,20 +305,20 @@ export interface ComposerOwnProps {
    * - It grows a line at a time as the words wrap, and shrinks the same way as they are deleted or a send clears them. Each change
    *   eases the box's height over the base duration on the ease-out curve, its foot (the caret and the send button) still, so
    *   the box and what sits above it move together rather than jumping.
-   * - It stops at `maxRows` lines, or at what fits in 40% of the window if that is fewer, so a long message never crowds out
-   *   what it answers. The window is the visual viewport, so a phone's keyboard counts. Past that the words scroll.
+   * - It stops at `maxRows` lines, or at 40% of the window's height if that is less, so a long message leaves room for
+   *   what it answers. Past that the words scroll.
    * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge, and an expand or collapse, which move by their own rules.
    *
    * @default 1
    * @claim "Each change eases the box's height" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it)
-   * @claim "It stops at `maxRows` lines, or at what fits in 40% of the window if that is fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "It stops at `maxRows` lines, or at 40% of the window's height if that is less" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
    * @claim "Reduced motion takes each new height at once" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > eases the frame's height to a new line, and takes it at once with reduced motion)
    */
   rows?: number | undefined;
   /**
-   * Lines it grows to before it scrolls, or fewer where 40% of the window holds fewer (see `rows`).
+   * Lines it grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`).
    * @default 10
-   * @claim "or fewer where 40% of the window holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
    */
   maxRows?: number | undefined;
   /** The form field name the text submits under. */
@@ -495,21 +495,6 @@ const quoteBodyClass = "flex min-w-0 flex-1 items-center gap-2 p-1.5";
 const quoteButtonClass =
   `${quoteBodyClass} m-0 cursor-pointer rounded-ouro-inner [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:0.5rem] border-0 bg-transparent text-start font-[inherit] text-inherit pointer-fine:hover:bg-accent ` +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
-
-// The share of the window the text grows to at most, whatever maxRows says, so the box leaves room for what it answers.
-const windowShare = 0.4;
-
-/** The text's lines that fit in a share of the window (the visual viewport, so a phone's keyboard counts), read from styles alone. */
-function windowLines(frame: HTMLElement): number {
-  const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]");
-  // Stryker disable next-line ConditionalExpression: the text is drawn whenever the frame is, so this only guards a read before the first paint.
-  if (!text) return Infinity;
-  const style = getComputedStyle(text);
-  const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5;
-  const offset = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-  const room = (window.visualViewport?.height ?? window.innerHeight) * windowShare;
-  return Math.max(1, Math.floor((room - offset) / line));
-}
 
 // Eases the frame's height as the text gains or loses a line (typing, a paste, a send that clears it), as a CSS transition on
 // the base duration and the ease-out curve, so the box and what sits around it move together rather than jumping. It eases
@@ -1094,9 +1079,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const heldHeight = heightProp === undefined ? ownHeight : heightProp;
   const heldLines = resizable && metrics ? Math.round(((heldHeight ?? 0) - metrics.offset) / metrics.line) : 0;
   const rows = Math.max(baseRows, dragLines ?? heldLines);
-  // The most lines the text shows before it scrolls: `maxRows`, or what fits in a share of the window if that is fewer.
-  const [roomLines, setRoomLines] = useState(Infinity);
-  const maxRows = Math.max(Math.min(baseMaxRows, roomLines), rows);
+  const maxRows = Math.max(baseMaxRows, rows);
   // The frame, and its height after the last render, from which it grows or shrinks when the box expands or collapses.
   const frameRef = useRef<HTMLDivElement | null>(null);
   const height = useRef<{ expanded: boolean; px: number } | null>(null);
@@ -1187,14 +1170,6 @@ export function Composer(props: ComposerProps): JSX.Element {
   const richOn = formatMode === "rich" && clientRender;
   const stopGrowth = useRef<(() => void) | null>(null);
   useEasedGrowth(frameRef, richOn, stopGrowth);
-  useLayoutEffect(() => {
-    const frame = frameRef.current!;
-    const read = () => setRoomLines(windowLines(frame));
-    read();
-    const viewport = window.visualViewport ?? window;
-    viewport.addEventListener("resize", read);
-    return () => viewport.removeEventListener("resize", read);
-  }, [richOn]);
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
@@ -1507,8 +1482,11 @@ export function Composer(props: ComposerProps): JSX.Element {
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div
           data-ouro-composer-body=""
+          style={{ "--ouro-composer-lines": maxRows } as CSSProperties}
           className={cn(
-            "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+            // The text stops at its lines, or at 40% of the window's height if that is less, so it leaves room for what it answers.
+            "[&_textarea]:max-h-[min(calc(var(--ouro-composer-lines)*1lh+var(--ouro-text-area-frame,0px)),40dvh)]! [&_[data-ouro-composer-editor]]:max-h-[min(calc(var(--ouro-composer-lines)*1lh),40dvh)]! " +
+              "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
             (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
