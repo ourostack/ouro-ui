@@ -772,6 +772,17 @@ describe("MessageList", () => {
     expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
   });
 
+  it("keeps the rows in view mounted when a list drawn whole grows past the window as its first message moves to the end", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const view = scroller.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].filter((row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom);
+    await rerender(<Chat items={[...items.slice(1), items[0]!, ...history(5, 500)]} />);
+    await settle(scroller);
+    expect(rows.filter((row) => !row.isConnected)).toEqual([]);
+  });
+
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
   function Found({ items, initialAnchor, windowing }: { items: Item[]; initialAnchor?: string; windowing?: boolean }) {
     return (

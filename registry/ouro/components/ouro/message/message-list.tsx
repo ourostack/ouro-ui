@@ -1537,9 +1537,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // browser draws, so the view stays where it is, though code moved it before the browser reported the scroll.
       // A drawn first child that moved elsewhere (to the end, as a reply does) no longer starts what was drawn: the first child
       // that was drawn does, so the rows the reader has stay mounted instead of all going and coming back as new ones.
-      // The edge's key is in the list and was drawn, as the list was, so some key was drawn before and this finds it.
+      // Stryker disable next-line ConditionalExpression: the edge's key is in the list and was drawn, as the whole list was, so some key was drawn before; the guard only keeps a list with none from reading -1.
       const drawnBefore = keys.findIndex((key) => lastDrawn.current.has(key));
-      const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore);
+      const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? Infinity : drawnBefore);
       range = [from, Math.min(last, from + WINDOW_ABOVE)];
     } else {
       const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
