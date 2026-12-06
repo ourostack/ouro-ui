@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { ConversationList, type ConversationListItem, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -101,6 +101,89 @@ describe("ConversationList section reorder", () => {
     await pointer(window, "pointerup", 0, 0);
     expect(host.querySelector("[data-dragging]")).toBeNull();
     expect(host.querySelector("[data-drop]")).toBeNull();
+  });
+
+  it("springs a dropped header from where the pointer let it go into its new place, then lets go of it at rest", async () => {
+    const { host } = await render(list({ onSectionsReorder: () => {} }));
+    const [, favorites, , work] = headers(host);
+    const from = favorites!.getBoundingClientRect().top;
+    await dragOnto(favorites!, work!, { release: false, below: true });
+    // It follows the pointer down.
+    expect(favorites!.getBoundingClientRect().top).toBeGreaterThan(from + 20);
+    // Carried on past the end of the list, so it is let go well away from the place it lands in.
+    const [x, y] = middle(work!);
+    await pointer(window, "pointermove", x, y + 80);
+    const wrapper = favorites!.closest<HTMLElement>('[data-slot="conversation-list-section-header"]')!;
+    const letGo = wrapper.getBoundingClientRect().top;
+    // Held still past the drag's velocity window, so it is let go at rest: these moves came microseconds apart.
+    await new Promise((done) => setTimeout(done, 150));
+    // The spring's frames on a held clock, so a slow frame on a busy machine cannot carry it home before it is read.
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    try {
+      await pointer(window, "pointerup", x, y + 80);
+      expect(order(host)).toEqual(["Pinned", "Clubs", "Work", "Favorites"]);
+      const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+      // A frame on, as the page first paints after the drop: drawn near where it was let go, now in its new place in the list,
+      // and on its way there.
+      vi.advanceTimersByTime(16);
+      const lift = new DOMMatrixReadOnly(getComputedStyle(moved).transform).m42;
+      const place = moved.getBoundingClientRect().top - lift;
+      const drawn = `drawn ${lift}px from its place (${moved.style.transform}), settling: ${moved.hasAttribute("data-ouro-settling")}`;
+      expect(lift, drawn).toBeGreaterThan((letGo - place) / 2);
+      expect(lift, drawn).toBeLessThanOrEqual(letGo - place + 0.5);
+      expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+      // Then it comes to rest in its place, and lets go of it.
+      vi.advanceTimersByTime(3000);
+      expect([moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds a header springing into place under a new press, and lets it go on into place when the press lifts without a drag", async () => {
+    const { host } = await render(list({ onSectionsReorder: () => {} }));
+    const [, favorites, , work] = headers(host);
+    await dragOnto(favorites!, work!, { below: true });
+    const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+    const grip = handle(host, "favorites");
+    const [x, y] = middle(grip);
+    await pointer(grip, "pointerdown", x, y);
+    const caught = moved.getBoundingClientRect().top;
+    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
+    expect(moved.getBoundingClientRect().top).toBe(caught);
+    expect(moved.hasAttribute("data-ouro-settling")).toBe(false);
+    await pointer(window, "pointerup", x, y);
+    expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+    await expect.poll(() => moved.style.transform).toBe("");
+  });
+
+  it("starts no settle for a tap on a resting grip, and leaves a header springing into place alone when another is pressed", async () => {
+    const { host } = await render(list({ onSectionsReorder: () => {} }));
+    const [x, y] = middle(handle(host, "club"));
+    await pointer(handle(host, "club"), "pointerdown", x, y);
+    await pointer(window, "pointerup", x, y);
+    expect(host.querySelector("[data-ouro-settling]")).toBeNull();
+    const [, favorites, , work] = headers(host);
+    await dragOnto(favorites!, work!, { below: true });
+    const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+    const [cx, cy] = middle(handle(host, "club"));
+    await pointer(handle(host, "club"), "pointerdown", cx, cy);
+    await pointer(window, "pointerup", cx, cy);
+    expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
+    await expect.poll(() => moved.style.transform).toBe("");
+  });
+
+  it("lands a dropped header in its place at once with reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { host } = await render(list({ onSectionsReorder: () => {} }));
+      const [, favorites, , work] = headers(host);
+      await dragOnto(favorites!, work!, { below: true });
+      const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
+      expect([moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 
   it("leaves a section with no reorder flag where it is: it has no handle and a drag on its header does nothing", async () => {
