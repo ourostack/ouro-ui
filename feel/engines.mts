@@ -34,6 +34,7 @@ export interface Opened {
   os: string;
   /** Pictures the page's view into `path` as PNG. */
   shoot(path: string): Promise<void>;
+  page?: import("playwright").Page;
   close(): Promise<void>;
 }
 
@@ -98,6 +99,7 @@ async function openPlaywright({ engine, url, size, scale = 1 }: OpenOptions): Pr
   return {
     engineVersion: browser.version(),
     os: process.platform,
+    page,
     async shoot(path) {
       await page.screenshot({ path, animations: "disabled", caret: "hide" });
       if (errors.length > 0) throw new Error(`The page threw: ${errors.join("; ")}`);
