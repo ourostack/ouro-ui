@@ -1,5 +1,5 @@
 import { createRef, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -443,13 +443,81 @@ describe("Composer", () => {
     expect(textarea.value).toBe("@mia");
   });
 
+  it("turns the send button into Stop with onStop, names its key with stopKeys, and stops from it", async () => {
+    const onStop = vi.fn();
+    const onSend = vi.fn();
+    await render(<Composer label="Message" onSend={onSend} onStop={onStop} stopKeys="Control+Shift+." />);
+    const stop = page.getByRole("button", { name: "Stop" });
+    await expect.element(stop).toBeEnabled();
+    expect(stop.element().getAttribute("aria-keyshortcuts")).toBe("Control+Shift+.");
+    expect(document.querySelector('[data-ouro-part="stop"]')).not.toBeNull();
+    await stop.click();
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("names the Stop button with stopLabel", async () => {
+    await render(<Composer label="Message" onSend={() => {}} onStop={() => {}} stopLabel="Stop writing" />);
+    await expect.element(page.getByRole("button", { name: "Stop writing" })).toBeEnabled();
+  });
+
+  it("draws sendIcon in place of the paper plane, with or without showSendLabel", async () => {
+    const { rerender } = await render(<Composer label="Message" defaultValue="Hi" sendLabel="Save" sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"] [data-testid="check"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
+    await rerender(<Composer label="Message" defaultValue="Hi" sendLabel="Save" showSendLabel sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"] [data-testid="check"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
+  });
+
+  it("says why an empty box's Send waits, through the button itself rather than a second tooltip over it", async () => {
+    const { send, textarea } = await render(<Composer label="Message" onSend={() => {}} />);
+    expect(send.getAttribute("aria-disabled") === "true" || send.disabled).toBe(true);
+    textarea.focus();
+    send.focus();
+    await new Promise<void>((resolve) => setTimeout(resolve, 600));
+    expect(document.querySelectorAll('[role="tooltip"]').length).toBeLessThanOrEqual(1);
+  });
+
+  it("lets the action row shrink in a narrow box, so a labelled action can truncate instead of overflowing the frame", async () => {
+    const { send } = await render(<Composer label="Message" onSend={() => {}} actions={<Button variant="plain" tone="secondary" size="sm">Model</Button>} />);
+    const row = send.closest("div")!.parentElement!;
+    const style = getComputedStyle(row.contains(send) && row.style.minWidth === "" ? send.parentElement! : row);
+    expect(style.minWidth).toBe("0px");
+    expect(style.flexShrink).toBe("1");
+  });
+
+  it("focuses the editor on a press in the composer's own padding, and leaves a control's press alone", async () => {
+    const { root, textarea, send } = await render(<Composer label="Message" className="p-4" onSend={() => {}} />);
+    const padding = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    root.dispatchEvent(padding);
+    expect(padding.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea);
+    textarea.blur();
+    const onControl = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    send.dispatchEvent(onControl);
+    expect(document.activeElement).not.toBe(textarea);
+  });
+
+  it("leaves a press in a portaled popup alone, though React bubbles it through the composer", async () => {
+    const popup = document.createElement("div");
+    document.body.append(popup);
+    const { textarea } = await render(<Composer label="Message" onSend={() => {}} context={createPortal(<span data-testid="popup-text">Menu</span>, popup)} />);
+    textarea.blur();
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    popup.querySelector("span")?.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(textarea);
+    popup.remove();
+  });
+
   it("sends nothing while the text is blank", async () => {
     const onSend = vi.fn();
     const { textarea, send } = await render(<Composer label="Message" onSend={onSend} />);
     textarea.focus();
     await userEvent.keyboard("   {Enter}");
     expect(onSend).not.toHaveBeenCalled();
-    expect(send.disabled).toBe(true);
+    expect(send.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("sends with the button, then puts focus back in the box", async () => {
@@ -2355,11 +2423,12 @@ describe("Composer text at rest", () => {
   });
 
   it("keeps the actions at the bottom when the text takes three lines", async () => {
-    const { host, textarea, send } = await render(<Composer label="Reply" onSend={() => {}} />);
+    const view = await render(<Composer label="Reply" onSend={() => {}} />);
+    const { host, textarea } = view;
     const body = host.querySelector<HTMLElement>("[data-ouro-composer-body]")!;
     await userEvent.fill(textarea, "One\nTwo\nThree");
     await expect.poll(() => textarea.getBoundingClientRect().height).toBeGreaterThan(parseFloat(getComputedStyle(textarea).lineHeight) * 3);
-    const tools = send.parentElement!.getBoundingClientRect();
+    const tools = view.send.parentElement!.getBoundingClientRect();
     expect(Math.abs(tools.bottom - body.getBoundingClientRect().bottom)).toBeLessThanOrEqual(0.75);
     expect(tools.top).toBeGreaterThan(textarea.getBoundingClientRect().top + 20);
   });
