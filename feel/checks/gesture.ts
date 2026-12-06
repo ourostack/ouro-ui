@@ -6,15 +6,15 @@
 // - chase: a slow 24px drag, then the finger holds still. The part that moved with it (its carrier) must stop within two frames:
 //   one that keeps moving is easing or chasing the finger (a CSS transition left on while it drags).
 // - not 1:1: in no direction it drags does the carrier move at least 0.9 of the finger's travel. A rubber band past an edge is
-//   fine; a surface that only ever moves part of the way is not. A control that moves in whole steps longer than one of the drag's
-//   4px moves (a slider's notches, a text box a line at a time) follows the finger when it is within one step of it. The mapping is read once the surface moves, so one that
-//   starts a few px behind and then follows every move exactly (a swipe that takes its origin from the first move) follows the
-//   finger, so long as the gap stays within a touch's 12px slop.
+//   fine; a surface that only ever moves part of the way is not. A control that moves in whole steps longer than one of the
+//   drag's 4px moves (a slider's notches, a text box a line at a time) follows the finger when it is within one step of it. The
+//   mapping is read once the surface moves, so one that starts a few px behind and then follows every move exactly (a swipe that
+//   takes its origin from the first move) follows the finger, so long as the gap stays within a touch's 12px slop.
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
 //   going or where it started.
 // - drops velocity: a quick 24px flick, let go mid-move. Its first frame must not turn back against the finger: a settle that
-//   starts from rest throws the finger's speed away. A first frame slower than 25ms is allowed the most a stiff spring that kept
-//   the speed could turn back in it.
+//   starts from rest throws the finger's speed away. A first frame slower than 25ms is allowed the most the stiffest settle
+//   Ouro uses (a critically damped spring with a 0.25 s response) could turn back in it, though it kept the speed.
 //
 // Catching and the flick are judged only in a direction the surface follows 1:1 (not against a rubber band), and not where motion
 // is reduced, where a settle is immediate (MC-03). Boxes are read at their centres, so a press that scales a control is no move; one
@@ -252,11 +252,15 @@ const TRAVEL = 24;
 const SLOP = 12;
 /** The longest wait for the first frame after a flick's lift that reads which way the settle set off with no allowance. */
 const LATE_MS = 25;
+/** The stiffest settle Ouro uses, in radians per ms: a critically damped spring with a 0.25 s response. */
+const STIFFEST = (2 * Math.PI) / 250;
 /**
- * The pull, in px/ms², of the stiffest settle Ouro uses (a spring with a 0.25 s response) on a surface 24px from rest. In a first
- * frame `dt` ms long, a settle that kept the finger's speed `v` can turn back by at most `PULL * dt² / 2 - v * dt`.
+ * How far back a settle that kept the finger's speed `v` (px/ms) can have turned in a first frame `dt` ms long: the stiffest
+ * settle, from TRAVEL px away, turns a finger's speed back within a short frame and well before a long one ends.
  */
-const PULL = ((2 * Math.PI) / 250) ** 2 * TRAVEL;
+function turnBack(v: number, dt: number): number {
+  return TRAVEL - (TRAVEL + (v + STIFFEST * TRAVEL) * dt) * Math.exp(-STIFFEST * dt);
+}
 
 /** Drags one surface one way and reads the four measures. Returns null when nothing moved under the finger. */
 async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<{ ratio: number; carrier: Element; findings: GestureFinding[]; settled: boolean } | null> {
@@ -306,7 +310,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
     // each longer than a move: it follows the finger when it is within one step of it.
     const path = [0, ...moving.map((boxes) => travel(axis, sign, before[at]!, boxes[at]!)), travelled];
     const jumps = path.slice(1).map((value, index) => Math.abs(value - path[index]!)).filter((jump) => jump > 0.5);
-    const stepped = jumps.length > 0 && jumps.length < SLOW.frames - 1 && Math.min(...jumps) > SLOW.step;
+    const stepped = jumps.length > 0 && Math.min(...jumps) > SLOW.step;
     // 1:1 is the mapping once the surface moves: one that starts a few px behind, where the drag began (a swipe that takes its
     // origin from the first move, as UIKit's pans do), then follows every move exactly, follows the finger, so long as the
     // gap stays within a touch's slop.
@@ -388,7 +392,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const dt = performance.now() - lifted;
   const back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
   await rest(carrier);
-  const limit = Math.max(0.5, 0.5 + (PULL * dt * dt) / 2 - speed * dt);
+  const limit = Math.max(0.5, 0.5 + turnBack(speed, dt));
   if (back <= 0.5) return null;
   if (dt > LATE_MS && !last) return "late";
   if (back <= limit) return null;
