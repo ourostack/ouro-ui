@@ -1,0 +1,10 @@
+{
+  "order": 2860,
+  "components": ["tree-row"],
+  "controls": {
+    "tree-row": [
+      {"part": "chevron", "role": "button", "portal": false},
+      {"part": "main", "role": "button", "portal": false}
+    ]
+  }
+}

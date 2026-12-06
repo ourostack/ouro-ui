@@ -1261,6 +1261,7 @@
     "registry/ouro/e2e/ouro/tool-call.spec.ts": 3719,
     "registry/ouro/e2e/ouro/toolbar.spec.ts": 29819,
     "registry/ouro/e2e/ouro/tooltip.spec.ts": 15275,
+    "registry/ouro/e2e/ouro/tree-row.spec.ts": 4202,
     "registry/ouro/e2e/ouro/typing-indicator.spec.ts": 3214,
     "registry/ouro/e2e/ouro/unread-dot.spec.ts": 2378,
     "site/e2e/catalog.spec.ts": 36401,
