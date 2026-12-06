@@ -70,12 +70,14 @@ const prefix = "ourostack/ouro-ui/";
 // The write-once first-input mark that keeps keyboard-only focus rings hidden until the first focus key: JavaScript
 // ceilings rise by 3, 6 and 5 bytes for dashboard-page, list-detail-page and settings-page, measured by CI over this
 // pull request's tree (run 47578475334, scripts 3/3).
+// settings-page's JavaScript ceiling raised 4 bytes more, to 106,479 (#5312): Select's fade under reduced motion, measured by
+// the merge queue over main (run 47582507813, scripts 2/2).
 // dashboard-page's JavaScript and CSS ceilings then set to their measurements (87,846 and 11,474 after the first-input mark, 229 and 146 over main's) for the sideways fade a Table and a
 // ScrollArea show when content runs past their edge, measured by CI over that pull request's tree (scripts 3/3).
 export const CEILINGS = {
   "dashboard-page": { js: 87_846, css: 11_474 },
   "list-detail-page": { js: 87_830, css: 10_405 + 512 },
-  "settings-page": { js: 106_475, css: 14_586 + 256 },
+  "settings-page": { js: 106_479, css: 14_586 + 256 },
 };
 
 /**
