@@ -1,1 +1,0 @@
-import{a as e,t}from"./react-B7JSOICP.js";var n=e(t(),1),r=e=>(0,n.createElement)(`a`,e),i=(0,n.createContext)({linkComponent:r});function a(){return(0,n.useContext)(i)}export{i as n,a as r,r as t};
