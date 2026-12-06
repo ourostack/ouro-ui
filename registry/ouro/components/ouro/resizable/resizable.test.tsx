@@ -93,6 +93,13 @@ describe("Resizable layout", () => {
     expect(heights(screen.panels)).toEqual([200, 200]);
   });
 
+  it("makes each panel its own stacking context, so a z-indexed child stays under the handle", async () => {
+    const screen = await render(<Editor />);
+    const scrollers = screen.host.querySelectorAll<HTMLElement>('[data-ouro-part="panel"]');
+    expect(scrollers).toHaveLength(2);
+    for (const scroller of scrollers) expect(getComputedStyle(scroller).isolation).toBe("isolate");
+  });
+
   it("hides a panel under its yieldBelow, with its handle, and gives its room to the rest", async () => {
     const tree = (
       <Resizable>

@@ -94,7 +94,7 @@ function GroupItem(props: {
     >
       <TouchTarget />
       {Icon && <Icon aria-hidden="true" className={cn(iconClass, "relative", !iconOnlyItem && "-ms-0.5")} />}
-      {!iconOnly && <span className={cn("relative", iconOnlyItem && "sr-only")}>{label}</span>}
+      {!iconOnly && <span className={cn("relative [text-box:trim-both_cap_alphabetic]", iconOnlyItem && "sr-only")}>{label}</span>}
       {reason.note}
     </BaseToggle>
   );
