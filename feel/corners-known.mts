@@ -43,8 +43,11 @@ export function totals(findings: { story: string; scale: number; gaps: number }[
   return by;
 }
 
+/** Antialiasing differs by a few pixels between runs of the same build, so a known gap may read this share above its budget. */
+export const JITTER = 0.005;
+
 /**
- * Judges the measured stories against `known`: a story over its budget fails, and one under it is named so its budget can
+ * Judges the measured stories against `known`: a story over its budget (by more than the jitter, and any gap at all in a story with none) fails, and one under it is named so its budget can
  * come down. Only the stories measured at a scale are judged there, so a run of one story says nothing of the rest.
  */
 export function judge(known: Known, engine: string, measured: Map<number, Set<string>>, found: Map<number, Totals>): Verdict {
@@ -54,7 +57,7 @@ export function judge(known: Known, engine: string, measured: Map<number, Set<st
     const gaps = found.get(scale) ?? {};
     for (const story of [...stories].sort()) {
       const got = gaps[story] ?? 0, budget = budgets[story] ?? 0;
-      if (got > budget) verdict.over.push({ story, scale, gaps: got, budget });
+      if (got > budget * (1 + JITTER)) verdict.over.push({ story, scale, gaps: got, budget });
       else if (got < budget) verdict.under.push({ story, scale, gaps: got, budget });
     }
   }

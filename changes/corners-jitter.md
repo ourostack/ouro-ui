@@ -1,0 +1,1 @@
+- Fixed: Feel corners allows a known gap a small share of antialiasing jitter over its budget, so a run that reads a few pixels more does not fail, while a story with no budget and a grown gap still do ([test](feel/corners-known.test.mts "verify:testExists(feel/corners-known.test.mts)")).
