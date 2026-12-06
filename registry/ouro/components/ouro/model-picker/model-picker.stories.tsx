@@ -92,7 +92,7 @@ export const InComposer: Story = {
         <Composer
           label="Ask Copilot"
           placeholder="Ask Copilot or type / for commands"
-          onSend={(text) => setSent((all) => [...all, `${text} (${model}, ${effort})`])}
+          onSend={(text) => setSent((all) => [...all, `${text} (${model}${effort ? `, ${effort}` : ""})`])}
           actions={
             <>
               <ModelPicker
@@ -118,7 +118,7 @@ export const InComposer: Story = {
 };
 
 /** An Autopilot box for a long-running agent: a short list with no headings and a model that can't be chosen today. */
-export const Autopilot: Story = {
+export const InAutopilot: Story = {
   args: {
     label: "Model",
     defaultValue: "gpt-6-mini",

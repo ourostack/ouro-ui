@@ -109,12 +109,12 @@ describe("ModelPicker", () => {
     await open(trigger());
     await expect.element(page.getByRole("group", { name: "Standard" })).toBeVisible();
     await expect.element(page.getByRole("group", { name: "Premium" })).toBeVisible();
-    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent("GPT-6 miniFast for everyday tasks0x");
+    await expect.element(option(/^GPT-6 mini/)).toHaveTextContent("GPT-6 mini0xFast for everyday tasks");
     await expect.element(option(/^Claude Haiku 5/)).toHaveAttribute("aria-selected", "true");
     await expect.element(option(/^GPT-6 mini/)).not.toHaveAttribute("aria-selected", "true");
     const row = option(/^Claude Sonnet 5/).element();
     expect(row.querySelector('[data-ouro="badge"]')!.textContent).toBe("1x");
-    // The badge sits at the end of the row, after the name.
+    // The badge sits at the end of the name's line.
     expect(row.querySelector('[data-ouro="badge"]')!.getBoundingClientRect().left).toBeGreaterThan(row.querySelector('[data-slot="model-picker-name"]')!.getBoundingClientRect().right);
   });
 
@@ -153,7 +153,7 @@ describe("ModelPicker", () => {
     const { trigger } = await render(<Kept onPick={onPick} models={models} />);
     await open(trigger());
     const off = option(/^Claude Opus 5/);
-    await expect.element(off).toHaveTextContent("Claude Opus 5Needs a Pro planPreview");
+    await expect.element(off).toHaveTextContent("Claude Opus 5PreviewNeeds a Pro plan");
     await expect.element(off).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(off, { force: true });
     expect(onPick).not.toHaveBeenCalled();
@@ -239,16 +239,38 @@ describe("ModelPicker", () => {
     await expect.element(option("Medium")).toHaveAttribute("aria-selected", "true");
   });
 
+  it("words every effort a runtime names, and capitalizes one it doesn't", async () => {
+    const { effort } = await render(<ModelPicker label="Model" defaultValue="r" models={[{ value: "r", name: "Reasoner", efforts: ["low", "medium", "high", "xhigh", "max", "minimal"] }]} />);
+    await open(effort()!);
+    expect(page.getByRole("option").elements().map((row) => row.textContent)).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Minimal"]);
+  });
+
+  it("marks its parts by name: the buttons, their chevrons, the chosen row's check and the hidden input", async () => {
+    const { trigger, effort, picker } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" />);
+    expect(trigger().getAttribute("data-slot")).toBe("model-picker-trigger");
+    expect(effort()!.getAttribute("data-slot")).toBe("model-picker-effort");
+    expect(trigger().querySelector('svg[data-slot="model-picker-icon"]')).not.toBeNull();
+    const input = picker().querySelector("input")!;
+    expect([input.getAttribute("data-ouro-control"), input.getAttribute("data-ouro-part")]).toEqual(["model-picker", "hidden-input"]);
+    await open(trigger());
+    expect(option(/^Claude Sonnet 5/).element().querySelector('[data-slot="model-picker-check"] svg')).not.toBeNull();
+    expect(option(/^GPT-6 mini/).element().querySelector('[data-slot="model-picker-check"]')).toBeNull();
+    // A list beside its button has no backdrop: only a phone's sheet does.
+    expect(document.querySelector('[data-slot="model-picker-backdrop"]')).toBeNull();
+  });
+
   it("names the effort button with effortLabel, and shows the model's default for an effort it does not offer", async () => {
     await render(<ModelPicker label="Model" effortLabel="Thinking" models={models} value="sonnet-5" effort="max" />);
     await expect.element(page.getByRole("combobox", { name: "Thinking" })).toHaveTextContent("Medium");
   });
 
   it("says why it is off before the models load: focusable, described by the reason, opening nothing", async () => {
-    const { trigger, effort } = await render(<ModelPicker label="Model" models={[]} disabledReason="Models appear once you're signed in" />);
+    // The app may already know the model it saved, before the list arrives.
+    const { trigger, effort } = await render(<ModelPicker label="Model" models={[]} value="sonnet-5" disabledReason="Models appear once you're signed in" />);
     const button = page.getByRole("combobox", { name: "Model" });
     await expect.element(button).toHaveTextContent("Model");
     await expect.element(button).toHaveAttribute("aria-disabled", "true");
+    expect(trigger().getAttribute("data-disabled")).toBe("");
     await expect.element(button).toHaveAccessibleDescription("Models appear once you're signed in");
     trigger().focus();
     expect(document.activeElement).toBe(trigger());

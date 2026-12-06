@@ -13,11 +13,11 @@ test("picks a model in a compose box and puts the caret back in the text", async
   await expect(text).toBeFocused();
   await expect(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveCount(0);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("list", { name: "Sent" })).toHaveText("Fix the failing test (claude-haiku-5, high)");
+  await expect(page.getByRole("list", { name: "Sent" })).toHaveText("Fix the failing test (claude-haiku-5)");
 });
 
 test("shows why a model can't be chosen", async ({ page }) => {
-  await openStory(page, "chat-modelpicker--autopilot");
+  await openStory(page, "chat-modelpicker--in-autopilot");
   await page.getByRole("combobox", { name: "Model" }).click();
   await expect(page.getByRole("option", { name: /^Claude Opus 5/ })).toContainText("Not available for Autopilot yet");
   await expect(page.getByRole("option", { name: /^Claude Opus 5/ })).toHaveAttribute("aria-disabled", "true");

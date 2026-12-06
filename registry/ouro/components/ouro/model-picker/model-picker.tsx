@@ -1,7 +1,7 @@
 "use client";
 
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { useMemo, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -105,7 +105,6 @@ export interface ModelPickerProps {
 
 /** How a list hands focus back as it closes. */
 interface ReturnTo {
-  onPointerDown: () => void;
   onFocus: (related: EventTarget | null) => void;
   finalFocus: () => HTMLElement | true;
 }
@@ -117,10 +116,7 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
   const returnTo = useMemo<ReturnTo>(() => {
     const text = () => root.current?.closest('[data-ouro="composer"]')?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]") ?? null;
     return {
-      // A press reads where focus was before it moves to the button; a key, where focus came from.
-      onPointerDown: () => {
-        fromText.current = document.activeElement !== null && document.activeElement === text();
-      },
+      // Where focus came from as the button took it, by a press or a key.
       onFocus: (related) => {
         if (related !== null) fromText.current = related === text();
       },
@@ -181,7 +177,6 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
   const presentation = sheet ? "sheet" : undefined;
   const portal = usePortalContainer("ModelPicker", true);
   const items = useMemo(() => groups.flatMap((group) => group.rows.map((row) => ({ value: row.value, label: row.name }))), [groups]);
-  const hold = holdPageAtPress.listButton;
   const row = (entry: Row) => (
     <BaseSelect.Item
       key={entry.value}
@@ -197,16 +192,14 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
         <CheckIcon />
       </BaseSelect.ItemIndicator>
       <span data-slot="model-picker-text" className="col-start-2 min-w-0">
-        <BaseSelect.ItemText data-slot="model-picker-name" className={optionNameClass}>
-          {entry.name}
-        </BaseSelect.ItemText>
+        <span data-slot="model-picker-heading" className="flex items-center gap-2">
+          <BaseSelect.ItemText data-slot="model-picker-name" className={optionNameClass}>
+            {entry.name}
+          </BaseSelect.ItemText>
+          {entry.badge && <Badge variant="outline">{entry.badge}</Badge>}
+        </span>
         {entry.note && <span data-slot="model-picker-description" className={optionNoteClass}>{entry.note}</span>}
       </span>
-      {entry.badge && (
-        <Badge variant="outline" className="col-start-3">
-          {entry.badge}
-        </Badge>
-      )}
     </BaseSelect.Item>
   );
   return (
@@ -237,11 +230,7 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
         aria-describedby={reason?.describedBy}
         {...(reason?.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
         className={triggerClass}
-        onPointerDown={(event: PointerEvent<HTMLElement>) => {
-          returnTo.onPointerDown();
-          hold.onPointerDown(event);
-        }}
-        onKeyDown={(event: KeyboardEvent<HTMLElement>) => hold.onKeyDown(event)}
+        {...holdPageAtPress.listButton}
         onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
       >
         <TouchTarget />
@@ -303,6 +292,7 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
 /** The effort a model runs at until the person picks one: its `defaultEffort` when it offers it, else its first. */
 const defaultEffortOf = (model: ModelPickerModel | undefined) => {
   const efforts = effortsOf(model);
+  // Stryker disable next-line OptionalChaining: with no model there are no efforts, so find never calls this.
   return efforts.find((entry) => entry.value === model?.defaultEffort) ?? efforts[0];
 };
 
@@ -457,18 +447,18 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         triggerRef={ref}
         returnTo={returnTo}
       />
-      {efforts.length > 0 && (
+      {effortShown && (
         <Picker
           part="effort"
           label={effortLabel}
-          value={effortShown ? effortShown.value : null}
+          value={effortShown.value}
           onValueChange={(next) => {
             setOwnEffort(next);
             onEffortChange?.(next);
           }}
           disabled={disabled || reason.off}
           groups={effortGroups}
-          shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{effortShown?.name ?? effortLabel}</span>}
+          shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{effortShown.name}</span>}
           returnTo={returnTo}
         />
       )}
