@@ -219,8 +219,9 @@ describe("ScrollArea", () => {
     }
     await render(<><ScrollArea className="h-40">{tall}</ScrollArea><Probe /></>);
     vi.unstubAllGlobals();
-    // The area's own observer and its scroll thumbs'.
-    expect(madeByLayoutEffects).toBe(2);
+    // The area's own observer; its scroll thumbs' comes in the commit too once their code has loaded, and later before.
+    expect(madeByLayoutEffects).toBeGreaterThanOrEqual(1);
+    expect(madeByLayoutEffects).toBeLessThanOrEqual(2);
   });
 
   it("draws Ouro's scroll thumb beside the content while it overflows, down a vertical area and across a horizontal one", async () => {
