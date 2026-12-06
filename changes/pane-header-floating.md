@@ -1,0 +1,1 @@
+- New: PaneHeader `floating` shows the title and controls in one glass pill and the actions in another, as a chat's header does.
