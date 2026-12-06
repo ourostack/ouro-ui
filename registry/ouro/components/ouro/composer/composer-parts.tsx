@@ -1061,10 +1061,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     // After Escape, Tab moves focus whatever the caret is in.
     // Leaves the event alone where focus should move; prevents it where the key nests, indents or takes an indent off.
     const onTab = (event: globalThis.KeyboardEvent): void => {
-      if (tabLeaves.current) {
-        tabLeaves.current = false;
-        return;
-      }
+      // Focus leaves, and coming back to the editor (FOCUS_COMMAND below) arms Tab to indent again.
+      if (tabLeaves.current) return;
       // Stryker disable next-line OptionalChaining,LogicalOperator: a key reaches the editor only while it has a selection, which holds a node.
       const node: LexicalNode = $getSelection()?.getNodes()[0] ?? /* istanbul ignore next @preserve -- a key reaches the editor only while it has a selection */ $getRoot();
       const item = $findMatchingParent(node, $isListItemNode);

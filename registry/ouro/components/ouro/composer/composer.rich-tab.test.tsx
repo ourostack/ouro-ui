@@ -181,17 +181,17 @@ describe("Composer rich Tab", () => {
 
   it("takes off a tab that came in with the Markdown, and leaves the line above alone from an empty line below it", async () => {
     const seen: string[] = [];
-    const { editor, before } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\n\tz\n```", onValueChange: (value: string) => seen.push(value) }));
+    const { editor, before } = await render(rich({ sendOn: "mod-enter", defaultValue: "```\n\tzzz\n```", onValueChange: (value: string) => seen.push(value) }));
     editor.focus();
     await expect.poll(() => editor.querySelector("code")).not.toBeNull();
     await userEvent.keyboard("{Enter}");
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(before);
-    expect(seen.at(-1)).toMatch(/^```\n\tz\n/);
+    expect(seen.at(-1)).toMatch(/^```\n\tzzz\n/);
     editor.focus();
     await userEvent.keyboard("{ArrowUp}{End}");
     await pressTab({ shift: true });
-    await expect.poll(() => seen.at(-1)).toMatch(/^```\nz\n/);
+    await expect.poll(() => seen.at(-1)).toMatch(/^```\nzzz\n/);
     expect(inEditor(editor)).toBe(true);
   });
 
