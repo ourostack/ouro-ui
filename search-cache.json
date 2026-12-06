@@ -336,8 +336,8 @@
   },
   "ourostack/gatefold": {
     "OuroButton": {
-      "commit": "2bce5cb50147d2c6bea927b6216241dad6c429d7",
-      "at": "2026-12-06T19:24:23.388Z",
+      "commit": "bcfe05a6f72ee93774e0560771e82b27d14189b9",
+      "at": "2026-12-06T20:14:43.990Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -347,8 +347,8 @@
       ]
     },
     "OuroToast": {
-      "commit": "2bce5cb50147d2c6bea927b6216241dad6c429d7",
-      "at": "2026-12-06T19:24:43.807Z",
+      "commit": "bcfe05a6f72ee93774e0560771e82b27d14189b9",
+      "at": "2026-12-06T20:14:50.516Z",
       "total": 2,
       "paths": [
         "Gatefold/App/GatefoldApp.swift",
@@ -356,8 +356,8 @@
       ]
     },
     "OuroBanner": {
-      "commit": "2bce5cb50147d2c6bea927b6216241dad6c429d7",
-      "at": "2026-12-06T19:24:56.833Z",
+      "commit": "bcfe05a6f72ee93774e0560771e82b27d14189b9",
+      "at": "2026-12-06T20:15:04.345Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -366,49 +366,17 @@
         "Gatefold/Library/LibraryView.swift"
       ]
     },
-    "OuroSheet": {
-      "commit": "2bce5cb50147d2c6bea927b6216241dad6c429d7",
-      "at": "2026-12-06T19:28:41.968Z",
-      "total": 2,
-      "paths": [
-        "Gatefold/Catalogs/CatalogViews.swift",
-        "Gatefold/Library/LibraryView.swift"
-      ]
-    },
-    "OuroEmptyState": {
-      "commit": "2bce5cb50147d2c6bea927b6216241dad6c429d7",
-      "at": "2026-12-06T19:28:54.860Z",
-      "total": 2,
-      "paths": [
-        "Gatefold/Catalogs/CatalogViews.swift",
-        "Gatefold/Library/LibraryView.swift"
-      ]
-    },
-    "OuroHX": {
-      "commit": "2bce5cb50147d2c6bea927b6216241dad6c429d7",
-      "at": "2026-12-06T19:29:01.439Z",
-      "total": 13,
-      "paths": [
-        "GatefoldTests/OuroThemeTests.swift",
-        "Gatefold/Design/OuroTheme+Gatefold.swift",
-        "Gatefold/Library/AddBooks.swift",
-        "GatefoldTests/CoverCornerTests.swift",
-        "Gatefold/App/GatefoldApp.swift",
-        "project.yml",
-        "Gatefold/Reader/ReaderChrome.swift",
-        "Gatefold/Catalogs/CatalogViews.swift",
-        "Gatefold/Reader/SettingsPanel.swift",
-        "Gatefold/Library/LibraryView.swift",
-        "GatefoldUITests/HitchUITests.swift",
-        "GatefoldUITests/FeelReaderUITests.swift",
-        "Packages/GatefoldCore/Tests/GatefoldCoreTests/CornerStyleTests.swift"
-      ]
+    "\"import OuroAX\"": {
+      "commit": "bcfe05a6f72ee93774e0560771e82b27d14189b9",
+      "at": "2026-12-06T20:17:45.145Z",
+      "total": 0,
+      "paths": []
     }
   },
   "ourostack/ouroboros": {
     "components/ouro/": {
-      "commit": "79f00b1647e33eb3110b59ad9016481d9a80048e",
-      "at": "2026-12-06T13:31:10.580Z",
+      "commit": "a3485c86bdea6247ab71bc5185f9888a2589e825",
+      "at": "2026-12-06T20:18:19.285Z",
       "total": 4,
       "paths": [
         "deploy/eval/u/build/kit-config.mjs",
@@ -418,8 +386,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "79f00b1647e33eb3110b59ad9016481d9a80048e",
-      "at": "2026-12-06T13:31:17.110Z",
+      "commit": "a3485c86bdea6247ab71bc5185f9888a2589e825",
+      "at": "2026-12-06T20:18:39.210Z",
       "total": 5,
       "paths": [
         "docs/bundle-declared-tools.md",
@@ -430,8 +398,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "79f00b1647e33eb3110b59ad9016481d9a80048e",
-      "at": "2026-12-06T13:31:23.553Z",
+      "commit": "a3485c86bdea6247ab71bc5185f9888a2589e825",
+      "at": "2026-12-06T20:21:16.047Z",
       "total": 10,
       "paths": [
         "src/ouro-ax/ax-command.ts",
@@ -447,8 +415,8 @@
       ]
     },
     "bindAx": {
-      "commit": "79f00b1647e33eb3110b59ad9016481d9a80048e",
-      "at": "2026-12-06T13:31:30.127Z",
+      "commit": "a3485c86bdea6247ab71bc5185f9888a2589e825",
+      "at": "2026-12-06T20:21:29.009Z",
       "total": 5,
       "paths": [
         "src/ouro-ax/component.ts",
@@ -457,20 +425,12 @@
         "src/ouro-ax/xray.ts",
         "tools/ouro-actions/ouro-actions.mts"
       ]
-    },
-    "ax-mcp": {
-      "commit": "79f00b1647e33eb3110b59ad9016481d9a80048e",
-      "at": "2026-12-06T13:31:36.575Z",
-      "total": 1,
-      "paths": [
-        "src/ouro-ax/ax-claims.ts"
-      ]
     }
   },
   "ourostack/desk": {
     "defineCommand": {
-      "commit": "7d62fdd80696bca7c64052dbd623ad477775b222",
-      "at": "2026-12-06T18:26:08.624Z",
+      "commit": "9c048ff23709149b2270cb13170330521c820582",
+      "at": "2026-12-06T20:28:13.669Z",
       "total": 26,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -499,110 +459,6 @@
         "tests/ax/fixtures/cli/dup/a.js",
         "tests/ax/fixtures/cli/plug/src/one-cli.js",
         "tests/ax/fixtures/cli/plug/src/tasks-cli.js"
-      ]
-    },
-    "bindAx": {
-      "commit": "7d62fdd80696bca7c64052dbd623ad477775b222",
-      "at": "2026-12-06T18:26:21.703Z",
-      "total": 5,
-      "paths": [
-        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
-        "plugins/desk/mcp/src/actions/generated/desk-web/web.ts",
-        "plugins/desk/mcp/src/actions/generated/desk/web.ts",
-        "plugins/desk/mcp/src/lib/ouro-actions/ouro-actions.mts",
-        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.ts"
-      ]
-    },
-    "ax-mcp": {
-      "commit": "7d62fdd80696bca7c64052dbd623ad477775b222",
-      "at": "2026-12-06T18:26:59.483Z",
-      "total": 3,
-      "paths": [
-        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
-        "xray/report.json",
-        "xray-desk-web/report.json"
-      ]
-    }
-  },
-  "ourostack/ouroboros-website": {
-    "components/ouro/": {
-      "commit": "c6e5f52c1e647a360584ccd8ef979e5e8a0786e6",
-      "at": "2026-12-06T18:28:26.912Z",
-      "total": 61,
-      "paths": [
-        "AGENTS.md",
-        "src/components/ouro/kbd/kbd.tsx",
-        "src/components/ouro/text/text.tsx",
-        "src/components/ouro/alert/alert.tsx",
-        "src/components/ouro/text/heading.tsx",
-        "src/components/ouro/field/field.tsx",
-        "src/components/ouro/switch/switch.tsx",
-        "docs/superpowers/plans/2026-11-11-agent-loop-guide.md",
-        "src/styles/global.css",
-        "src/components/ouro/tooltip/tooltip.tsx",
-        "src/components/ouro/sheet/sheet-loader.ts",
-        "src/components/ouro/sheet/sheet-styles.ts",
-        "src/components/ouro/field/field-parts.tsx",
-        "src/components/ouro/field/field-styles.ts",
-        "src/components/ouro/switch/switch-styles.ts",
-        "src/components/ouro/family-bar/family-bar.tsx",
-        "src/components/ouro/code-block/code-block.tsx",
-        "src/components/ouro/sheet/sheet.tsx",
-        "src/components/ouro/copy-button/copy-button.tsx",
-        "src/components/ouro/navbar/navbar.tsx",
-        "docs/superpowers/specs/2026-11-11-agent-loop-guide-design.md",
-        "src/components/ouro/family-bar/family-bar-styles.ts",
-        "src/components/ouro/code-block/code-block-styles.ts",
-        "src/components/ouro/card/card.tsx",
-        "src/components/ouro/family-bar/family-footer.tsx",
-        "src/components/ouro/emoji/emoji.tsx",
-        "src/components/ouro/sheet/sheet-parts.tsx",
-        "src/components/ouro/emoji/emoji-styles.ts",
-        "src/components/ouro/hero/hero.tsx",
-        "src/components/ouro/segmented-control/segmented-control.tsx",
-        "src/components/ouro/skip-link/skip-link.tsx",
-        "src/components/ouro/button/button.tsx",
-        "src/components/ouro/segmented-control/segmented-control-styles.ts",
-        "src/components/ouro/navigation-menu/navigation-menu.tsx",
-        "src/lib/ouro/refs.ts",
-        "src/lib/ouro/floating.ts",
-        "src/components/NavMenu.tsx",
-        "src/lib/ouro/router-link.ts",
-        "src/lib/ouro/return-focus.ts",
-        "src/lib/ouro/touch-target.tsx",
-        "src/lib/ouro/stretched-link.ts",
-        "src/pages/brief.astro",
-        "src/lib/ouro/visible-animation.ts",
-        "src/lib/ouro/use-backdrop-anchor.ts",
-        "src/lib/ouro/page-scroll-hold.ts",
-        "src/lib/ouro/ouro-provider.tsx",
-        "src/lib/ouro/last-input.ts",
-        "src/lib/ouro/use-field.ts",
-        "src/lib/ouro/portal-container.ts",
-        "src/pages/ouro-md.astro",
-        "src/pages/apps.astro",
-        "src/pages/desk.astro",
-        "src/pages/butler.astro",
-        "src/pages/shepherd.astro",
-        "src/layouts/Layout.astro",
-        "src/pages/flow-review.astro",
-        "src/pages/ouro-md/download.astro",
-        "src/pages/housesitter.astro",
-        "src/pages/lab/model-reviews.astro",
-        "src/pages/blog/build-ai-agent-from-scratch.astro",
-        ".github/ouro-hx-installed.json"
-      ]
-    },
-    "\"ouro-ui-core\"": {
-      "commit": "c6e5f52c1e647a360584ccd8ef979e5e8a0786e6",
-      "at": "2026-12-06T18:28:49.487Z",
-      "total": 5,
-      "paths": [
-        "src/data/scenes.mjs",
-        "src/pages/og/[...slug].jpg.ts",
-        "src/data/scene-paint.json",
-        ".superpowers/byline-baseline/what-is-agent-experience.html",
-        "tests/storybook.test.mjs"
       ]
     }
   },
