@@ -1,0 +1,1 @@
+- Fixed: Ouro Feel no longer counts a layout change under a running clip-path reveal as a panel-toggle jump, because the reveal hides it.

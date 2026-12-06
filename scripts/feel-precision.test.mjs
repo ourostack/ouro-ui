@@ -458,3 +458,31 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
     await browser.close();
   }
 });
+
+test("a clip-path reveal held at its start hides the layout change under it, and the same change with nothing clipping it is a jump", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    const run = async (clipped) => {
+      await page.setContent(`<style>body { margin:0 } @keyframes reveal { from { clip-path: inset(100px 0 0 0) } to { clip-path: inset(0) } } #frame { width:300px; background:#eee${clipped ? "; clip-path: inset(0); animation: reveal 1s both paused" : ""} } #inner { height:50px; background:#ccc }</style><div id="frame"><div id="inner"></div></div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      return page.evaluate(async () => {
+        const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        watch.phase("panel-toggle");
+        await step();
+        document.getElementById("inner").style.height = "150px";
+        await step();
+        await step();
+        return watch.stop();
+      });
+    };
+    const jumps = (result) => result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
+    assert.equal(jumps(await run(true)).length, 0, "held under a clip reveal, the layout change is not seen");
+    assert.ok(jumps(await run(false)).length > 0, "with nothing clipping it, the same change is a jump");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});

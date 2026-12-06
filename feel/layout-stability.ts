@@ -216,10 +216,13 @@ function snapshot(): Snapshot {
     for (const editor of composer.querySelectorAll('textarea, [data-ouro-part="editor"]')) resizableEditors.add(editor);
   }
   const active = document.getAnimations().filter((animation) => {
-    if (animation.playState !== "running" && !animation.pending) return false;
     if (!(animation.effect instanceof KeyframeEffect)) return false;
+    const target = animation.effect.target;
+    // A reveal that clips its target (clip-path, or a custom property the clip reads) hides the layout under it, whether it runs or is held at its start.
+    const clipped = (animation.playState === "paused" || animation.playState === "running") && target instanceof Element && getComputedStyle(target).clipPath !== "none";
+    if (animation.playState !== "running" && !animation.pending && !clipped) return false;
     try {
-      return animation.effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => GEOMETRY_PROPERTIES.has(property)));
+      return animation.effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => GEOMETRY_PROPERTIES.has(property) || (clipped && (property.startsWith("--") || property === "clipPath"))));
     } catch {
       return false;
     }
