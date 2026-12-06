@@ -746,6 +746,15 @@ const ECHO_MS = 1000;
  * @claim "a rounding pixel or two" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const ECHO_ROUNDING = 2/)
  */
 const ECHO_ROUNDING = 2;
+// Diagnostic-only instrumentation for ourostack/ouro-ui#5247's Headroom regression on #3892: counts
+// the hold's own echo matches and the pixels put back for them, so a probe run (hold-probe.yml) can
+// compare head against main without guessing at the mechanism. Inert unless a test turns on
+// window.__OURO_HOLD_PROBE__; never merged to main. Session: a3db3a5e-ebf5-48ae-befb-23cf0fe766b7
+const holdProbeMark = (type: string, detail: Record<string, number>) => {
+  if (typeof window === "undefined" || (window as Window & { __OURO_HOLD_PROBE__?: boolean }).__OURO_HOLD_PROBE__ !== true) return;
+  const probeWindow = window as Window & { __OURO_HOLD_PROBE_EVENTS__?: Array<{ t: number; type: string } & Record<string, number>> };
+  (probeWindow.__OURO_HOLD_PROBE_EVENTS__ ??= []).push({ t: performance.now(), type, ...detail });
+};
 /** A message this close to its place, in px, and this slow, in px/ms, is at rest, once the reader's scroll has ended. */
 const REST = 0.25;
 const REST_SPEED = 0.01;
@@ -2219,6 +2228,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // A write without keepHeld ends the hold through the scrollTop setter itself (setTop, above): no need to clear it again here.
       if (keepHeld) {
         heldTop.current = ownTop.current;
+        holdProbeMark("put-back", { px: Math.abs(applied) });
         // keepHeld is only ever asked for an echo onScroll already matched against the active chain (its own
         // echo/ECHO_MS check, above), so this write continues that chain: never a fresh one, whatever writeTop's own
         // ownership-ending write (setTop) just cleared held.current to.
@@ -2372,7 +2382,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // heldAt is already past ECHO_MS): a growth that arrives then is its own new chain, not an extension of the
       // old, already-expired one.
       if (applied !== 0) {
-        if (!wasHeld || performance.now() - heldAt.current > ECHO_MS) heldAt.current = performance.now();
+        if (!wasHeld || performance.now() - heldAt.current > ECHO_MS) {
+          heldAt.current = performance.now();
+          holdProbeMark("hold-start", {});
+        }
         held.current = true;
       }
     };
@@ -2565,6 +2578,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const hi = Math.max(heldFrom.current, past);
       const echo = position >= lo && position <= hi && performance.now() - heldAt.current <= ECHO_MS;
       if (stray !== 0 && held.current && echo && !turning() && performance.now() - inputAt.current > INPUT_MS) {
+        holdProbeMark("echo-match", { stray });
         scrollOwn(-stray, true);
         return;
       }

@@ -71,8 +71,13 @@ const frames = async (count: number) => {
 // can be compared in CI without guessing at the mechanism. Never on by default; OURO_HOLD_PROBE=1
 // turns it on for one run, and it changes no test's pass/fail outcome.
 const HOLD_PROBE = import.meta.env["VITE_OURO_HOLD_PROBE"] === "1";
+// Mirrors message-list.tsx's own holdProbeMark gate: when on, the component logs its own
+// echo-match and put-back events to window.__OURO_HOLD_PROBE_EVENTS__ for this test to read.
+(window as unknown as { __OURO_HOLD_PROBE__?: boolean }).__OURO_HOLD_PROBE__ = HOLD_PROBE;
+type HoldProbeEvent = { t: number; type: string } & Record<string, number>;
+const holdProbeWindow = window as unknown as { __OURO_HOLD_PROBE_EVENTS__?: HoldProbeEvent[] };
 let probeLog: Array<{ t: number; type: string; detail: string }> = [];
-const probeStart = () => void (probeLog = []);
+const probeStart = () => void ((probeLog = []), (holdProbeWindow.__OURO_HOLD_PROBE_EVENTS__ = []));
 const probeMark = (type: string, detail: string) => void (HOLD_PROBE && probeLog.push({ t: performance.now(), type, detail }));
 const probeWatch = (scroller: HTMLElement) => {
   if (!HOLD_PROBE) return () => {};
@@ -80,15 +85,28 @@ const probeWatch = (scroller: HTMLElement) => {
   scroller.addEventListener("scroll", onScroll);
   return () => scroller.removeEventListener("scroll", onScroll);
 };
+/** Summarises message-list.tsx's own hold-probe events since the last probeStart(): echo matches, pixels put back, and the span from the first hold-start to the last echo match (a proxy for how long the hold stayed armed fighting the fling). */
+const probeHoldSummary = () => {
+  const events = holdProbeWindow.__OURO_HOLD_PROBE_EVENTS__ ?? [];
+  const echoMatches = events.filter((event) => event.type === "echo-match");
+  const putBacks = events.filter((event) => event.type === "put-back");
+  const holdStarts = events.filter((event) => event.type === "hold-start");
+  const putBackPx = putBacks.reduce((sum, event) => sum + (event["px"] ?? 0), 0);
+  const firstHoldStart = holdStarts[0]?.t;
+  const lastEcho = echoMatches.at(-1)?.t;
+  const heldSpanMs = firstHoldStart !== undefined && lastEcho !== undefined ? lastEcho - firstHoldStart : 0;
+  return { echoMatches: echoMatches.length, putBacks: putBacks.length, putBackPx, heldSpanMs };
+};
 const probeDump = async (label: string) => {
   if (!HOLD_PROBE) return;
   const first = probeLog[0]?.t ?? 0;
+  const holdSummary = probeHoldSummary();
   // commands.saveTimeline round-trips to the test-runner process (outside the page's own console),
   // so this writes a file rather than tripping the "test output must stay clean" console guard
   // (testing/setup.ts) that a plain console.log would.
   await commands.saveTimeline(
     `HOLD-PROBE-${label.replace(/[^\w.-]+/g, "-")}`,
-    JSON.stringify({ label, browser: server.browser, entries: probeLog.map((entry) => ({ ...entry, t: Number((entry.t - first).toFixed(1)) })) }, null, 1),
+    JSON.stringify({ label, browser: server.browser, holdSummary, entries: probeLog.map((entry) => ({ ...entry, t: Number((entry.t - first).toFixed(1)) })) }, null, 1),
   );
 };
 
