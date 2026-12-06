@@ -3,16 +3,32 @@ import { page } from "vitest/browser";
 import { restingLayers } from "../feel/checks/layers.ts";
 import { sliced } from "./slice.ts";
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
-import type { StoryEntry } from "./stories.tsx";
+import type { Opener, StoryEntry } from "./stories.tsx";
 
 // Ouro Feel's resting-layer check (MC-16): once a story settles, closed and with each overlay open, no element keeps a compositing
 // layer it asked for (feel/checks/layers.ts). It reads 0 in every story, with no list of known findings.
+
+/**
+ * The kind of a trigger a component repeats, one per row or photo (a reorder handle's menu, a thumbnail's lightbox): its control,
+ * part and popup. Each opens the same overlay in the same state, so one of them is opened. Null for any other trigger, such as a
+ * Button the app passed in, which may open anything.
+ */
+function repeatedKind({ trigger }: Opener): string | null {
+  const control = trigger?.getAttribute("data-ouro-control");
+  const part = trigger?.getAttribute("data-ouro-part");
+  if (!trigger || !control || !part || trigger.hasAttribute("data-ouro")) return null;
+  return `${control}|${part}|${trigger.getAttribute("aria-haspopup") ?? ""}`;
+}
 
 async function layersOf({ id, Story, parameters }: StoryEntry): Promise<string[]> {
   const host = await renderStory(Story);
   await settle();
   const problems = restingLayers().map((layer) => `closed: ${layer.reason} on ${layer.element}`);
+  const opened = new Set<string>();
   for (const opener of overlayOpeners(id, host, parameters)) {
+    const kind = repeatedKind(opener);
+    if (kind !== null && opened.has(kind)) continue;
+    if (kind !== null) opened.add(kind);
     await openOverlay(opener);
     problems.push(...restingLayers().map((layer) => `"${opener.name}" open: ${layer.reason} on ${layer.element}`));
     await closeOverlay();
