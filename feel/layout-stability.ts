@@ -41,6 +41,7 @@ interface Snapshot {
   splitContent: Map<Element, Box>;
   capsules: Map<Element, { box: Box; overflowX: number; overflowY: number }>;
   animated: Set<Element>;
+  hidden: Set<Element>;
   scroll: Map<Element | Window, [number, number]>;
 }
 
@@ -185,6 +186,42 @@ function hasInk(element: Element, style: CSSStyleDeclaration, edges: Map<string,
   return element.matches("img, svg, canvas, video, picture, input, textarea, select, progress, meter");
 }
 
+const pausedClipFrames = new WeakMap<Animation, number>();
+const PAUSED_CLIP_FRAMES = 4;
+
+function within(box: Box, band: Box): boolean {
+  return box.x >= band.x - 0.5 && box.y >= band.y - 0.5 && box.x + box.width <= band.x + band.width + 0.5 && box.y + box.height <= band.y + band.height + 0.5;
+}
+
+// The regions an inset() clip cuts away from its target at this frame. Other shapes, or a clip held paused past its start, cut away nothing we may excuse.
+function clipCuts(): { target: Element; bands: Box[] }[] {
+  const result: { target: Element; bands: Box[] }[] = [];
+  for (const animation of document.getAnimations()) {
+    if (!(animation.effect instanceof KeyframeEffect) || (animation.playState !== "running" && animation.playState !== "paused")) continue;
+    const target = animation.effect.target;
+    if (!(target instanceof Element)) continue;
+    const clip = getComputedStyle(target).clipPath;
+    const match = /^inset\(([^)]*?)(?:\s+round\b[^)]*)?\)$/.exec(clip);
+    if (!match) continue;
+    if (animation.playState === "paused") {
+      const frames = (pausedClipFrames.get(animation) ?? 0) + 1;
+      pausedClipFrames.set(animation, frames);
+      if (frames > PAUSED_CLIP_FRAMES) continue;
+    }
+    const parts = match[1]!.trim().split(/\s+/).map((part) => (/^-?[\d.]+px$/.test(part) ? parseFloat(part) : Number.NaN));
+    if (parts.length < 1 || parts.length > 4 || parts.some(Number.isNaN)) continue;
+    const [top, right = top, bottom = top, left = right] = parts as [number, number?, number?, number?];
+    const { x, y, width, height } = target.getBoundingClientRect();
+    const bands: Box[] = [];
+    if (top! > 0) bands.push({ x, y, width, height: top! });
+    if (bottom! > 0) bands.push({ x, y: y + height - bottom!, width, height: bottom! });
+    if (left! > 0) bands.push({ x, y, width: left!, height });
+    if (right! > 0) bands.push({ x: x + width - right!, y, width: right!, height });
+    result.push({ target, bands });
+  }
+  return result;
+}
+
 function snapshot(): Snapshot {
   const boxes = new Map<Element, Box>();
   const edges = new Map<Element, Map<string, number>>();
@@ -208,6 +245,8 @@ function snapshot(): Snapshot {
   const animated = new Set<Element>();
   const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
   const continuous = new Set<Element>();
+  const hidden = new Set<Element>();
+  const cuts = clipCuts();
   const resizableComposers = new Set<Element>();
   const resizableEditors = new Set<Element>();
   for (const composer of document.body.querySelectorAll('[data-ouro="composer"]')) {
@@ -216,8 +255,9 @@ function snapshot(): Snapshot {
     for (const editor of composer.querySelectorAll('textarea, [data-ouro-part="editor"]')) resizableEditors.add(editor);
   }
   const active = document.getAnimations().filter((animation) => {
-    if (animation.playState !== "running" && !animation.pending) return false;
     if (!(animation.effect instanceof KeyframeEffect)) return false;
+    const target = animation.effect.target;
+    if (animation.playState !== "running" && !animation.pending) return false;
     try {
       return animation.effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => GEOMETRY_PROPERTIES.has(property)));
     } catch {
@@ -248,6 +288,7 @@ function snapshot(): Snapshot {
     if (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none")) continue;
     const box = { x, y, width, height };
     boxes.set(element, box);
+    if (cuts.some((cut) => cut.target !== element && cut.target.contains(element) && cut.bands.some((band) => within(box, band)))) hidden.add(element);
     const ownContext = context(element, style);
     const parentContext = element.parentElement ? context(element.parentElement) : undefined;
     if (style.visibility === "visible" && !ownContext.transparent) {
@@ -267,7 +308,7 @@ function snapshot(): Snapshot {
       });
     }
   }
-  return { boxes, edges, inked, splitContainers, splitContent, capsules, animated, scroll };
+  return { boxes, edges, inked, splitContainers, splitContent, capsules, animated, hidden, scroll };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -330,6 +371,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     atMs: number,
     wasAnimated: Set<Element>,
     nowAnimated: Set<Element>,
+    hidden?: [Set<Element>, Set<Element>],
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
     const named = new Map([...after.keys()].map((element) => [describe(element), element]));
@@ -347,6 +389,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
       const element = named.get(move.element);
       if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
+      if (hidden && hidden[0].has(element) && hidden[1].has(element)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
@@ -417,7 +460,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, [previous.hidden, sample.hidden]);
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
