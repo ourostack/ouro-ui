@@ -227,8 +227,8 @@ export interface ConversationListReorderMessages {
   instructions?: string | undefined;
 }
 
-export { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./row-height";
-import { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./row-height";
+export { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./conversation-list-styles";
+import { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./conversation-list-styles";
 /** The density of the rows. */
 export type ConversationListDensity = "comfortable" | "compact";
 
