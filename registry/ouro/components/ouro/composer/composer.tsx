@@ -1107,8 +1107,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.overflow = "hidden";
       frame.style.justifyContent = "flex-end";
     }
-    const past = px < range.least ? px - range.least : px > range.most ? px - range.most : 0;
-    const shown = Math.min(Math.max(px, range.least), range.most) + rubberband(past, range.most);
+    // Between the floor and the ceiling the frame is where the pointer is; past either, it gives by the rubber band.
+    const within = Math.min(Math.max(px, range.least), range.most);
+    const shown = within + rubberband(px - within, range.most);
     frame.style.height = `${held.current.chrome + shown}px`;
   };
   const resizeTo = (px: number, settled: boolean) => {
