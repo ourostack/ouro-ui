@@ -40,10 +40,10 @@ type ToolbarSize = keyof typeof toolbarSizes;
  * @claim "How many entries fit in `width`" registry/ouro/components/ouro/toolbar/toolbar.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.test.tsx::Toolbar overflow arithmetic > fits every entry when they and their gaps fit, with half a pixel of slack)
  * @claim "How many entries fit in `width`" registry/ouro/components/ouro/toolbar/toolbar.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.test.tsx::Toolbar overflow arithmetic > fits as many as leave room for More and its gap)
  */
-function fitCount(widths: readonly number[], more: number, gap: number, width: number): number {
+function fitCount(widths: readonly number[], more: number, gap: number, width: number, alwaysMore = false): number {
   const total = widths.reduce((sum, entry, index) => sum + entry + (index > 0 ? gap : 0), 0);
   // Half a pixel of slack: rounded widths can add up a fraction over the space they came from.
-  if (total <= width + 0.5) return widths.length;
+  if (!alwaysMore && total <= width + 0.5) return widths.length;
   const budget = width - more - gap + 0.5;
   let used = 0;
   let count = 0;
