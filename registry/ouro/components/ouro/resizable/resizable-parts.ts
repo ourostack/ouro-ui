@@ -13,6 +13,13 @@ interface Box {
 }
 
 const timing: KeyframeAnimationOptions = { duration: SLIDE_MS, easing: SLIDE_EASE, fill: "forwards" };
+const slides = new WeakMap<HTMLElement, { active: Set<() => void>; after: Set<() => void>; position: string; overflow: string }>();
+
+/** Ends the row's panel slides before a direct resize. @internal */
+export function finishSlides(row: HTMLElement): void {
+  for (const finish of [...(slides.get(row)?.active ?? [])]) finish();
+}
+
 // Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -32,7 +39,8 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
 
 /** Slides the panel between its place and past the row's start, with the others; `out` leaves, otherwise returns. Returns the way to stop it. */
 function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, done?: () => void): () => void {
-  const was = { position: row.style.position, overflow: row.style.overflow };
+  const state = slides.get(row) ?? { active: new Set<() => void>(), after: new Set<() => void>(), position: row.style.position, overflow: row.style.overflow };
+  slides.set(row, state);
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.position = "relative";
     row.style.overflow = "clip";
@@ -43,16 +51,26 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const away = `translateX(${toEnd ? row.clientWidth - box.left : -(box.left + box.width)}px)`;
   const animations = [...slideOthers(row, lefts, element), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
   const live = { on: true };
-  void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
-    // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
-    if (live.on) done?.();
-  });
-  return () => {
-    // Stryker disable next-line BooleanLiteral: same as the stale done above.
+  const stop = () => {
+    if (!live.on) return;
     live.on = false;
-    Object.assign(row.style, was);
+    state.active.delete(finish);
     for (const a of animations) a.cancel();
+    if (state.active.size === 0) {
+      row.style.position = state.position;
+      row.style.overflow = state.overflow;
+      slides.delete(row);
+      for (const schedule of state.after) schedule();
+    }
   };
+  const finish = () => {
+    if (!live.on) return;
+    stop();
+    done?.();
+  };
+  state.active.add(finish);
+  void Promise.allSettled(animations.map((a) => a.finished)).then(finish);
+  return stop;
 }
 
 const leftsOf = (row: HTMLElement) => new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
@@ -103,9 +121,21 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const row = panel.current!.parentElement!;
     if (leaving) return;
     wasHidden.current = hidden;
-    requestAnimationFrame(() => {
-      lefts.current = leftsOf(row);
-    });
+    let waiting: ReturnType<typeof slides.get>;
+    let frame: number;
+    const schedule = () => {
+      waiting = undefined;
+      frame = requestAnimationFrame(() => {
+        waiting = slides.get(row);
+        if (waiting) waiting.after.add(schedule);
+        else lefts.current = leftsOf(row);
+      });
+    };
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      waiting?.after.delete(schedule);
+    };
   });
 
   // Where the panel sits while it shows, for the slide out to start from.
