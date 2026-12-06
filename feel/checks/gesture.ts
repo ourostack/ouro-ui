@@ -12,10 +12,10 @@
 //   takes its origin from the first move) follows the finger, so long as the gap stays within a touch's 12px slop.
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
 //   going or where it started.
-// - drops velocity: a quick 24px flick, let go mid-move. Its first frame must not turn back against the finger: a settle that
-//   starts from rest throws the finger's speed away. It may turn back only as far as the stiffest settle Ouro uses (a critically
-//   damped spring with a 0.25 s response) would in that frame, had it kept the finger's speed; a first frame slower than 25ms
-//   that turned back further is tried again, twice at most.
+// - drops velocity: a quick 24px flick, let go mid-move. Its first frame must go on the finger's way at least half as far as
+//   the stiffest settle Ouro uses (a critically damped spring with a 0.25 s response) would, had it kept the finger's speed: a
+//   settle that starts from rest, or a frame late, throws that speed away. The page's frame clock is held for that frame, so it is one 60 Hz
+//   frame of the page's own time however slow the machine is, and is read once, with no second try.
 //
 // Catching and the flick are judged only in a direction the surface follows 1:1 (not against a rubber band), and not where motion
 // is reduced, where a settle is immediate (MC-03). Boxes are read at their centres, so a press that scales a control is no move; one
@@ -120,6 +120,46 @@ let run = 0;
  */
 export function stopGestures(): void {
   run++;
+  held?.release();
+}
+
+/** The page's clock while a flick's first frame is read: `requestAnimationFrame` and `performance.now`, which the check moves. */
+let held: { advance(ms: number): void; release(): void } | null = null;
+
+/**
+ * Holds the page's frame clock, so the first frame after a lift is one 60 Hz frame of the page's own time however long the
+ * machine takes: a busy runner's slow frame is no fault of the page, and the page's settle is read where it is one frame in.
+ * Frames the page asks for wait until `advance`, which runs them at the clock's new time; `release` hands the ones left to
+ * the browser and puts the clock back.
+ */
+function holdClock(): { advance(ms: number): void; release(): void } {
+  const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
+  let now = performance.now();
+  let next = 0;
+  const waiting = new Map<number, FrameRequestCallback>();
+  window.requestAnimationFrame = (callback) => {
+    waiting.set(++next, callback);
+    return -next;
+  };
+  window.cancelAnimationFrame = (handle) => (handle < 0 ? void waiting.delete(-handle) : real.cancel.call(window, handle));
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  const clock = {
+    advance(ms: number) {
+      now += ms;
+      const due = [...waiting.values()];
+      waiting.clear();
+      for (const callback of due) callback(now);
+    },
+    release() {
+      if (held !== clock) return;
+      held = null;
+      Object.assign(window, { requestAnimationFrame: real.request, cancelAnimationFrame: real.cancel });
+      delete (performance as { now?: unknown }).now;
+      for (const callback of waiting.values()) real.request.call(window, callback);
+    },
+  };
+  held = clock;
+  return clock;
 }
 
 const frame = (id = run) => new Promise<number>((done, fail) => requestAnimationFrame((time) => (id === run ? done(time) : fail(new Error("the gesture check was stopped")))));
@@ -252,13 +292,13 @@ const FLICK = { step: 8, frames: 3 };
 const TRAVEL = 24;
 /** The most a surface may trail the finger once it moves: a touch's slop, the distance a pan waits before it begins. */
 const SLOP = 12;
-/** A first frame after a flick's lift that comes later than this, and turned back too far, is tried again. */
-const LATE_MS = 25;
+/** The first frame after a flick's lift, on the page's held clock: one frame at 60 Hz. */
+const FRAME_MS = 1000 / 60;
 /** The stiffest settle Ouro uses, in radians per ms: a critically damped spring with a 0.25 s response. */
 const STIFFEST = (2 * Math.PI) / 250;
 /**
  * How far back a settle that kept the finger's speed `v` (px/ms) can have turned in a first frame `dt` ms long: the stiffest
- * settle, from TRAVEL px away, turns a finger's speed back within a short frame and well before a long one ends.
+ * settle, from TRAVEL px away. Below zero, it must have gone on the finger's way by at least that much.
  */
 function turnBack(v: number, dt: number): number {
   return TRAVEL - (TRAVEL + (v + STIFFEST * TRAVEL) * dt) * Math.exp(-STIFFEST * dt);
@@ -364,16 +404,19 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
   }
 }
 
-/** A quick flick one way from rest, let go mid-move: its first frames must not turn back against the finger. */
-async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input, last: boolean): Promise<GestureFinding | null | "late"> {
+/**
+ * A quick flick one way from rest, let go mid-move: its first frame must go on the finger's way at least half as far as the
+ * stiffest settle that kept the finger's speed would, or turn back no further than that one would.
+ */
+async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
+  const pressed = performance.now();
   const press = finger(start.x, start.y, input);
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
   await frame();
   const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
-  const began = performance.now();
   // A finger lifts as it moves, not a frame after its last move: one that stood still first would slow the release itself.
   for (let step = 1; step <= FLICK.frames; step++) {
     if (step > 1) await frame();
@@ -383,22 +426,40 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const furthest = Math.max(...moved);
   const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
   const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
-  const lifted = performance.now();
-  const speed = (FLICK.step * FLICK.frames) / Math.max(1, lifted - began);
-  press.up();
+  // From the press: the finger's whole 24px, as a component reads a release's speed from the moves of its last 100ms.
+  const speed = (FLICK.step * FLICK.frames) / Math.max(1, performance.now() - pressed);
   if (carrier === null) {
+    press.up();
     await rest(surface);
     return null;
   }
-  // The first frame after the lift: a settle that kept the finger's speed still goes its way; one from rest has turned back.
-  await frame();
-  const dt = performance.now() - lifted;
-  const back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
+  const earlier = new Set(document.getAnimations());
+  const clock = holdClock();
+  let back: number;
+  try {
+    press.up();
+    // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
+    await Promise.resolve();
+    // A settle the release started in CSS or the Web Animations API runs one frame; one a frame callback starts, from there.
+    const atLift = document.getAnimations().filter((animation) => !earlier.has(animation));
+    clock.advance(FRAME_MS);
+    const fresh = document.getAnimations().filter((animation) => !earlier.has(animation));
+    for (const animation of fresh) {
+      animation.pause();
+      animation.currentTime = atLift.includes(animation) ? FRAME_MS : 0;
+    }
+    back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
+    for (const animation of fresh) animation.play();
+  } finally {
+    clock.release();
+  }
   await rest(carrier);
-  const limit = Math.max(0.5, 0.5 + turnBack(speed, dt));
+  // Half as far on as the stiffest settle that kept the speed, so a softer spring or a stepwise one passes and a settle that
+  // stood still for its first frame does not; where that settle would turn back, no further back than it.
+  const stiffest = turnBack(speed, FRAME_MS);
+  const limit = (stiffest < 0 ? stiffest / 2 : stiffest) + 0.5;
   if (back <= limit) return null;
-  if (dt > LATE_MS && !last) return "late";
-  return { measure: "dropsVelocity", surface: describe(surface), direction: `${sign > 0 ? "+" : "-"}${axis}`, measurements: { turnedBackPx: Math.round(back * 10) / 10, limitPx: Math.round(limit * 10) / 10, firstFrameMs: Math.round(dt) } };
+  return { measure: "dropsVelocity", surface: describe(surface), direction: `${sign > 0 ? "+" : "-"}${axis}`, measurements: { turnedBackPx: Math.round(back * 10) / 10, limitPx: Math.round(limit * 10) / 10 } };
 }
 
 /** Drags one surface every way its axes allow, and reads the measures. */
@@ -434,15 +495,8 @@ async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[], carrier
         if (!stroke.settled) await rest(stroke.carrier);
         continue;
       }
-      // The first frame after the lift may come late, and a settle that springs past where it rests (a bounce) or toward a place
-      // further than the flick went can turn back further in a long one: a late frame that turned back too far is tried again, and
-      // the third is judged.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const flick = await flickOnce(surface, axis, sign, inputs[0]!, attempt === 2);
-        if (flick === "late") continue;
-        if (flick) findings.push(flick);
-        break;
-      }
+      const flick = await flickOnce(surface, axis, sign, inputs[0]!);
+      if (flick) findings.push(flick);
     }
     if (best > -Infinity && best < 0.9) findings.push({ measure: "notOneToOne", surface: name, direction: axis, measurements: { bestRatio: Math.round(best * 100) / 100, limit: 0.9 } });
   }
