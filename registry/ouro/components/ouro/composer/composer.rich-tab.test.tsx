@@ -85,7 +85,7 @@ describe("Composer rich Tab", () => {
   });
 
   it("after Escape, Tab moves focus on even where it would nest, and the next key gives Tab back to the list", async () => {
-    const { editor } = await render(rich({ sendOn: "mod-enter" }));
+    const { editor, before } = await render(rich({ sendOn: "mod-enter" }));
     editor.focus();
     await userEvent.keyboard("- one{Enter}two");
     await expect.poll(() => editor.querySelectorAll("li").length).toBe(2);
@@ -98,6 +98,33 @@ describe("Composer rich Tab", () => {
     await pressTab();
     await expect.poll(() => editor.querySelectorAll("ul ul li").length).toBe(1);
     expect(inEditor(editor)).toBe(true);
+    // Shift+Tab after Escape moves focus back, leaving the nested item where it is.
+    await userEvent.keyboard("{Escape}");
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(before);
+    expect(editor.querySelectorAll("ul ul li")).toHaveLength(1);
+  });
+
+  it("takes Option+Tab as Tab, after Escape as before it, and leaves it to the system with Ctrl or Command", async () => {
+    const { editor } = await render(rich({ sendOn: "mod-enter" }));
+    editor.focus();
+    await userEvent.keyboard("- one{Enter}two{Enter}three");
+    await expect.poll(() => editor.querySelectorAll("li").length).toBe(3);
+    const tab = async (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true, ...init });
+      await act(async () => void editor.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect(await tab({ altKey: true, ctrlKey: true })).toBe(false);
+    expect(await tab({ altKey: true, metaKey: true })).toBe(false);
+    expect(editor.querySelectorAll("ul ul li")).toHaveLength(0);
+    expect(await tab({ altKey: true })).toBe(true);
+    await expect.poll(() => editor.querySelectorAll("ul ul li").length).toBe(1);
+    // Escape, then Option pressed on its own for the Tab: the Tab still moves focus.
+    await userEvent.keyboard("{Escape}");
+    await act(async () => void editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt", code: "AltLeft", altKey: true, bubbles: true, cancelable: true })));
+    expect(await tab({ altKey: true, shiftKey: true })).toBe(false);
+    expect(editor.querySelectorAll("ul ul li")).toHaveLength(1);
   });
 
   it("indents a code line with Tab and takes the indent back off with Shift+Tab, then moves focus back once there is none", async () => {
@@ -114,6 +141,11 @@ describe("Composer rich Tab", () => {
     await pressTab({ shift: true });
     await expect.poll(() => seen.at(-1)).toBe("```\nx\n```");
     expect(inEditor(editor)).toBe(true);
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(before);
+    // An empty code line has nothing to take off either.
+    editor.focus();
+    await userEvent.keyboard("{ArrowDown}{End}{Shift>}{Enter}{/Shift}");
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(before);
   });

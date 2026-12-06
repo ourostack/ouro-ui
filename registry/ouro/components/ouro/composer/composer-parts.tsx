@@ -581,8 +581,8 @@ function toggleLinkOfSelection(): RangeSelection | null {
 // An input method's composition leaves a zero-width character in the text until it ends, which is no part of the message.
 const NODES = [ListNode, ListItemNode, QuoteNode, CodeNode, LinkNode, EmojiNode, MentionNode, PictureNode];
 
-// The keys that leave a Tab after Escape moving focus: Escape and Tab themselves, and the modifiers pressed with Tab.
-const keepsTabLeaving = new Set(["Escape", "Tab", "Shift", "Alt", "Control", "Meta"]);
+// The keys that leave a Tab after Escape moving focus: Tab itself, and Shift and Option pressed for it.
+const keepsTabLeaving = new Set(["Tab", "Shift", "Alt"]);
 
 /** The first node of the code line `node` is on: the one after the line break before it, or the block's first. */
 function lineStart(node: LexicalNode): LexicalNode | null {
@@ -877,6 +877,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   // A press places the caret where it lands; any other way in puts it at the end.
   const pressed = useRef(false);
   // Escape gives the next Tab back to moving focus (KEY_TAB_COMMAND below).
+  // Stryker disable next-line BooleanLiteral: the editor's focus clears it before any key can read it.
   const tabLeaves = useRef(false);
   const inMarkdown = useRef(markdownOffsets);
   useEffect(() => {
@@ -1049,33 +1050,32 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     // takes a tab back off). Where there is nothing to nest or take off, focus moves. Option+Tab, which Safari moves focus
     // with while its keyboard setting is off, is Tab here too; Ctrl+Tab and Command+Tab are the browser's and the system's.
     // After Escape, Tab moves focus whatever the caret is in.
-    const onTab = (event: globalThis.KeyboardEvent): boolean => {
-      if (event.ctrlKey || event.metaKey) return false;
+    // Leaves the event alone where focus should move; prevents it where the key nests, indents or takes an indent off.
+    const onTab = (event: globalThis.KeyboardEvent): void => {
       if (tabLeaves.current) {
         tabLeaves.current = false;
-        return true;
+        return;
       }
-      const selection = $getSelection();
-      if (!$isRangeSelection(selection)) return true;
-      const anchor = selection.anchor.getNode();
-      const item = $findMatchingParent(anchor, $isListItemNode);
+      // Stryker disable next-line OptionalChaining,LogicalOperator: a key reaches the editor only while it has a selection, which holds a node.
+      const node: LexicalNode = $getSelection()?.getNodes()[0] ?? /* istanbul ignore next @preserve -- a key reaches the editor only while it has a selection */ $getRoot();
+      const item = $findMatchingParent(node, $isListItemNode);
       if (item) {
         const nests = event.shiftKey ? item.getParents().filter($isListNode).length > 1 : item.getPreviousSibling() !== null;
-        if (!nests) return true;
+        if (!nests) return;
         event.preventDefault();
-        return editor.dispatchCommand(event.shiftKey ? OUTDENT_CONTENT_COMMAND : INDENT_CONTENT_COMMAND, undefined);
+        editor.dispatchCommand(event.shiftKey ? OUTDENT_CONTENT_COMMAND : INDENT_CONTENT_COMMAND, undefined);
+        return;
       }
-      if (!$findMatchingParent(anchor, $isCodeNode)) return true;
+      if (!$findMatchingParent(node, $isCodeNode)) return;
       if (!event.shiftKey) {
         event.preventDefault();
-        selection.insertText("\t");
-        return true;
+        ($getSelection() as RangeSelection).insertText("\t");
+        return;
       }
-      const start = lineStart(anchor);
-      if (!$isTextNode(start) || !start.getTextContent().startsWith("\t")) return true;
+      const start = lineStart(node);
+      if (!$isTextNode(start) || !start.getTextContent().startsWith("\t")) return;
       event.preventDefault();
       start.spliceText(0, 1, "");
-      return true;
     };
     const stops = [
       registerRichText(editor),
@@ -1115,13 +1115,25 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       editor.registerCommand(
         KEY_DOWN_COMMAND,
         (event) => {
-          if (event.key === "Tab" && event.altKey) return onTab(event);
+          if (event.key === "Tab" && event.altKey && !event.ctrlKey && !event.metaKey) {
+            onTab(event);
+            return true;
+          }
           if (!keepsTabLeaving.has(event.key)) tabLeaves.current = false;
           return false;
         },
         COMMAND_PRIORITY_LOW,
       ),
-      editor.registerCommand(KEY_TAB_COMMAND, onTab, COMMAND_PRIORITY_HIGH),
+      // What the handler returns only decides whether rich text's own Tab handler, which moves no caret, runs after it.
+      editor.registerCommand(
+        KEY_TAB_COMMAND,
+        (event) => {
+          onTab(event);
+          // Stryker disable next-line BooleanLiteral: rich text's own Tab handler only closes a format trigger, which no Tab here leaves open.
+          return false;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
       // A caret is placed only when the box takes focus, so that loading it never moves focus.
       editor.registerCommand(
         FOCUS_COMMAND,
