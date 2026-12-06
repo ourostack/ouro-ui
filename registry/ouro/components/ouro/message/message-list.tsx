@@ -1537,9 +1537,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // browser draws, so the view stays where it is, though code moved it before the browser reported the scroll.
       // A drawn first child that moved elsewhere (to the end, as a reply does) no longer starts what was drawn: the first child
       // that was drawn does, so the rows the reader has stay mounted instead of all going and coming back as new ones.
-      // Stryker disable next-line ConditionalExpression: the edge's key is in the list and was drawn, as the whole list was, so some key was drawn before; the guard only keeps a list with none from reading -1.
+      // `>>> 0` reads none drawn (-1) as the largest index, so the edge's own index starts the window then.
       const drawnBefore = keys.findIndex((key) => lastDrawn.current.has(key));
-      const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? Infinity : drawnBefore);
+      const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore >>> 0);
       range = [from, Math.min(last, from + WINDOW_ABOVE)];
     } else {
       const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
@@ -1922,7 +1922,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const endMark = endMarkRef.current!;
     let endHeld = 0;
     const holdEnd = (px: number) => {
-      // Stryker disable next-line ConditionalExpression: only spares writing the values the mark already holds.
       if (px === endHeld) return;
       endHeld = px;
       // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: a mark at the very top holds no range the content does not, in the layout or out of it.
@@ -1941,7 +1940,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Where an app turned the browser's own anchoring on, the mark is not moved, which would stop WebKit's: it goes only once
       // the content has come up past it, where letting it go is a change the browser's own clamp would make anyway.
       const anchoring = browserAnchors();
-      // Stryker disable next-line ConditionalExpression: Chromium's own anchoring takes no notice of the mark and WebKit's stops when it moves (message-list.test.tsx, in WebKit), and mutation testing runs Chromium only.
       if (!anchoring) holdEnd(contentEnd());
       // Stryker disable next-line EqualityOperator,LogicalOperator,ConditionalExpression: a mark exactly at the content's end holds nothing past it, gone or not, and where the browser does not anchor the line above has just put it there; and Chromium's own anchoring takes no notice of the mark and WebKit's stops when it moves (message-list.test.tsx, in WebKit), and mutation testing runs Chromium only.
       if (anchoring && endHeld > contentEnd()) holdEnd(0);
@@ -2017,7 +2015,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Space kept above the first message, in px (see setSlack).
     let slack = 0;
     const setFloor = (px: number) => {
-      // Stryker disable next-line ConditionalExpression: only spares writing the values the mark already holds.
       if (px === floor) return;
       floor = px;
       // Out of the layout when it holds nothing, so moving it never stops the browser's own scroll anchoring.
@@ -2102,7 +2099,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       keepAnchor();
       // An anchor whose centring leaves the list at its end (little after it) opens pinned, as the newest one does.
       pinned.current = reachesEnd;
-      // Stryker disable next-line ConditionalExpression: a list at its end keeps no place: the scroll event it brings finds the end and pins it, whether or not placed holds it.
       placed = pinned.current ? null : readTop(scroller);
     };
     followEnd();
@@ -2228,7 +2224,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // At the very top the scroll position takes none of it: the content moves up, and the view shows messages the space kept
       // out of it. They hold the place from now on, as the one or two the space left in view may not survive older messages going
       // in above them.
-      // Stryker disable next-line ConditionalExpression: past the space the content moves up as the scroll position does, so the messages in view are those the anchors hold already; taking them again there differs only for a change the resize observer has yet to report in that same frame, which no test reaches.
       if (top) keepAnchor();
     };
     const pay = () => {
@@ -2720,8 +2715,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const before = watchedChildren.current.get(key);
           const regrouped =
             before === undefined ||
-            // Stryker disable next-line ConditionalExpression: each slot wraps exactly one child, the message drawn for its key, so once a slot has a before to compare, its length always matches the one found now.
-            before.length !== children.length ||
+                  before.length !== children.length ||
             // Stryker disable next-line ConditionalExpression,MethodExpression,ArrowFunction: a slot wraps exactly one child, so .some and .every agree over the single element either reads. And a swapped child is observed for the first time this very pass (`slotWatch.current?.observe(child)` above reobserves every current child, every pass), so its own first ResizeObserver notification delivers in a later windowSync call regardless of what regrouping decided here, marking the key dirty and re-measuring it then: a slot that silently regroups converges to the real size one pass later than a slot this directly caught would, and nothing between those two passes ever reads the gap.
             before.some((child, index) => child !== children[index]);
           watchedChildren.current.set(key, children);
@@ -2731,17 +2725,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const fresh =
             found.size === 0 ||
             bucketMoved ||
-            // Stryker disable next-line ConditionalExpression: this key only ever lacks a cached height on the pass that first draws its slot, and that pass always finds `before === undefined` too (nothing has watched this key's children yet), which already forces `regrouped` true below; by the next pass this slot's fresh read has written its height here, cached or not, so this term can never be the one true term on its own.
-            cached === undefined ||
-            // Stryker disable next-line ConditionalExpression: the same self-heal regrouped's own disable above relies on: whatever a swap this pass missed, its child's first observation (queued above, every pass) lands as a later windowSync call that marks the key dirty and re-measures it, before anything reads the gap.
-            regrouped ||
+                  cached === undefined ||
+                  regrouped ||
             dirtySlots.current.has(key);
           if (fresh) {
             const { top, size } = extentOf(slot);
             if (size > 0) found.set(key, { top: top - contentTop, size });
             // The size the list drew the row with: the one measured, else the one the app's cache kept for this width.
-            // Stryker disable next-line ConditionalExpression: a row with no height measured (so only the cache can have drawn it) at a bucket the heights were not measured for reads the cache's size for this width either way: `sizeOf` falls back to that same cache entry, so whether this row is recorded as moved or left to it changes no size read, and a row with a height measured takes it first here regardless of the bucket.
-            const used = measured.heights.get(key) ?? (measured.bucket === bucket ? cacheRef.current.get(`${key}\0${bucket}`) : undefined);
+                  const used = measured.heights.get(key) ?? (measured.bucket === bucket ? cacheRef.current.get(`${key}\0${bucket}`) : undefined);
             cacheRef.current.set(`${key}\0${bucket}`, size);
             if (used !== size) moved.set(key, size);
             dirtySlots.current.delete(key);
@@ -2822,8 +2813,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           if (target === undefined) {
             // A child with no message in it (a day's heading): by key, the next child, that way, past the ends to none, which
             // settles. None with the id: settles.
-            // Stryker disable next-line ConditionalExpression: an id no element in its child has is had by none in the children after, so stepping on settles too, a render each later.
-            if (reach.id === null) setReach({ ...reach, key: keys[keys.indexOf(reach.key) + (reach.forward ? 1 : -1)]! });
+                  if (reach.id === null) setReach({ ...reach, key: keys[keys.indexOf(reach.key) + (reach.forward ? 1 : -1)]! });
             else settleRef.current(false);
           } else {
             bring(target, reach.block);
@@ -2839,7 +2829,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
           }
         }
       }
-      // Stryker disable next-line ConditionalExpression: a list drawn whole measures no slot to place a band by, and draws every child whatever the band says.
       if (!windowed) return;
       // Where each child starts, with the gap before it, from a slot drawn, which is where it is: the space kept for the
       // children not drawn is built from the heights this reads, so any slot drawn places all of them alike.
@@ -2855,7 +2844,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const placed = tops.current.entries().next().value;
       // Every child drawn draws nothing (the app hid them all): nothing to place by, until one draws.
       /* istanbul ignore if @preserve -- the newest message always draws; this only keeps a list whose messages are all hidden from drawing every child */
-      // Stryker disable next-line ConditionalExpression: the newest message always draws, so there is always a slot to place by.
       if (placed === undefined) return;
       const near = indexes.get(placed[0])!;
       const nearTop = placed[1].top;
@@ -2980,8 +2968,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // when set from a layout effect.
       if (band?.id !== id || (farJump.current && setting.current !== null)) {
         setting.current = id;
-        // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
-        setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
+          setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
       } else if (farJump.current) {
         farJump.current = false;
         widen(performance.now());
@@ -3186,8 +3173,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             waiting.add(message);
             // A message new to the conversation's end, not merely redrawn by windowing nor a quiet replacement of the one
             // in its place: the newest drawn row could now reach the pill, so the room it keeps clear of it is owed.
-            // Stryker disable next-line ConditionalExpression: while pinned, this same arrival also keeps the view following
-            // the end, which writes the scroll position and so fires the browser's own scroll event before any render is seen;
+                  // the end, which writes the scroll position and so fires the browser's own scroll event before any render is seen;
             // that event's pinned.current check (below) finds the view still at the end and resets this to false in the same
             // batch, so setting it unconditionally here is never observable.
             if (!pinned.current) setJumpRoom(true);
@@ -3295,7 +3281,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       return box.bottom > view.top && box.top < view.bottom;
     };
     const setCurrent = (item: HTMLElement | null) => {
-      // Stryker disable next-line ConditionalExpression: the same message would take -1 and then 0 again, as it was.
       if (current !== item) current?.setAttribute("tabindex", "-1");
       current = item;
       // Only a change writes: a scroll places the Tab stop again, and a write that changes nothing still lays the page out.
@@ -3400,7 +3385,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ArrayDeclaration: undefined and null are alike to every read of `focused`.
       if (waiting && changed && !switched.current) [focused, waiting] = [null, false];
       // In another conversation, focus goes to its Tab stop, below, without scrolling: no message is in the old one's place.
-      // Stryker disable next-line ConditionalExpression: a focus that went elsewhere is reported by a focus event, which clears `focused` before this runs, so a message that went with `focused` still set left focus on the body.
       const onBody = doc.activeElement === doc.body;
       const lost = focused?.isConnected === false && onBody;
       const refocus = lost && switched.current;
@@ -3419,8 +3403,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           const kept = new Set(lastKeys);
           // A child that came where the focused one was (its temporary key swapped for the server's) takes focus, not the one after it.
           const before = lastKeys!.slice(0, was).findLast((earlier) => present.has(earlier));
-          // Stryker disable next-line ConditionalExpression: with none before it, `indexOf(undefined)` is -1, which also gives the first.
-          const next = keys[before === undefined ? 0 : keys.indexOf(before) + 1];
+              const next = keys[before === undefined ? 0 : keys.indexOf(before) + 1];
           const key = next !== undefined && !kept.has(next) ? next : (after ?? keys.at(-1));
           // Stryker disable next-line StringLiteral: any block but "center" or "start" scrolls only as far as it needs.
           requestRef.current({ key: key!, id: null, child: false, forward: true, focus: true, block: "nearest" });
@@ -3431,7 +3414,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       switched.current = false;
       if (!changed) return;
       const list = markItems();
-      // Stryker disable next-line ConditionalExpression: placing it again picks the same message, since a scroll places it too; this only spares reading the layout.
       if (!current?.isConnected) place(list);
       // A switch has its messages in (an empty commit is not one: "does not switch on an empty commit"), so there is a Tab stop.
       if (refocus) focusOn(current!);
