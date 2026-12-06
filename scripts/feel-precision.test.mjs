@@ -801,10 +801,10 @@ test("settle jumps: a spring back after a drag is clean, and one that jumps back
       assert.match(detail.element, /div#item$/, engine.name());
       assert.match(detail.detail, /jumped 30\.0px on the release/, engine.name());
       assert.match(detail.detail, /settled 30\.0px with 30\.0px \(100%\) in one step onto the release/, engine.name());
-      // Half the way back at once, then a spring: the step onto the release is a jump though no one frame holds most of it.
+      // Half the way back at once, then a spring: the step onto the release is a jump, and half a settle in one step.
       const half = await dragAndRelease(page, "half");
       assert.equal(half.measures.motionSettleJumps, 1, engine.name());
-      assert.equal(half.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, "jumped 15.0px on the release, before any settle frame", engine.name());
+      assert.match(half.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^jumped 15\.0px on the release, before any settle frame; settled 30\.0px with 15\.0px \(50%\) in one step onto the release, over \d+ moving steps$/, engine.name());
       await page.close();
     } finally {
       await browser.close();
