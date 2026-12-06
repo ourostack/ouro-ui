@@ -48,6 +48,19 @@ function controls(): HTMLElement[] {
   });
 }
 
+function reachablePoint(element: HTMLElement): { x: number; y: number } | undefined {
+  const rect = element.getBoundingClientRect();
+  const label = element.closest("label");
+  for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
+    const x = rect.x + rect.width * fx;
+    const y = rect.y + rect.height * fy;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+    const hit = document.elementFromPoint(x, y);
+    if (hit && (element.contains(hit) || hit.contains(element) || (label && label.contains(hit)))) return { x, y };
+  }
+  return undefined;
+}
+
 function targetInfo(element: HTMLElement) {
   const role = element.getAttribute("role") ?? "";
   const input = element instanceof HTMLInputElement ? element.type : "";
@@ -92,10 +105,16 @@ const calls = {
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     if (focus) element.focus();
     await frame();
+    let point = reachablePoint(element);
+    for (let attempt = 0; !point && attempt < 3; attempt++) {
+      await frame();
+      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      await frame();
+      point = reachablePoint(element);
+    }
     const rect = element.getBoundingClientRect();
-    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-    return { ...targetInfo(element), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
-      reachable: !!hit && (element.contains(hit) || hit.contains(element)),
+    return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
+      reachable: !!point,
       focused: document.activeElement === element,
       axis: element.getAttribute("aria-orientation") === "vertical" ? "y" : "x" };
   },
