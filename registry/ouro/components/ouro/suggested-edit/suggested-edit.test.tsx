@@ -171,6 +171,7 @@ describe("SuggestedEdits", () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     const { host, rerender } = await render(list(["a", "b", "c"]));
     const second = host.querySelectorAll<HTMLElement>("[data-ouro='suggested-edit']")[1]!;
+    const first = host.querySelector<HTMLElement>("[data-ouro='suggested-edit']")!;
     const start = second.getBoundingClientRect().top;
     await rerender(list(["b", "c"]));
     const seen = new Set<number>();
@@ -179,6 +180,8 @@ describe("SuggestedEdits", () => {
       seen.add(Math.round(second.getBoundingClientRect().top));
     }
     const end = second.getBoundingClientRect().top;
+    expect(first.isConnected).toBe(false);
+    expect(host.querySelectorAll("[data-slot='card']").length).toBe(2);
     expect(end).toBeLessThan(start - 40);
     const between = [...seen].filter((top) => top < start - 1 && top > end + 1);
     expect(between.length).toBeGreaterThanOrEqual(3);
@@ -188,8 +191,10 @@ describe("SuggestedEdits", () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {
       const { host, rerender } = await render(list(["a", "b"]));
+      const gone = host.querySelector("[data-ouro='suggested-edit']")!;
       await rerender(list(["b"]));
       await vi.waitFor(() => expect(host.querySelectorAll("[data-slot='card']").length).toBe(1), { timeout: 200 });
+      expect(gone.isConnected).toBe(false);
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
