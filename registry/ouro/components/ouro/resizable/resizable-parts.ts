@@ -104,8 +104,8 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   }
 
   // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
-  const duration = own?.duration;
-  const ease = own?.ease;
+  const duration = own.duration;
+  const ease = own.ease;
   useLayoutEffect(() => {
     const element = panel.current!;
     const row = element.parentElement!;
