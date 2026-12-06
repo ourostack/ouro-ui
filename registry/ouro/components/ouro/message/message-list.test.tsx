@@ -759,6 +759,29 @@ describe("MessageList", () => {
     expect(rows.filter((row) => !row.isConnected)).toEqual([]);
   });
 
+  it("keeps the rows in view mounted when the first message moves to the end and the first row now was already drawn", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    const view = scroller.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].filter((row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom);
+    await rerender(<Chat items={[...items.slice(1), items[0]!]} />);
+    await settle(scroller);
+    expect(rows.filter((row) => !row.isConnected)).toEqual([]);
+    expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("starts the window at the drawn edge, not at the top, when none of the rows drawn before is in the new list", async () => {
+    const items = history(60, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const fresh = history(50, 1000);
+    await rerender(<Chat items={[...fresh, items[0]!]} />);
+    const first = fresh[0]!.text;
+    expect([...scroller.querySelectorAll('[data-ouro="message"]')].some((node) => node.textContent?.includes(first))).toBe(false);
+  });
+
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
   function Found({ items, initialAnchor, windowing }: { items: Item[]; initialAnchor?: string; windowing?: boolean }) {
     return (
