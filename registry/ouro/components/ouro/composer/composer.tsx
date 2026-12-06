@@ -462,9 +462,7 @@ const frameClass =
   // A shared @utility avoids repeating this clip-path as an escaped selector.
   "motion-safe:ouro-composer-clip " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end " +
-  // A line coming or going eases the frame's height (useEasedGrowth sets it from and to while data-growing is on).
-  "data-growing:motion-safe:[transition:height_var(--ouro-duration-base)_var(--ouro-ease-out)]";
+  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
 // The resize edge sits over the frame's top border: 8px tall, 4px above it. Its resting line
 // stays visible; the highlight fades in on a mouse's hover or a drag. Keyboard focus has its own outline.
@@ -518,6 +516,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       frame.style.height = "";
       frame.style.overflow = "";
       frame.style.justifyContent = "";
+      frame.style.transition = "";
     };
     const ended = (event: TransitionEvent) => {
       // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
@@ -563,6 +562,8 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       frame.style.height = `${from}px`;
       // The transition runs from the height just set, so the style is read before the target goes in.
       void getComputedStyle(frame).height;
+      // Inline, and only here, where motion is allowed, so the page's stylesheet carries nothing for it.
+      frame.style.transition = "height var(--ouro-duration-base) var(--ouro-ease-out)";
       frame.setAttribute("data-growing", direction);
       frame.style.height = `${to}px`;
     });
