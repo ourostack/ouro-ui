@@ -1,13 +1,13 @@
 "use client";
 
-import { CodeNode } from "@lexical/code-core";
+import { $isCodeNode, CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
 import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $nodesOfType } from "lexical";
+import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -580,6 +580,16 @@ function toggleLinkOfSelection(): RangeSelection | null {
 
 // An input method's composition leaves a zero-width character in the text until it ends, which is no part of the message.
 const NODES = [ListNode, ListItemNode, QuoteNode, CodeNode, LinkNode, EmojiNode, MentionNode, PictureNode];
+
+// The keys that leave a Tab after Escape moving focus: Escape and Tab themselves, and the modifiers pressed with Tab.
+const keepsTabLeaving = new Set(["Escape", "Tab", "Shift", "Alt", "Control", "Meta"]);
+
+/** The first node of the code line `node` is on: the one after the line break before it, or the block's first. */
+function lineStart(node: LexicalNode): LexicalNode | null {
+  let at: LexicalNode = node;
+  for (let before = at.getPreviousSibling(); before && !$isLineBreakNode(before); before = before.getPreviousSibling()) at = before;
+  return $isLineBreakNode(at) ? at.getNextSibling() : at;
+}
 const toMarkdown = (editor: LexicalEditor) => separateBlocks(unescapeSafeMarkText(editor.getEditorState().read(() => $convertToMarkdownString(transformers, undefined, true)).replaceAll("\u200b", "")));
 
 // The editor's element answers as a textarea does, over the text without its marks, one line to each block, so Autocomplete finds a trigger at the caret and puts a pick in place of it.
@@ -866,6 +876,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   }, [marksDescription]);
   // A press places the caret where it lands; any other way in puts it at the end.
   const pressed = useRef(false);
+  // Escape gives the next Tab back to moving focus (KEY_TAB_COMMAND below).
+  const tabLeaves = useRef(false);
   const inMarkdown = useRef(markdownOffsets);
   useEffect(() => {
     inMarkdown.current = markdownOffsets;
@@ -1032,6 +1044,39 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         );
       },
     });
+    // Tab is how a person moves on, and the browser moves focus for it, except where formatting expects it: a list item
+    // nests under the one before it (Shift+Tab brings a nested one back out), and a code block indents its line (Shift+Tab
+    // takes a tab back off). Where there is nothing to nest or take off, focus moves. Option+Tab, which Safari moves focus
+    // with while its keyboard setting is off, is Tab here too; Ctrl+Tab and Command+Tab are the browser's and the system's.
+    // After Escape, Tab moves focus whatever the caret is in.
+    const onTab = (event: globalThis.KeyboardEvent): boolean => {
+      if (event.ctrlKey || event.metaKey) return false;
+      if (tabLeaves.current) {
+        tabLeaves.current = false;
+        return true;
+      }
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return true;
+      const anchor = selection.anchor.getNode();
+      const item = $findMatchingParent(anchor, $isListItemNode);
+      if (item) {
+        const nests = event.shiftKey ? item.getParents().filter($isListNode).length > 1 : item.getPreviousSibling() !== null;
+        if (!nests) return true;
+        event.preventDefault();
+        return editor.dispatchCommand(event.shiftKey ? OUTDENT_CONTENT_COMMAND : INDENT_CONTENT_COMMAND, undefined);
+      }
+      if (!$findMatchingParent(anchor, $isCodeNode)) return true;
+      if (!event.shiftKey) {
+        event.preventDefault();
+        selection.insertText("\t");
+        return true;
+      }
+      const start = lineStart(anchor);
+      if (!$isTextNode(start) || !start.getTextContent().startsWith("\t")) return true;
+      event.preventDefault();
+      start.spliceText(0, 1, "");
+      return true;
+    };
     const stops = [
       registerRichText(editor),
       registerHistory(editor, createEmptyHistoryState(), 300),
@@ -1056,8 +1101,27 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       ),
       // Where Enter sends, Shift+Enter is how a block goes on: a list starts its next item, a code block its next line, a plain line a new paragraph, and a quote stays on one line until an empty one leaves it. Where it doesn't, Enter goes on with the block and Shift+Enter is a line break.
       editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => sendsOnEnter.current && leaveOrContinueBlock(editor), COMMAND_PRIORITY_HIGH),
-      // Escape is not a request to leave the box: Lexical would blur it, which drops a keyboard person's place.
-      editor.registerCommand(KEY_ESCAPE_COMMAND, () => true, COMMAND_PRIORITY_HIGH),
+      // Escape is not a request to leave the box: Lexical would blur it, which drops a keyboard person's place. It does
+      // give the next Tab back to moving focus, wherever the caret is, so a list or a code block never traps the keyboard.
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        () => {
+          tabLeaves.current = true;
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      // Any other key ends that: the person is writing again.
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          if (event.key === "Tab" && event.altKey) return onTab(event);
+          if (!keepsTabLeaving.has(event.key)) tabLeaves.current = false;
+          return false;
+        },
+        COMMAND_PRIORITY_LOW,
+      ),
+      editor.registerCommand(KEY_TAB_COMMAND, onTab, COMMAND_PRIORITY_HIGH),
       // A caret is placed only when the box takes focus, so that loading it never moves focus.
       editor.registerCommand(
         FOCUS_COMMAND,
@@ -1065,6 +1129,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           // Stryker disable next-line ConditionalExpression: a press puts the caret where it landed after this focus, over the end-of-text caret.
           if (!pressed.current) $getRoot().selectEnd();
           pressed.current = false;
+          tabLeaves.current = false;
           // Stryker disable next-line BooleanLiteral: no other focus handler is registered, so whether this one stops the chain changes nothing.
           return false;
         },
