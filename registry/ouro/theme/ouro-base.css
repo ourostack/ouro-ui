@@ -404,10 +404,10 @@
   [data-arrived]:has([data-mention][data-self="true"]) {
     --arrived-tint: color-mix(in oklab, var(--warning) 20%, transparent);
   }
-  [data-arrived] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden])))) {
+  [data-arrived] [data-ouro-arrival-target] {
     position: relative;
   }
-  [data-arrived] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
+  [data-arrived] [data-ouro-arrival-target]::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -417,12 +417,12 @@
     background-color: transparent;
     transition: background-color var(--ouro-duration-reading) var(--ouro-ease-out);
   }
-  [data-arrived="on"] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
+  [data-arrived="on"] [data-ouro-arrival-target]::after {
     background-color: var(--arrived-tint);
     transition: none;
   }
   @media (forced-colors: active) {
-    [data-arrived="on"] :is([data-ouro-part="bubble"]:not([hidden]), [data-ouro-message-body]:not(:has([data-ouro-part="bubble"]:not([hidden]))))::after {
+    [data-arrived="on"] [data-ouro-arrival-target]::after {
       background-color: Mark;
     }
   }

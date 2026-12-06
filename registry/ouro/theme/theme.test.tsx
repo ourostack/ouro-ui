@@ -759,10 +759,10 @@ describe("current, toggle, segment and option classes for plain markup", () => {
 describe("a message's arrival mark", () => {
   it("tints the bubble alone while on: no outline, no edge, and fades over a second once it is off", () => {
     const host = document.createElement("div");
-    host.innerHTML = '<article data-arrived="on"><div data-ouro-part="bubble">Hi</div></article>';
+    host.innerHTML = '<article data-arrived="on"><div data-ouro-arrival-target="">Hi</div></article>';
     document.body.append(host);
     try {
-      const bubble = host.querySelector<HTMLElement>("[data-ouro-part=bubble]")!;
+      const bubble = host.querySelector<HTMLElement>("[data-ouro-arrival-target]")!;
       const layer = getComputedStyle(bubble, "::after");
       expect(layer.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
       expect(layer.boxShadow).toBe("none");
