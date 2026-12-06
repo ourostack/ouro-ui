@@ -1250,6 +1250,14 @@ test("Pages builds the site, Storybook and the namespace side by side, and fails
   assert.match(script, /exit "\$status"/);
 });
 
+test("Pages fetches the newest release's tag once, before the builds that read it run side by side", () => {
+  const pages = workflow("pages.yml");
+  const fetch = pages.indexOf('git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"');
+  assert.ok(fetch > 0, "pages.yml fetches the tag in a step of its own");
+  assert.ok(fetch < pages.indexOf("pnpm build-storybook --output-dir _site/storybook &"), "before the builds fan out, so none of them fetches into the same .git at once");
+  assert.equal(pages.split("git fetch").length - 1, 1, "and no other step of pages.yml fetches");
+});
+
 test("Pages writes core's newest release into the Platforms pages before it builds, and keeps main's copies when GitHub cannot be read", () => {
   const pages = workflow("pages.yml");
   const write = pages.indexOf("node scripts/platform-versions.mjs --write || code=$?");

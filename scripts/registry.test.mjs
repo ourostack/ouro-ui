@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { readComponents } from "./components.mts";
 import { axeMinimum } from "../registry/ouro/lib/ouro/testing/axe-version.ts";
-import { buildRegistry, censusAxeVersion, cssToItem, feelProbeScript, itemForFile, rewriteDependencies, testingSetup, toolingMinimum, unreadableOnGitHub } from "./registry.mts";
+import { animationDependencies, buildRegistry, censusAxeVersion, cssToItem, feelProbeScript, itemForFile, rewriteDependencies, testingSetup, toolingMinimum, unreadableOnGitHub } from "./registry.mts";
 import { uncommitted } from "./generated-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree, treeFiles } from "./tree.mjs";
@@ -530,6 +530,15 @@ test("npm dependencies are pinned to the ranges this repository tests", () => {
     }
     for (const dependency of entry.devDependencies ?? []) assert.doesNotMatch(dependency, /^react(-dom)?$/);
   }
+});
+
+test("no shipped item depends on an animation or gesture library, scoped or not, and a look-alike name is not one (MC-16)", () => {
+  assert.deepEqual(
+    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.8.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
+    ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0"],
+  );
+  assert.deepEqual(animationDependencies({}), []);
+  for (const entry of registry.items) assert.deepEqual(animationDependencies(entry), [], `${entry.name} depends on an animation library`);
 });
 
 test("Ouro check installs under scripts/ouro/check/, beside the Ouro AX items its imports name, as ouro-images does", () => {
