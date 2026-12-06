@@ -747,9 +747,16 @@ describe("MessageList", () => {
     const { scroller, rerender } = await render(<Chat items={items} />);
     await wheel(scroller, -400);
     const before = firstVisible(scroller);
+    const text = before.message.textContent;
+    const view = scroller.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].filter((row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom);
     await rerender(<Chat items={[...history(10), ...items.slice(1), items[0]!]} />);
     await settle(scroller);
-    expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent === text)!;
+    expect(Math.abs(live.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+    expect(live).toBe(before.message);
+    // The rows the reader sees stay mounted: none is rebuilt as the page above them arrives.
+    expect(rows.filter((row) => !row.isConnected)).toEqual([]);
   });
 
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
