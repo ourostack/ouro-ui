@@ -538,7 +538,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         type="button"
         data-ouro-control="conversation-list"
         data-ouro-part="row"
-        style={minHeight === undefined ? undefined : { minHeight }}
+        style={minHeight === undefined ? undefined : { minHeight: `calc(var(--spacing) * ${minHeight / 4})` }}
         tabIndex={tabStop ? 0 : -1}
         aria-current={selected ? "true" : undefined}
         onClick={(event) => onPick(item.id, event)}
