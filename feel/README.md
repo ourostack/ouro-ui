@@ -345,6 +345,7 @@ The chrome measures ([`checks/chrome/`](checks/chrome/index.ts)) read the page's
 - `elevationMismatch`: sibling surfaces where one is raised and the other is flat, and a raised surface directly inside a raised one.
 - `genericTitle`: a heading, title or badge whose whole text names a kind of thing (`Untitled`, `Item`).
 - `badgeInconsistent`: badges on sibling avatars or tabs that sit at a different offset or size.
+- `stackedAction`: a banner or alert that stacks its one action under its text when the text would keep 12rem beside it.
 
 The story-wide run (`test/feel-chrome-craft.test.tsx`) runs the measures over the stories and fails on a finding. A finding that stays for now goes in [`checks/chrome/known.ts`](checks/chrome/known.ts) with its reason and an open issue.[^chrome-craft]
 

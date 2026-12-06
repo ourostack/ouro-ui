@@ -7,6 +7,7 @@ import { genericTitle } from "./generic-title.ts";
 import { labelGrouping } from "./label-grouping.ts";
 import { nestedSurface } from "./nested-surface.ts";
 import { paneEdgeMismatch } from "./pane-edge-mismatch.ts";
+import { stackedAction } from "./stacked-action.ts";
 
 export const chromeChecks = {
   paneEdgeMismatch,
@@ -17,6 +18,7 @@ export const chromeChecks = {
   agentPresence,
   genericTitle,
   badgeInconsistent,
+  stackedAction,
 } as const;
 
 export type ChromeMeasure = keyof typeof chromeChecks;

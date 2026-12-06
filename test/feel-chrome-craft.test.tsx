@@ -5,7 +5,7 @@ import { knownChrome } from "../feel/checks/chrome/known.ts";
 import { cleanupStories, renderStory, selectedStories, settle } from "./stories.tsx";
 
 // Ouro Feel's chrome measures: pane edges that disagree, a surface inside a surface, a label nearer another control's
-// icon than its own, sibling surfaces with different elevation, a generic title and a badge that sits differently from its
+// icon than its own, sibling surfaces with different elevation, a generic title, a banner that stacks its one action under text with room beside it, a badge that sits differently from its
 // siblings (feel/checks/chrome/). Each reads 0 when the page is clean.
 
 const found = new Set<string>();
@@ -99,6 +99,20 @@ describe("chrome measures prove they can fail", () => {
     const avatar = (right: number) => `<span data-ouro="avatar" style="position:relative;display:inline-block;width:40px;height:40px"><span data-ouro-avatar-presence="" style="position:absolute;right:${right}px;bottom:0;width:10px;height:10px;background:green"></span></span>`;
     mount(`<div>${avatar(0)}${avatar(8)}</div>`);
     expect(only("badgeInconsistent")).toBe(1);
+  });
+
+  it("faults a banner that stacks its one action under text with room beside it, and passes one row", () => {
+    const banner = (direction: string) => `<div role="alert" style="${surface}padding:16px;width:600px;display:flex;flex-direction:${direction};gap:12px"><p style="margin:0">You're signed out of Teams. Sign in to keep messages in sync.</p><button style="align-self:flex-start">Sign in</button></div>`;
+    mount(banner("column"));
+    expect(only("stackedAction")).toBe(1);
+    document.body.replaceChildren();
+    mount(banner("row"));
+    expect(chromeMeasures().stackedAction).toBe(0);
+  });
+
+  it("passes a banner whose action wraps under text because the row is narrow", () => {
+    mount(`<div role="alert" style="${surface}padding:16px;width:260px;display:flex;flex-direction:column;gap:12px"><p style="margin:0">You're signed out of Teams. Sign in to keep messages in sync.</p><button style="align-self:flex-start">Sign in</button></div>`);
+    expect(chromeMeasures().stackedAction).toBe(0);
   });
 
   it("passes badges placed the same on siblings", () => {
