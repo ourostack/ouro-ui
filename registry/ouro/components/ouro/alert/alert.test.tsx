@@ -142,13 +142,18 @@ describe("Alert", () => {
     expect(Math.abs(icon.top + icon.height / 2 - (action.top + action.height / 2)) <= 1).toBe(centred);
     const title = box(wide.alert, "[data-ouro-alert-title]");
     const description = box(wide.alert, "[data-ouro-alert-description]");
-    expect(description.left).toBeGreaterThanOrEqual(title.right);
+    expect(description.left).toBeGreaterThanOrEqual(title.right + 6);
     expect(Math.abs(description.top - title.top)).toBeLessThanOrEqual(1);
     const narrow = await render(band("260px"));
     const narrowText = box(narrow.alert, "[data-slot='alert-text']");
     const wrapped = box(narrow.alert, "[data-ouro-alert-action]");
     expect(wrapped.top).toBeGreaterThanOrEqual(narrowText.bottom);
     expect(wrapped.left).toBeCloseTo(narrowText.left, 0);
+    // The description never starts mid-line after the title: it sits whole under it.
+    const narrowTitle = box(narrow.alert, "[data-ouro-alert-title]");
+    const narrowDescription = box(narrow.alert, "[data-ouro-alert-description]");
+    expect(narrowDescription.top).toBeGreaterThanOrEqual(narrowTitle.bottom);
+    expect(narrowDescription.left).toBeCloseTo(narrowTitle.left, 0);
   });
 
   it("puts an action beside a title with no description where they fit, and under it where they don't", async () => {
