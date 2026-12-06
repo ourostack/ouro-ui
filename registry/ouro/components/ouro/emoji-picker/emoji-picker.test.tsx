@@ -640,6 +640,16 @@ describe("EmojiPicker content", () => {
     expect(headings()).not.toContain("Nothing");
   });
 
+  it("rests its category bar at --ouro-emoji-bar-rest and shows it in full with focus inside", async () => {
+    await open({ frequent, categories });
+    const bar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
+    expect(getComputedStyle(bar).opacity).toBe("1");
+    bar.style.setProperty("--ouro-emoji-bar-rest", "0.5");
+    expect(getComputedStyle(bar).opacity).toBe("0.5");
+    categoryButtons()[0]!.focus();
+    expect(getComputedStyle(bar).opacity).toBe("1");
+  });
+
   it("chooses a quick reaction with a press", async () => {
     const onSelect = vi.fn();
     await open({ quick, onSelect });
