@@ -1086,6 +1086,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       // the control has words in the line, only those are judged.
       const laid = (n: Text) => { for (let a = n.parentElement; a && a !== el; a = a.parentElement) if (/^(absolute|fixed)$/.test(getComputedStyle(a).position)) return true; return false; };
       const inLine = seen.filter((n) => !laid(n));
+      // An icon-only control's badge is no line of words at all.
+      if (!inLine.length && el.querySelector("svg, img")) continue;
       const rects: DOMRect[] = [];
       let first: Text | null = null;
       for (const n of inLine.length ? inLine : seen) {
