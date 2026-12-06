@@ -156,21 +156,28 @@ describe("Alert", () => {
     expect(narrowDescription.left).toBeCloseTo(narrowTitle.left, 0);
   });
 
-  it("is a compact band only with both a description and an action, centring its icon from the sm breakpoint", async () => {
-    const action = <Button size="sm">Sign in</Button>;
-    const cases = [
-      { node: <Alert title="T" description="D" action={action} />, compact: true },
-      { node: <Alert title="T" description="D" />, compact: false },
-      { node: <Alert title="T" action={action} />, compact: false },
-    ];
-    for (const { node, compact } of cases) {
-      const shown = await render(node);
-      const icon = shown.alert.querySelector("[data-ouro-alert-icon]")!;
-      expect(shown.alert.classList.contains("sm:items-center")).toBe(compact);
-      expect(shown.alert.classList.contains("sm:py-2")).toBe(compact);
-      expect(shown.alert.classList.contains("p-4")).toBe(!compact);
-      expect(icon.classList.contains("sm:mt-0")).toBe(compact);
-      expect(icon.classList.contains("mt-0.5")).toBe(true);
+  it("is a one-line band about a control tall only with both a description and an action, from the sm breakpoint", async () => {
+    await page.viewport(1280, 800);
+    try {
+      const action = <Button size="sm">Sign in</Button>;
+      const band = await render(<Alert title="You're signed out of Teams" description="Sign in to see your meetings." action={action} />);
+      const control = band.alert.querySelector("[data-ouro-alert-action]")!.getBoundingClientRect();
+      const box = band.alert.getBoundingClientRect();
+      const icon = band.alert.querySelector("[data-ouro-alert-icon]")!.getBoundingClientRect();
+      // The band is the control and 8px above and below it, with the icon centred in it.
+      expect(box.height).toBeCloseTo(control.height + 16, 0);
+      expect(Math.abs(icon.top + icon.height / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(0.5);
+      const inner = parseFloat(getComputedStyle(band.alert).paddingRight);
+      expect(box.right - control.right).toBeCloseTo(inner, 0);
+      for (const node of [<Alert key="d" title="T" description="D" />, <Alert key="a" title="T" action={action} />]) {
+        const other = await render(node);
+        // Either part missing keeps the roomier padding, and the icon on the first line.
+        expect(parseFloat(getComputedStyle(other.alert).paddingTop)).toBe(16);
+        const otherIcon = other.alert.querySelector("[data-ouro-alert-icon]")!.getBoundingClientRect();
+        expect(otherIcon.top - other.alert.getBoundingClientRect().top).toBeCloseTo(16 + 2, 0);
+      }
+    } finally {
+      await page.viewport(414, 896);
     }
   });
 
