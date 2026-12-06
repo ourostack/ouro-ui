@@ -111,6 +111,22 @@ describe("CopyButton", () => {
     }
   });
 
+  it("copies what a function value returns or a promise of it resolves to, and stays idle when the value fails", async () => {
+    const onCopy = vi.fn();
+    const { wrapper, button } = await render(<CopyButton value={() => Promise.resolve("later")} onCopy={onCopy} />);
+    await userEvent.click(button);
+    await until(() => wrapper.getAttribute("data-status"), "copied");
+    expect(clipboard).toEqual(["later"]);
+    expect(onCopy).toHaveBeenCalledExactlyOnceWith("later");
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    const failing = await render(<CopyButton value={() => Promise.reject(new Error("no value"))} onCopy={onCopy} />);
+    await userEvent.click(failing.button);
+    await wait(100);
+    expect(failing.wrapper.getAttribute("data-status")).toBe("idle");
+    expect(clipboard).toEqual(["later"]);
+    expect(onCopy).toHaveBeenCalledOnce();
+  });
+
   it("says Copied again on a second click while it still shows the first", async () => {
     const announced = watchAnnouncements();
     try {
