@@ -1795,6 +1795,26 @@ describe("Resizable holdFirst", () => {
     await screen.unmount();
   });
 
+  it("takes focus with no ring from a pointer press when nothing in the page had it, and leaves focus elsewhere where it was", async () => {
+    const screen = await render(
+      <>
+        <button type="button">Before</button>
+        <Editor />
+      </>,
+      { width: 900 },
+    );
+    const handle = screen.handles[0]!;
+    await userEvent.click(handle);
+    expect(document.activeElement).toBe(handle);
+    expect(handle.matches(":focus-visible")).toBe(false);
+    handle.blur();
+    const before = screen.host.querySelector("button")!;
+    before.focus();
+    await userEvent.click(handle);
+    expect(document.activeElement).toBe(before);
+    await screen.unmount();
+  });
+
   it("leaves no focus on the handle after a pointer release", async () => {
     const screen = await render(<Editor />, { width: 900 });
     screen.handles[0]!.focus();
