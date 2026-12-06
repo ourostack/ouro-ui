@@ -394,7 +394,12 @@ function useFillSize(fit: boolean, figure: RefObject<HTMLElement | null>, pictur
       const scale = Math.min(room.width / w, room.height / h);
       const next = { width: Math.floor(w * scale), height: Math.floor(h * scale) };
       // An unknown shape (0 / 0) or no room draws nothing to fit.
-      if (next.width > 0 && next.height > 0) setSize(next);
+      if (next.width > 0 && next.height > 0) {
+        setSize(next);
+        // The picture and caption sit in the middle of the figure; an odd leftover would put them half a pixel off the grid.
+        const leftover = room.height - next.height;
+        box.style.setProperty("--ouro-lightbox-lead", `${Math.max(0, Math.floor(leftover / 2))}px`);
+      }
     };
     // Now, before the browser draws the picture at its own size: the observer's first call would size it a frame later.
     // Stryker disable next-line CallExpression: the observer's first call sizes it too, and a test cannot catch the frame between.
@@ -408,6 +413,7 @@ function useFillSize(fit: boolean, figure: RefObject<HTMLElement | null>, pictur
       observer.disconnect();
       // Stryker disable next-line CallExpression,StringLiteral: once the picture has loaded, every measure reads its own shape.
       img.removeEventListener("load", measure);
+      box.style.removeProperty("--ouro-lightbox-lead");
     };
   }, [fit, figure, picture, image.width, image.height]);
   return size;
@@ -598,7 +604,7 @@ function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, p
       ref={figure}
       data-ouro-lightbox-figure=""
       data-zoomed={zoomed ? "" : undefined}
-      className={figureClass}
+      className={cn(figureClass, fit && fitFigureClass)}
       {...taps}
     >
       <img ref={picture} src={image.src} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, fit && shown && "[anchor-name:--ouro-lightbox-picture]", zoomed && "invisible")} style={fill} />

@@ -1,0 +1,1 @@
+- Fixed: Lightbox `fit` puts the picture and its caption on whole pixels.
