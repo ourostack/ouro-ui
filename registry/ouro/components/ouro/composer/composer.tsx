@@ -268,7 +268,11 @@ export interface ComposerOwnProps {
   expandLabel?: string | undefined;
   /** Lines the expanded box starts with. @default 6 */
   expandedRows?: number | undefined;
-  /** Lines the expanded box grows to before it scrolls. @default 20 */
+  /**
+   * Lines the expanded box grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`).
+   * @default 20
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   */
   expandedMaxRows?: number | undefined;
   /**
    * Puts an edge along the box's top that the person drags, or reaches with the keyboard, to make the text taller: ArrowUp and
@@ -296,9 +300,26 @@ export interface ComposerOwnProps {
   defaultHeight?: number | null | undefined;
   /** Called when the person lets go of the edge, or presses a key on it, with the height the text holds in px, or `null` at the `rows` height. */
   onHeightChange?: ((height: number | null) => void) | undefined;
-  /** Lines the box starts with; it grows as the person writes. @default 1 */
+  /**
+   * Lines the box starts with. How tall it gets from there:
+   * - It grows a line at a time as the words wrap, and shrinks the same way as they are deleted or a send clears them. Each change
+   *   eases the box's height over the base duration on the ease-out curve, its foot (the caret and the send button) still, so
+   *   the box and what sits above it move together rather than jumping.
+   * - It stops at `maxRows` lines, or at 40% of the window's height if that is less, so a long message leaves room for
+   *   what it answers. Past that the words scroll.
+   * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge, and an expand or collapse, which move by their own rules.
+   *
+   * @default 1
+   * @claim "Each change eases the box's height" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it)
+   * @claim "It stops at `maxRows` lines, or at 40% of the window's height if that is less" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "Reduced motion takes each new height at once" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > eases the frame's height to a new line, and takes it at once with reduced motion)
+   */
   rows?: number | undefined;
-  /** Lines it grows to before it scrolls. @default 10 */
+  /**
+   * Lines it grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`).
+   * @default 10
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   */
   maxRows?: number | undefined;
   /** The form field name the text submits under. */
   name?: string | undefined;
@@ -441,7 +462,9 @@ const frameClass =
   // A shared @utility avoids repeating this clip-path as an escaped selector.
   "motion-safe:ouro-composer-clip " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
+  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end " +
+  // A line coming or going eases the frame's height (useEasedGrowth sets it from and to while data-growing is on).
+  "data-growing:motion-safe:[transition:height_var(--ouro-duration-base)_var(--ouro-ease-out)]";
 
 // The resize edge sits over the frame's top border: 8px tall, 4px above it. Its resting line
 // stays visible; the highlight fades in on a mouse's hover or a drag. Keyboard focus has its own outline.
@@ -472,6 +495,81 @@ const quoteBodyClass = "flex min-w-0 flex-1 items-center gap-2 p-1.5";
 const quoteButtonClass =
   `${quoteBodyClass} m-0 cursor-pointer rounded-ouro-inner [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:0.5rem] border-0 bg-transparent text-start font-[inherit] text-inherit pointer-fine:hover:bg-accent ` +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+
+// The most of the window's height the text takes, whatever maxRows says, so a long message leaves room for what it answers.
+// Inline on the text, so the page's stylesheet carries nothing for it.
+const windowCap = "40dvh";
+
+// Eases the frame's height as the text gains or loses a line (typing, a paste, a send that clears it), as a CSS transition on
+// the base duration and the ease-out curve, so the box and what sits around it move together rather than jumping. It eases
+// on the text's own size changes, by as much as the text changed, so easing the frame starts nothing more. A width change
+// (the window resizing), the resize edge (a drag or its keys) and an expand or collapse take the new height at once, as
+// reduced motion does.
+function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, stopRef: RefObject<(() => void) | null>): void {
+  useLayoutEffect(() => {
+    const frame = frameRef.current!;
+    const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    let seen: { height: number; width: number } | null = null;
+    let growing = false;
+    const settle = () => {
+      growing = false;
+      frame.removeAttribute("data-growing");
+      frame.style.height = "";
+      frame.style.overflow = "";
+      frame.style.justifyContent = "";
+    };
+    const ended = (event: TransitionEvent) => {
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
+      if (event.target === frame && event.propertyName === "height") settle();
+    };
+    const observer = new ResizeObserver(([entry]) => {
+      const size = entry!.borderBoxSize[0]!;
+      // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a report with no change of height has nothing to ease, and the check below finds it the same; in Chromium, where mutation testing runs, a change of width comes in the same report as the height it brings.
+      if (seen && Math.abs(seen.height - size.blockSize) < 0.5) return;
+      const before = seen;
+      seen = { height: size.blockSize, width: size.inlineSize };
+      const current = frame.getBoundingClientRect().height;
+      const running = growing;
+      if (running) settle();
+      const to = frame.getBoundingClientRect().height;
+      // The frame was as much shorter or taller as the text was, or, partway through an easing, where that easing had it.
+      const from = running ? current : to - (size.blockSize - (before?.height ?? size.blockSize));
+      const edge = frame.querySelector('[data-slot="composer-resize-edge"]');
+      // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
+      if (!before || Math.abs(to - from) < 0.5 || Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
+      const direction = to > from ? "grow" : "shrink";
+      if (matchMedia(reducedQuery).matches) {
+        // Taken at once, a line still marks the frame for a frame, so what reads the state sees it come or go.
+        frame.setAttribute("data-growing", direction);
+        requestAnimationFrame(() => frame.removeAttribute("data-growing"));
+        return;
+      }
+      // The frame shows its foot, where the caret and the send button are, while the words above wait for its top edge.
+      growing = true;
+      frame.style.overflow = "hidden";
+      frame.style.justifyContent = "flex-end";
+      frame.style.height = `${from}px`;
+      // The transition runs from the height just set, so the style is read before the target goes in.
+      void getComputedStyle(frame).height;
+      frame.setAttribute("data-growing", direction);
+      frame.style.height = `${to}px`;
+    });
+    observer.observe(text, { box: "border-box" });
+    frame.addEventListener("transitionend", ended);
+    stopRef.current = settle;
+    // Stryker disable next-line BlockStatement: the cleanup only lets go of a frame that is going, which nothing reads afterwards.
+    return () => {
+      // Stryker disable next-line all: as above.
+      observer.disconnect();
+      // Stryker disable next-line all: as above.
+      frame.removeEventListener("transitionend", ended);
+      // Stryker disable next-line all: as above.
+      settle();
+    };
+    // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  }, [frameRef, rich, stopRef]);
+}
 
 /** The text's line height and its padding and border in px, and its height now. */
 function textMetrics(frame: HTMLElement | null): { line: number; offset: number; now: number } | undefined {
@@ -808,7 +906,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
-        style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+        style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
         onPointerDownCapture={() => keysRef.current?.pointerDown()}
         // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
@@ -1067,6 +1165,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
   }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const richOn = formatMode === "rich" && clientRender;
+  const stopGrowth = useRef<(() => void) | null>(null);
+  useEasedGrowth(frameRef, richOn, stopGrowth);
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
@@ -1181,6 +1281,10 @@ export function Composer(props: ComposerProps): JSX.Element {
       });
       return;
     }
+    // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
+    if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
+    // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
+    if (height.current.expanded !== expanded) stopGrowth.current!();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
@@ -1426,6 +1530,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           ) : (
           <TextArea
             {...rest}
+            style={{ maxHeight: `min(calc(${maxRows}lh + var(--ouro-text-area-frame)), ${windowCap})`, ...rest.style }}
             ref={setRef}
             label={label}
             hideLabel
