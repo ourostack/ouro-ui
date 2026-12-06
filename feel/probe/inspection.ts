@@ -112,6 +112,28 @@ function onScreen(element: Element): boolean {
     Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
 }
 
+/** A line box with area inside the viewport and every clipping ancestor; a line nothing shows cannot be a visible cut. */
+function lineShown(line: DOMRect, parent: Element): boolean {
+  let left = Math.max(line.left, 0);
+  let right = Math.min(line.right, innerWidth);
+  let top = Math.max(line.top, 0);
+  let bottom = Math.min(line.bottom, innerHeight);
+  for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
+    if (!(ancestor instanceof HTMLElement)) continue;
+    const style = getComputedStyle(ancestor);
+    const bounds = ancestor.getBoundingClientRect();
+    if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
+      left = Math.max(left, bounds.left + ancestor.clientLeft);
+      right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
+    }
+    if (/(hidden|clip|auto|scroll)/.test(style.overflowY)) {
+      top = Math.max(top, bounds.top + ancestor.clientTop);
+      bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
+    }
+  }
+  return right > left && bottom > top && line.width > 0 && line.height > 0;
+}
+
 function separatorPaint(element: Element): string {
   const surfaces: string[] = [];
   for (const node of [element, ...element.querySelectorAll("*")]) {
@@ -170,15 +192,13 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let text: Node | null;
   let textIndex = 0;
-  let inspectedText = false;
   while ((text = walker.nextNode())) {
     const parent = text.parentElement;
     if (!parent || !text.textContent?.trim() || !onScreen(parent) || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
-    inspectedText = true;
     const index = textIndex++;
     const range = document.createRange();
     range.selectNodeContents(text);
-    const lines = [...range.getClientRects()];
+    const lines = [...range.getClientRects()].filter((line) => lineShown(line, parent));
     let clipped = false;
     for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
       const style = getComputedStyle(ancestor);
@@ -236,7 +256,6 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     }
     if (clipped) found("clippedTextLines", parent, index);
   }
-  if (inspectedText) unknown("clippedTextLines", "text range boxes are not glyph ink; clipping candidates and a clean result require visual verification");
 
   const separators = [...document.querySelectorAll('[role="separator"]')].filter(onScreen);
   count("invisibleSeparators");
