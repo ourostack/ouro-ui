@@ -26,7 +26,7 @@ export const Insertion: Story = { args: { old: undefined, text: "Thanks again, "
 export const Deletion: Story = { args: { old: "very", text: undefined, why: "Shorter reads better here" } };
 
 /** The person changed those words after it was suggested, so only Reject is offered. */
-export const Stale: Story = { args: { stale: true } };
+export const Stale: Story = { args: { stale: true, why: "The big room is booked" } };
 
 /** Three suggestions waiting, under a count a screen reader hears change as each is decided. */
 export const List: Story = {
@@ -35,7 +35,7 @@ export const List: Story = {
       <SuggestedEdits count={3}>
         <SuggestedEdit by="Copilot" old="noon" text="1 pm" why="Dana is out until 1 pm on Thursday" />
         <SuggestedEdit by="Copilot" text="Thanks again, " why="The reply opens with no greeting" />
-        <SuggestedEdit by="Copilot" old="the big room" text="the small room" stale />
+        <SuggestedEdit by="Copilot" old="the big room" text="the small room" why="The big room is booked" stale />
       </SuggestedEdits>
     </div>
   ),
