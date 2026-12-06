@@ -136,9 +136,24 @@ jobs:
           # Every run of ouro-current.yml writes current.json to the adoption-data branch, so /current/ opens on the last
           # run's releases and repositories rather than on the copy committed on main.
           node scripts/adoption/take-newest.mjs "https://api.github.com/repos/$REPO/contents/current.json?ref=adoption-data" site/src/current/current.json
-      - run: pnpm site:build && mkdir -p _site && cp -R site/dist/. _site/
-      - run: pnpm build-storybook --output-dir _site/storybook
-      - run: scripts/namespace.sh _site/r
+      - name: Fetch the newest release's tag once
+        # The site build and the namespace build both read the tag's files, and two fetches into one .git collide on
+        # shallow.lock, so the tag comes in here, before they run side by side, and each finds it already there.
+        run: |
+          tag=$(node scripts/latest-release.mjs)
+          git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+      - name: Build the site, Storybook and the namespace together
+        # The three read nothing from one another and write apart (site/dist, _site/storybook, _site/r), so they run
+        # side by side; the step fails if any of them does.
+        run: |
+          mkdir -p _site
+          pnpm build-storybook --output-dir _site/storybook & storybook=$!
+          scripts/namespace.sh _site/r & namespace=$!
+          status=0
+          { pnpm site:build && cp -R site/dist/. _site/; } || status=1
+          wait "$storybook" || status=1
+          wait "$namespace" || status=1
+          exit "$status"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
   deploy:
     needs: build

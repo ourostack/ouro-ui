@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "./scratch.mjs";
 
 // Ouro AX (registry/ouro/ax/) runs in Node, not in a browser, so its tests (*.test.mts, node:test) run under
 // node --test with Node's own coverage, held to 100% like the components. The fixtures are the X-ray's test inputs.
@@ -16,12 +17,16 @@ test("the Ouro AX tests pass and cover every line, branch and function of Ouro A
     .filter((name) => name.endsWith(".test.mts"))
     .map((name) => `${dir}/${name}`);
   assert.ok(files.length >= 12, files.join(", "));
+  const lcov = join(scratchDir("ax-cov-"), "lcov.info");
   const result = spawnSync(
     process.execPath,
     [
       "--test",
       // One report format on every Node version (Node 24 defaults to spec even when piped).
       "--test-reporter=tap",
+      "--test-reporter-destination=stdout",
+      "--test-reporter=lcov",
+      `--test-reporter-destination=${lcov}`,
       "--experimental-test-coverage",
       `--test-coverage-include=${dir}/*.ts`,
       "--test-coverage-lines=100",
@@ -32,8 +37,22 @@ test("the Ouro AX tests pass and cover every line, branch and function of Ouro A
     // NODE_TEST_CONTEXT would make the child report to this runner instead of printing its report.
     { cwd: root, encoding: "utf8", env: Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT")) },
   );
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^# all files\s+\|\s+100\.00 \|\s+100\.00 \|\s+100\.00 \|/m, result.stdout);
+  // A coverage shortfall names the lines and branches missed, so a run that misses one under load says which.
+  const missed = () => {
+    try {
+      let file = "";
+      return readFileSync(lcov, "utf8").split("\n").flatMap((l) => {
+        if (l.startsWith("SF:")) file = l.slice(3);
+        const [kind, rest = ""] = l.split(":");
+        const f = rest.split(",");
+        return (kind === "DA" && f[1] === "0") || (kind === "BRDA" && (f[3] === "0" || f[3] === "-")) ? [`${file} ${l}`] : [];
+      }).join("\n");
+    } catch {
+      return "";
+    }
+  };
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}\nnot covered:\n${missed()}`);
+  assert.match(result.stdout, /^# all files\s+\|\s+100\.00 \|\s+100\.00 \|\s+100\.00 \|/m, `${result.stdout}\nnot covered:\n${missed()}`);
 });
 
 test("the precise-copy list keeps the source rules kit's phrases", async () => {
