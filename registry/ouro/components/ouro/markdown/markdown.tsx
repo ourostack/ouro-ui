@@ -22,6 +22,11 @@ export interface MarkdownProps {
    */
   links?: boolean | undefined;
   /**
+   * Called with the link's address when it is clicked or activated by keyboard. The browser's own navigation is cancelled, so the app decides where it opens (a desktop shell opens it in the person's browser).
+   * @claim "Called with the link's address when it is clicked" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > hands a clicked link to onLinkClick and cancels the navigation)
+   */
+  onLinkClick?: ((href: string) => void) | undefined;
+  /**
    * Whether the reply is still coming in. It marks the reply busy, and code whose closing fence hasn't arrived yet
    * has no Copy until it does.
    *
@@ -78,6 +83,7 @@ export function Markdown(props: MarkdownProps): JSX.Element {
   const {
     children,
     links = true,
+    onLinkClick,
     streaming = false,
     headingLevel = 3,
     className,
@@ -111,7 +117,7 @@ export function Markdown(props: MarkdownProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   const blocks = useMemo(() => parseMarkdown(typeof children === "string" ? children : ""), [children]);
-  const context: Context = { links, streaming, headingLevel };
+  const context: Context = { links, onLinkClick, streaming, headingLevel };
   return (
     <div ref={ref} data-ouro="markdown" data-slot="markdown" aria-busy={streaming || undefined} className={cn(rootClass, className)}>
       {renderBlocks(blocks, context)}
@@ -121,6 +127,7 @@ export function Markdown(props: MarkdownProps): JSX.Element {
 
 interface Context {
   links: boolean;
+  onLinkClick: ((href: string) => void) | undefined;
   streaming: boolean;
   headingLevel: number;
 }
@@ -235,7 +242,7 @@ function renderInline(runs: readonly MarkdownInline[], context: Context): ReactN
         );
       case "link":
         return context.links ? (
-          <Link key={key} data-slot="markdown-link" data-ouro-control="markdown" data-ouro-part="link" href={run.href} external={!run.href.startsWith("mailto:")}>
+          <Link key={key} data-slot="markdown-link" data-ouro-control="markdown" data-ouro-part="link" href={run.href} external={!run.href.startsWith("mailto:")} onClick={context.onLinkClick ? (e) => { e.preventDefault(); context.onLinkClick?.(run.href); } : undefined}>
             {renderInline(run.children, context)}
           </Link>
         ) : (

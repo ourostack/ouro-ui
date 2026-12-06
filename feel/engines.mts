@@ -8,7 +8,7 @@ import { build } from "vite";
 import type { ProbeService } from "./service.mts";
 
 export const repo = fileURLToPath(new URL("..", import.meta.url));
-export const work = join(repo, ".tmp/feel");
+export const work = resolve(repo, process.env.OURO_FEEL_WORK ?? ".tmp/feel");
 export type EngineName = "wkwebview" | "webkit" | "chromium";
 export const engineNames: EngineName[] = ["wkwebview", "webkit", "chromium"];
 
@@ -21,7 +21,7 @@ export async function buildAll(): Promise<string> {
       outDir: join(work, "probe"),
       emptyOutDir: true,
       minify: false,
-      lib: { entry: join(repo, "feel/probe/probe.ts"), formats: ["iife"], name: "ouroFeelProbe", fileName: () => "ouro-feel-probe.js" },
+      lib: { entry: join(repo, "feel/probe/entry.ts"), formats: ["iife"], name: "ouroFeelProbe", fileName: () => "ouro-feel-probe.js" },
     },
   });
   await build({ configFile: join(repo, "feel/fixture/vite.config.ts"), mode: "production" });

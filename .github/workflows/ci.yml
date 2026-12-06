@@ -363,12 +363,12 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
             if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
-              node scripts/design-pages.mjs --full 58
+              node scripts/design-pages.mjs --full 116
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 58
+              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 116
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
-            node scripts/design-pages.mjs --full 58
+            node scripts/design-pages.mjs --full 116
           else
             node scripts/design-pages.mjs --full 6
           fi

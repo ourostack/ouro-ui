@@ -1,0 +1,131 @@
+// Measures a story's first painted layout and each available panel control with the Feel probe.
+// node feel/stability.mts --all --shard 1/4 --out .tmp/feel/stability-1
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { buildAll, engineNames, open, work, type EngineName } from "./engines.mts";
+import { serveWithProbe, type ProbeService } from "./service.mts";
+import type { StabilityRun } from "./fixture/stability.tsx";
+
+const { values } = parseArgs({
+  options: {
+    engine: { type: "string", multiple: true },
+    story: { type: "string", multiple: true },
+    all: { type: "boolean", default: false },
+    shard: { type: "string", default: "1/1" },
+    fixtures: { type: "boolean", default: false },
+    "reuse-build": { type: "boolean", default: false },
+    out: { type: "string", default: join(work, "stability") },
+    width: { type: "string", default: "900" },
+    height: { type: "string", default: "700" },
+  },
+});
+const engines = (values.engine ?? ["webkit", "chromium"]) as EngineName[];
+for (const name of engines) if (!engineNames.includes(name)) throw new Error(`--engine must be ${engineNames.join(", ")}, not "${name}".`);
+const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(values.shard);
+if (!match || Number(match[1]) > Number(match[2])) throw new Error(`--shard takes <index>/<count>, such as 2/3, not "${values.shard}".`);
+const [, index, count] = match.map(Number);
+const width = Number(values.width);
+const height = Number(values.height);
+if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new Error("--width and --height must be positive integers.");
+const out = resolve(values.out);
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+async function call<T>(service: ProbeService, name: string, ...args: unknown[]): Promise<T> {
+  const reply = await service.send({ type: "call", name, args });
+  if (!reply.ok) throw new Error(`${name}: ${reply.error}`);
+  return reply.value as T;
+}
+
+const probe = values["reuse-build"] ? join(work, "probe/ouro-feel-probe.js") : await buildAll();
+if (!existsSync(probe) || !existsSync(join(work, "page/stability.html"))) throw new Error("No Feel build to reuse. Run the sweep once without --reuse-build first.");
+const service = await serveWithProbe(join(work, "page"), probe);
+const runs: ({ engine: string } & StabilityRun)[] = [];
+const errors: { engine: string; story: string; phase: string; error: string }[] = [];
+const versions: string[] = [];
+let selected = 0;
+let completed = false;
+
+function report(): { pass: boolean; md: string } {
+  const findings = runs.flatMap((run) => run.result.details.map((detail) => ({ engine: run.engine, story: run.story, target: run.target, ...detail })));
+  const unmeasured = runs.flatMap((run) => Object.entries(run.result.unmeasured ?? {}).map(([measure, reason]) => ({ engine: run.engine, story: run.story, phase: run.phase, target: run.target, measure, reason })));
+  const required: Record<StabilityRun["phase"], string[]> = {
+    boot: ["bootGeometryJumps", "restingOffPixelElements", "subpixelShifts"],
+    "panel-toggle": ["panelToggleGeometryJumps", "restingOffPixelElements", "subpixelShifts"],
+    split: ["splitContainerMotion", "splitContentMotion", "restingOffPixelElements", "subpixelShifts"],
+  };
+  const unmeasuredRequired = runs.flatMap((run) => required[run.phase]
+    .filter((measure) => run.result.measures[measure] === undefined || run.result.unmeasured?.[measure] !== undefined)
+    .map((measure) => ({ engine: run.engine, story: run.story, phase: run.phase, target: run.target, measure, reason: run.result.unmeasured?.[measure] ?? "The probe returned no value for this measure." })));
+  const unsettled = runs.filter((run) => run.settled === false).map(({ engine, story, phase, target }) => ({ engine, story, phase, target }));
+  const pass = completed && selected > 0 && findings.length === 0 && errors.length === 0 && unsettled.length === 0 && unmeasuredRequired.length === 0;
+  const md = [
+    `## Ouro Feel layout stability: ${!completed ? "incomplete" : pass ? "pass" : "fail"}`,
+    "",
+    `${versions.join(", ")}: ${selected} story-engine selections, ${runs.length} observations, ${findings.length} findings, ${errors.length} errors, ${unsettled.length} unsettled interactions, ${unmeasuredRequired.length} required measurements unavailable. All unmeasured results are recorded in the JSON report.`,
+    ...findings.map((f) => `- ${f.engine} ${f.story} ${f.phase}${f.target ? ` on \`${f.target}\`` : ""}: \`${f.element}\` ${f.measure}, ${f.measurement}, ${f.valuePx}px (frame ${f.frame}, ${f.atMs}ms)`),
+    ...errors.map((e) => `- ${e.engine} ${e.story} ${e.phase}: ${e.error}`),
+    ...unsettled.map((u) => `- ${u.engine} ${u.story} ${u.phase}: did not settle before input (${u.target}).`),
+  ].join("\n");
+  writeFileSync(join(out, "stability-report.json"), `${JSON.stringify({ versions, selected, runs, findings, unmeasured, unmeasuredRequired, errors, unsettled, completed, pass }, null, 2)}\n`);
+  writeFileSync(join(out, "stability-report.md"), `${md}\n`);
+  return { pass, md };
+}
+
+try {
+  for (const engine of engines) {
+    const hello = service.hello();
+    const opened = await open({ engine, url: `${service.url}stability.html`, service, size: { width, height } });
+    versions.push(`${engine} ${opened.engineVersion}`);
+    try {
+      await hello;
+      const { stories } = await call<{ stories: string[] }>(service, "info");
+      const named = stories.filter((story) =>
+        (values.fixtures ? story.startsWith("feel-fixture/") : !story.startsWith("feel-fixture/")) &&
+        (!values.story?.length || values.story.some((part) => story === part || story.split("/")[0] === part)),
+      ).filter((_, i) => i % count! === index! - 1);
+      selected += named.length;
+      for (const story of named) {
+        if (process.env.FEEL_VERBOSE) console.log(`${engine} ${story}`);
+        try {
+          runs.push({ engine, ...await call<StabilityRun>(service, "boot", story) });
+        } catch (error) {
+          errors.push({ engine, story, phase: "boot", error: String(error) });
+        }
+        let targets: string[];
+        try {
+          const discovery = await call<{ targets: string[]; settled: boolean }>(service, "targets", story);
+          targets = discovery.targets;
+          if (!discovery.settled) errors.push({ engine, story, phase: "targets", error: "The story did not settle before control discovery." });
+        } catch (error) {
+          errors.push({ engine, story, phase: "targets", error: String(error) });
+          report();
+          continue;
+        }
+        for (const [i, target] of targets.entries()) {
+          try {
+            const run = await call<StabilityRun | null>(service, "panel", story, i);
+            if (!run || run.target !== target) throw new Error(`Target ${target} was not available at index ${i} after rendering again.`);
+            runs.push({ engine, ...run });
+          } catch (error) {
+            errors.push({ engine, story, phase: `panel ${target}`, error: String(error) });
+          }
+        }
+        report();
+      }
+      console.log(`${engine}: ${named.length} stories selected`);
+    } finally {
+      await opened.close();
+    }
+  }
+  completed = true;
+} finally {
+  service.close();
+  report();
+}
+
+const { pass, md } = report();
+if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`, { flag: "a" });
+console.log(md);
+process.exitCode = pass ? 0 : 1;
