@@ -2,3 +2,5 @@
 export type ConversationListLines = "two-line" | "three-line";
 /** A row's height in pixels, by its lines: what a list takes its rows to be before it measures them. */
 export const CONVERSATION_ROW_HEIGHT: Readonly<Record<ConversationListLines, number>> = Object.freeze({ "two-line": 58, "three-line": 80 });
+/** A row's height in pixels with `spacing="tight"`, by its lines. */
+export const CONVERSATION_ROW_HEIGHT_TIGHT: Readonly<Record<ConversationListLines, number>> = Object.freeze({ "two-line": 56, "three-line": 76 });

@@ -66,6 +66,18 @@ describe("ConversationList", () => {
     expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([58, 58]);
   });
 
+  it("packs rows to the tight pitch with a small gap between them", async () => {
+    const view = await render(<ConversationList label="Chats" lines="two-line" spacing="tight" items={[items[1]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    const [first, second] = view.rows.map((row) => row.getBoundingClientRect());
+    expect([Math.round(first!.height), Math.round(second!.height)]).toEqual([56, 56]);
+    expect(Math.round(second!.top - first!.bottom)).toBe(2);
+  });
+
+  it("holds a three-line row to the tight pitch", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" spacing="tight" items={[{ id: "full", title: "Noor Example", context: "mentioned you in Design reviews", preview: "Can you sign off on the mockups?", time: "1:02 PM" }]} onSelect={() => {}} />);
+    expect(Math.round(view.rows[0]!.getBoundingClientRect().height)).toBe(76);
+  });
+
   it("keeps a compact list's rows short whatever lines says", async () => {
     const view = await render(<ConversationList label="Chats" density="compact" lines="three-line" items={items} onSelect={() => {}} />);
     expect(view.rows.every((row) => row.getBoundingClientRect().height < 80)).toBe(true);

@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type HTMLAttributes,
   type JSX,
   type KeyboardEvent,
@@ -231,8 +232,11 @@ export interface ConversationListReorderMessages {
   instructions?: string | undefined;
 }
 
-export { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./conversation-list-styles";
-import { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./conversation-list-styles";
+export { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, type ConversationListLines } from "./conversation-list-styles";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, type ConversationListLines } from "./conversation-list-styles";
+
+/** How much room a list gives its rows: `roomy` spaces them by the theme's minimum gap, `tight` packs them closer. */
+export type ConversationListSpacing = "roomy" | "tight";
 /** The density of the rows. */
 export type ConversationListDensity = "comfortable" | "compact";
 
@@ -289,6 +293,12 @@ export interface ConversationListOwnProps {
   firstViewHeight?: number | undefined;
   /** How many lines the rows draw. The list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set, and every row keeps at least that height, a row with less to show centred in it, so the list has one pitch. */
   lines?: ConversationListLines | undefined;
+  /**
+   * How close the rows sit. `roomy` spaces rows by the theme's minimum gap and the lines of a row by a small gap; `tight` packs rows a small gap apart
+   * and draws the lines of a row together, so rows take `CONVERSATION_ROW_HEIGHT_TIGHT` with `lines`. Use `tight` where a list has to show more rows in a small panel.
+   * @default "roomy"
+   */
+  spacing?: ConversationListSpacing | undefined;
   /**
    * How tall a row is, in pixels, before it is measured: the first render mounts as many rows as fill the view at this height, and the space of rows not drawn is counted with it.
    * Set it when your rows are shorter than the defaults, so the first view mounts no more rows than it shows; rows taller than it are measured and shift the rows below.
@@ -366,7 +376,7 @@ const headerClass =
   "gap-1.5 py-1.5 text-sm data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground data-[drop=into]:outline-2 data-[drop=into]:outline-solid";
 // A dragged header or row is lifted off the list, as Reorderable lifts a row.
 const liftedClass = "data-dragging:z-10 data-dragging:rounded-ouro-lg data-dragging:bg-background data-dragging:shadow-(--shadow-lg)";
-const listClass = "m-0 flex list-none flex-col gap-(--ouro-gap-min) p-0";
+const listClass = "m-0 flex list-none flex-col gap-(--conversation-list-gap) p-0";
 
 const moves: Readonly<Record<string, (index: number, last: number) => number>> = {
   ArrowDown: (index, last) => Math.min(index + 1, last),
@@ -614,7 +624,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-(--conversation-list-line-gap)">
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {shown(item.icon) && (
@@ -800,6 +810,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     empty = "Nothing here yet",
     density: densityProp = "comfortable",
     lines,
+    spacing = "roomy",
     firstViewHeight,
     estimatedRowHeight,
     unreadLabel = "Unread",
@@ -817,7 +828,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   } = props;
   const density: ConversationListDensity = (densities as readonly string[]).includes(densityProp) ? (densityProp as ConversationListDensity) : "comfortable";
   // Stryker disable next-line ConditionalExpression: an absent estimate fails the >= 1 test too; the check only narrows the type
-  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : lines && density === "comfortable" ? CONVERSATION_ROW_HEIGHT[lines] : estimates[density];
+  const tight = spacing === "tight";
+  const rowHeights = tight ? CONVERSATION_ROW_HEIGHT_TIGHT : CONVERSATION_ROW_HEIGHT;
+  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : lines && density === "comfortable" ? rowHeights[lines] + (tight ? 2 : 0) : estimates[density];
   const listRef = useRef<HTMLUListElement>(null);
   const baseId = useId();
   // The control that has focus, while focus is in the list: it keeps the list's one Tab stop.
@@ -948,7 +961,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const flow = windowed && start === 0;
   const slot = (key: string) => {
     const index = indexes.get(key)!;
-    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--ouro-gap-min) + var(--spacing) * 2)" : "var(--ouro-gap-min)") : undefined;
+    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--conversation-list-gap) + var(--spacing) * 2)" : "var(--conversation-list-gap)") : undefined;
     // Stryker disable next-line EqualityOperator: a kept row at index end follows the last flowed row, so flow and its absolute place agree.
     if (flow && index < end) return { className: "", style: { top: undefined, paddingTop } };
     return { className: "absolute inset-x-0", style: { top: offsets[index], paddingTop } };
@@ -1586,7 +1599,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         selected={item.id === selectedId}
         tabStop={key === tabStop}
         windowed={windowed}
-        minHeight={lines && density === "comfortable" ? CONVERSATION_ROW_HEIGHT[lines] : undefined}
+        minHeight={lines && density === "comfortable" ? rowHeights[lines] : undefined}
         top={windowed ? placement!.style.top : 0}
         paddingTop={placement?.style.paddingTop}
         slotClass={placement?.className}
@@ -1609,6 +1622,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       {...rest}
       data-ouro="conversation-list"
       data-density={density}
+      data-spacing={tight ? "tight" : "roomy"}
+      style={{ ...rest.style, "--conversation-list-gap": tight ? "calc(var(--spacing) * 0.5)" : "var(--ouro-gap-min)", "--conversation-list-line-gap": tight ? "0px" : "calc(var(--spacing) * 0.5)" } as CSSProperties}
       // Forced colours draw each row's rule (see controlClass above), not a box around the list, so an app's own frame is never doubled.
       className={cn("box-border min-w-0", className)}
     >
@@ -1745,7 +1760,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 {open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--ouro-gap-min)")}>
+                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--conversation-list-gap)")}>
                       {shownRows}
                     </ul>
                   ) : (
