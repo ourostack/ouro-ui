@@ -84,6 +84,18 @@ describe("drawScrollThumbs", () => {
     expect(y.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 2, 0);
   });
 
+  it("keeps its track clear of the rounded corners of the box around the scroller", async () => {
+    const { host, element, inner, y } = await scroller({ width: 100, height: 400 });
+    host.style.borderRadius = "16px";
+    // The thumbs measure when a box resizes.
+    inner.style.height = "401px";
+    await expect.poll(() => Math.round(box(y).top - box(element).top)).toBe(16);
+    element.scrollTop = 300;
+    await frame();
+    expect(box(y).bottom).toBeCloseTo(box(element).bottom - 16, 0);
+    expect(box(y).right).toBeCloseTo(box(element).right - 2, 0);
+  });
+
   it("keeps a long scroll's thumb at least 24px long", async () => {
     const { y } = await scroller({ width: 100, height: 4000 });
     expect(box(y).height).toBeCloseTo(24, 0);

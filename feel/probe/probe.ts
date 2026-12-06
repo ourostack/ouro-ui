@@ -73,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts";
+  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -236,8 +236,9 @@ export function chromeFindings(panes?: readonly Element[]): ReadingChromeFinding
   const chrome = elements.filter((element) => {
     const style = styleOf(element);
     if (!["sticky", "fixed", "absolute"].includes(style.position) || !visible(element) || element.matches('[data-ouro$="-backdrop"]')) return false;
-    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome.
-    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble]") ||
+    // Absolutely positioned images, icons, hidden inputs and virtualized reading rows are content, not chrome; a drawn
+    // scroll thumb stands where the browser's own scrollbar would, which is never chrome either.
+    if (style.position === "absolute" && (element.matches("img, svg, input[type=hidden], [role=img], [role=row], [role=listitem], [data-ouro='message'], [data-message-id], [data-bubble], [data-ouro-scroll-affordance]") ||
       element.closest("[data-ouro='avatar']"))) return false;
     if (emptyHitArea(element)) return false;
     const box = clipped(element, element.getBoundingClientRect());
