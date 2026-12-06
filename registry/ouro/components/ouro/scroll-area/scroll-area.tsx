@@ -107,7 +107,6 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       viewport.style.setProperty("--scroll-area-overflow-y-start", `${scrolls ? start : 0}px`);
       viewport.style.setProperty("--scroll-area-overflow-y-end", `${scrolls ? end : 0}px`);
       const hiddenX = viewport.scrollWidth - viewport.clientWidth;
-      // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can make content exactly one pixel wider
       const scrollsX = hiddenX > 1 && getComputedStyle(viewport).overflowX !== "hidden";
       const rtl = getComputedStyle(viewport).direction === "rtl";
       const left = Math.max(0, rtl ? hiddenX - Math.abs(viewport.scrollLeft) : viewport.scrollLeft);
@@ -266,7 +265,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
         className={cn(
           "peer min-h-0 bg-[color:var(--ouro-scroller-surface,var(--muted))] focus-visible:isolate flex-1 rounded-[inherit] outline-none",
           "[&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]",
-          viewports[orientation], orientation !== "vertical" && fade, scrollbar, contain && "overscroll-contain",
+          viewports[orientation], fade, scrollbar, contain && "overscroll-contain",
         )}
       >
         <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>{children}</div>
