@@ -1,0 +1,1 @@
+- New: Ouro Feel's chrome craft counts `stackedAction`, [a banner that stacks its one action under its text with room beside it](test/feel-chrome-craft.test.tsx "verify:testExists(test/feel-chrome-craft.test.tsx::faults a banner that stacks its one action under text with room beside it, and passes one row)"), and passes one whose action wraps because the row is narrow.
