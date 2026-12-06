@@ -101,8 +101,8 @@ const countClass =
   "forced-colors:border forced-colors:border-solid";
 
 /**
- * The count drawn from its `data-count` attribute instead of written as text, so the badge adds no
- * visible text the item's name lacks (axe's label-content-name-mismatch counts hidden text as visible).
+ * The count drawn from its `data-count` attribute instead of written as text, so the item's name
+ * covers its visible text (axe's label-content-name-mismatch counts hidden text as visible).
  */
 const drawnCountClass = countClass + " after:content-[attr(data-count)]";
 
