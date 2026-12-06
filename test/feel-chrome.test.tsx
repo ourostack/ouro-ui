@@ -28,7 +28,7 @@ function readingPanes(scope: ParentNode, pagePanes: ReadonlySet<HTMLElement> = n
 
 // A scroll starts no stories' own animations, so only its own frame has to land; the full settle() ran three times per pane.
 async function scrollSettled(): Promise<void> {
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   await vi.waitFor(() => {
     const running = document.getAnimations().some((animation) =>
       Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
@@ -81,7 +81,7 @@ async function finishOverlayTransitions(popup: HTMLElement): Promise<void> {
 
 function finishPortalTransitions(portal: HTMLElement): void {
   for (const animation of portal.getAnimations({ subtree: true })) {
-    if (animation instanceof CSSTransition && Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
   }
 }
 
@@ -95,10 +95,8 @@ async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
   const portal = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
   // The chrome is read at the popup's final geometry, so its finite animations end now instead of in real time; what an
   // animation's end adds (a reading pane) lands within two frames.
-  for (const animation of portal.getAnimations({ subtree: true })) {
-    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
-  }
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  finishPortalTransitions(portal);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   return popup;
 }
 
