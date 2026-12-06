@@ -1,0 +1,1 @@
+- Changed: Select's list fades under reduced motion instead of scaling.

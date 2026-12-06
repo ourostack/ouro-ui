@@ -456,9 +456,6 @@ describe("EmojiPicker surfaces", () => {
       await open({ categories: many });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
       expect(getComputedStyle(scroller).backgroundColor).toBe(getComputedStyle(popup()!).backgroundColor);
-      const grid = scroller.querySelector('[role="grid"]')!;
-      const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
-      expect(getComputedStyle(heading).backgroundColor).toBe(getComputedStyle(scroller).backgroundColor);
     } finally {
       root.classList.toggle("dark", wasDark);
     }
@@ -696,6 +693,30 @@ describe("EmojiPicker content", () => {
 });
 
 describe("EmojiPicker categories", () => {
+  it("keeps category headings clear of emoji throughout the scroll range", async () => {
+    await phone();
+    const sections = Array.from({ length: 7 }, (_, index) => ({
+      label: `Category ${index + 1}`,
+      emoji: many[index % many.length]!.emoji,
+    }));
+    await open({ categories: sections });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const categoryHeadings = [...panel()!.querySelectorAll<HTMLElement>('[role="grid"]')].map((grid) =>
+      document.getElementById(grid.getAttribute("aria-labelledby")!)!,
+    );
+    const overlaps = (left: DOMRect, right: DOMRect) =>
+      left.left < right.right && right.left < left.right && left.top < right.bottom && right.top < left.bottom;
+
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    for (const fraction of [0.5, 1]) {
+      scroller.scrollTop = fraction * (scroller.scrollHeight - scroller.clientHeight);
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      expect(categoryHeadings.flatMap((heading) => cells()
+        .filter((cell) => overlaps(heading.getBoundingClientRect(), cell.getBoundingClientRect()))
+        .map((cell) => [heading.textContent, cell.getAttribute("aria-label")]))).toEqual([]);
+    }
+  });
+
   it("scrolls the search results without marking a category", async () => {
     await open({ categories: many });
     await type("sample");
