@@ -528,6 +528,9 @@ function usePlotSize(ref: RefObject<HTMLDivElement | null>, enabled: boolean): P
     const read = () => {
       // The layout size, which a transform on an ancestor (a dialog scaling in) leaves alone.
       const style = getComputedStyle(element);
+      // A 16:9 box is rarely a whole number of pixels tall; pulling what follows up by the remainder keeps it on the pixel grid.
+      const rest = element.getBoundingClientRect().height % 1;
+      element.style.marginBlockEnd = rest > 0.001 && rest < 0.999 ? `${-rest}px` : "";
       setSize({
         width: element.clientWidth,
         height: element.clientHeight,
