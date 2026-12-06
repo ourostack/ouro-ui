@@ -155,6 +155,8 @@ export interface ComposerOwnProps {
   sendLabel?: string | undefined;
   /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
   showSendLabel?: boolean | undefined;
+  /** The send button's icon, for a box whose button doesn't send a new message (an edit's Save takes a check mark). @default a paper plane */
+  sendIcon?: ReactNode | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
@@ -909,6 +911,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
     showSendLabel = false,
+    sendIcon,
     sending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
@@ -1492,11 +1495,11 @@ export function Composer(props: ComposerProps): JSX.Element {
                 >
                   {showSendLabel ? (
                     <>
-                      <SendIcon />
+                      {sendIcon ?? <SendIcon />}
                       {sendLabel}
                     </>
                   ) : (
-                    <SendIcon />
+                    sendIcon ?? <SendIcon />
                   )}
                 </Button>
               );
