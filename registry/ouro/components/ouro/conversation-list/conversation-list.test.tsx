@@ -1442,7 +1442,7 @@ describe("ConversationListSectionHeader", () => {
     const calls: boolean[] = [];
     const view = await render(
       <>
-        <ConversationList label="Chats" sections={[{ id: "pinned", title: "Pinned" }]} items={[{ id: "ana", title: "Ana Lind", section: "pinned" }]} />
+        <ConversationList label="Chats" sections={[{ id: "pinned", title: "Pinned" }]} items={[{ id: "ana", title: "Ana Lind", section: "pinned" }]} onSelect={() => {}} />
         <ConversationListSectionHeader title="Skimming" note="3 teams" open={false} onOpenChange={(next) => calls.push(next)} />
       </>,
     );
