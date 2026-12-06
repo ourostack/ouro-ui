@@ -1,5 +1,10 @@
 {
   "order": 2870,
   "components": ["suggested-edit"],
-  "controls": {}
+  "controls": {
+    "suggested-edit": [
+      {"part": "accept", "role": "button", "portal": false},
+      {"part": "reject", "role": "button", "portal": false}
+    ]
+  }
 }

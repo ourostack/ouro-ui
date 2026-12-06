@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { SuggestedEdit, SuggestedEdits, SuggestionMark } from "@/registry/ouro/components/ouro/suggested-edit/suggested-edit";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -58,11 +59,11 @@ describe("SuggestedEdit", () => {
     const onAccept = vi.fn();
     const onReject = vi.fn();
     await render(<SuggestedEdit by="Copilot" old="noon" text="1 pm" onAccept={onAccept} onReject={onReject} />);
-    await userEvent.tab();
+    await pressTab();
     await expect.element(page.getByRole("button", { name: "Accept" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(onAccept).toHaveBeenCalledTimes(1);
-    await userEvent.tab();
+    await pressTab();
     await expect.element(page.getByRole("button", { name: "Reject" })).toHaveFocus();
     await userEvent.keyboard(" ");
     expect(onReject).toHaveBeenCalledTimes(1);

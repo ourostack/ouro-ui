@@ -34,7 +34,7 @@ export function SuggestionMark(props: SuggestionMarkProps): JSX.Element {
   const { old, text, by, className, ...rest } = props;
   const said = old && text ? `${by} suggests replacing "${old}" with "${text}"` : text ? `${by} suggests adding "${text}"` : `${by} suggests removing "${old ?? ""}"`;
   return (
-    <span {...rest} data-ouro="suggestion-mark" className={cn("rounded-sm bg-muted/60 px-0.5", className)}>
+    <span {...rest} data-ouro="suggestion-mark" className={cn("rounded-ouro-sm bg-muted/60 px-0.5", className)}>
       <span className="sr-only">{said}</span>
       <span aria-hidden="true">
         {old ? <del className="text-[color-mix(in_oklab,var(--destructive)_55%,var(--foreground))] decoration-2">{old}</del> : null}
@@ -135,11 +135,11 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
       ) : null}
       <div data-slot="actions" className="flex flex-wrap gap-2">
         {stale ? null : (
-          <Button type="button" size="sm" onClick={onAccept}>
+          <Button type="button" size="sm" data-ouro-control="suggested-edit" data-ouro-part="accept" onClick={onAccept}>
             {acceptLabel}
           </Button>
         )}
-        <Button type="button" size="sm" variant="outline" tone="secondary" onClick={onReject}>
+        <Button type="button" size="sm" variant="outline" tone="secondary" data-ouro-control="suggested-edit" data-ouro-part="reject" onClick={onReject}>
           {rejectLabel}
         </Button>
       </div>
