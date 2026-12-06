@@ -789,8 +789,8 @@ describe("Tooltip dev messages", () => {
   });
 
   it.each([
-    ["aria-label", <button type="button" aria-label="Save" />],
-    ["aria-labelledby", <button type="button" aria-labelledby="save-name" />],
+    ["aria-label", <button key="k1" type="button" aria-label="Save" />],
+    ["aria-labelledby", <button key="k2" type="button" aria-labelledby="save-name" />],
   ] as const)("does not warn for an icon-only trigger named by %s", async (_attribute, child) => {
     await renderTooltip({ children: child });
     expect(warnings()).toEqual([]);

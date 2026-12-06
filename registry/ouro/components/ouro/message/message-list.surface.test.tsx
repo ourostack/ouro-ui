@@ -72,7 +72,7 @@ describe("MessageList surface", () => {
 
   it("keeps an app's bubble fill on the page and inside a Card", async () => {
     const themed = <div style={{ "--ouro-bubble-other": "rgb(80, 90, 100)" } as React.CSSProperties}>{list}</div>;
-    for (const node of [themed, <Card title="Thread">{themed}</Card>]) {
+    for (const node of [themed, <Card key="k1" title="Thread">{themed}</Card>]) {
       const scroller = await render(node);
       expect(getComputedStyle(scroller.querySelector("[data-ouro-message-content]")!).backgroundColor).toBe("rgb(80, 90, 100)");
     }

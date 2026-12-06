@@ -436,11 +436,11 @@ describe("ScrollArea development messages", () => {
   });
 
   it.each([
-    ["a label", 0, <ScrollArea className="h-40" label="Method">{tall}</ScrollArea>],
+    ["a label", 0, <ScrollArea key="k1" className="h-40" label="Method">{tall}</ScrollArea>],
     // A focusable child can already take focus and scroll the viewport to it, so the viewport
     // itself needs no tab stop of its own, and so no name either.
-    ["a focusable child", -1, <ScrollArea className="h-40"><a href="#top">Top</a>{tall}</ScrollArea>],
-    ["content that fits", -1, <ScrollArea className="h-40"><p>Short</p></ScrollArea>],
+    ["a focusable child", -1, <ScrollArea key="k2" className="h-40"><a href="#top">Top</a>{tall}</ScrollArea>],
+    ["content that fits", -1, <ScrollArea key="k3" className="h-40"><p>Short</p></ScrollArea>],
   ] as const)("does not ask for a name with %s", async (_name, tabIndex, node) => {
     const { viewport } = await render(node);
     await expect.poll(() => viewport.tabIndex).toBe(tabIndex);

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -224,7 +224,9 @@ describe("Combobox on a phone", () => {
     let update!: (values: string[]) => void;
     function Picker() {
       const [values, setValues] = useState(["Basil"]);
-      update = setValues;
+      useLayoutEffect(() => {
+        update = setValues;
+      }, [setValues]);
       return <Combobox label="Herbs" multiple items={herbs} value={values} onValueChange={setValues} />;
     }
     await render(<Picker />);

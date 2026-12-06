@@ -1,5 +1,5 @@
 import axe from "axe-core";
-import { createRef, StrictMode, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { createRef, StrictMode, useLayoutEffect, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1643,7 +1643,9 @@ describe("Menu anchor", () => {
     function Moving() {
       const [open, setOpen] = useState(true);
       const [to, setTo] = useState<HTMLElement | undefined>(undefined);
-      retarget = setTo;
+      useLayoutEffect(() => {
+        retarget = setTo;
+      }, [setTo]);
       return (
         <>
           <div data-testid="first" tabIndex={-1}>

@@ -1,4 +1,4 @@
-import { Activity, useState, type ReactNode } from "react";
+import { Activity, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1100,7 +1100,9 @@ describe("SnapPiP", () => {
     let show: (on: boolean) => void = () => {};
     function Captions() {
       const [on, set] = useState(false);
-      show = set;
+      useLayoutEffect(() => {
+        show = set;
+      }, [set]);
       return on ? <div ref={captions} style={band} /> : null;
     }
     const picture = self({ keepOut: [captions] });
@@ -1493,7 +1495,9 @@ describe("SnapPiP", () => {
     let setCorner: (corner: SnapPiPCorner) => void = () => {};
     function Remembering() {
       const [corner, set] = useState<SnapPiPCorner>("bottom-right");
-      setCorner = set;
+      useLayoutEffect(() => {
+        setCorner = set;
+      }, [set]);
       return self({ corner, onCornerChange: set });
     }
     const element = await render(<Remembering />);
@@ -1516,7 +1520,9 @@ describe("SnapPiP", () => {
     let setCorner: (corner: SnapPiPCorner) => void = () => {};
     function Keeping() {
       const [corner, set] = useState<SnapPiPCorner>("bottom-right");
-      setCorner = set;
+      useLayoutEffect(() => {
+        setCorner = set;
+      }, [set]);
       return self({ corner, onCornerChange: () => {} });
     }
     const element = await render(<Keeping />);

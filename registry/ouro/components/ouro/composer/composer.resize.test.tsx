@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, server, userEvent } from "vitest/browser";
@@ -283,7 +283,9 @@ describe("Composer resizable edge", () => {
     let set: (value: number | null) => void = () => {};
     function Controlled() {
       const [value, setValue] = useState<number | null>(null);
-      set = setValue;
+      useLayoutEffect(() => {
+        set = setValue;
+      }, [setValue]);
       return <Composer label="Reply" resizable resizeLabel={label} rows={1} height={value} onHeightChange={setValue} onSend={() => {}} />;
     }
     const view = await render(<Controlled />);
