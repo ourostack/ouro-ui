@@ -497,6 +497,19 @@ describe("Composer", () => {
     expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
   });
 
+  it("turns the send button into Stop with onStop, names its key with stopKeys, and stops from it", async () => {
+    const onStop = vi.fn();
+    const onSend = vi.fn();
+    await render(<Composer label="Message" onSend={onSend} onStop={onStop} stopKeys="Control+Shift+." />);
+    const stop = page.getByRole("button", { name: "Stop" });
+    await expect.element(stop).toBeEnabled();
+    expect(stop.element().getAttribute("aria-keyshortcuts")).toBe("Control+Shift+.");
+    expect(document.querySelector('[data-ouro-part="stop"]')).not.toBeNull();
+    await stop.click();
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it("keeps the send button icon-only without showSendLabel", async () => {
     await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");
