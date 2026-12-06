@@ -1100,6 +1100,12 @@ const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
+test("the WKWebView sweep's corners step reports gaps without failing on them and fails on any error, so a crash cannot leave the run green", () => {
+  const feel = workflow("feel.yml");
+  assert.doesNotMatch(feel, /continue-on-error|\|\| true/);
+  assert.match(feel, /node feel\/corners\.mts --engine wkwebview --report-only /);
+});
+
 test("Feel corners gates a pull request, skips a merge group its pull request checked, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];

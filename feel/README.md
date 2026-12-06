@@ -32,6 +32,8 @@ A count or a distance fails when any one run is over its limit. A time, whose na
 | `longFrames`, `over16Share` | Gaps over 50 ms, and the share of gaps over 16.7 ms.[^late] |
 | `inputToMotionP95Ms`, `inputToMotionMaxMs` | From a wheel event's own time to the start of the first frame whose scroll moved its way, at the 95th percentile and at most, a wheel the list never moved for counting until the last frame; `inputToMotionP95Frames` and `inputToMotionMaxFrames` count the frames, from the first after the event, and are left out once a wheel that never moved reaches them.[^motion][^motion-frames] |
 | `inputNeverMoved`, `inputAtEdge` | Wheel events the list never moved for, and those at the end of the list they turned toward, which count as neither.[^motion] A wheel event no frame began after counts in no input measure.[^unfollowed] |
+| `chromeBudgetOver` | Reading panes whose pinned or floating chrome occupies over 25% of their visible height at `stop()`; 0 when clean.[^chrome] |
+| `chromeOcclusion` | Chrome/content element pairs with positive-area overlap at `stop()`, except reachable content under a full-width pinned edge; 0 when clean.[^chrome-edge] |
 | `paneEdgeMismatch` | Side-by-side surfaces (at least half their parent's height, not table cells) whose top or bottom edges differ by more than 1 device pixel, or whose facing corner is square beside a token-rounded corner.[^chrome-pane] An element or ancestor marked `data-ouro-allow="paneEdgeMismatch"` with a `data-ouro-allow-why` is left alone. |
 | `nestedSurface` | A small-inset rounded surface inside another; a divider with content on only one side; or an empty chrome band taller than `--ouro-size-0_5`.[^chrome-nested] |
 | `labelGrouping` | The active Place's label sitting outside its own item's box by more than half a pixel on any sampled frame; and an explicitly associated label closer to another control's icon than to its own control; selected icon-and-label pairs are left alone.[^chrome-label] |
@@ -70,6 +72,47 @@ Call `inspect()` for a resting measurement; for a separator drag, pass `dragged:
 | Case | Component | What happens |
 | --- | --- | --- |
 | `history-prepend` | MessageList | A page of 200 older messages arrives above a reader who is up in a 200-message conversation.[^prepend] |
+
+## Reading-pane chrome
+
+The probe checks the state captured by `stop()`, outside the frame meter. It discovers vertically overflowing `auto`/`scroll` panes and the scrolling document, not just the `scroller` passed to `watch`. It clips geometry to the viewport and overflow ancestors, and considers sticky, fixed and absolutely positioned chrome, including siblings and portals. Text is measured with `Range.getClientRects()`; message and avatar/image boxes are also checked. Chrome's own descendants, hidden content and content behind the chrome's paint order are distinguished without copying page text into the report.[^chrome] Explicit task surfaces (`dialog`, `alertdialog`, `menu`, `listbox`, `tooltip`) are not persistent chrome over the underlying page; reading panes inside those surfaces remain checked.[^chrome]
+
+**Budget policy: leave at least three quarters of the pane's visible height for reading.**[^chrome] Use the union of chrome's vertical intervals, not a sum that double-counts nested or overlapping bars; narrow pills still spend their vertical interval. Exactly 25% passes.[^chrome] The reference is Material's compact [64dp top bar](https://github.com/material-components/material-components-android/blob/master/lib/java/com/google/android/material/appbar/res/values/tokens.xml) and [80dp bottom bar](https://github.com/material-components/material-components-android/blob/master/lib/java/com/google/android/material/bottomappbar/res/values/tokens.xml): together, 144 of a 640-unit view is 22.5%.[^chrome-reference] Ouro's 25% is a deliberately rounded policy with a little room beyond that reference, not a claim that those apps publish a percentage budget.[^chrome] Additional meeting cards, banners and pills must fit the same allowance, not each get a new one.[^chrome]
+
+**Occlusion policy:** Positive overlap counts, including a subpixel slice, except at a full-width chrome band pinned to the pane's top or bottom edge.[^chrome-edge] The band must be outside the pane or sticky to that pane; an overlay moving with its content is not a pinned edge.[^chrome-edge] There the band reduces the reading area: a line or box that scrolls with the pane and can fit wholly inside the remaining area is reachable, so its overlap with the band is not a finding.[^chrome-edge] The probe calculates reachability from the current geometry and the available scroll range; it does not scroll the page.[^chrome-edge] A line trapped at either end, a narrow pill, content clipped inside a moving wrapper, or content in a positioned layer still counts.[^chrome-edge] The band still spends the chrome budget.[^chrome-edge]
+
+This is geometric overlap, not a claim that the text is illegible. Hit testing resolves paint order, with a stacking-context/order fallback for pointer-transparent elements. Alpha or blur alone is not evidence that a line remains readable: there is no automatic translucent-header exemption.[^chrome] A zero count is not a contrast, glyph-shape, canvas, pseudo-element or arbitrary CSS-mask audit.[^chrome]
+
+An empty, unpainted hit-area expander inside a splitter or button is not reading chrome; a filled overlay still counts.[^chrome-hit-area]
+
+Each result's sibling `chrome` array names the pane, chrome and (for occlusion) content by structural element path, with `paneHeightPx` and either `chromeHeightPx`/`share` or `overlapWidthPx`/`overlapHeightPx`.[^chrome] Counts are per snapshot, not per frame; JSON, Markdown and HTML reports preserve the details and their run number.[^chrome-report]
+
+An app uses its existing case driver. After opening a meeting, expanding a composer or scrolling to a state to gate, wait for that state, then stop and gate **both counts at max 0**:
+
+```js
+const feel = window.ouroFeel;
+feel.watch({ case: "channel-meeting", scroller: "#messages", rows: "[data-message-id]" });
+// The app's driver opens the meeting and scrolls the reading pane.
+const settled = await feel.rest();
+const result = feel.stop(settled);
+// Gate result.measures.chromeBudgetOver <= 0 and result.measures.chromeOcclusion <= 0.
+// Inspect result.chrome for structural paths and CSS-pixel measurements.
+```
+
+Repeat for each state and scroll position of interest; this snapshot check does not claim to observe transient overlap between `watch()` and `stop()`.[^chrome] The story test visits the start, middle and end of overflowing panes at 390px and 1280px, both closed and with each offered overlay open, through the same probe API.[^chrome-stories]
+
+```sh
+node --test scripts/feel-chrome.test.mjs
+pnpm exec vitest run test/feel-chrome.test.tsx --project ouro-chromium
+pnpm exec vitest run test/feel-chrome.test.tsx --project ouro-webkit
+```
+
+[^chrome]: feel/probe/probe.ts; scripts/feel-chrome.test.mjs verify:fileLine(feel/probe/probe.ts, /^const CHROME_SHARE = 0.25;$/) verify:fileLine(scripts/feel-chrome.test.mjs, /even a subpixel slice from sibling chrome counts/)
+[^chrome-edge]: feel/probe/probe.ts; scripts/feel-chrome.test.mjs verify:fileLine(scripts/feel-chrome.test.mjs, /reachable rows under a full-width sticky header at the end/) verify:fileLine(scripts/feel-chrome.test.mjs, /the first line cannot scroll out from under the header/) verify:fileLine(scripts/feel-chrome.test.mjs, /the last line cannot scroll out from under the footer/) verify:fileLine(scripts/feel-chrome.test.mjs, /an edge header still spends the chrome budget/) verify:fileLine(scripts/feel-chrome.test.mjs, /a narrow date pill is not a full-width reading edge/) verify:fileLine(scripts/feel-chrome.test.mjs, /an overlay moving with the content is not a pinned edge/) verify:fileLine(scripts/feel-chrome.test.mjs, /a line clipped by its own wrapper is not assumed reachable/)
+[^chrome-hit-area]: feel/probe/probe.ts; scripts/feel-chrome.test.mjs verify:fileLine(scripts/feel-chrome.test.mjs, /an unpainted splitter hit area is not chrome/) verify:fileLine(scripts/feel-chrome.test.mjs, /a filled hit area still covers text/)
+[^chrome-reference]: https://github.com/material-components/material-components-android/blob/master/lib/java/com/google/android/material/appbar/res/values/tokens.xml; https://github.com/material-components/material-components-android/blob/master/lib/java/com/google/android/material/bottomappbar/res/values/tokens.xml; feel/probe/probe.ts verify:fileLine(feel/probe/probe.ts, /Compact Material bars \(64 \+ 80\) take 22.5% of a 640px view/)
+[^chrome-report]: test:scripts/feel-chrome.test.mjs::Ouro Feel chrome details survive judging and all report formats with their run number verify:testExists(scripts/feel-chrome.test.mjs::Ouro Feel chrome details survive judging and all report formats with their run number)
+[^chrome-stories]: test/feel-chrome.test.tsx verify:fileLine(test/feel-chrome.test.tsx, /describe.each\(\[390, 1280\]\)/) verify:fileLine(test/feel-chrome.test.tsx, /\? \[0, 0.5, 1\] : \[0\]/)
 
 ## Corners
 

@@ -29,6 +29,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "@/registry/ouro/components/ouro/popover/popover";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Emoji, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex, emojiToken } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -492,8 +493,9 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
   };
 
 
-  // A presentation that is not one of Popover's is a popover there, and is no sheet here either.
-  const asSheet = useSheetPresentation(presentation);
+  // A presentation that is not one of Popover's is a popover there, and is no sheet here either. Until the sheet's code is
+  // here, Popover draws its wide form, and keeps it while open: the panel follows the form Popover draws.
+  const { asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
 
   const triggerRef = useRef<HTMLElement>(null);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
@@ -933,7 +935,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
 }
 
 /**
- * The categories' or results' grids, each labelled by its heading, which stays at the top as its emoji scroll.
+ * The categories' or results' grids, each labelled by its heading above its emoji as the grid scrolls.
  * Every image is fetched as the picker opens: the first eight rows' (about what shows first) at high priority, the rest at low, in order.
  * While the browser asks to save data, the rest wait until they near the screen.
  *
@@ -1034,7 +1036,7 @@ function useCategoryScroll(scrollerRef: RefObject<HTMLDivElement | null>, sectio
     setInView(index);
     scrollerRef.current!.scrollTop = sectionRefs.current[index]!.offsetTop;
     jumpedTo.current = scrollerRef.current!.scrollTop;
-    // The cell sits just under its sticky heading, which its scroll margin clears, so focus does not scroll.
+    // The heading stays above the first cell, and the cell's scroll margin keeps it clear.
     focusFirst(index);
   };
   return { categoryActive, setCategoryActive, inView, onScroll, jumpTo };
@@ -1223,8 +1225,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   // Stryker disable next-line ArrayDeclaration: replacing the empty dependencies with a constant string still keeps the callback stable across renders.
   []);
   useLayoutEffect(() => {
-    if (!asSheet) return;
-    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]');
+    // A popover that closes once the sheet's code has come is still the wide form until it is gone: no sheet to fit.
+    if (!asSheet || !sheet) return;
     const content = scrollerRef.current!.closest<HTMLElement>("[data-ouro-sheet-content]")!;
     const measure = () => {
       const max = parseFloat(getComputedStyle(sheet).maxHeight);
