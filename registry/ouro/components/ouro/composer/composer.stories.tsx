@@ -14,9 +14,9 @@ import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
-/** A themed panel, the width of a chat pane. It follows the page's scheme (the `.dark` class on the root). */
 /**
- * The frame a story shows the composer in. `atBottom` holds it at the foot of a column, where a conversation keeps it: a box
+ * A themed panel, the width of a chat pane, that follows the page's scheme (the `.dark` class on the root): the frame a
+ * story shows the composer in. `atBottom` holds it at the foot of a column, where a conversation keeps it: a box
  * resized by its top edge then grows upward, its edge under the finger.
  */
 function Surface({ children, atBottom = false }: { children: ReactNode; atBottom?: boolean }) {

@@ -371,6 +371,7 @@
   /* Body copy in an Ouro component avoids a last line of one word, and its headings balance their lines. In the base layer, so a text-wrap utility on the element, or the app's own rule, wins. */
   [data-ouro] {
     text-wrap-style: pretty;
+    --default-transition-timing-function: var(--ouro-ease-out);
   }
   [data-ouro] :is(h1, h2, h3, h4, h5, h6, [role="heading"]), :is(h1, h2, h3, h4, h5, h6, [role="heading"])[data-ouro] {
     text-wrap-style: balance;
@@ -394,14 +395,23 @@
   }
 }
 
-/* Keyboard-only focus rings. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. It never reaches a ring that a keyboard drew. */
+/* Keyboard-only focus rings. Before the first input the root's missing data-ouro-input-seen hides the ring without writing into unhydrated markup. The tracker writes that attribute once, at the first press or key, and never changes it again, so no later switch between keyboard and pointer restyles the page (#2524); a rule that read data-ouro-modality, which switches, would. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. Plain buttons have no field cue and follow the other buttons. It never reaches a ring that a keyboard drew. */
 @supports selector(:focus-visible) {
+  :root:not([data-ouro-input-seen]) [data-ouro="button"][data-variant="plain"]:focus-visible,
+  [data-ouro="button"][data-variant="plain"][data-ouro-pressed-focus]:focus-visible,
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):focus-visible,
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> :is(input, textarea):focus-visible),
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> * > :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-focus]:focus-visible,
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
   [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
     outline-style: none;
   }
+  :root:not([data-ouro-input-seen]) [data-ouro-carousel-viewport]:focus-visible [data-ouro-lightbox-image] {
+    outline-style: none;
+  }
+  :root:not([data-ouro-input-seen]) .ouro-field-cue:has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
   .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
     --ouro-bd: var(--ring);
     border-color: var(--ring);

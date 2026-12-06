@@ -1,7 +1,7 @@
 "use client";
 
 import { Toggle } from "@base-ui/react/toggle";
-import { useEffect, useId, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -30,7 +30,7 @@ export interface SegmentedControlItem {
   label: string;
   /** An icon before the label. With `glass`, an unchecked segment shows only this, and the label stays for screen readers. */
   icon?: ReactNode | undefined;
-  /** A count shown in a small pill inside the segment, after the label (unread messages, matches). Shown with the label. */
+  /** A count shown in a small pill after the label (unread messages, matches). Large counts are compact in the reader's locale; screen readers hear the full count. */
   count?: number | undefined;
   /** Shows the segment but keeps it from being pressed. */
   disabled?: boolean | undefined;
@@ -111,9 +111,13 @@ function Segment(props: {
   arrowedRef: { current: boolean };
   choose: (value: string) => void;
   glass: boolean | undefined;
+  locale: string | undefined;
 }): JSX.Element {
-  const { item, selected, tabStop, disabled, arrowedRef, choose, glass } = props;
+  const { item, selected, tabStop, disabled, arrowedRef, choose, glass, locale } = props;
   const reason = useDisabledReason(item);
+  const fullCount = item.count?.toString();
+  // Stryker disable next-line OptionalChaining: an absent count cannot pass the magnitude check and is not rendered.
+  const compactCount = Math.abs(item.count ?? 0) < 1000 ? fullCount : item.count?.toLocaleString(locale, { notation: "compact", useGrouping: "always", maximumFractionDigits: 1 });
   const segment = (
     <Toggle
       pressed={selected}
@@ -150,7 +154,8 @@ function Segment(props: {
       <span data-slot="segmented-control-label" className={glass && !selected && item.icon !== undefined ? "sr-only" : "relative min-w-0 truncate"}>{item.label}</span>
       {item.count !== undefined && (glass ? selected : true) && (
         <span data-slot="segmented-control-count" className={countClass}>
-          {item.count}
+          <span data-ouro-feel-count="" aria-hidden={compactCount !== fullCount || undefined}>{compactCount}</span>
+          {compactCount !== fullCount && <span data-slot="segmented-control-count-full" className="sr-only">{fullCount}</span>}
         </span>
       )}
       {reason.note}
@@ -158,6 +163,11 @@ function Segment(props: {
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{segment}</Tooltip> : segment;
 }
+
+// Stryker disable next-line ArrowFunction: React treats no unsubscribe as no cleanup, and this store subscribes to nothing.
+const noSubscription = () => () => {};
+const inBrowser = () => undefined;
+const onServer = () => "en-US";
 
 /** The first value that appears twice, or undefined. */
 function duplicateValue(items: readonly SegmentedControlItem[]): string | undefined {
@@ -262,6 +272,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   const index = items.findIndex((item) => item.value === selected);
   const tabStop = index === -1 ? items.find((item) => !item.disabled)?.value : selected;
   const labelId = useId();
+  const locale = useSyncExternalStore<string | undefined>(noSubscription, inBrowser, onServer);
   // Set while an arrow, Home or End key moves focus, so the segment it lands on gets checked,
   // as a radio button does. Tab and pointer focus leave the value alone.
   const arrowed = useRef(false);
@@ -371,6 +382,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
             arrowedRef={arrowed}
             choose={choose}
             glass={glass}
+            locale={locale}
           />
         ))}
       </div>

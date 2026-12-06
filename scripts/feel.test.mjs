@@ -302,6 +302,32 @@ test("Ouro Feel's probe asks for no frames while it watches nothing and nothing 
   }
 });
 
+test("Ouro Feel's probe answers a call after the page's module scripts have defined it, though the runner asks the moment the probe says hello", async () => {
+  const dir = scratchDir("feel-call");
+  writeFileSync(join(dir, "index.html"), '<!doctype html><html><head></head><body><script type="module" src="/late.js"></script></body></html>');
+  writeFileSync(join(dir, "late.js"), "window.ouroFeelCalls = { info: () => 7 };");
+  writeFileSync(join(dir, "probe.js"), probeScript());
+  const service = await serveWithProbe(dir, join(dir, "probe.js"));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.route("**/late.js", async (route) => {
+      await new Promise((resume) => globalThis.setTimeout(resume, 500));
+      await route.continue();
+    });
+    const hello = service.hello();
+    const loaded = page.goto(service.url);
+    await hello;
+    const info = service.send({ type: "call", name: "info", args: [] });
+    await loaded;
+    assert.deepEqual(await info, { ok: true, value: 7 });
+    assert.match((await service.send({ type: "call", name: "nope", args: [] })).error, /defines no call "nope"/);
+  } finally {
+    await browser.close();
+    service.close();
+  }
+});
+
 test("Ouro Feel's probe waits before polling again when its bridge answers at once with no command", async () => {
   const probe = probeScript();
   let polls = 0;

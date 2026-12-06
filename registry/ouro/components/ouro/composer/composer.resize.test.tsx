@@ -5,6 +5,7 @@ import { commands, server, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 let hosts: HTMLElement[] = [];
@@ -86,6 +87,59 @@ describe("Composer resizable edge", () => {
   it("draws no edge unless resizable", async () => {
     const view = await render(<Composer label="Reply" onSend={() => {}} />);
     expect(view.edge).toBeNull();
+  });
+
+  it.skipIf(server.browser !== "chromium")("keeps a visible resting line and clears the drag highlight after the pointer leaves, including after keyboard focus", async () => {
+    try {
+      for (const [dark, reduced, context] of [[false, false, undefined], [true, true, "Out until Monday"]] as const) {
+        await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+        const view = await render(<Composer label="Reply" resizable context={context} rows={1} maxRows={6} onSend={() => {}} />);
+        view.edge.closest<HTMLElement>("[data-ouro-composer-frame]")!.parentElement!.classList.toggle("dark", dark);
+        const edge = view.edge;
+        const base = edge.querySelector<HTMLElement>('[aria-hidden="true"].bg-input')!;
+        const highlight = edge.querySelector<HTMLElement>('[data-ouro-part="resize-line"]')!;
+        const frame = edge.closest<HTMLElement>("[data-ouro-composer-frame]")!;
+        await commands.parkPointer();
+        expect(base.getBoundingClientRect().height).toBe(1);
+        expect(getComputedStyle(base).backgroundColor).toBe(getComputedStyle(frame).borderTopColor);
+        expect(getComputedStyle(base).backgroundColor).not.toBe(getComputedStyle(frame).backgroundColor);
+        expect(getComputedStyle(highlight).opacity).toBe("0");
+
+        const [startX, startY] = edgePoint(edge);
+        await commands.drag({ from: [startX, startY], to: [startX, startY - line(view.textarea)], steps: 6, durationMs: 200 });
+        await commands.parkPointer();
+        await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
+        expect(getComputedStyle(edge).outlineStyle).toBe("none");
+
+        view.textarea.focus();
+        await pressTab({ shift: true });
+        expect(document.activeElement).toBe(edge);
+        expect(edge.matches(":focus-visible")).toBe(true);
+        expect(getComputedStyle(edge).outlineStyle).toBe("solid");
+        expect(parseFloat(getComputedStyle(edge).outlineWidth)).toBeGreaterThan(0);
+
+        const before = height(view.textarea);
+        const [x, y] = edgePoint(edge);
+        try {
+          await commands.drag({ from: [x, y], to: [x, y - 2 * line(view.textarea)], steps: 6, durationMs: 200, hold: true });
+          await expect.poll(() => parseFloat(getComputedStyle(highlight).opacity)).toBeGreaterThan(0);
+        } finally {
+          await commands.pointerPress({ action: "up" });
+        }
+        await expect.poll(() => height(view.textarea)).toBeGreaterThan(before);
+        await commands.parkPointer();
+        await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
+        expect(getComputedStyle(edge).outlineStyle).toBe("none");
+        expect(getComputedStyle(base).opacity).toBe("1");
+        view.textarea.focus();
+        await pressTab({ shift: true });
+        expect(document.activeElement).toBe(edge);
+        expect(edge.matches(":focus-visible")).toBe(true);
+        expect(getComputedStyle(edge).outlineStyle).toBe("solid");
+      }
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 
   it("moves a line with ArrowUp and ArrowDown, and to the smallest and largest with Home and End, reporting each", async () => {
