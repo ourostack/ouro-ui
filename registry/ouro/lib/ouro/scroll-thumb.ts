@@ -1,4 +1,4 @@
-export { drawScrollThumbs, scrollThumbClass, scrollThumbsRef };
+export { drawScrollThumbs, scrollThumbsRef };
 
 /** The thumb's look: the muted foreground at half strength, as a capsule, and the system's text colour in forced colours. */
 const scrollThumbClass = "pointer-events-none absolute rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
@@ -40,42 +40,38 @@ const shortest = 24;
  * @claim "a macOS, iOS or Android overlay scrollbar takes no room" https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter verify:urlOk(https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter)
  */
 function drawScrollThumbs(scroller: HTMLElement): () => void {
-  const thumb = (axis: "x" | "y") => {
-    const element = scroller.ownerDocument.createElement("span");
-    element.setAttribute("aria-hidden", "true");
-    element.setAttribute("data-ouro-scroll-affordance", axis);
-    element.setAttribute("data-slot", "scroll-thumb");
-    element.className = scrollThumbClass;
-    element.hidden = true;
-    return element;
-  };
-  const thumbs = { y: thumb("y"), x: thumb("x") } as const;
+  const axes = ["y", "x"] as const;
+  const thumbs = {} as Record<(typeof axes)[number], HTMLElement>;
+  for (const axis of axes) {
+    thumbs[axis] = Object.assign(document.createElement("span"), { className: scrollThumbClass, hidden: true, ariaHidden: "true" });
+    Object.assign(thumbs[axis].dataset, { slot: "scroll-thumb", ouroScrollAffordance: axis });
+  }
   scroller.after(thumbs.y, thumbs.x);
-  // What a scroll needs, measured after layout: how far the content scrolls on each axis, how far its thumb travels, where
-  // the thumb's track starts, and how far along it the thumb's own place was last set.
-  const travel = { y: { hidden: 0, distance: 0, reverse: false, start: 0, placed: 0 }, x: { hidden: 0, distance: 0, reverse: false, start: 0, placed: 0 } };
-  const along = (axis: "x" | "y") => {
-    const { hidden, distance, reverse } = travel[axis];
+  // What a scroll needs, measured after layout, by axis: how far the content scrolls, how far the thumb travels, whether
+  // it travels from the end (across a right-to-left scroller), where its track starts, and how far along it the thumb's
+  // own place was last set.
+  const travel = { y: [0, 0, false, 0, 0], x: [0, 0, false, 0, 0] } as Record<(typeof axes)[number], [number, number, boolean, number, number]>;
+  const along = (axis: (typeof axes)[number]) => {
+    const [hidden, distance, reverse] = travel[axis];
     const done = Math.min(1, Math.abs(axis === "y" ? scroller.scrollTop : scroller.scrollLeft) / hidden);
     return distance * (reverse ? 1 - done : done);
   };
   // A scroll reads only its offsets and moves each thumb with a translation, which needs no layout, in the frame it
   // scrolls in.
   const move = () => {
-    for (const axis of ["y", "x"] as const) {
+    for (const axis of axes) {
       if (thumbs[axis].hidden) continue;
-      const by = along(axis) - travel[axis].placed;
+      const by = along(axis) - travel[axis][4];
       thumbs[axis].style.translate = axis === "y" ? `0 ${by}px` : `${by}px 0`;
     }
   };
   // Once the scroll ends, each thumb takes its place for good and lets go of the translation, so nothing at rest holds a
   // compositing layer.
   const rest = () => {
-    for (const axis of ["y", "x"] as const) {
+    for (const axis of axes) {
       if (thumbs[axis].hidden) continue;
-      const at = along(axis);
-      travel[axis].placed = at;
-      thumbs[axis].style[axis === "y" ? "top" : "left"] = `${travel[axis].start + at}px`;
+      const at = (travel[axis][4] = along(axis));
+      thumbs[axis].style[axis === "y" ? "top" : "left"] = `${travel[axis][3] + at}px`;
       thumbs[axis].style.translate = "";
     }
   };
@@ -88,13 +84,10 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
     const top = scroller.offsetTop + scroller.clientTop;
     const rtl = style.direction === "rtl";
     // The track keeps clear of the rounded corners of the scroller, or of the nearest box around it that has them, as a
-    // native scroll track does.
+    // native scroll track does: the computed radius's first value, the top start corner's, stands for its corners.
     let corner = 0;
-    for (let each: Element | null = scroller; each && !corner; each = each.parentElement) {
-      const round = getComputedStyle(each);
-      corner = Math.max(...[round.borderTopLeftRadius, round.borderTopRightRadius, round.borderBottomRightRadius, round.borderBottomLeftRadius].map(parseFloat));
-    }
-    for (const axis of ["y", "x"] as const) {
+    for (let each: Element | null = scroller; each && !corner; each = each.parentElement) corner = parseFloat(getComputedStyle(each).borderRadius);
+    for (const axis of axes) {
       const element = thumbs[axis];
       const down = axis === "y";
       const client = down ? scroller.clientHeight : scroller.clientWidth;
@@ -108,37 +101,28 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       // Stryker disable next-line EqualityOperator: no test content is exactly one pixel longer than its box.
       element.hidden = hidden <= 1 || !/auto|scroll/.test(down ? style.overflowY : style.overflowX) || native;
       if (element.hidden) continue;
-      const end = Math.max(inset, Math.min(corner, client / 4));
+      const end = Math.max(inset, Math.min(corner || 0, client / 4));
       const track = client - end * 2;
       const length = Math.min(track, Math.max(track * (client / (client + hidden)), shortest));
-      // Across a right-to-left scroller the content starts at the right, so the thumb starts there and travels left.
       const x = down ? (rtl ? left + inset : left + scroller.clientWidth - inset - thickness) : left + end;
       const y = down ? top + end : top + scroller.clientHeight - inset - thickness;
-      travel[axis] = { hidden, distance: track - length, reverse: !down && rtl, start: down ? y : x, placed: 0 };
-      Object.assign(element.style, {
-        left: `${x}px`,
-        top: `${y}px`,
-        width: `${down ? thickness : length}px`,
-        height: `${down ? length : thickness}px`,
-      });
+      travel[axis] = [hidden, track - length, !down && rtl, down ? y : x, 0];
+      element.style.cssText = `left:${x}px;top:${y}px;width:${down ? thickness : length}px;height:${down ? length : thickness}px`;
     }
     rest();
   };
   // The scroller resizes with its parent, its content changes size as children grow or come and go, and its place in
   // the containing block moves with its parent. A resize report comes after the browser's layout and before it paints,
-  // so the thumbs are measured from a layout already done, in the frame that shows the change. A child added or taken
-  // away is observed afresh, and its first report measures them: content that streams into a child reports through
-  // that child's size, so nothing below the scroller's own children is watched.
-  // A child can come from another observer's callback, mid-delivery, where a box observed afresh at or above the depth
-  // being delivered is skipped with a loop error, so new children are observed a frame later, once for a burst.
+  // so the thumbs are measured from a layout already done, in the frame that shows the change. Content that streams into
+  // a child reports through that child's size, so nothing below the scroller's own children is watched. A child can
+  // come from another observer's callback, mid-delivery, where a box observed afresh at or above the depth being
+  // delivered is skipped with a loop error, so new children are observed a frame later, once for a burst.
   const resize = new ResizeObserver(measure);
   let frame = 0;
   const observe = () => {
     frame = 0;
     resize.disconnect();
-    resize.observe(scroller);
-    resize.observe(scroller.parentElement!);
-    for (const child of scroller.children) resize.observe(child);
+    for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box);
   };
   const children = new MutationObserver(() => {
     frame ||= requestAnimationFrame(observe);
