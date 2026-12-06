@@ -440,6 +440,8 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/pane-edge-mismatch.ts",
   "feel/probe/chrome/text-off-center.ts",
   "feel/probe/chrome/index.ts",
+  // The settle-jump measure reads Ouro's own spring, so its thresholds follow the spring's defaults.
+  "registry/ouro/lib/ouro/spring.ts",
   "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];
@@ -1053,6 +1055,7 @@ export function feelProbeScript(root: string): string {
   const source = FEEL_SOURCES.slice(1).map((path) => readFileSync(join(root, path), "utf8"))
     .join("\n")
     .replace(/^import .*;\s*$/gm, "")
+    .replace(/^export (?:type )?\{[^}]*\};\s*$/gm, "")
     .replace(/^export\s+/gm, "");
   const outputText = ts.transpile(source, { removeComments: false });
   const body = outputText.replace(/^export \{\};\n?/m, "").trimEnd();
