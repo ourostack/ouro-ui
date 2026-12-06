@@ -1323,11 +1323,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const reduced = useReducedMotion();
   const settling = useRef<{ el: HTMLElement; handle: SpringHandle } | null>(null);
   const settleHeader = (el: HTMLElement, from: number, velocity: number) => {
-    // The first frame draws before the page paints, so the header never shows in its place before the spring starts.
-    // With reduced motion the spring jumps there at once.
-    settling.current = { el, handle: spring({ from, to: 0, velocity, reduced, element: el, onUpdate: (value) => (el.style.transform = value === 0 ? "" : `translateY(${value}px)`) }) };
+    const handle = spring({ from, to: 0, velocity, reduced, element: el, onUpdate: (value) => (el.style.transform = value === 0 ? "" : `translateY(${value}px)`) });
+    settling.current = { el, handle };
+    // Where it was let go until the spring's first frame, for anything that reads the page before then. With reduced
+    // motion the spring jumped to its place.
+    if (handle.running) el.style.transform = `translateY(${from}px)`;
   };
-  /** Stops a header still springing into place, where it shows, and says how far from its place that is (0 once at rest). */
+  /** Stops a header still springing into place, where it shows, and says how far from its place that is. */
   const catchHeader = (el: HTMLElement): number => {
     const held = settling.current;
     if (held?.el !== el) return 0;
