@@ -1,4 +1,4 @@
-export { WARN_AT, FULL_AT, levelFor, percentOf, tokensText, valueTextOf, rootClass, ringClass, percentClass, levelText, levelStroke, barClass, barFillClass, rowsClass };
+export { WARN_AT, FULL_AT, levelFor, percentOf, tokensText, valueTextOf, rootClass, ringClass, percentClass, levelText, rowsClass };
 export type { ContextMeterLevel, ContextMeterPart };
 
 // Thresholds, words and class strings for ContextMeter, apart from the component so its file exports only
@@ -43,13 +43,13 @@ function levelFor(share: number): ContextMeterLevel {
 }
 
 /**
- * The share used as a whole percentage, from 0 to 100: use past the window reads 100.
+ * The share used as a whole percentage, up to 100: use past the window reads 100. ContextMeter passes it a count it has already floored.
  *
  * @internal
  * @claim "use past the window reads 100" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > reads past the limit as full, and keeps the real count in words)
  */
 function percentOf(used: number, limit: number): number {
-  return Math.min(100, Math.max(0, Math.round((used / limit) * 100)));
+  return Math.min(100, Math.round((used / limit) * 100));
 }
 
 /**
@@ -58,7 +58,7 @@ function percentOf(used: number, limit: number): number {
  * @internal
  */
 function tokensText(tokens: number, locale: string | undefined, estimated: "~" | "about " | ""): string {
-  return `${estimated}${new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(Math.max(0, tokens))}`;
+  return `${estimated}${new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(tokens)}`;
 }
 
 /**
@@ -81,11 +81,12 @@ function valueTextOf(used: number, limit: number, estimated: boolean, locale: st
 const rootClass = "relative inline-flex min-w-0 shrink-0 items-center";
 
 /**
- * The ring: a small circle drawn in the level's colour over a faint track.
+ * The ring: a small circle drawn in the level's colour over a faint track, both in the text colour (`currentColor`),
+ * so forced colours draw them in the system's. Its strokes and turn are SVG attributes rather than classes, so they add nothing to the page's stylesheet.
  *
  * @internal
  */
-const ringClass = "size-ouro-4 shrink-0 -rotate-90 rtl:scale-x-[-1]";
+const ringClass = "size-ouro-4 shrink-0";
 
 /**
  * The percentage beside the ring once the window is 80% full.
@@ -109,34 +110,11 @@ const levelText: Readonly<Record<ContextMeterLevel, string>> = {
   full: "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
 };
 
-/**
- * The ring's and the bar's fill: the muted foreground while calm, then the tone itself.
- *
- * @internal
- */
-const levelStroke: Readonly<Record<ContextMeterLevel, string>> = {
-  calm: "stroke-muted-foreground bg-muted-foreground",
-  warning: "stroke-warning bg-warning",
-  full: "stroke-destructive bg-destructive",
-};
 
-/**
- * The details' bar: a thin track with the used share filled from the start edge.
- *
- * @internal
- */
-const barClass = "relative block h-1.5 w-full overflow-hidden rounded-full bg-muted forced-colors:border forced-colors:border-solid forced-colors:border-[CanvasText]";
-
-/**
- * The bar's fill.
- *
- * @internal
- */
-const barFillClass = "absolute inset-y-0 start-0 block rounded-full forced-colors:bg-[Highlight]";
 
 /**
  * The breakdown: a label and its tokens per line.
  *
  * @internal
  */
-const rowsClass = "m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm [&_dd]:m-0 [&_dd]:text-end [&_dd]:tabular-nums [&_dt]:text-muted-foreground";
+const rowsClass = "m-0 grid grid-cols-2 gap-x-4 gap-y-1 text-sm";

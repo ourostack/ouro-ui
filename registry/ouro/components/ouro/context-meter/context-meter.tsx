@@ -4,10 +4,7 @@ import { Meter } from "@base-ui/react/meter";
 import { useId, useSyncExternalStore, type JSX, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import {
-  barClass,
-  barFillClass,
   levelFor,
-  levelStroke,
   levelText,
   percentClass,
   percentOf,
@@ -62,12 +59,12 @@ export interface ContextMeterProps {
 // Stryker disable next-line ArrowFunction: React takes an unsubscribe of undefined as none, and this store never changes.
 const noSubscription = () => () => {};
 
-/** The ring: a faint track and the used share drawn round it from the top. */
-function Ring({ percent, stroke }: { percent: number; stroke: string }): JSX.Element {
+/** The ring: a faint track and the used share drawn round it from the top, in the text colour. */
+function Ring({ percent }: { percent: number }): JSX.Element {
   return (
-    <svg data-slot="context-meter-ring" aria-hidden="true" viewBox="0 0 16 16" fill="none" strokeWidth="2.5" className={ringClass}>
-      <circle data-slot="context-meter-ring-track" cx="8" cy="8" r="6" className="stroke-current opacity-20 forced-colors:stroke-[GrayText] forced-colors:opacity-100" />
-      {percent > 0 && <circle data-slot="context-meter-ring-indicator" data-ouro-context-meter-arc="" cx="8" cy="8" r="6" pathLength={100} strokeDasharray={`${percent} 100`} strokeLinecap="round" className={cn(stroke, "forced-colors:stroke-[CanvasText]")} />}
+    <svg data-slot="context-meter-ring" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5" className={ringClass}>
+      <circle cx="8" cy="8" r="6" opacity="0.2" />
+      {percent > 0 && <circle data-ouro-context-meter-arc="" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" pathLength={100} strokeDasharray={`${percent} 100`} strokeLinecap="round" />}
     </svg>
   );
 }
@@ -77,7 +74,7 @@ function Ring({ percent, stroke }: { percent: number; stroke: string }): JSX.Ele
  * `Composer`: a small ring that fills as the conversation grows. It stays quiet until it matters:
  * below 80% it is a muted ring with no number; from 80% it turns to the warning tone and shows
  * its percentage, and from 95% the destructive tone. A press, or Enter on it, opens its details:
- * "48K of 200K tokens (24%)", a bar, and what fills the window when `breakdown` is given. Pass
+ * "48K of 200K tokens (24%)", and what fills the window when `breakdown` is given. Pass
  * `estimated` when the counts are an estimate: they show with `~`, are read as "about" and the
  * details say "estimated".
  *
@@ -92,7 +89,7 @@ function Ring({ percent, stroke }: { percent: number; stroke: string }): JSX.Ele
  * @claim "below 80% it is a muted ring with no number" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > is a quiet ring with no number while the window is under 80% full, drawn to the share used)
  * @claim "from 80% it turns to the warning tone and shows its percentage" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > at %i of 200K tokens it is %s, showing %s, by the percentage it shows)
  * @claim "from 95% the destructive tone" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > turns to the warning tone from 80%, and the destructive tone from 95%)
- * @claim "A press, or Enter on it, opens its details" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > opens its details on a press: the tokens, the share, a bar and what fills the window)
+ * @claim "A press, or Enter on it, opens its details" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > opens its details on a press: the tokens, the share and what fills the window)
  * @claim "A press, or Enter on it, opens its details" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > opens its details on Enter, and Escape closes them back to the button)
  * @claim "they show with `~`" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > marks an estimate: ~ on the screen, about and estimated for a screen reader)
  * @claim "It is a `meter` named by its `label`, from 0 to `limit`" registry/ouro/components/ouro/context-meter/context-meter.test.tsx verify:testExists(registry/ouro/components/ouro/context-meter/context-meter.test.tsx::ContextMeter > is a meter named by its label, from 0 to the limit, with the tokens and the share as its value text)
@@ -154,6 +151,7 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
   );
 
   if (!(limit > 0) || !Number.isFinite(limit)) return null;
+  // Stryker disable next-line EqualityOperator: at 0 both arms are 0.
   const tokens = used >= 0 ? used : 0;
   const percent = percentOf(tokens, limit);
   // The level follows the percentage shown, so 95% never shows in the warning tone.
@@ -182,7 +180,7 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
           >
             {/* The ring and the percentage say the level, in its colour. Alone, the ring makes the button a square. */}
             <span data-slot="context-meter-glyph" className={cn("inline-flex items-center gap-1", levelText[level])}>
-              <Ring percent={percent} stroke={levelStroke[level]} />
+              <Ring percent={percent} />
               {level !== "calm" && (
                 <span aria-hidden="true" data-slot="context-meter-percent" className={percentClass}>
                   {percent}%
@@ -192,17 +190,18 @@ export function ContextMeter(props: ContextMeterProps): JSX.Element | null {
           </Button>
         }
       >
-        <div data-slot="context-meter-details" className="grid min-w-56 gap-3">
+        <div data-slot="context-meter-details" className="grid gap-3">
           <p data-slot="context-meter-summary" className="m-0 text-sm font-medium tabular-nums">{shown}</p>
-          <span data-slot="context-meter-bar" aria-hidden="true" className={barClass}>
-            <span data-slot="context-meter-bar-indicator" className={cn(barFillClass, levelStroke[level])} style={{ width: `${percent}%` }} />
-          </span>
           {breakdown && breakdown.length > 0 && (
             <dl data-slot="context-meter-breakdown" className={rowsClass}>
               {breakdown.map((part) => (
                 <div key={part.label} data-slot="context-meter-row" className="contents">
-                  <dt>{part.label}</dt>
-                  <dd>{tokensText(part.tokens, locale, estimated ? "~" : "")}</dd>
+                  <dt data-slot="context-meter-part" className="text-muted-foreground">
+                    {part.label}
+                  </dt>
+                  <dd data-slot="context-meter-tokens" className="m-0 text-end tabular-nums">
+                    {tokensText(part.tokens, locale, estimated ? "~" : "")}
+                  </dd>
                 </div>
               ))}
             </dl>

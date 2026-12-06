@@ -27,13 +27,14 @@ async function render(node: ReactNode) {
     button: () => host.querySelector<HTMLElement>('[data-ouro-part="trigger"]')!,
     arc: () => host.querySelector<SVGCircleElement>("[data-ouro-context-meter-arc]"),
     percent: () => host.querySelector<HTMLElement>('[data-slot="context-meter-percent"]'),
+    glyph: () => host.querySelector<HTMLElement>('[data-slot="context-meter-glyph"]')!,
   };
 }
 
-/** The colour a theme variable computes to, read from an element that paints it. */
+/** The colour a theme variable, or a colour built from them, computes to, read from an element that paints it. */
 function themeColor(variable: string): string {
   const probe = document.createElement("span");
-  probe.style.color = `var(${variable})`;
+  probe.style.color = variable.startsWith("--") ? `var(${variable})` : variable;
   document.body.append(probe);
   const color = getComputedStyle(probe).color;
   probe.remove();
@@ -79,6 +80,20 @@ describe("ContextMeter", () => {
     const { arc, meter } = await render(<ContextMeter used={0} limit={200000} />);
     expect(arc()).toBeNull();
     expect(meter().getAttribute("aria-valuetext")).toBe("0 of 200K tokens (0%)");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("colours its ring and percentage by level: muted, then the tones mixed 20% toward the foreground", async () => {
+    const { glyph, button, rerender } = await render(<ContextMeter used={10} limit={100} />);
+    expect(getComputedStyle(glyph()).color).toBe(themeColor("--muted-foreground"));
+    // Alone, the ring sits in a square button with no padding of its own.
+    expect(getComputedStyle(button()).paddingInlineStart).toBe("0px");
+    await rerender(<ContextMeter used={85} limit={100} />);
+    expect(getComputedStyle(glyph()).color).toBe(themeColor("color-mix(in oklab, var(--warning) 80%, var(--foreground))"));
+    // With its percentage, the button pads it a little.
+    expect(getComputedStyle(button()).paddingInlineStart).toBe("8px");
+    await rerender(<ContextMeter used={99} limit={100} />);
+    expect(getComputedStyle(glyph()).color).toBe(themeColor("color-mix(in oklab, var(--destructive) 80%, var(--foreground))"));
   });
 
   it.each([
@@ -94,9 +109,9 @@ describe("ContextMeter", () => {
 
   it("turns to the warning tone from 80%, and the destructive tone from 95%", async () => {
     const { arc, rerender } = await render(<ContextMeter used={170000} limit={200000} />);
-    expect(getComputedStyle(arc()!).stroke).toBe(themeColor("--warning"));
+    expect(getComputedStyle(arc()!).stroke).toBe(themeColor("color-mix(in oklab, var(--warning) 80%, var(--foreground))"));
     await rerender(<ContextMeter used={196000} limit={200000} />);
-    expect(getComputedStyle(arc()!).stroke).toBe(themeColor("--destructive"));
+    expect(getComputedStyle(arc()!).stroke).toBe(themeColor("color-mix(in oklab, var(--destructive) 80%, var(--foreground))"));
   });
 
   it("names its button by the label and describes it with the value, for a keyboard user", async () => {
@@ -105,7 +120,7 @@ describe("ContextMeter", () => {
     await expect.element(button).toHaveAccessibleDescription("48K of 200K tokens (24%)");
   });
 
-  it("opens its details on a press: the tokens, the share, a bar and what fills the window", async () => {
+  it("opens its details on a press: the tokens, the share and what fills the window", async () => {
     const { button } = await render(
       <ContextMeter
         used={48000}
@@ -123,8 +138,40 @@ describe("ContextMeter", () => {
     expect(details().element().querySelector("p")!.textContent).toBe("48K of 200K tokens (24%)");
     const rows = [...details().element().querySelectorAll("dt")].map((term) => `${term.textContent} ${term.nextElementSibling!.textContent}`);
     expect(rows).toEqual(["System 4K", "Messages 30K", "Tools 12.5K", "Files 1.5K"]);
-    const fill = details().element().querySelector<HTMLElement>('[aria-hidden="true"] > span')!;
-    expect(fill.getBoundingClientRect().width / fill.parentElement!.getBoundingClientRect().width).toBeCloseTo(0.24, 2);
+  });
+
+  it("shows no breakdown for an empty one", async () => {
+    const { button } = await render(<ContextMeter used={48000} limit={200000} breakdown={[]} />);
+    await userEvent.click(button());
+    await expect.element(details()).toBeVisible();
+    expect(details().element().querySelector("dl")).toBeNull();
+  });
+
+  it("leaves the page live while its details are open: a press outside reaches what it lands on", async () => {
+    const pressed = vi.fn();
+    const { button } = await render(
+      <>
+        <ContextMeter used={48000} limit={200000} />
+        <button type="button" onClick={pressed} data-test-harness="">
+          Elsewhere
+        </button>
+      </>,
+    );
+    await userEvent.click(button());
+    await expect.element(details()).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Elsewhere" }));
+    expect(pressed).toHaveBeenCalledOnce();
+    await expect.element(details()).not.toBeInTheDocument();
+  });
+
+  it("writes its counts in the reader's locale once hydrated, and in en-US before", async () => {
+    const format = vi.spyOn(Intl, "NumberFormat");
+    renderToString(<ContextMeter used={48000} limit={200000} />);
+    expect(format.mock.calls.map((call) => call[0])).toEqual(["en-US", "en-US", "en-US", "en-US"]);
+    format.mockClear();
+    await render(<ContextMeter used={48000} limit={200000} />);
+    expect(format.mock.calls.length).toBeGreaterThan(0);
+    expect(format.mock.calls.every((call) => call[0] === undefined)).toBe(true);
   });
 
   it("opens its details on Enter, and Escape closes them back to the button", async () => {
@@ -196,6 +243,7 @@ describe("ContextMeter dev messages", () => {
   it("counts a negative use as none, and names the fix", async () => {
     const { meter } = await render(<ContextMeter used={-5} limit={100} />);
     expect(meter().getAttribute("aria-valuenow")).toBe("0");
+    expect(meter().getAttribute("aria-valuetext")).toBe("0 of 100 tokens (0%)");
     expect(warn).toHaveBeenCalledWith("[ouro-ui] ContextMeter: used is -5; it counts tokens, from 0. Fix: <ContextMeter used={Math.max(0, used)} limit={limit} />.");
   });
 
@@ -212,6 +260,6 @@ describe("ContextMeter dev messages", () => {
   it("names the fix for an appearance class", async () => {
     await render(<ContextMeter used={1} limit={10} className="text-red-500" />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("[ouro-ui] ContextMeter: "));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("text-red-500"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "text-red-500"; ContextMeter colours itself by how full the window is'));
   });
 });
