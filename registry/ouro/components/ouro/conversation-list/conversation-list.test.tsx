@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { commands, page, userEvent } from "vitest/browser";
 import { Avatar, AvatarGroup } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
-import { ConversationList, type ConversationListItem, type ConversationListProps } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { ConversationList, ConversationListSectionHeader, type ConversationListItem, type ConversationListProps } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
@@ -51,6 +51,46 @@ afterEach(async () => {
 });
 
 describe("ConversationList", () => {
+  it("holds every row to the pitch lines names, a row with no preview centred in it", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" items={[items[0]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([80, 80]);
+  });
+
+  it("holds a row with a context line and a preview to the same pitch as a bare row", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" items={[{ id: "full", title: "Noor Example", context: "mentioned you in Design reviews", preview: "Can you sign off on the mockups?", time: "1:02 PM", unread: true }, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([80, 80]);
+  });
+
+  it("holds a row with a preview to the two-line pitch", async () => {
+    const view = await render(<ConversationList label="Chats" lines="two-line" items={[items[1]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([58, 58]);
+  });
+
+  it("keeps a compact list's rows short whatever lines says", async () => {
+    const view = await render(<ConversationList label="Chats" density="compact" lines="three-line" items={items} onSelect={() => {}} />);
+    expect(view.rows.every((row) => row.getBoundingClientRect().height < 80)).toBe(true);
+  });
+
+  it("marks a row with its conversation's id", async () => {
+    const view = await render(<ConversationList label="Chats" items={items} onSelect={() => {}} />);
+    expect(view.rows.map((row) => row.getAttribute("data-chat-id"))).toEqual(["trail", "ana", "garden"]);
+  });
+
+  it("keeps the time on the title line with timeOnTitle, as a mail list does", async () => {
+    const view = await render(
+      <ConversationList
+        label="Mail"
+        items={[
+          { id: "a", title: "Noor Example", context: "Design reviews", preview: "Sign off?", time: "1:02 PM", timeOnTitle: true },
+          { id: "b", title: "Alex Example", context: "Launch planning", preview: "Done.", time: "12:43 PM" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const [kept, moved] = view.rows.map((row) => ({ time: row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!.getBoundingClientRect().top, title: row.querySelector<HTMLElement>("[data-ouro-conversation-title]")!.getBoundingClientRect().top }));
+    expect(Math.abs(kept!.time - kept!.title)).toBeLessThan(Math.abs(moved!.time - moved!.title));
+  });
+
   it("is a named list of buttons, one per conversation, in order", async () => {
     const { rows } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
     await expect.element(page.getByRole("list", { name: "Conversations" })).toBeVisible();
@@ -1434,5 +1474,28 @@ describe("ConversationList in a bordered container, under forced colours", () =>
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
+  });
+});
+
+describe("ConversationListSectionHeader", () => {
+  it("is drawn as the list's own section header and opens and closes what it controls", async () => {
+    const calls: boolean[] = [];
+    const view = await render(
+      <>
+        <ConversationList label="Chats" sections={[{ id: "pinned", title: "Pinned" }]} items={[{ id: "ana", title: "Ana Lind", section: "pinned" }]} onSelect={() => {}} />
+        <ConversationListSectionHeader title="Skimming" note="3 teams" open={false} onOpenChange={(next) => calls.push(next)} />
+      </>,
+    );
+    const [own, alone] = [...view.host.querySelectorAll<HTMLElement>('[data-ouro-part="section"]')];
+    const sized = (el: HTMLElement) => {
+      const title = el.querySelector<HTMLElement>("[data-ouro-conversation-section-title]")!;
+      return [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, title.getBoundingClientRect().left - el.getBoundingClientRect().left];
+    };
+    expect(sized(alone!)).toEqual(sized(own!));
+    expect(alone!.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => alone!.click());
+    alone!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(calls).toEqual([true, true]);
   });
 });

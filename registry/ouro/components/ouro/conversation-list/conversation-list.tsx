@@ -98,6 +98,8 @@ export interface ConversationListItemFields {
   draft?: ReactNode;
   /** When the latest message arrived, already formatted ("9:41", `<RelativeTime>`). */
   time?: ReactNode;
+  /** With a `context` line, keep the time on the title line opposite the name, as a mail list does, instead of moving it to the row's last line. */
+  timeOnTitle?: boolean | undefined;
   /** There are messages the person has not read: the title is bold and a dot shows. */
   unread?: boolean | undefined;
   /** A small icon before the title, in the muted color, such as a pin or a muted bell. Give it a name (`role="img"` and `aria-label`) when it means something. */
@@ -229,6 +231,8 @@ export interface ConversationListReorderMessages {
   instructions?: string | undefined;
 }
 
+export { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./conversation-list-styles";
+import { CONVERSATION_ROW_HEIGHT, type ConversationListLines } from "./conversation-list-styles";
 /** The density of the rows. */
 export type ConversationListDensity = "comfortable" | "compact";
 
@@ -283,6 +287,8 @@ export interface ConversationListOwnProps {
    * Set it when the list sits in a panel much shorter than the window; leave it out and the window's height is used, which is an upper bound.
    */
   firstViewHeight?: number | undefined;
+  /** How many lines the rows draw. The list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set, and every row keeps at least that height, a row with less to show centred in it, so the list has one pitch. */
+  lines?: ConversationListLines | undefined;
   /**
    * How tall a row is, in pixels, before it is measured: the first render mounts as many rows as fill the view at this height, and the space of rows not drawn is counted with it.
    * Set it when your rows are shorter than the defaults, so the first view mounts no more rows than it shows; rows taller than it are measured and shift the rows below.
@@ -453,6 +459,59 @@ function Chevron({ open }: { open: boolean }): JSX.Element {
   );
 }
 
+export interface ConversationListSectionHeaderProps {
+  /** The header's words: "Skimming", "Quiet". They also name the section for screen readers. */
+  title: ReactNode;
+  /** A quieter line after the title: a count, or what the section holds. */
+  note?: ReactNode;
+  /** Whether the section below shows its content. */
+  open: boolean;
+  /** Called with whether the section is now open, when the header is pressed. */
+  onOpenChange: (open: boolean) => void;
+  /** The `id` of the content the header opens and closes. */
+  controls?: string | undefined;
+}
+
+/**
+ * A section header drawn as ConversationList's own, for a section whose content is not rows: the same size, weight,
+ * indent and press as the headers inside the list, so one list never shows two look-alikes. It opens and closes what
+ * follows it; the app draws that content and keeps the state.
+ *
+ * Use ConversationList's own `sections` instead when its rows are the content.
+ * @group Chat
+ * @example
+ * <ConversationListSectionHeader title="Skimming" note="3 teams" open={open} onOpenChange={setOpen} />
+ */
+export function ConversationListSectionHeader({ title, note, open, onOpenChange, controls }: ConversationListSectionHeaderProps): JSX.Element {
+  return (
+    <button
+      type="button"
+      data-ouro-control="conversation-list"
+      data-ouro-part="section"
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      onClick={() => onOpenChange(!open)}
+      onKeyDown={(event) => {
+        if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
+          event.preventDefault();
+          onOpenChange(!open);
+        }
+      }}
+      className={cn(controlClass, headerClass)}
+    >
+      <Chevron open={open} />
+      <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+        {title}
+      </span>
+      {shown(note) && (
+        <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+          {note}
+        </span>
+      )}
+    </button>
+  );
+}
+
 type RowProps = {
   item: ConversationListItem;
   rowKey: string;
@@ -464,6 +523,7 @@ type RowProps = {
   selected: boolean;
   tabStop: boolean;
   windowed: boolean;
+  minHeight: number | undefined;
   top: number | undefined;
   paddingTop: string | undefined;
   slotClass?: string | undefined;
@@ -481,7 +541,7 @@ type RowProps = {
 
 // A row renders again only when its own conversation, place or state changes, so opening another conversation renders
 // the row that closes and the row that opens, not the list.
-const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
+const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, minHeight, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
   // An avatar the app passes in (an object, not Avatar's own initials) can carry its own accessible name
   // (a presence dot's words); aria-labelledby reads the title and the rest of the row first, the avatar last,
   // whatever order the DOM draws them in for the visual layout.
@@ -500,7 +560,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   const hasTime = shown(item.time);
   // An activity row's context line is what happened; the time reads after it, not between the title and it, so
   // the time moves to the row's last line along with the mark and the unread dot, instead of the title's.
-  const timeOnLastLine = withContext && hasTime;
+  const timeOnLastLine = withContext && hasTime && !item.timeOnTitle;
   const time = hasTime && (
     <span
       data-ouro-conversation-time=""
@@ -535,6 +595,8 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         type="button"
         data-ouro-control="conversation-list"
         data-ouro-part="row"
+        data-chat-id={item.id}
+        style={minHeight === undefined ? undefined : { minHeight: `calc(var(--spacing) * ${minHeight / 4})` }}
         tabIndex={tabStop ? 0 : -1}
         aria-current={selected ? "true" : undefined}
         onClick={(event) => onPick(item.id, event)}
@@ -670,7 +732,12 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className }: { rowKey: st
       )}
     >
       <TouchTarget fine />
-      <span aria-hidden="true">⋯</span>
+      {/* Three dots drawn about the button's middle: a typed "…" would rest on the text's baseline, low in the button. */}
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-ouro-4" fill="currentColor">
+        <circle cx="3" cy="8" r="1.25" />
+        <circle cx="8" cy="8" r="1.25" />
+        <circle cx="13" cy="8" r="1.25" />
+      </svg>
       <span className="sr-only">
         {moreLabel} {name}
       </span>
@@ -732,6 +799,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSelect,
     empty = "Nothing here yet",
     density: densityProp = "comfortable",
+    lines,
     firstViewHeight,
     estimatedRowHeight,
     unreadLabel = "Unread",
@@ -749,7 +817,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   } = props;
   const density: ConversationListDensity = (densities as readonly string[]).includes(densityProp) ? (densityProp as ConversationListDensity) : "comfortable";
   // Stryker disable next-line ConditionalExpression: an absent estimate fails the >= 1 test too; the check only narrows the type
-  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : estimates[density];
+  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : lines && density === "comfortable" ? CONVERSATION_ROW_HEIGHT[lines] : estimates[density];
   const listRef = useRef<HTMLUListElement>(null);
   const baseId = useId();
   // The control that has focus, while focus is in the list: it keeps the list's one Tab stop.
@@ -860,7 +928,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const tabStop = keys.includes(active) ? active : keys.includes(current) ? current : keys[0];
 
   const heights = measured?.density === density ? measured.heights : noHeights;
-  const { offsets, total } = useMemo(() => place(keys, heights, rowEstimate), [keys, heights, rowEstimate]);
+  const { offsets, total } = useMemo(() => place(keys, heights, rowEstimate, rowEstimate), [keys, heights, rowEstimate]);
   // The first frame counts its rows from the estimates alone: counting from measured heights would grow the window after the first measurement.
   const guessed = place(keys, noHeights, rowEstimate, Math.min(rowEstimate, headerHeight)).offsets;
   // Stryker disable next-line EqualityOperator: a slot that starts exactly where the first view ends may render or not, and the first layout corrects it.
@@ -951,7 +1019,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const { top } = view();
     // Stryker disable next-line EqualityOperator: a slot that ends exactly at the view's top keeps the next one where it is too.
     const anchor = order.findIndex((key, index) => had.has(key) && (at[index + 1] ?? height) > top);
-    scroller.current!.scrollTop += (place(order, next, rowEstimate).offsets[anchor] ?? 0) - (at[anchor] ?? 0);
+    scroller.current!.scrollTop += (place(order, next, rowEstimate, rowEstimate).offsets[anchor] ?? 0) - (at[anchor] ?? 0);
     setMeasured({ density, heights: next });
     return true;
   };
@@ -1518,6 +1586,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         selected={item.id === selectedId}
         tabStop={key === tabStop}
         windowed={windowed}
+        minHeight={lines && density === "comfortable" ? CONVERSATION_ROW_HEIGHT[lines] : undefined}
         top={windowed ? placement!.style.top : 0}
         paddingTop={placement?.style.paddingTop}
         slotClass={placement?.className}
