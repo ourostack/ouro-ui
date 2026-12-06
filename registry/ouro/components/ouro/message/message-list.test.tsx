@@ -2379,6 +2379,20 @@ describe("MessageList", () => {
     expect(content().style.cssText).toBe("");
   });
 
+  it("centres the conversation at a CSS length the same way as at pixels", async () => {
+    const { host } = await render(
+      <MessageList label="Conversation" style={{ width: 1200, height: 300, ["--column" as string]: "600px" }} maxWidth="var(--column)">
+        <Message role="assistant" name="Ouro" id="theirs">
+          Rest the dough for an hour.
+        </Message>
+      </MessageList>,
+    );
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    expect(content.getBoundingClientRect().width).toBeCloseTo(600, 0);
+    expect(content.getBoundingClientRect().left - scroller.getBoundingClientRect().left).toBeCloseTo((scroller.clientWidth - 600) / 2, 0);
+  });
+
   it("forwards a ref to the root and lets app layout classes win", async () => {
     let element: HTMLElement | null = null;
     const { list } = await render(

@@ -174,10 +174,11 @@ export interface MessageListOwnProps {
    * The widest the conversation gets, in CSS pixels, centred in a wider list (`960` is 60rem at
    * the default font size), so in a wide window the user's own messages stay near the others'
    * and the eye never crosses an empty field between them. The list itself still fills its
-   * place, so it scrolls from anywhere across it. Leave it out for messages as wide as the list.
+   * place, so it scrolls from anywhere across it. A string is a CSS length (`var(--column)`, `85cqw`), for a width a
+   * stylesheet follows with no render. Leave it out for messages as wide as the list.
    * @claim "centred in a wider list" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > centres the conversation at maxWidth in a wider list, the user's own messages with it, and fills a narrower one)
    */
-  maxWidth?: number | undefined;
+  maxWidth?: number | string | undefined;
   /**
    * The minutes of quiet after which the list draws a centred day-and-time divider ("Today 1:30 PM")
    * before the next message, read from each message's `dateTime`. The first message of each day
