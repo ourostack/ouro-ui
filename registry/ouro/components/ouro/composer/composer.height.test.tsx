@@ -2,7 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { Composer, type ComposerMove } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, expectNoMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
@@ -103,6 +103,67 @@ describe("Composer height", () => {
     }
     expect(frame.getBoundingClientRect().height).toBeCloseTo(oneLine, 0);
     expect(document.activeElement).toBe(textarea);
+  });
+
+  /** Runs `change`, and gives back every value `data-growing` took on the frame while it ran, and a frame after. */
+  async function growings(frame: HTMLElement, change: () => Promise<void>) {
+    const values: string[] = [];
+    const watch = new MutationObserver(() => {
+      const value = frame.getAttribute("data-growing");
+      if (value !== null) values.push(value);
+    });
+    watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+    await change();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+    watch.disconnect();
+    return values;
+  }
+
+  it("says which way it eases: grow for a line that comes, shrink for one that goes", async () => {
+    const { frame, textarea } = await render(<Composer label="Reply" defaultValue="One" onSend={() => {}} />);
+    textarea.focus();
+    textarea.setSelectionRange(3, 3);
+    expect(await growings(frame, () => userEvent.keyboard("{Shift>}{Enter}{/Shift}"))).toContain("grow");
+    expect(await growings(frame, () => userEvent.keyboard("{Backspace}"))).toEqual(["shrink"]);
+  });
+
+  it("takes a new height at once when the width changes, when it expands, and from the resize edge's keys", async () => {
+    const { host, frame, textarea } = await render(<Composer label="Reply" resizable defaultExpanded={false} defaultValue={"A sentence long enough to wrap onto a second line once the box is narrow"} onSend={() => {}} />);
+    // The box has been on screen a few frames, as it has by the time a window is resized.
+    for (let i = 0; i < 3; i++) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(await growings(frame, async () => void (host.style.width = "260px"))).toEqual([]);
+    expect(await growings(frame, () => userEvent.click(host.querySelector<HTMLElement>('[data-ouro-part="expand"]')!))).toEqual([]);
+    await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+    expect(await growings(frame, () => userEvent.click(host.querySelector<HTMLElement>('[data-ouro-part="expand"]')!))).toEqual([]);
+    await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+    host.querySelector<HTMLElement>('[data-ouro-part="resize-edge"]')!.focus();
+    expect(await growings(frame, () => userEvent.keyboard("{ArrowUp}"))).toEqual([]);
+    expect(textarea.isConnected).toBe(true);
+  });
+
+  it("stops a line's easing when the box expands, so the move goes to the expanded box's own height", async () => {
+    const { host, frame, textarea } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue="One" onSend={() => {}} />);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    textarea.focus();
+    textarea.setSelectionRange(3, 3);
+    // The expand is pressed the moment the line starts easing in.
+    const easing = new Promise<void>((resolve) => {
+      const watch = new MutationObserver(() => {
+        if (!frame.hasAttribute("data-growing")) return;
+        watch.disconnect();
+        host.querySelector<HTMLElement>('[data-ouro-part="expand"]')!.click();
+        resolve();
+      });
+      watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+    });
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    await act(async () => easing);
+    expect(moves).toHaveLength(1);
+    await moves[0]!.playing;
+    expect(frame.getBoundingClientRect().height).toBeCloseTo(moves[0]!.to, 0);
+    expect(frame.style.height).toBe("");
   });
 
   it("stops growing at a share of the window, under maxRows, then scrolls", async () => {

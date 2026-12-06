@@ -405,6 +405,23 @@ describe("TextArea autoGrow", () => {
     expect(supportsFieldSizing()).toBe(chromium);
   });
 
+  it("measures with fitHeight up to a max-height the page sets, and scrolls past it, with or without maxRows", async () => {
+    const safari = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
+    const lines = Array.from({ length: 8 }, (_, line) => `Line ${line}`).join("\n");
+    for (const maxRows of [10, undefined]) {
+      const { textarea } = await render(<TextArea label="Notes" autoGrow rows={1} maxRows={maxRows} style={{ maxHeight: "4lh" }} defaultValue={lines} />);
+      const cap = 4 * parseFloat(getComputedStyle(textarea).lineHeight);
+      expect(height(textarea)).toBeCloseTo(cap, 0);
+      expect(textarea.style.overflowY).toBe("auto");
+      expect(textarea.scrollHeight).toBeGreaterThan(textarea.clientHeight);
+    }
+    // With no cap of the page's and no maxRows, it grows to fit every line.
+    const { textarea } = await render(<TextArea label="Notes" autoGrow rows={1} defaultValue={lines} />);
+    expect(height(textarea)).toBeCloseTo(linesHeight(textarea, 8), 0);
+    expect(textarea.style.overflowY).toBe("hidden");
+  });
+
   it("measures with fitHeight when the user agent is Safari, clearing what it set when the browser sizes it, and back again", async () => {
     const safari = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
     const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
