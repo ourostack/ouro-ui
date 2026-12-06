@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import { Toaster, type ToasterProps } from "@/registry/ouro/components/ouro/toast/toaster";
-import { toast, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
+import { announceUpdated, toast, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
 import { rubberband, springAt } from "@/registry/ouro/lib/ouro/spring";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -768,6 +768,31 @@ describe("toast()", () => {
     await gone("Plain");
     await advance(60_000);
     expect(showing("Recipe deleted")).toBe(true);
+  });
+
+  it("confirms an update with a toast whose What's new action opens the release", async () => {
+    await render(<Toaster />);
+    fakeClock();
+    const open = vi.fn();
+    await act(async () => void announceUpdated({ appName: "Tandem", version: "1.4", onOpenRelease: open }));
+    await until(() => showing("Tandem updated to 1.4"), true);
+    const action = toastNamed("Tandem updated to 1.4")!.querySelector<HTMLButtonElement>('[data-ouro-part="action"]')!;
+    expect(action.textContent).toBe("What's new");
+    await act(async () => action.click());
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("confirms an update with a toast that has no action and goes by itself after 5 seconds", async () => {
+    await render(<Toaster />);
+    fakeClock();
+    await act(async () => void announceUpdated({ appName: "Tandem", version: "1.5" }));
+    await advance(150);
+    expect(showing("Tandem updated to 1.5")).toBe(true);
+    expect(toastNamed("Tandem updated to 1.5")!.querySelector('[data-ouro-part="action"]')).toBeNull();
+    await advance(4849);
+    expect(showing("Tandem updated to 1.5")).toBe(true);
+    await advance(1);
+    expect(toastNamed("Tandem updated to 1.5")!.hasAttribute("data-ending-style")).toBe(true);
   });
 
   it("warns for a negative or NaN duration and uses the default", async () => {
@@ -1888,6 +1913,27 @@ describe("Toaster avoid", () => {
     await until(() => above(item, join), 8);
     join.remove();
     await until(() => Math.round(item.getBoundingClientRect().bottom), resting);
+  });
+
+  it("stays lifted above a text field with keyboard focus while its toast slides in", async () => {
+    await page.viewport(800, 760);
+    const field = document.createElement("input");
+    field.style.cssText = "position: fixed; bottom: 16px; left: 16px; width: 400px; height: 44px; z-index: 0";
+    field.setAttribute("data-keep-clear", "");
+    document.body.append(field);
+    mounted.push(field);
+    await render(<Toaster className="start-4 end-auto bottom-4" avoid="[data-keep-clear]" />);
+    field.focus();
+    await userEvent.keyboard("hi");
+    const seen = new Set<string | null>();
+    const watch = new MutationObserver(() => seen.add(viewport()!.getAttribute("data-ouro-toaster-moved")));
+    watch.observe(document.body, { attributes: true, subtree: true });
+    const item = await show("Recording saved", { duration: Infinity }, { play: true });
+    for (let frame = 0; frame < 40; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    watch.disconnect();
+    expect([...seen]).not.toContain("top");
+    expect(viewport()!.getAttribute("data-ouro-toaster-moved")).toBeNull();
+    expect(overlaps(item.getBoundingClientRect(), field.getBoundingClientRect())).toBe(false);
   });
 
   it("keeps the toasts clear of an open popover or suggestion list without avoid, and comes back down when it closes", async () => {

@@ -1,0 +1,4 @@
+- Ouro Feel: inspect bounds, clipping, separators, primary controls and large counts in a page.
+- Composer: show the resize separator at rest and clear its drag highlight after release.
+- EmojiPicker: measure section headings after search results change.
+- SegmentedControl: format large counts compactly and keep the full value in the control's name.
