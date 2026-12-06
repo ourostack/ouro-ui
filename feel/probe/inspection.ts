@@ -112,26 +112,11 @@ function onScreen(element: Element): boolean {
     Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
 }
 
-/** A line box with area inside the viewport and every clipping ancestor; a line nothing shows cannot be a visible cut. */
-function lineShown(line: DOMRect, parent: Element): boolean {
-  let left = Math.max(line.left, 0);
-  let right = Math.min(line.right, innerWidth);
-  let top = Math.max(line.top, 0);
-  let bottom = Math.min(line.bottom, innerHeight);
-  for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
-    if (!(ancestor instanceof HTMLElement)) continue;
-    const style = getComputedStyle(ancestor);
-    const bounds = ancestor.getBoundingClientRect();
-    if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
-      left = Math.max(left, bounds.left + ancestor.clientLeft);
-      right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
-    }
-    if (/(hidden|clip|auto|scroll)/.test(style.overflowY)) {
-      top = Math.max(top, bounds.top + ancestor.clientTop);
-      bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
-    }
-  }
-  return right > left && bottom > top && line.width > 0 && line.height > 0;
+/** A line box with area inside the viewport; a line no content box clips but the page never shows is not a cut. */
+function lineShown(line: DOMRect): boolean {
+  return line.width > 0 && line.height > 0 &&
+    Math.min(line.right, innerWidth) > Math.max(line.left, 0) &&
+    Math.min(line.bottom, innerHeight) > Math.max(line.top, 0);
 }
 
 function separatorPaint(element: Element): string {
@@ -198,7 +183,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     const index = textIndex++;
     const range = document.createRange();
     range.selectNodeContents(text);
-    const lines = [...range.getClientRects()].filter((line) => lineShown(line, parent));
+    const lines = [...range.getClientRects()].filter(lineShown);
     let clipped = false;
     for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
       const style = getComputedStyle(ancestor);
@@ -229,7 +214,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         const end = axis === "x" ? line.right : line.bottom;
         const min = axis === "x" ? left : top;
         const max = axis === "x" ? right : bottom;
-        if (!((start < min && end > min) || (start < max && end > max))) return false;
+        if (start >= min && end <= max) return false;
         if (intentionallyHandled(axis)) return false;
         const clientSize = axis === "x" ? ancestor.clientWidth : ancestor.clientHeight;
         const scrollSize = axis === "x" ? ancestor.scrollWidth : ancestor.scrollHeight;
