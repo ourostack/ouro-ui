@@ -451,7 +451,11 @@ const frameClass =
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
 // a hair in from the text's inline end, and solid in forced colors.
 const scrollThumbClass =
-  "pointer-events-none absolute w-1 rounded-full bg-muted-foreground/45 forced-colors:bg-[CanvasText]";
+  "pointer-events-none absolute w-1 rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
+
+// The text's scroll stays inside the box, and its own scrollbar is hidden, since the thumb shows where the words are. Inline,
+// so the page's stylesheet carries nothing more for it.
+const textScroll = { overscrollBehavior: "contain", scrollbarWidth: "none" } as const;
 
 // The resize edge sits over the frame's top border: 8px tall, 4px above it. Its resting line
 // stays visible; the highlight fades in on a mouse's hover or a drag. Keyboard focus has its own outline.
@@ -503,10 +507,11 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
       const style = getComputedStyle(text);
       const padTop = parseFloat(style.paddingTop);
       const track = text.clientHeight - padTop - parseFloat(style.paddingBottom);
-      const size = Math.max(track * (text.clientHeight / text.scrollHeight), Math.min(track, parseFloat(style.lineHeight) || 16));
+      const size = Math.max(track * (text.clientHeight / text.scrollHeight), Math.min(track, parseFloat(style.lineHeight)));
       const at = text.getBoundingClientRect();
       const around = body.getBoundingClientRect();
-      thumb.style.top = `${at.top - around.top + text.clientTop + padTop + (track - size) * Math.min(1, text.scrollTop / hidden)}px`;
+      // The text has no border of its own in the box, so its padding is all there is between its edge and its lines.
+      thumb.style.top = `${at.top - around.top + padTop + (track - size) * Math.min(1, text.scrollTop / hidden)}px`;
       thumb.style.height = `${size}px`;
       // A hair in from the text's inline end.
       thumb.style.insetInlineEnd = `${(style.direction === "rtl" ? at.left - around.left : around.right - at.right) + 2}px`;
@@ -519,12 +524,18 @@ function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef:
     observer.observe(text);
     text.addEventListener("scroll", soon);
     text.addEventListener("input", soon);
+    // Stryker disable next-line BlockStatement: the cleanup only lets go of a box that is going, which nothing can read afterwards.
     return () => {
+      // Stryker disable next-line all: as above, releasing what watches a box that is going.
       observer.disconnect();
+      // Stryker disable next-line all: as above.
       text.removeEventListener("scroll", soon);
+      // Stryker disable next-line all: as above.
       text.removeEventListener("input", soon);
+      // Stryker disable next-line all: as above.
       cancelAnimationFrame(frame);
     };
+    // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
   }, [bodyRef, thumbRef, rich]);
 }
 
@@ -863,7 +874,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
-        style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+        style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll }}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
         onPointerDownCapture={() => keysRef.current?.pointerDown()}
         // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
@@ -873,7 +884,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
           onKeyDown(event);
           if (event.defaultPrevented) event.stopPropagation();
         }}
-        className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto overscroll-contain [scrollbar-width:none] border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
+        className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
       />
       {empty && placeholder && (
         <span aria-hidden="true" data-slot="composer-rich-placeholder" data-ouro-composer-placeholder="" className="pointer-events-none col-start-1 row-start-1 min-w-0 py-(--ouro-text-area-py) text-base leading-6 text-muted-foreground [--ouro-text-area-py:calc(var(--spacing)*3)] sm:pointer-fine:text-sm sm:pointer-fine:leading-5">
@@ -1485,6 +1496,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           ) : (
           <TextArea
             {...rest}
+            style={{ ...textScroll, ...rest.style }}
             ref={setRef}
             label={label}
             hideLabel
@@ -1503,7 +1515,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             onPaste={paste}
             aria-describedby={describedBy}
             // Expanded, the text takes the whole width, and the buttons go on a row under it.
-            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] [&_textarea]:overscroll-contain [&_textarea]:[scrollbar-width:none]", expanded && "w-full flex-auto")}
+            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
           />
           )}
           <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />

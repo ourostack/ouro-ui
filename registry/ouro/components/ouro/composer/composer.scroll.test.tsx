@@ -56,6 +56,11 @@ describe("Composer scroll thumb", () => {
     // As long as the share of the words in view, but never shorter than a line, so a long draft's thumb can still be seen.
     expect(top.size).toBeCloseTo(Math.max(top.track * (text.clientHeight / text.scrollHeight), parseFloat(getComputedStyle(text).lineHeight)), 0);
     expect(top.size).toBeLessThan(top.track * 0.6);
+    // Halfway down the words, the thumb is halfway down its track.
+    text.scrollTop = (text.scrollHeight - text.clientHeight) / 2;
+    await frame();
+    const middle = along(text, thumb);
+    expect(middle.start).toBeCloseTo((middle.track - middle.size) / 2, 0);
     text.scrollTop = text.scrollHeight;
     await frame();
     const bottom = along(text, thumb);
