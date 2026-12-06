@@ -937,6 +937,70 @@ describe("MessageList", () => {
     }
   });
 
+  chromiumOnly("treats a second growth landing at exactly ECHO_MS as still part of the first's chain, not a fresh one of its own (ourostack/ouro-ui#5247)", async () => {
+    // wasHeld's own allowance is inclusive of the boundary itself: a second growth arriving exactly ECHO_MS after
+    // the first is still the same loaded-machine delivery, not a gap wide enough to call it a new chain. Telling
+    // this apart from a fresh chain needs a second growth, since armHeld only reads heldAt back once per write: a
+    // chain keeps the FIRST write's own heldAt (wasHeld true here holds it there), where a fresh one would take the
+    // second write's own, later time instead - and only a stray timed between the two tells those apart.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      clock.mockReturnValue(1000);
+      await armHeld(scroller, items, rerender);
+      // Exactly ECHO_MS after the first write.
+      clock.mockReturnValue(1000 + 1000);
+      const reordered = [...items.slice(1), items[0]!];
+      const heldAt2 = await armHeld(scroller, reordered, rerender);
+      // Past ECHO_MS since the first write (1000 + 1500 = 2500, 1500ms since heldAt 1000), but still within ECHO_MS
+      // of the second write's own time (2000): recognized only if the chain's heldAt stayed at the first write's,
+      // not reset to the second's.
+      clock.mockReturnValue(1000 + 1500);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt2 + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt2 + 4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  chromiumOnly("keeps the echo range pinned to a chain's first write, not narrowed to a second write chained right behind it (ourostack/ouro-ui#5247)", async () => {
+    // A second growth within ECHO_MS of the first does not restart heldFrom at its own, later starting place: a
+    // split echo of the FIRST write that has not yet arrived must still be told apart by the range the whole chain
+    // opened with, not by whatever the second write's own before happened to be.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const heldAt1 = await armHeld(scroller, items, rerender);
+    const firstArmedAt = armedAt;
+    const clock = vi.spyOn(performance, "now");
+    try {
+      // Well within ECHO_MS of the first write: the same chain, not a fresh one.
+      clock.mockReturnValue(firstArmedAt + 500);
+      const reordered = [...items.slice(1), items[0]!];
+      const heldAt2 = await armHeld(scroller, reordered, rerender);
+      clock.mockReturnValue(firstArmedAt + 600);
+      // Just past the first write's own target (heldAt1, the second write's own before): still within the chain's
+      // full range, from the FIRST write's own before down to the second write's own heldAt2, but past where a
+      // chain narrowed to the second write's own before (heldAt1) would stop recognizing it.
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt1 + 4);
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(scroller.scrollTop).toBe(heldAt2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   chromiumOnly("re-arms the echo window for a second growth landing more than ECHO_MS after the first, with no scroll between them, so its own split echo is still put back (ourostack/ouro-ui#5247)", async () => {
     // held.current can stay true long past ECHO_MS with nothing to clear it - an idle reader, no stray yet landed
     // outside its range. A second, later growth must start its own fresh window from where it lands, not inherit
@@ -965,6 +1029,36 @@ describe("MessageList", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  chromiumOnly("falls back to the write's own direction when a chained growth lands back where the chain started, not to a zero-width range no rounding tolerance reaches (ourostack/ouro-ui#5247)", async () => {
+    // heldFrom stays pinned to the chain's first write (above), while heldTop always takes the latest write's
+    // own result. A second write within the chain that exactly reverts the first's move (as undoing its reorder
+    // does, by the same symmetry that moved it) lands heldTop back on heldFrom: toward's sign is then 0, with
+    // nothing left to say which side of heldTop the rounding tolerance (ECHO_ROUNDING) should extend to, unless
+    // the fallback (`|| 1`) claims a direction so a stray just past the write's own target is still recognized.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const before1 = scroller.scrollTop;
+    const heldAt1 = await armHeld(scroller, items, rerender);
+    // Reverts the first growth's own reorder: armHeld renders `[...items.slice(1), items[0]]`, so passing the
+    // array rotated the other way round renders the original `items` back, the exact inverse move.
+    const reverted = [items.at(-1)!, ...items.slice(0, -1)];
+    const heldAt2 = await armHeld(scroller, reverted, rerender);
+    // The round trip lands exactly where it started: heldTop (now at heldAt2) coincides with heldFrom (still
+    // pinned to before1).
+    expect(heldAt2).toBe(before1);
+    // Just past the write's own target, within the rounding tolerance the real fallback (toward=1) extends past
+    // it: recognized and put back. A mutant collapsing the range to exactly heldTop (toward=0, no fallback)
+    // would leave this stray where it landed instead.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt2 + 2);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(scroller.scrollTop).toBe(heldAt2);
   });
 
   it.each([2, 50])("lets an explicit scrollTop write of %i px end the hold, so a native move right after stays where it left the list", async (distance) => {
@@ -1498,6 +1592,34 @@ describe("MessageList", () => {
     expect(scroller.scrollTop).toBeGreaterThan(top);
   });
 
+  it("leaves a stray alone after the wheel pays its carried pages, since paying does not itself arm a hold", async () => {
+    const items = history(200);
+    const { scroller, rerender } = await render(<Found items={items} windowing={false} />);
+    await settle(scroller);
+    scroller.scrollTop = 3000;
+    await settle(scroller);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      clock.mockReturnValue(1000);
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, bubbles: true }));
+      await rerender(<Found items={[...history(20, -20), ...items]} windowing={false} />);
+      // Past the rest: pay() writes the carried move, which is the only hold-eligible write in this whole turn
+      // (the growth itself only carried, never wrote, while the wheel was still turning).
+      clock.mockReturnValue(1000 + 1000);
+      await expect.poll(() => scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!.style.translate).toBe("");
+      const paidTop = scroller.scrollTop;
+      // A stray right where pay() just wrote, delivered the way a native echo arrives: straight through the
+      // underlying property, bypassing the list's own setter (which ends a hold on any write of its own). A real
+      // hold would put this back; paying alone must not have armed one.
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, paidTop - 4);
+      scroller.dispatchEvent(new Event("scroll"));
+      await settle(scroller);
+      expect(scroller.scrollTop).toBe(paidTop - 4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("puts a few older messages in at once", async () => {
     const items = history(30, 20);
     const { scroller, rerender } = await render(<Found windowing={false} items={items} />);
@@ -1737,6 +1859,34 @@ describe("MessageList", () => {
     // past the view, caught one frame later by the resize observer's own, separate pass - after this assertion.
     expect(scroller.scrollTop).toBeGreaterThan(before);
     expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
+  it("disconnects the text-growth watcher on unmount, not leaving it live on a message node the list no longer owns (ourostack/ouro-ui#5247)", async () => {
+    // A MutationObserver outlives the component unless its own cleanup disconnects it: it holds no reference to
+    // React, so nothing else ever stops it watching. Left connected, it would keep calling back for every
+    // characterData change in whatever subtree it was last scoped to, long after the list that created it is gone.
+    // `characterData: true` is this file's only observe() call with that option, so finding which instance it was
+    // passed to (not merely that "a" MutationObserver somewhere disconnected) identifies textGrowth precisely.
+    const observeSpy = vi.spyOn(MutationObserver.prototype, "observe");
+    const disconnectSpy = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const items = history(20);
+    const { host, scroller, rerender } = await render(<Chat items={items} />);
+    await settle(scroller);
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const slot = fakeSlot("zz-grow", "user", "Short");
+    // A childList mutation (appending a message) is what scopes textGrowth to a target at all; it stays unscoped,
+    // never observing anything, until the first one arrives.
+    await act(async () => void content.append(slot));
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    const textGrowthCall = observeSpy.mock.calls.findIndex(([, options]) => (options as MutationObserverInit | undefined)?.characterData === true);
+    expect(textGrowthCall).toBeGreaterThanOrEqual(0);
+    const textGrowth = observeSpy.mock.instances[textGrowthCall];
+    // rescopeTextGrowth itself disconnects unconditionally before every (re)observe, so disconnect has already run
+    // once by the time it is first scoped above; what distinguishes unmount is a further call past that count.
+    const disconnectsBeforeUnmount = disconnectSpy.mock.instances.filter((instance) => instance === textGrowth).length;
+    await rerender(<div />);
+    const disconnectsAfterUnmount = disconnectSpy.mock.instances.filter((instance) => instance === textGrowth).length;
+    expect(disconnectsAfterUnmount).toBeGreaterThan(disconnectsBeforeUnmount);
   });
 
   it("follows to the end when the reader's own message is nested inside a newly added node, not added on its own", async () => {

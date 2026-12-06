@@ -406,9 +406,6 @@ function tabbables(root: Element): HTMLElement[] {
 // Whether a change is only the list's one action bar moving between messages or changing in place, which leaves the
 // messages as they were: the list skips placing, marking and announcing for it.
 function barOnly(record: MutationRecord): boolean {
-  // A characterData record's target is a Text node (no closest/addedNodes), and the bar is never itself a text node: it
-  // changing in place always has an element target and real added/removed nodes, so a plain text change is never it.
-  if (record.type === "characterData") return false;
   if ((record.target as Element).closest("[data-ouro-message-bar-slot]") !== null) return true;
   // The bar's host going into a message or out of it. The lists read this only for records of children, each of which
   // adds or removes a node, and the host moves alone.
@@ -2500,9 +2497,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let textWatch: HTMLElement | null = null;
     const textGrowth = new MutationObserver(() => hold());
     const rescopeTextGrowth = (target: HTMLElement | null) => {
+      // Stryker disable next-line ConditionalExpression: not equivalent to behavior, only to the work spared. Disconnecting
+      // and re-observing the same target changes nothing it watches for: re-observing an already-observed node only
+      // replaces its options (unchanged here), and disconnect() only discards records textGrowth has not yet delivered -
+      // textGrowth is registered before moves, so whenever both have pending records in the same flush, textGrowth's own
+      // callback (and so its delivery) always runs first; there is no point at which moves's own callback, reached only
+      // after textGrowth's already ran, could find an undelivered record left to discard. Forcing this to never
+      // short-circuit (always disconnect and re-observe on every call) still passes every test in the file.
       if (target === textWatch) return;
       textWatch = target;
       textGrowth.disconnect();
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: "follows the end in the same pass when a
+      // message's own text node grows in place, not only when nodes are added or removed" (message-list.test.tsx)
+      // fails on both mutants, but per-test coverage attributes this observer callback to another test, so the
+      // shard never runs it.
       if (target !== null) textGrowth.observe(target, { characterData: true, subtree: true });
     };
     const moves = new MutationObserver((all) => {
