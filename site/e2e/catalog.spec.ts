@@ -274,7 +274,10 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // Raised docs to 64,419 with PaneHeader's floating pills and Toolbar's menu (#5279: 56 gzip bytes over main's 64,363).
 // Raised docs by 6 bytes, 64,419 to 64,425 (#5304, CI run 47600980228: 6 gzip bytes over its base's 64,362): the default-easing line in ouro-base,
 // --default-transition-timing-function: var(--ouro-ease-out), so Tailwind's transitions use Ouro's own curve.
-const CSS_CEILINGS = { voyage: 63200, docs: 64425, docsPage: 43900, docsShell: 32700 } as const;
+// Raised docsShell by 191 bytes, 32,700 to 32,891 (#5359, CI run 47627835451: 287 gzip bytes over its base's 32,604): the arrival mark, a fading tint on a message the reader is brought to.
+// Raised docs 64,425 to 64,633 and docsPage 43,900 to 44,054 (#5359, CI run 47630123969: 273 and 287 gzip bytes over their bases' 64,360 and 43,767): the same arrival mark.
+// Raised docs 64,633 to 64,648 (#5359, CI run 47651842908: 272 gzip bytes over main's new base of 64,376): the same arrival mark.
+const CSS_CEILINGS = { voyage: 63200, docs: 64648, docsPage: 44054, docsShell: 32891 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
