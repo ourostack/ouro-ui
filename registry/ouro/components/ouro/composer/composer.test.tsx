@@ -497,6 +497,18 @@ describe("Composer", () => {
     expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
   });
 
+  it("focuses the editor on a press in the composer's own padding, and leaves a control's press alone", async () => {
+    const { root, textarea, send } = await render(<Composer label="Message" className="p-4" onSend={() => {}} />);
+    const padding = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    root.dispatchEvent(padding);
+    expect(padding.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea);
+    textarea.blur();
+    const onControl = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    send.dispatchEvent(onControl);
+    expect(document.activeElement).not.toBe(textarea);
+  });
+
   it("keeps the send button icon-only without showSendLabel", async () => {
     await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.textContent?.trim()).toBe("");

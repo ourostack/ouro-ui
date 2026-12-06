@@ -1338,7 +1338,25 @@ export function Composer(props: ComposerProps): JSX.Element {
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
   return (
-    <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("box-border flex min-w-0 flex-col gap-2", className)}>
+    <div
+      data-ouro="composer"
+      data-expanded={expanded ? "" : undefined}
+      data-sending={sending ? "" : undefined}
+      data-send-disabled={sendDisabledReason !== undefined ? "" : undefined}
+      className={cn("box-border flex min-w-0 flex-col gap-2", className)}
+      // A press anywhere in the composer that isn't on a control of its own still means "put the caret here", as a press on
+      // the text itself does, including a consumer's padding added through `className`. Neither this box nor the frame it
+      // wraps is focusable, so the press's default action would blur whatever is focused and focus nothing: block it, then focus the editor.
+      onMouseDown={(event) => {
+        const target = event.target as HTMLElement;
+        // A press in a portaled popup (an action's menu) reaches here through React but isn't in this box: focusing the editor would close the menu before its item's click.
+        if (!event.currentTarget.contains(target)) return;
+        const control = target.closest("textarea, [data-ouro-composer-editor], button, a, [role=button], [role=menuitem], [data-ouro-control]");
+        if (control && event.currentTarget.contains(control)) return;
+        event.preventDefault();
+        event.currentTarget.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")?.focus();
+      }}
+    >
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
         {context && (
