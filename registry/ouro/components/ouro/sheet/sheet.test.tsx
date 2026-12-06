@@ -872,6 +872,53 @@ describe("dragging (Chromium)", () => {
     await expect.poll(() => isIdentity(sheet)).toBe(true);
   });
 
+  chromiumOnly("hears a finger's press that Base UI stops at the document, and measures the settle under it", async () => {
+    const sheet = await openUncontrolled();
+    document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
+    // Base UI begins a touch drag from a listener on the document that stops the event there.
+    const stop = (event: Event) => event.stopPropagation();
+    document.addEventListener("pointerdown", stop);
+    try {
+      const first = fingerOn(sheet);
+      await first.drag(100, 4);
+      await new Promise((done) => setTimeout(done, 150));
+      first.up();
+      await expect.poll(() => sheet.getAnimations().length).toBeGreaterThan(0);
+      // The press measures where the settling sheet shows, so Base UI's drag starts from there.
+      const finger = fingerOn(sheet);
+      await finger.drag(0, 0);
+      expect(parseFloat(sheet.style.getPropertyValue("--ouro-sheet-grab"))).toBeGreaterThan(10);
+      finger.up();
+    } finally {
+      document.removeEventListener("pointerdown", stop);
+      document.documentElement.style.removeProperty("--ouro-duration-sheet");
+    }
+  });
+
+  chromiumOnly("takes its window listeners away with the sheet, as it added them", async () => {
+    const added: string[] = [];
+    const removed: string[] = [];
+    const key = (type: string, options?: boolean | EventListenerOptions) => `${type} ${typeof options === "object" ? options.capture : options}`;
+    const watch = [vi.spyOn(window, "addEventListener"), vi.spyOn(window, "removeEventListener")];
+    watch[0]!.mockImplementation(function (this: Window, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+      if (type.startsWith("pointer")) added.push(key(type, options));
+      return EventTarget.prototype.addEventListener.call(this, type, listener, options);
+    });
+    watch[1]!.mockImplementation(function (this: Window, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+      if (type.startsWith("pointer")) removed.push(key(type, options));
+      return EventTarget.prototype.removeEventListener.call(this, type, listener, options);
+    });
+    try {
+      await openUncontrolled();
+      expect(added.filter((entry) => entry.endsWith("true")).length).toBeGreaterThan(0);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => popup()).toBeNull();
+      expect([...removed].sort()).toEqual([...added].sort());
+    } finally {
+      for (const spy of watch) spy.mockRestore();
+    }
+  });
+
   chromiumOnly("lets go of a sheet dragged back to where it rests as Base UI does, with no settle to carry", async () => {
     const sheet = await openUncontrolled();
     const finger = fingerOn(sheet);

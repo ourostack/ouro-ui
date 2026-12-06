@@ -421,10 +421,9 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         ended.observe(popup, { attributes: true, attributeFilter: ["data-swiping"] });
       };
       const types = ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const;
-      // Stryker disable next-line BooleanLiteral: Base UI stops a touch's press at the document, so only a capturing listener hears it, which sheet.touch.test.tsx proves on a phone; the Chromium project mutation runs presses with a mouse.
+      // Capturing: Base UI begins a touch drag from a listener on the document that stops the event there.
       for (const type of types) addEventListener(type, onPointer, true);
       return () => {
-        // Stryker disable next-line BooleanLiteral: a listener left behind hears only presses outside its removed viewport, and does nothing with them.
         for (const type of types) removeEventListener(type, onPointer, true);
       };
     },
