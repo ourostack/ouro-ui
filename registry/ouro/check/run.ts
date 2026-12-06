@@ -482,6 +482,8 @@ const INP_SIZE = "1440x900";
 const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
+// One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
+const PAGE_DEADLINE_MS = 120_000;
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
 // browser refuses.
@@ -1304,8 +1306,19 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           Array.from({ length: Math.min(TABS, active.length) }, async () => {
             for (let target = queue.shift(); target; target = queue.shift()) {
               const context = await contextFor(width, height, theme);
-              await checkPage(await context.newPage(), target, width, height, theme);
-              await context.close();
+              let timer: NodeJS.Timeout | undefined;
+              const deadline = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error(`${pageOf(target)} at ${width}×${height} ${theme} did not finish in ${PAGE_DEADLINE_MS / 1000} s`)), PAGE_DEADLINE_MS);
+              });
+              try {
+                const work = checkPage(await context.newPage(), target, width, height, theme);
+                work.catch(() => undefined);
+                await Promise.race([work, deadline]);
+              } finally {
+                clearTimeout(timer);
+                // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
+                await context.close().catch(() => undefined);
+              }
             }
           }),
         );
