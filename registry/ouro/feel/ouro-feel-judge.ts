@@ -19,7 +19,7 @@ export interface FeelLimit {
 /** What a measure reads when the source could not take it. */
 export interface FeelMeasure {
   value?: number | boolean | null;
-  /** Why the source was blind to it. A limit on it fails with this reason, and the reading counts as missing rather than zero. */
+  /** Why the source was blind to it. A limit on it fails with this reason; the reading stays missing. */
   unmeasured?: string;
 }
 
