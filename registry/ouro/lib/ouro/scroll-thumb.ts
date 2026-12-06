@@ -15,7 +15,7 @@ const shortest = 24;
  *
  * A thumb shows on each axis that scrolls (`auto` or `scroll` overflow with more than a pixel hidden) and has no
  * scrollbar of the browser's taking room, so a classic scrollbar (Windows, or macOS set to always show them) stands
- * alone. It sits just inside the scroller's inline-end edge (its bottom edge across), its track clear of rounded corners, as
+ * alone. It sits just inside the scroller's inline-end edge (its bottom edge across), its track clear of the nearest rounded corners, as
  * long as the share of the content in view and no shorter than 24px, and moves as the content scrolls, right to left too.
  *
  * The thumbs are elements after the scroller in its parent, placed against their containing block, so they never
@@ -30,7 +30,7 @@ const shortest = 24;
  * useLayoutEffect(() => drawScrollThumbs(viewportRef.current!), []);
  * @claim "A thumb shows on each axis that scrolls" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
  * @claim "so a classic scrollbar (Windows, or macOS set to always show them) stands alone" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > draws none beside a scrollbar of the browser's that takes room, and none where nothing scrolls)
- * @claim "its track clear of rounded corners" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps its track clear of the rounded corners of the box around the scroller)
+ * @claim "its track clear of the nearest rounded corners" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps its track clear of the rounded corners of the nearest box around the scroller that has them)
  * @claim "no shorter than 24px" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps a long scroll's thumb at least 24px long)
  * @claim "right to left too" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > sits on the inline-end edge and runs from the inline start, right to left too)
  * @claim "so they never scroll with the content or add to it" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > follows content that changes, adds nothing to it, and takes the thumbs away when stopped)
@@ -63,16 +63,18 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   // Sizes each thumb and sets where it rests at the start of the scroll. Called only from the resize observer, after layout.
   const measure = () => {
     const style = getComputedStyle(scroller);
-    const box = scroller.getBoundingClientRect();
-    const left = box.left + scroller.clientLeft;
-    const top = box.top + scroller.clientTop;
+    // The thumbs are the scroller's siblings, placed against the same box as it, so its offset is theirs: from the
+    // padding box of a positioned box around them, as it is scrolled, or from the page where there is none.
+    const left = scroller.offsetLeft + scroller.clientLeft;
+    const top = scroller.offsetTop + scroller.clientTop;
     const rtl = style.direction === "rtl";
-    // The track keeps clear of the rounded corners of the scroller and the box around it, as a native scroll track does.
-    const corner = Math.max(
-      ...[style, getComputedStyle(scroller.parentElement!)].flatMap((each) =>
-        [each.borderTopLeftRadius, each.borderTopRightRadius, each.borderBottomRightRadius, each.borderBottomLeftRadius].map(parseFloat),
-      ),
-    );
+    // The track keeps clear of the rounded corners of the scroller, or of the nearest box around it that has them, as a
+    // native scroll track does.
+    let corner = 0;
+    for (let each: Element | null = scroller; each && !corner; each = each.parentElement) {
+      const round = getComputedStyle(each);
+      corner = Math.max(...[round.borderTopLeftRadius, round.borderTopRightRadius, round.borderBottomRightRadius, round.borderBottomLeftRadius].map(parseFloat));
+    }
     for (const axis of ["y", "x"] as const) {
       const element = thumbs[axis];
       const down = axis === "y";
@@ -92,16 +94,11 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       const length = Math.min(track, Math.max(track * (client / (client + hidden)), shortest));
       // Across a right-to-left scroller the content starts at the right, so the thumb starts there and travels left.
       travel[axis] = { hidden, distance: track - length, reverse: !down && rtl };
-      // Placed against the thumb's containing block: its padding box, as it is scrolled, or the page where there is none.
-      const block = element.offsetParent instanceof HTMLElement && getComputedStyle(element.offsetParent).position !== "static" ? element.offsetParent : null;
-      const origin = block ? block.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
-      const originLeft = origin.left + (block ? block.clientLeft - block.scrollLeft : 0);
-      const originTop = origin.top + (block ? block.clientTop - block.scrollTop : 0);
       const x = down ? (rtl ? left + inset : left + scroller.clientWidth - inset - thickness) : left + end;
       const y = down ? top + end : top + scroller.clientHeight - inset - thickness;
       Object.assign(element.style, {
-        left: `${x - originLeft}px`,
-        top: `${y - originTop}px`,
+        left: `${x}px`,
+        top: `${y}px`,
         width: `${down ? thickness : length}px`,
         height: `${down ? length : thickness}px`,
       });

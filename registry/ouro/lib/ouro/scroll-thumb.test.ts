@@ -84,9 +84,14 @@ describe("drawScrollThumbs", () => {
     expect(y.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 2, 0);
   });
 
-  it("keeps its track clear of the rounded corners of the box around the scroller", async () => {
+  it("keeps its track clear of the rounded corners of the nearest box around the scroller that has them", async () => {
     const { host, element, inner, y } = await scroller({ width: 100, height: 400 });
-    host.style.borderRadius = "16px";
+    // A box around the scroller's own parent, as a ScrollArea's viewport sits in its root in the app's rounded card.
+    const card = document.createElement("div");
+    card.style.borderRadius = "16px";
+    host.before(card);
+    card.append(host);
+    hosts.push(card);
     // The thumbs measure when a box resizes.
     inner.style.height = "401px";
     await expect.poll(() => Math.round(box(y).top - box(element).top)).toBe(16);
