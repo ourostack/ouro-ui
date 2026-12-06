@@ -277,7 +277,7 @@ const figureClass =
  * With `fit`, the figure's content starts a whole number of pixels down (`--ouro-lightbox-lead`, measured with the
  * fitted size) rather than centring on a leftover that may be half a pixel. @internal
  */
-const fitFigureClass = "content-start pt-(--ouro-lightbox-lead,0px)";
+export const fitFigureClass = "content-start pt-(--ouro-lightbox-lead,0px)";
 
 /**
  * The image, as large as fits and never cropped, with rounded corners and a hairline. @internal

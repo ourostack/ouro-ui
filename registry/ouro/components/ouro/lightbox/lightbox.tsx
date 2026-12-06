@@ -27,6 +27,7 @@ import {
   figureClass,
   fitClass,
   fitCounterClass,
+  fitFigureClass,
   fitFrom,
   fitHeaderClass,
   fitImageClass,
