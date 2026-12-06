@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -247,6 +247,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   );
 
   // A count that appears after the first paint grows in; the ones drawn with the bar do not.
+  const lastCounts = useRef(new Map<string, number>());
   const painted = useRef(false);
   const growsIn = painted.current;
   useEffect(() => {
@@ -274,13 +275,21 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         // The emoji, then its name and count for screen readers, as siblings rather than fragments, so each draws no component of its own.
         const emoji = <span aria-hidden="true">{reaction.emoji}</span>;
         const name = <span className="sr-only">{counted ? `${reaction.label}, ` : reaction.label}</span>;
-        // The count's width eases open from nothing (its gap is its own padding, pulled back by the margin), so the reactions after it glide instead of jumping.
-        const count = counted && (
+        // The count's width eases open from nothing and closed again when it goes (its gap is its own padding, pulled back by the margin), so the reactions after it glide instead of jumping.
+        if (reaction.count !== undefined) lastCounts.current.set(reaction.key, reaction.count);
+        const shownCount = lastCounts.current.get(reaction.key);
+        const count = shownCount !== undefined && (
           <span
             data-ouro-part="count"
-            className={cn("-ms-1 max-w-[6ch] overflow-hidden ps-1 tabular-nums transition-[max-width] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) motion-reduce:transition-none", growsIn && "starting:max-w-1")}
+            aria-hidden={!counted || undefined}
+            style={{ "--ouro-count-digits": String(shownCount).length } as CSSProperties}
+            className={cn(
+              "-ms-1 overflow-hidden ps-1 tabular-nums transition-[max-width] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) motion-reduce:transition-none",
+              counted ? "max-w-[calc(var(--ouro-count-digits)*1ch+0.25rem)]" : "max-w-1",
+              growsIn && "starting:max-w-1",
+            )}
           >
-            {reaction.count}
+            {shownCount}
           </span>
         );
         // Every pressable reaction has a tooltip, its name or who reacted, so a reaction keeps its button as one comes.
