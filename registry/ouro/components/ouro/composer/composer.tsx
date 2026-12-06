@@ -442,7 +442,7 @@ const frameClass =
   "motion-safe:ouro-composer-clip " +
   // The frame's layout height eases with the clip: its top margin pulls the margin box up by the
   // hidden part, so what sits around it moves with the visible edge rather than in one frame.
-  "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-cmt)_-_var(--ouro-composer-inset))] " +
+  "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)_-_var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
@@ -1203,7 +1203,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
     const elements = [frame, toolbarElement].filter((element) => element !== null);
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
-    frame.style.setProperty("--ouro-cmt", getComputedStyle(frame).marginBlockStart);
+    frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
     frame.style.setProperty("--ouro-composer-radius", getComputedStyle(frame).borderTopLeftRadius);
     if (!expanded) frame.style.minHeight = `${Math.max(from, px)}px`;
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
@@ -1234,7 +1234,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
       frame.style.removeProperty("--ouro-composer-gap");
-      frame.style.removeProperty("--ouro-cmt");
+      frame.style.removeProperty("--ouro-composer-margin");
       frame.style.removeProperty("--ouro-composer-radius");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";

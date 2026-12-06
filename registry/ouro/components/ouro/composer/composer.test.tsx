@@ -1805,11 +1805,11 @@ describe("Composer expanded motion", () => {
     expect(frame.style.minHeight).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-radius")).not.toBe("");
-    expect(frame.style.getPropertyValue("--ouro-cmt")).not.toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-margin")).not.toBe("");
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).toBe("");
-    expect(frame.style.getPropertyValue("--ouro-cmt")).toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-margin")).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-radius")).toBe("");
     await act(async () => expandButton()!.click());
     expect(frame.style.minHeight).toBe("");
