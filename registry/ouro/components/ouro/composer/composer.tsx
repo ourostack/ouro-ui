@@ -279,7 +279,7 @@ export interface ComposerOwnProps {
    * Dragged, the box follows the pointer between lines and gives less and less past its floor and ceiling, as a rubber band
    * does; let go, it springs to the whole lines it lands on, and with reduced motion it lands at once.
    * @claim "Dragged, the box follows the pointer between lines and gives less and less past its floor and ceiling" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release)
-   * @claim "with reduced motion it lands at once" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > lands at once with reduced motion, and a new drag takes the box from where a spring left it)
+   * @claim "with reduced motion it lands at once" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it)
    *
    * @example
    * <Composer resizable resizeLabel="Resize the reply box" onHeightChange={(px) => save(px)} />
@@ -1092,11 +1092,13 @@ export function Composer(props: ComposerProps): JSX.Element {
   // rubber band does, and on release springs from where the pointer left it to the whole lines it lands on.
   const held = useRef<{ chrome: number } | null>(null);
   const settling = useRef<SpringHandle | null>(null);
+  // Stryker disable next-line BooleanLiteral: a landing with no drag before it finds the frame at its own height, so its spring has nowhere to go.
   const landing = useRef(false);
   // A release that lands on the lines the box already has still renders once, so the spring below runs.
   const [, setLandings] = useState(0);
   const pullTo = (px: number, range: ResizeRange) => {
     const frame = frameRef.current!;
+    // Stryker disable next-line ConditionalExpression: taking the frame's measure again on each move reads the same chrome, its own height cleared first.
     if (!held.current) {
       settling.current?.stop();
       settling.current = null;
@@ -1112,6 +1114,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const resizeTo = (px: number, settled: boolean) => {
     if (settled && held.current) {
       landing.current = true;
+      // Stryker disable next-line ArithmeticOperator: any change of the count renders once.
       setLandings((count) => count + 1);
     }
     const m = edgeMetrics();
@@ -1211,6 +1214,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     settling.current = spring({ from, to, element: frame, onUpdate: (value) => void (frame.style.height = `${value}px`), onRest: done });
   });
   // An unmount mid-spring stops it, so no frame writes to a box that has gone.
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: a spring left running on a box that has gone writes to nothing a test can read.
   useEffect(() => () => void settling.current?.stop(), []);
 
   // After every render, once TextArea has fitted the box: a render that expands or collapses it

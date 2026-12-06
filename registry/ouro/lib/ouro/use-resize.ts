@@ -73,6 +73,7 @@ export function useResize({ label, read, onResize, onPull, grow = "up" }: Resize
   const [values, setValues] = useState<ResizeRange | null>(null);
   const [focus, setFocus] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // Stryker disable next-line ObjectLiteral: the layout effect below fills it before any pointer or key can read it.
   const latest = useRef({ read, onResize, onPull });
   useLayoutEffect(() => {
     latest.current = { read, onResize, onPull };

@@ -6,6 +6,7 @@ import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectGestureSettle, expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
+import { rubberband } from "@/registry/ouro/lib/ouro/spring";
 
 const roots: Root[] = [];
 let hosts: HTMLElement[] = [];
@@ -329,6 +330,13 @@ describe("Composer resizable edge spring", () => {
     requestAnimationFrame(loop);
     return { heights, stop: () => void (on = false) };
   }
+  /** While the frame is held shorter or taller than its words, it shows its foot, the send button in it, and none of its words past its edges. */
+  function showsItsFoot(frame: HTMLElement) {
+    const box = frame.getBoundingClientRect();
+    expect(frame.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom + 0.5);
+    const above = document.elementFromPoint(box.left + box.width / 2, box.top - 2);
+    expect(above === null || !frame.contains(above)).toBe(true);
+  }
 
   it("follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release", async () => {
     // The frame may be two lines taller than it starts, and no more.
@@ -336,6 +344,7 @@ describe("Composer resizable edge spring", () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} tallest={() => tallest} onSend={() => {}} />);
     const frame = frameOf(view.textarea);
     const start = frame.getBoundingClientRect().height;
+    const chrome = start - height(view.textarea);
     const ceiling = start + 2 * line(view.textarea);
     tallest = ceiling;
     const [x, y] = edgePoint(view.edge);
@@ -352,10 +361,11 @@ describe("Composer resizable edge spring", () => {
     const [, top] = edgePoint(view.edge);
     try {
       await commands.drag({ from: [x, top], to: [x, top - line(view.textarea) - 120], steps: 8, durationMs: 200, hold: true });
+      // Past the ceiling it gives by Ouro's rubber band for the 120 px the pointer went past it, much less than the pointer went.
       const pulled = frame.getBoundingClientRect().height - ceiling;
-      // Past the ceiling it gives, but by less than the pointer went.
-      expect(pulled).toBeGreaterThan(10);
+      expect(Math.abs(pulled - rubberband(120, ceiling - chrome))).toBeLessThan(2);
       expect(pulled).toBeLessThan(120 * 0.6);
+      showsItsFoot(frame);
       watch = watchHeights(frame);
     } finally {
       await commands.pointerPress({ action: "up" });
@@ -364,10 +374,10 @@ describe("Composer resizable edge spring", () => {
     watch!.stop();
     expect(frame.getBoundingClientRect().height).toBeCloseTo(ceiling, 0);
     expect(wholeLines(view.textarea)).toBeCloseTo(3, 1);
-    expect(frame.style.height).toBe("");
-    // It came back over several frames, each lower than the one before: a spring, not a jump.
-    const back = watch!.heights.filter((height) => height > ceiling + 0.5);
-    expect(back.length).toBeGreaterThanOrEqual(3);
+    expect([frame.style.height, frame.style.overflow, frame.style.justifyContent]).toEqual(["", "", ""]);
+    // It came back through several heights between where it was let go and where it rests, each lower than the one before.
+    const between = new Set(watch!.heights.filter((height) => height > ceiling + 0.5 && height < ceiling + pulled_(watch!.heights, ceiling) - 0.5).map((height) => height.toFixed(1)));
+    expect(between.size).toBeGreaterThanOrEqual(2);
     watch!.heights.slice(1).forEach((height, index) => expect(height).toBeLessThanOrEqual(watch!.heights[index]! + 0.5));
     // Past the floor it gives the same way, and comes back up to it.
     view.edge.focus();
@@ -375,10 +385,10 @@ describe("Composer resizable edge spring", () => {
     await expect.poll(() => frame.getBoundingClientRect().height).toBeCloseTo(start, 0);
     const [, floor] = edgePoint(view.edge);
     try {
-      await commands.drag({ from: [x, floor], to: [x, floor + 120], steps: 8, durationMs: 200, hold: true });
+      await commands.drag({ from: [x, floor], to: [x, floor + 40], steps: 6, durationMs: 150, hold: true });
       const under = start - frame.getBoundingClientRect().height;
-      expect(under).toBeGreaterThan(5);
-      expect(under).toBeLessThan(120 * 0.6);
+      expect(Math.abs(under - rubberband(40, ceiling - chrome))).toBeLessThan(2);
+      showsItsFoot(frame);
     } finally {
       await commands.pointerPress({ action: "up" });
     }
@@ -386,10 +396,31 @@ describe("Composer resizable edge spring", () => {
     expect(frame.getBoundingClientRect().height).toBeCloseTo(start, 0);
   });
 
-  it("lands at once with reduced motion, and a new drag takes the box from where a spring left it", async () => {
-    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} tallest={(frame) => frame.getBoundingClientRect().height + 2 * line(view.textarea)} onSend={() => {}} />);
+  it("lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it", async () => {
+    let tallest = 0;
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} tallest={() => tallest} onSend={() => {}} />);
     const frame = frameOf(view.textarea);
     const start = frame.getBoundingClientRect().height;
+    tallest = start + 2 * line(view.textarea);
+    /** Runs `act`, and says whether a spring ran on the frame during it, even for a single frame. */
+    const springsDuring = async (act: () => Promise<void>) => {
+      let sprang = false;
+      const watch = new MutationObserver(() => void (sprang ||= frame.hasAttribute("data-ouro-settling")));
+      watch.observe(frame, { attributes: true, attributeFilter: ["data-ouro-settling"] });
+      await act();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      watch.disconnect();
+      return sprang;
+    };
+    // A key, and a keystroke in the text, land at once: no spring runs for them.
+    expect(
+      await springsDuring(async () => {
+        view.edge.focus();
+        await userEvent.keyboard("{ArrowUp}{ArrowDown}");
+        view.textarea.focus();
+        await userEvent.keyboard("a");
+      }),
+    ).toBe(false);
     const [x, y] = edgePoint(view.edge);
     await commands.drag({ from: [x, y], to: [x, y - 0.6 * line(view.textarea)], steps: 4, durationMs: 120 });
     expect(frame.hasAttribute("data-ouro-settling")).toBe(true);
@@ -402,6 +433,13 @@ describe("Composer resizable edge spring", () => {
       await commands.pointerPress({ action: "up" });
     }
     await expect.poll(() => frame.hasAttribute("data-ouro-settling")).toBe(false);
+    // Once a drag has landed, what the person writes next springs nothing either.
+    expect(
+      await springsDuring(async () => {
+        view.textarea.focus();
+        await userEvent.keyboard("b");
+      }),
+    ).toBe(false);
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {
       const [, top] = edgePoint(view.edge);
@@ -414,3 +452,8 @@ describe("Composer resizable edge spring", () => {
     }
   });
 });
+
+/** How far past `ceiling` the highest sampled height went. */
+function pulled_(heights: number[], ceiling: number): number {
+  return Math.max(...heights) - ceiling;
+}
