@@ -785,6 +785,29 @@ describe("dragging (Chromium)", () => {
     await expect.poll(() => isIdentity(sheet)).toBe(true);
   });
 
+  chromiumOnly("lets a settle that a finger catches and drags stay gone: the next release settles from where that finger let go", async () => {
+    const sheet = await openUncontrolled();
+    // A long settle from a standstill, so the next press lands while it runs.
+    document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
+    try {
+      const first = fingerOn(sheet);
+      await first.drag(100, 4);
+      await new Promise((done) => setTimeout(done, 150));
+      first.up();
+      await expect.poll(() => sheet.getAnimations().length).toBeGreaterThan(0);
+      // Caught: the press holds the settle, and the drag that follows ends it.
+      const second = fingerOn(sheet);
+      await second.drag(24, 3);
+      const letGo = sheet.getBoundingClientRect().top;
+      second.up();
+      await nextFrame();
+      expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(8);
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-duration-sheet");
+    }
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
   chromiumOnly("lets go of a sheet dragged back to where it rests as Base UI does, with no settle to carry", async () => {
     const sheet = await openUncontrolled();
     const finger = fingerOn(sheet);
