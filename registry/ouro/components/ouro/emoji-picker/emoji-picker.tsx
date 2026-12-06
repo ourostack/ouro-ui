@@ -935,7 +935,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
 }
 
 /**
- * The categories' or results' grids, each labelled by its heading, which stays at the top as its emoji scroll.
+ * The categories' or results' grids, each labelled by its heading above its emoji as the grid scrolls.
  * Every image is fetched as the picker opens: the first eight rows' (about what shows first) at high priority, the rest at low, in order.
  * While the browser asks to save data, the rest wait until they near the screen.
  *
@@ -1036,7 +1036,7 @@ function useCategoryScroll(scrollerRef: RefObject<HTMLDivElement | null>, sectio
     setInView(index);
     scrollerRef.current!.scrollTop = sectionRefs.current[index]!.offsetTop;
     jumpedTo.current = scrollerRef.current!.scrollTop;
-    // The cell sits just under its sticky heading, which its scroll margin clears, so focus does not scroll.
+    // The heading stays above the first cell, and the cell's scroll margin keeps it clear.
     focusFirst(index);
   };
   return { categoryActive, setCategoryActive, inView, onScroll, jumpTo };

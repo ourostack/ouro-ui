@@ -1110,10 +1110,16 @@ export function Lightbox(props: LightboxProps): JSX.Element {
                 return;
               }
               const { scale, x, y } = fitFrom(from, node, images[controlled ? (indexProp ?? 0) : start]);
+              // fitFrom reads the popup's box, which settles its style at 0.9 in the middle before these are set: with its
+              // transition on, setting them would set off a move from the middle toward the thumbnail before the entrance.
+              // Set with no transition, they are where the entrance starts (MC-13).
+              node.style.transition = "none";
               node.style.transformOrigin = "50% 50%";
               node.style.setProperty("--ouro-lightbox-from-scale", String(scale));
               node.style.setProperty("--ouro-lightbox-from-x", `${Math.round(x)}px`);
               node.style.setProperty("--ouro-lightbox-from-y", `${Math.round(y)}px`);
+              void getComputedStyle(node).transform;
+              node.style.removeProperty("transition");
             }}
             size="lg"
             className={fit ? fitClass : fullScreen ? cn(popupClass, fullScreenClass) : popupClass}
