@@ -303,6 +303,19 @@
   }
 }
 
+@supports (anchor-name: --a) and (inline-size: anchor-size(inline)) and (animation-timing-function: linear(0, 1)) {
+  [data-ouro="segmented-control"] [data-ouro-segment-thumb] {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-ouro="segmented-control"] [role="radiogroup"] [data-ouro-segment-thumb]:not([data-ouro-keyboard] *) {
+      inset-inline-end: auto;
+      inline-size: anchor-size(inline);
+      transition: inset-inline-start var(--ouro-duration-slow) var(--ouro-ease-spring), inline-size var(--ouro-duration-slow) var(--ouro-ease-spring), opacity var(--ouro-duration-fast) ease;
+    }
+  }
+}
+
 @property --ouro-state {
   syntax: "<percentage>";
   inherits: false;

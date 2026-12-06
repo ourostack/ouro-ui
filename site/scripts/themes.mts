@@ -19,6 +19,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import postcss from "postcss";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const themesDir = join(repo, "site/src/themes");
@@ -124,18 +125,62 @@ const hasWordmark = (font: Font): font is Font & { wordmark: Wordmark } => font.
 export interface Block {
   selector: string;
   body: string;
+  atRules?: string[];
 }
 
-/** The top-level rules of a theme file (no nesting), without comments. */
+/** The rules of a theme file, including rules nested in at-rules, without comments. */
 export function parseBlocks(css: string): Block[] {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const blocks: Block[] = [];
-  const pattern = /([^{}]+)\{([^{}]*)\}/g;
-  for (const match of source.matchAll(pattern)) {
-    blocks.push({ selector: match[1]!.trim().replace(/\s+/g, " "), body: match[2]! });
+  let root: postcss.Root;
+  try {
+    root = postcss.parse(source);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Unparsed theme CSS: ${message.slice(0, 80)}`, { cause: error });
   }
-  const rest = source.replace(pattern, "").trim();
-  if (rest) throw new Error(`Unparsed theme CSS: ${rest.slice(0, 80)}`);
+  const blocks: Block[] = [];
+  const bodyOf = (node: postcss.Rule | postcss.AtRule) => {
+    const start = node.source?.start?.offset;
+    const end = node.source?.end?.offset;
+    if (start === undefined || end === undefined) return "";
+    let depth = 0;
+    let quote = "";
+    let escaped = false;
+    for (let index = start; index < end; index += 1) {
+      const character = source[index]!;
+      if (escaped) {
+        escaped = false;
+      } else if (character === "\\") {
+        escaped = true;
+      } else if (quote) {
+        if (character === quote) quote = "";
+      } else if (character === '"' || character === "'") {
+        quote = character;
+      } else if (character === "(") {
+        depth += 1;
+      } else if (character === ")") {
+        depth -= 1;
+      } else if (character === "{" && depth === 0) {
+        const close = source.lastIndexOf("}", end);
+        return source.slice(index + 1, close);
+      }
+    }
+    return "";
+  };
+  const visit = (nodes: readonly postcss.ChildNode[], atRules: string[] = []) => {
+    for (const node of nodes) {
+      if (node.type === "rule") {
+        blocks.push({ selector: node.selector.trim().replace(/\s+/g, " "), body: bodyOf(node), ...(atRules.length > 0 ? { atRules } : {}) });
+      } else if (node.type === "atrule" && node.nodes) {
+        const nestedRules = node.nodes.some((child) => child.type === "rule" || child.type === "atrule" && child.nodes !== undefined);
+        if (nestedRules) visit(node.nodes, [...atRules, `@${node.name}${node.params ? ` ${node.params}` : ""}`]);
+        else blocks.push({ selector: `@${node.name}${node.params ? ` ${node.params}` : ""}`, body: bodyOf(node), ...(atRules.length > 0 ? { atRules } : {}) });
+      } else if (node.type !== "comment") {
+        throw new Error(`Unparsed theme CSS: ${node.toString().slice(0, 80)}`);
+      }
+    }
+  };
+  visit(root.nodes);
   return blocks;
 }
 

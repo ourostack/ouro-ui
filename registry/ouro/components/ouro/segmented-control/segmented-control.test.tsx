@@ -700,25 +700,117 @@ describe("SegmentedControl", () => {
     }
   });
 
-  it("slides the thumb on the ease-in-out token, and moves it at once on an arrow key", async () => {
+  it("slides the thumb on the spring token, and moves it at once on an arrow key", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const style = () => getComputedStyle(r.thumb);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
-    expect(style().transitionDuration).toBe("0.2s, 0.2s, 0.15s");
-    expect(style().transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1), cubic-bezier(0.77, 0, 0.175, 1), ease");
+    expect(style().transitionProperty).toBe("inset-inline-start, inline-size, opacity");
+    expect(style().transitionDuration).toBe("0.3s, 0.3s, 0.15s");
+    expect(style().transitionTimingFunction).toContain("linear(");
+    expect(CSS.supports("anchor-name", "--a")).toBe(true);
+    expect(CSS.supports("inline-size", "anchor-size(inline)")).toBe(true);
+    expect(CSS.supports("animation-timing-function", "linear(0, 1)")).toBe(true);
     r.segments[0]!.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(true);
-    expect(style().transitionProperty).toBe("none");
+    expect(style().transitionDuration).toBe("0s");
     await userEvent.click(r.segments[2]!);
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(false);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
+    expect(style().transitionProperty).toBe("inset-inline-start, inline-size, opacity");
+  });
+
+  it("samples the glass capsule and content through an interrupted selection", async () => {
+    const icon = <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="currentColor" /></svg>;
+    const glassItems = [
+      { value: "places", label: "Places", icon, count: 14 },
+      { value: "people", label: "People nearby", icon, count: 123 },
+      { value: "dates", label: "Dates", icon },
+    ];
+    const { host, segments, thumb } = await render(
+      <SegmentedControl label="Browse" hideLabel glass items={glassItems} defaultValue="places" />,
+    );
+    const group = thumb.parentElement!;
+    const bounds = (element: Element) => {
+      const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+      return { left, right, top, bottom, width, height };
+    };
+    const read = () => {
+      const checked = segments.find((segment) => segment.getAttribute("aria-checked") === "true")!;
+      return {
+        group: bounds(group),
+        thumb: bounds(thumb),
+        segments: segments.map(bounds),
+        selected: segments.indexOf(checked),
+        content: [...checked.querySelectorAll<HTMLElement>("[data-slot]")]
+          .filter((element) => !element.classList.contains("sr-only"))
+          .map(bounds),
+      };
+    };
+    const initial = read();
+    const frames: ReturnType<typeof read>[] = [];
+    let sampling = true;
+    let frameId: number;
+    const transitionEvent = (type: "transitionrun" | "transitionend" | "transitioncancel") =>
+      new Promise<ReturnType<typeof bounds>>((resolve) => {
+        const listen = () => {
+          thumb.removeEventListener(type, listen);
+          resolve(bounds(thumb));
+        };
+        thumb.addEventListener(type, listen);
+      });
+    const sample = () => {
+      frames.push(read());
+      if (sampling) frameId = requestAnimationFrame(sample);
+    };
+    frameId = requestAnimationFrame(sample);
+
+    const firstTransition = transitionEvent("transitionrun");
+    await act(() => segments[1]!.click());
+    await firstTransition;
+    const target = initial.segments[1]!.left;
+    await expect.poll(() =>
+      new Set(
+        frames
+          .map(({ thumb: frame }) => frame.left)
+          .filter((left) => Math.abs(left - initial.thumb.left) > 1 && Math.abs(left - target) > 1)
+          .map(Math.round),
+      ).size,
+    ).toBeGreaterThan(1);
+    const interrupted = transitionEvent("transitioncancel");
+    const nextTransition = transitionEvent("transitionrun");
+    const transitionFinished = transitionEvent("transitionend");
+    await act(() => segments[2]!.click());
+    const [cancelled, restarted] = await Promise.all([interrupted, nextTransition]);
+    expect(Math.abs(cancelled.left - restarted.left)).toBeLessThan(1);
+    expect(Math.abs(cancelled.width - restarted.width)).toBeLessThan(1);
+    await transitionFinished;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    sampling = false;
+    cancelAnimationFrame(frameId);
+
+    const after = read();
+    expect(after.selected).toBe(2);
+    expect(Math.abs(after.thumb.left - after.segments[2]!.left)).toBeLessThan(1);
+    expect(Math.abs(after.thumb.width - after.segments[2]!.width)).toBeLessThan(1);
+    expect(frames.some((frame) => Math.abs(frame.thumb.left - after.thumb.left) > 2)).toBe(true);
+    for (const frame of frames) {
+      expect(frame.thumb.left).toBeGreaterThanOrEqual(frame.group.left - 1);
+      expect(frame.thumb.right).toBeLessThanOrEqual(frame.group.right + 1);
+      for (const segment of frame.segments) {
+        expect(segment.left).toBeGreaterThanOrEqual(frame.group.left - 1);
+        expect(segment.right).toBeLessThanOrEqual(frame.group.right + 1);
+      }
+      for (const content of frame.content) {
+        expect(content.left).toBeGreaterThanOrEqual(frame.group.left - 1);
+        expect(content.right).toBeLessThanOrEqual(frame.group.right + 1);
+      }
+    }
+    expect(host.querySelector('[aria-checked="true"]')).toBe(segments[2]);
   });
 
   it("moves the thumb without a transition under reduced motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     const { thumb } = await render(<SegmentedControl label="View" items={items} />);
-    expect(getComputedStyle(thumb).transitionProperty).not.toMatch(/translate|transform|inset|left|right/);
+    expect(getComputedStyle(thumb).transitionDuration).toBe("0s");
   });
 
   it("hides the thumb when no item has the value", async () => {
