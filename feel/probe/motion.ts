@@ -113,6 +113,7 @@ export function createMotionProbe(options: MotionOptions) {
         const durations: number[] = [];
         const easings: string[] = [];
         let fast: number | undefined;
+        let press: number | undefined;
         for (let i = 0; i < style.length; i++) {
           const property = style.item(i);
           const value = style.getPropertyValue(property).trim();
@@ -122,6 +123,7 @@ export function createMotionProbe(options: MotionOptions) {
               const parsed = Number(match[1]) * (match[2] === "s" ? 1000 : 1);
               durations.push(parsed);
               if (property === "--ouro-duration-fast") fast = parsed;
+              if (property === "--ouro-duration-press") press = parsed;
             }
           } else if (property.startsWith("--ouro-ease-")) {
             const normalized = easingValue(value);
@@ -162,7 +164,7 @@ export function createMotionProbe(options: MotionOptions) {
         else if (actualEasings.some((value) => !easings.includes(easingValue(value)))) add("motionEasing", el, `easing ${actualEasings.join(", ")} does not match a readable Ouro easing token (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ")}${transition ? "; CSS transition" : ""})`);
         if (options.frequent && !el.closest('[data-ouro="toaster"], [data-ouro="toast"]')) {
           if (fast === undefined) unmeasured.motionFrequent = "no readable --ouro-duration-fast token on an animated element";
-          else if (duration > fast + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
+          else if (duration > (kind === "scale" && press !== undefined ? Math.max(fast, press) : fast) + 0.1 || !onToken) add("motionFrequent", el, `frequent interaction duration ${duration}ms does not match a duration token at or under --ouro-duration-fast (${fast}ms)`);
         }
         if (keyboard && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms was observed on the keyboard target or its controlled element within two frames of keyboard input`);
       }
