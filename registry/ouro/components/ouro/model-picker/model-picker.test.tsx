@@ -291,6 +291,11 @@ describe("ModelPicker", () => {
     expect(document.querySelector('[data-slot="model-picker-backdrop"]')).toBeNull();
   });
 
+  it("shows the effort the app keeps", async () => {
+    await render(<ModelPicker label="Model" models={models} value="sonnet-5" effort="high" />);
+    await expect.element(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveTextContent("High");
+  });
+
   it("names the effort button with effortLabel, and shows the model's default for an effort it does not offer", async () => {
     await render(<ModelPicker label="Model" effortLabel="Thinking" models={models} value="sonnet-5" effort="max" />);
     await expect.element(page.getByRole("combobox", { name: "Thinking" })).toHaveTextContent("Medium");

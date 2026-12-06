@@ -111,6 +111,7 @@ interface ReturnTo {
 
 /** Where a list hands focus as it closes: the Composer's text it was opened from, or its own button. */
 function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
+  // Stryker disable next-line BooleanLiteral: the button takes focus, which sets this, before its list can open or close.
   const fromText = useRef(false);
   const root = useRef<HTMLSpanElement>(null);
   const returnTo = useMemo<ReturnTo>(() => {
@@ -123,6 +124,7 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
       },
       finalFocus: () => (fromText.current ? (text() ?? true) : true),
     };
+    // Stryker disable next-line ArrayDeclaration: the handlers read refs, so no value ever needs them remade.
   }, []);
   return [root, returnTo];
 }
