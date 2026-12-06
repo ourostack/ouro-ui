@@ -777,11 +777,12 @@ describe("MessageList", () => {
     const { scroller, rerender } = await render(<Chat items={items} />);
     await wheel(scroller, -400);
     const before = firstVisible(scroller);
-    const text = before.message.textContent;
+    // Found by its own number, as a row that follows another of its role no longer shows its name.
+    const number = /Message \d+:/.exec(before.message.textContent!)![0];
     await rerender(<Chat items={[...items.slice(1), items[0]!, ...history(5, 500)]} />);
     await settle(scroller);
     // The window starts at the first row drawn before, which is not the edge's own place further down.
-    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent === text);
+    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent!.includes(number));
     expect(live).toBeDefined();
     expect(Math.abs(live!.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
   });
