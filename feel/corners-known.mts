@@ -9,6 +9,7 @@ export type Totals = Record<string, number>;
 export interface Known {
   reason: string;
   issue: number;
+  raised?: { story: string; engine: string; scale: number; from: number; to: number; why: string }[];
   budgets: Record<string, Record<string, Totals>>;
 }
 
