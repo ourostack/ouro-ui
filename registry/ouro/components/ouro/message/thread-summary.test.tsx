@@ -210,7 +210,8 @@ describe("ThreadSummary", () => {
     const { host, summary } = await render(<ThreadSummary count={2} repliers={repliers.slice(0, 2)} onOpen={() => {}} />);
     const button = summary.querySelector("button")!;
     const faces = summary.querySelector<HTMLElement>('[role="group"]')!;
-    button.focus({ focusVisible: true } as FocusOptions);
+    await pressTab();
+    expect(document.activeElement).toBe(button);
     for (const direction of ["ltr", "rtl"] as const) {
       host.dir = direction;
       for (const spacing of ["0.25rem", "0.2rem"]) {
@@ -236,7 +237,8 @@ describe("ThreadSummary", () => {
     host.style.setProperty("--ouro-gap-min", "12px");
     const button = summary.querySelector("button")!;
     const time = summary.querySelector("time")!;
-    button.focus({ focusVisible: true } as FocusOptions);
+    await pressTab();
+    expect(document.activeElement).toBe(button);
     const buttonBox = button.getBoundingClientRect();
     const timeBox = time.getBoundingClientRect();
     expect(timeBox.top).toBeGreaterThanOrEqual(buttonBox.bottom + 12);

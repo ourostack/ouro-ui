@@ -49,6 +49,8 @@ const { values } = parseArgs({
     height: { type: "string", default: "700" },
     known: { type: "string", default: "feel/corners-known.json" },
     "write-known": { type: "boolean", default: false },
+    // Reports gaps over a budget without failing on them; an error or a run that measured nothing still fails.
+    "report-only": { type: "boolean", default: false },
   },
 });
 const engine = values.engine as EngineName;
@@ -304,4 +306,4 @@ console.log(md);
 if (measured === 0) {
   console.error("No squircle corner was measured, so nothing was compared.");
   process.exitCode = 1;
-} else process.exitCode = pass ? 0 : 1;
+} else process.exitCode = pass || values["report-only"] ? 0 : 1;

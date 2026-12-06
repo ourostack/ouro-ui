@@ -375,6 +375,61 @@ test("subpixel shifts count only visible content, and a panel toggle skips the p
   }
 });
 
+test("a panel's wrappers and followers reflow with it without being panel-toggle jumps, while a sibling that moves sideways still is", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #wrap { width:300px; background:#eee } #panel { height:50px; background:#ccc } #after { height:20px; background:#999 } #side { position:absolute; top:300px; left:400px; width:50px; height:20px; background:#ccc }</style><div id="wrap"><div id="panel"></div><div id="after"></div></div><div id="side"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.height = "116px";
+      await step();
+      await step();
+      document.getElementById("side").style.left = "440px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(!jumps.some((e) => e.includes("#wrap") || e.includes("#after") || e.includes("#panel")), "the panel's own reflow is not a jump");
+    assert.ok(jumps.some((e) => e.includes("#side")), "an unrelated sideways move still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a panel's wrapper counts as a jump when it shifts sideways as well as growing", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #wrap { position:relative; left:0; width:300px; background:#eee } #panel { height:50px; background:#ccc }</style><div id="wrap"><div id="panel"></div></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.height = "116px";
+      document.getElementById("wrap").style.left = "30px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(jumps.some((e) => e.includes("#wrap")), "a wrapper that also shifts is a jump");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a scroll moves content without being a panel-toggle jump, while a real reflow in the same phase still is", async () => {
   const browser = await chromium.launch();
   try {
