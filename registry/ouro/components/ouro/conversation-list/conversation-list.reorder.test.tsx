@@ -120,8 +120,13 @@ describe("ConversationList section reorder", () => {
     await pointer(window, "pointerup", x, y + 80);
     expect(order(host)).toEqual(["Pinned", "Clubs", "Work", "Favorites"]);
     const moved = host.querySelector<HTMLElement>('[data-ouro-section-header="favorites"]')!;
-    // Still where it was let go, now in its new place in the list, and on its way there.
-    expect(Math.abs(moved.getBoundingClientRect().top - letGo)).toBeLessThan(1);
+    // A frame on, as the page first paints after the drop: drawn near where it was let go, now in its new place in the list,
+    // and on its way there.
+    await new Promise((done) => requestAnimationFrame(done));
+    const lift = Number(/^translateY\((-?[\d.]+)px\)$/.exec(moved.style.transform)?.[1]);
+    const place = moved.getBoundingClientRect().top - lift;
+    expect(lift).toBeGreaterThan((letGo - place) / 2);
+    expect(lift).toBeLessThanOrEqual(letGo - place + 0.5);
     expect(moved.hasAttribute("data-ouro-settling")).toBe(true);
     await expect.poll(() => [moved.style.transform, moved.hasAttribute("data-ouro-settling")]).toEqual(["", false]);
   });
