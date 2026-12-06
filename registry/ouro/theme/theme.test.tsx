@@ -474,6 +474,13 @@ describe("fixed sizes", () => {
   });
 });
 
+describe("default transition easing", () => {
+  it("is the ease-out token inside an Ouro component, so Tailwind's transition utilities use Ouro's own curve", () => {
+    const inside = mount('<div data-ouro="x"><span class="transition-colors"></span></div>').querySelector("span")!;
+    expect(getComputedStyle(inside).transitionTimingFunction).toBe("cubic-bezier(0.23, 1, 0.32, 1)");
+  });
+});
+
 describe("press utility", () => {
   it("scales in and out in 160ms on the ease-out token, and changes colors at once", () => {
     const style = getComputedStyle(mount('<button class="press"></button>').firstElementChild!);
