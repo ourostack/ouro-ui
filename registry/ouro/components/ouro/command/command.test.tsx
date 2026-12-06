@@ -1683,31 +1683,21 @@ describe("Command server search", () => {
     expect(document.querySelector("[data-ouro-command-loading]")?.textContent).toBe("Searching the directory…");
   });
 
-  it("holds the place of results on their way with rows a result's height, gone once loading ends", async () => {
+  it("keeps the results shown, marked busy, while loading, with no placeholder rows, and unmarked once loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
     );
     await render(jump(true));
     await settled();
-    const block = document.querySelector<HTMLElement>("[data-ouro-command-loading-rows]")!;
-    expect(block.getAttribute("aria-hidden")).toBe("true");
-    const rows = [...block.children] as HTMLElement[];
-    expect(rows).toHaveLength(3);
-    const item = document.querySelector<HTMLElement>('[data-ouro-part="item"]')!;
-    for (const row of rows) {
-      expect(row.getBoundingClientRect().height).toBe(item.getBoundingClientRect().height);
-      expect(row.querySelectorAll('[data-ouro="skeleton"]')).toHaveLength(2);
-    }
-    // Their lines differ in width, as results' labels do.
-    const widths = rows.map((row) => row.querySelector<HTMLElement>('[data-shape="text"]')!.getBoundingClientRect().width / row.getBoundingClientRect().width);
-    expect(new Set(widths.map((w) => w.toFixed(2))).size).toBe(3);
-    for (const w of widths) expect(w).toBeLessThan(0.8);
+    const list = () => document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    expect(list().getAttribute("aria-busy")).toBe("true");
+    expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
     await act(async () => roots[0]!.render(jump(false)));
-    expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    expect(list().hasAttribute("aria-busy")).toBe(false);
   });
 
-  it("keeps the highlighted result where it is, and highlighted, as the loading rows go", async () => {
+  it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command
         title="Jump to a chat"
