@@ -141,7 +141,8 @@ describe("findLayoutIssues: stray-scrollbar", () => {
       <div style="width:200px;overflow-x:auto"><code style="display:block;width:203px">code</code></div>
       <div style="height:120px;overflow:auto"><ul style="margin:0"><li style="height:123px">A row</li></ul></div>
       <ol style="height:120px;overflow:auto;margin:0"><li style="height:123px">An item</li></ol>
-      <div style="height:120px;overflow:auto"><div data-ouro="message" style="height:123px">A message</div></div>`);
+      <div style="height:120px;overflow:auto"><div data-ouro="message" style="height:123px">A message</div></div>
+      <div style="height:120px;overflow:auto"><article data-ouro-message-list-item style="height:123px">A row from MessageListRow or an app's own message</article></div>`);
     expect(of("stray-scrollbar")).toEqual([]);
     expect(of("stray-scrollbar", { maxScroll: 300 }).map((issue) => issue.element).filter((element) => element !== "the page")).toEqual(['div "A real scroll"']);
   });

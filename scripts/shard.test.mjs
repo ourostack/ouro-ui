@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseShard, ownJobs, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
+import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
 import { quarantinedFiles } from "./quarantined-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -47,15 +47,23 @@ test("the script tests that drive a browser are those that import Playwright's r
   writeFileSync(join(dir, "types.test.mjs"), 'import type { Page } from "playwright";\nimport { x } from "./lib/plain.mjs";\n');
   writeFileSync(join(dir, "lib/plain.mjs"), 'import { y } from "./types.mjs";\nexport const x = 1;\n');
   writeFileSync(join(dir, "lib/types.mjs"), 'import { x } from "./plain.mjs";\n');
+  writeFileSync(join(dir, "dynamic.test.mjs"), 'import { load } from "./lib/dynamic.mjs";\n');
+  writeFileSync(join(dir, "lib/dynamic.mjs"), 'export const load = () => import("playwright");\n');
   assert.equal(drivesBrowser("drives.test.mjs", dir), true);
   // A type-only import, and an import cycle, drive nothing.
   assert.equal(drivesBrowser("types.test.mjs", dir), false);
+  assert.equal(drivesBrowser("dynamic.test.mjs", dir), true);
   // In this repository: the agent usability scorer's tests do, the touch kit's stand-in harness does not.
   assert.equal(drivesBrowser("scripts/agent-usability/score.test.mjs"), true);
+  assert.equal(drivesBrowser("scripts/feel-stability.test.mjs"), true);
+  assert.equal(drivesBrowser("scripts/adoption/ledger.test.mjs"), true);
+  assert.ok(browserlessScriptTests.includes("scripts/adoption/ledger.test.mjs"));
   assert.equal(drivesBrowser("scripts/touch-kit-frames.test.mjs"), false);
   const cli = (...args) => spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), ...args], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
   const browser = cli("scripts-browser");
   assert.ok(browser.includes("scripts/agent-usability/score.test.mjs"));
+  assert.ok(browser.includes("scripts/feel-stability.test.mjs"));
+  assert.ok(!browser.includes("scripts/adoption/ledger.test.mjs"));
 });
 
 test("with groups, each group's files spread as evenly as the shards allow, then the least in all", () => {
