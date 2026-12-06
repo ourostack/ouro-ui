@@ -45,7 +45,7 @@ export function hold(id: string, measure: FeelMeasure | number | boolean | null 
   const worse = limit.min !== undefined ? "down" : "up";
   const base = { id, name, worse, ...(limit.timing ? { timing: true } : {}), ...(limit.report ? { reported: true } : {}) } as const;
   if (limit.notApplicable !== undefined) return { ...base, value: limit.notApplicable, limit: "not held", pass: true, notApplicable: true };
-  const read: FeelMeasure = typeof measure === "object" && measure !== null ? measure : { value: measure };
+  const read: FeelMeasure = typeof measure === "object" && measure !== null ? measure : { value: measure ?? null };
   if (read.unmeasured !== undefined) return { ...base, value: `unmeasured: ${read.unmeasured}`, limit: describe(limit), pass: false };
   const value = read.value ?? null;
   if (limit.equals !== undefined) return { ...base, value: typeof value === "boolean" || finite(value) ? value : null, limit: `= ${limit.equals}`, pass: value === limit.equals };
