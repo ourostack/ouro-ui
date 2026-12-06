@@ -184,9 +184,9 @@ export interface MenuBaseProps {
   closeLabel?: string | undefined;
   /**
    * The area the popup is confined to, in place of its clipping ancestors (the default):
-   * an element such as the pane it opens in, so a long item never reaches past that
-   * element's own edge even where the element itself does not clip (for instance, a
-   * `position: fixed` popup is not confined by an ancestor's `overflow: hidden` alone).
+   * an element such as the pane it opens in, so a long item stays short of that
+   * element's own edge even where the element itself does not clip (a `position: fixed`
+   * popup is not confined by an ancestor's `overflow: hidden` alone).
    * @default 'clipping-ancestors'
    */
   collisionBoundary?: Element | Element[] | DOMRect | undefined;
