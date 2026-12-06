@@ -60,9 +60,9 @@ const swipeDirections = { bottom: "down", top: "up", left: "left", right: "right
  * - The backdrop fades with --drawer-swipe-progress, up to --ouro-backdrop-max.
  * - Release and entry take --ouro-duration-sheet on the drawer curve; a flick's release is
  *   scaled by --drawer-swipe-strength (0.1 to 1). A release that settles back to rest or to a
- *   snap point instead takes a spring curve (--ouro-sheet-ease) that starts at the speed the
- *   sheet had, so it keeps going the way it was moving before it turns (useCarriedRelease).
- *   A press on a body that scrolls holds a settling sheet where it shows (useGrabOffset).
+ *   snap point instead takes a spring's timing that starts at the speed the sheet had, so it
+ *   keeps going the way it was moving before it turns. A press on a body that scrolls holds
+ *   a settling sheet where it shows (useSheetPress).
  * - Reduced motion drops transform transitions and keeps an opacity fade.
  *
  * Class strings are literal so the app's Tailwind finds them when it compiles.
@@ -312,23 +312,50 @@ export function SheetScrim({
 }
 
 /**
- * Keeps a sheet under the finger that catches it while it is still moving. On each event
- * that can begin a drag, until Base UI has begun one, it writes how far the sheet is from
- * rest to `--ouro-sheet-grab` on the popup: that is where Base UI starts the drag from.
+ * The stiffest settle a release is carried into, in radians per ms: a critically damped spring with a 0.25 s response.
+ * @claim "a critically damped spring with a 0.25 s response" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ 250;/)
+ */
+const STIFFEST = (2 * Math.PI) / 250;
+
+/**
+ * A settle that starts at `speed` (px/ms) and covers `distance` (px, signed like it), as a `linear()` easing and its duration in ms:
+ * the stiffest spring a release is carried into, critically damped, which rests within that length. Its first step goes the way
+ * the sheet was moving, so a sheet let go mid-flick keeps going that way before it turns back, rather than turning at once.
+ * @claim "the stiffest spring a release is carried into" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ 250;/)
+ * @internal
+ */
+export function carriedSettle(speed: number, distance: number): { easing: string; duration: number } {
+  // Progress from 0 to 1 at time t, in units of a settle `ms` long.
+  const at = (ms: number, t: number) => 1 + (-1 + ((speed / distance - STIFFEST) * ms) * t) * Math.exp(-STIFFEST * ms * t);
+  let ms = 100;
+  while (Math.abs(at(ms, 1) - 1) > 0.001) ms *= 1.1;
+  return { easing: `linear(${Array.from({ length: 41 }, (_, step) => at(ms, step / 40).toFixed(4)).join()}, 1)`, duration: ms };
+}
+
+/**
+ * Keeps a sheet under the finger that catches it while it is still moving, and lets one that is let go while it moves settle
+ * at the speed it had, where Base UI would start its settle back to rest, or to a snap point, from a standstill.
+ *
+ * On each event that can begin a drag, until Base UI has begun one, it writes how far the sheet is from rest to
+ * `--ouro-sheet-grab` on the popup: that is where Base UI starts the drag from. While the press lasts it reads how fast the
+ * sheet moves, from Base UI's own inline offsets; when the drag ends and the sheet is not leaving, it hands the settle a curve
+ * that starts at that speed. A sheet that leaves keeps Base UI's own timing, which already follows the release.
  * The listeners are on the window, on the way down, because Base UI begins a touch drag
  * from a listener on the document that stops the event there.
  * @claim "On each event that can begin" registry/ouro/components/ouro/sheet/sheet.touch.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.touch.test.tsx::Sheet on a phone > stays under a finger that catches it by its scrolling body, where the drag starts with the first move)
  * @claim "On each event that can begin" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::feel > keeps the variables a drag rewrites out of the sheet's content)
  */
-function useGrabOffset(side: SheetSide): (viewport: HTMLDivElement) => () => void {
+function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => void {
   return useCallback(
     (viewport) => {
       const horizontal = side === "left" || side === "right";
+      const sheet = () => viewport.querySelector<HTMLElement>('[data-ouro="sheet"]');
+      const settles = (popup: HTMLElement) => popup.getAnimations().filter((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "transform");
       // Whether the press may still need measuring: it is inside the viewport, Base UI has not begun a drag, and the sheet is moving.
       let watching = false;
       /** Writes how far the sheet is from rest. Returns whether to measure again on the next move. */
       const measure = () => {
-        const popup = viewport.querySelector<HTMLElement>('[data-ouro="sheet"]');
+        const popup = sheet();
         // Base UI turns the popup's transition off for as long as it drags it: the drag has begun.
         if (!popup || popup.style.transitionProperty === "none") return false;
         const style = getComputedStyle(popup);
@@ -340,118 +367,60 @@ function useGrabOffset(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         return popup.getAnimations().length > 0;
       };
       // A press on a body that scrolls starts Base UI's drag only with the first move, so until then the settle runs on
-      // under the finger: it is held where it shows, and goes on if the press lifts without a drag (MC-06).
+      // under the finger: it is held where it shows, and goes on if the press lifts without a drag.
       let held: Animation[] = [];
-      const onDown = (event: PointerEvent) => {
-        watching = viewport.contains(event.target as Node) && measure();
-        const popup = viewport.querySelector<HTMLElement>('[data-ouro="sheet"]');
-        if (!watching || !popup) return;
-        held = popup.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform" && animation.playState === "running");
-        for (const animation of held) animation.pause();
-      };
-      const onMove = () => {
-        if (watching) watching = measure();
-      };
-      const onEnd = () => {
-        watching = false;
-        for (const animation of held) if (animation.playState === "paused") animation.play();
-        held = [];
-      };
-      addEventListener("pointerdown", onDown, true);
-      addEventListener("pointermove", onMove, true);
-      addEventListener("pointerup", onEnd, true);
-      addEventListener("pointercancel", onEnd, true);
-      return () => {
-        removeEventListener("pointerdown", onDown, true);
-        removeEventListener("pointermove", onMove, true);
-        removeEventListener("pointerup", onEnd, true);
-        removeEventListener("pointercancel", onEnd, true);
-      };
-    },
-    [side],
-  );
-}
-
-/**
- * The easing of a settle that lasts `ms`, starts at `speed` (px/ms) and covers `distance` (px, signed like it): a critically damped
- * spring stiff enough to rest within `ms`, as a `linear()` curve. Its first step goes the way the sheet was moving, so a sheet let
- * go mid-flick keeps going that way before it turns back, rather than turning at once. @internal
- */
-export function carriedCurve(speed: number, distance: number, ms: number): string {
-  const start = (speed / distance) * ms;
-  // Time in units of the whole settle: 0 to 1.
-  const at = (omega: number, t: number) => 1 + (-1 + (start - omega) * t) * Math.exp(-omega * t);
-  let omega = 9.2;
-  while (omega < 200 && Math.abs(at(omega, 1) - 1) > 0.001) omega *= 1.1;
-  return `linear(${Array.from({ length: 41 }, (_, step) => Math.round(at(omega, step / 40) * 10_000) / 10_000).join(", ")}, 1)`;
-}
-
-/**
- * Lets a sheet that is let go while it moves settle at the speed it had (MC-06), where Base UI would start its settle back to
- * rest, or to a snap point, from a standstill. While Base UI drags the sheet, this reads how fast it moves; when the drag ends
- * and the sheet is not leaving, it hands the transition a curve that starts at that speed, before the page draws the settle.
- * A sheet that leaves keeps Base UI's own timing, which already follows the release.
- */
-function useCarriedRelease(side: SheetSide): (viewport: HTMLDivElement) => () => void {
-  return useCallback(
-    (viewport) => {
-      const horizontal = side === "left" || side === "right";
+      // Where the finger was over its last 100 ms of moving, from the press on: Base UI marks the sheet as swiping a move or two
+      // in, too late for a quick flick's speed. Past the first move the sheet goes as far as the finger, and no style is read.
       let samples: { t: number; at: number }[] = [];
       let dragged: HTMLElement | null = null;
-      // The settle's length, read while the drag runs: the side's own duration, or the theme's sheet duration.
-      let duration = 0;
-      // From the press on: Base UI marks the sheet as swiping a move or two in, too late for a quick flick's speed.
-      const sample = (event: PointerEvent) => {
+      // Read once, when the finger lifts: where the sheet shows.
+      let position = 0;
+      const onPointer = (event: PointerEvent) => {
+        const lift = event.type === "pointerup" || event.type === "pointercancel";
         if (event.type === "pointerdown") {
+          const inside = viewport.contains(event.target as Node);
+          dragged = inside ? sheet() : null;
           samples = [];
-          dragged = viewport.contains(event.target as Node) ? viewport.querySelector<HTMLElement>('[data-ouro="sheet"]') : null;
+          watching = inside && measure();
+          held = watching && dragged ? settles(dragged).filter((animation) => animation.playState === "running") : [];
+          for (const animation of held) animation.pause();
+        } else if (!lift) {
+          if (watching) watching = measure();
+        } else {
+          watching = false;
+          for (const animation of held) if (animation.playState === "paused") animation.play();
+          held = [];
         }
         const popup = dragged;
         if (!popup) return;
-        const style = getComputedStyle(popup);
-        const live = new DOMMatrixReadOnly(style.transform);
-        const time = (style.getPropertyValue("--ouro-sheet-duration") || style.getPropertyValue("--ouro-duration-sheet")).trim();
-        duration = time.endsWith("ms") ? parseFloat(time) : parseFloat(time) * 1000;
-        samples = [...samples.filter((each) => event.timeStamp - each.t <= 100), { t: event.timeStamp, at: horizontal ? live.m41 : live.m42 }];
+        if (!lift) {
+          samples = [...samples.filter((each) => event.timeStamp - each.t <= 100), { t: event.timeStamp, at: horizontal ? event.clientX : event.clientY }];
+          return;
+        }
+        // A finger that stood still before it lifted lets go of a sheet at rest.
+        if (event.timeStamp - (samples.at(-1)?.t ?? 0) > 100) samples = [];
         // A press that lifts without a drag (a tap) leaves nothing to settle, and the moves after it are no drag's.
-        if (event.type === "pointerup" && !popup.hasAttribute("data-swiping")) dragged = null;
+        if (popup.hasAttribute("data-swiping")) position = new DOMMatrixReadOnly(getComputedStyle(popup).transform)[horizontal ? "m41" : "m42"];
+        else dragged = null;
       };
-      const clear = (popup: HTMLElement) => popup.style.removeProperty("--ouro-sheet-ease");
       const observer = new MutationObserver(() => {
         const popup = dragged;
-        if (!popup) return;
-        if (popup.hasAttribute("data-ending-style")) {
-          dragged = null;
-          return clear(popup);
-        }
-        if (popup.hasAttribute("data-swiping")) return;
+        if (!popup || popup.hasAttribute("data-swiping")) return;
         dragged = null;
         const [first, last] = [samples[0], samples.at(-1)];
-        samples = [];
-        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || popup.closest('[data-motion="reduced"]') !== null;
-        if (!first || !last || last.t <= first.t || reduced) return;
-        const speed = (last.at - first.at) / (last.t - first.t);
-        const distance = (horizontal ? 0 : parseFloat(popup.style.getPropertyValue("--drawer-snap-point-offset")) || 0) - last.at;
-        if (Math.abs(distance) < 1 || speed === 0 || !(duration > 0)) return;
-        popup.style.setProperty("--ouro-sheet-ease", carriedCurve(speed, distance, duration));
-        const done = (event: TransitionEvent) => {
-          if (event.target !== popup || event.propertyName !== "transform") return;
-          clear(popup);
-          popup.removeEventListener("transitionend", done);
-          popup.removeEventListener("transitioncancel", done);
-        };
-        popup.addEventListener("transitionend", done);
-        popup.addEventListener("transitioncancel", done);
+        const distance = (horizontal ? 0 : parseFloat(popup.style.getPropertyValue("--drawer-snap-point-offset")) || 0) - position;
+        if (!first || !last || last.t <= first.t || Math.abs(distance) < 1 || popup.hasAttribute("data-ending-style")) return;
+        const settle = carriedSettle((last.at - first.at) / (last.t - first.t), distance);
+        // Starts the settle, if the release has not read the layout yet, so it takes this timing. Reduced motion has no settle.
+        popup.getBoundingClientRect();
+        for (const animation of settles(popup)) animation.effect?.updateTiming(settle);
       });
-      observer.observe(viewport, { subtree: true, attributes: true, attributeFilter: ["data-swiping", "data-ending-style"] });
-      addEventListener("pointerdown", sample, true);
-      addEventListener("pointermove", sample, true);
-      addEventListener("pointerup", sample, true);
+      observer.observe(viewport, { subtree: true, attributes: true, attributeFilter: ["data-swiping"] });
+      const types = ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const;
+      for (const type of types) addEventListener(type, onPointer, true);
       return () => {
         observer.disconnect();
-        removeEventListener("pointerdown", sample, true);
-        removeEventListener("pointermove", sample, true);
-        removeEventListener("pointerup", sample, true);
+        for (const type of types) removeEventListener(type, onPointer, true);
       };
     },
     [side],
@@ -464,20 +433,7 @@ export function SheetViewport({
   ...props
 }: Omit<Drawer.Viewport.Props, "className"> & { ref?: Ref<HTMLDivElement> | undefined }): JSX.Element {
   const { side, modal } = useSheetPart("SheetViewport", "…");
-  const grab = useGrabOffset(side);
-  const carry = useCarriedRelease(side);
-  const own = useCallback(
-    (viewport: HTMLDivElement) => {
-      const letGo = grab(viewport);
-      const stopCarrying = carry(viewport);
-      return () => {
-        letGo();
-        stopCarrying();
-      };
-    },
-    [grab, carry],
-  );
-  const viewportRef = useMergedRef(ref, own);
+  const viewportRef = useMergedRef(ref, useSheetPress(side));
   return (
     <Drawer.Viewport
       data-slot="sheet-viewport"

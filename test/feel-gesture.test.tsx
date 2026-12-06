@@ -53,7 +53,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lines" | "behind" | "farBehind";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lines" | "notches" | "behind" | "farBehind";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -107,8 +107,8 @@ function mountSurface(fault: Fault): HTMLElement {
       grab = { x: grab.x + Math.sign(event.clientX - grab.x) * lag, from: grab.from };
     }
     const moved = (event.clientX - grab.x) * (fault === "half" ? 0.5 : 1);
-    // A box that moves a line at a time, toward zero: whole 20px steps.
-    offset = grab.from + (fault === "lines" ? Math.trunc(moved / 20) * 20 : moved);
+    // A box that moves a line at a time, toward zero: whole 20px steps. A slider's thumb, at the notch nearest the finger: 7px.
+    offset = grab.from + (fault === "lines" ? Math.trunc(moved / 20) * 20 : fault === "notches" ? Math.round(moved / 7) * 7 : moved);
     samples.push({ t: event.timeStamp, x: event.clientX });
     draw();
   });
@@ -166,8 +166,11 @@ describe("gestures prove they can fail", () => {
     expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
   });
 
-  it("lets a control that moves in whole steps follow the finger to within one step", async () => {
+  it("lets a control that moves in whole steps follow the finger to within one step, a slider's notches as well as a text box's lines", async () => {
     mountSurface("lines");
+    expect(measures(await measureGestures()).notOneToOne).toBe(0);
+    document.body.replaceChildren();
+    mountSurface("notches");
     expect(measures(await measureGestures()).notOneToOne).toBe(0);
   });
 

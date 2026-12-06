@@ -6,8 +6,8 @@
 // - chase: a slow 24px drag, then the finger holds still. The part that moved with it (its carrier) must stop within two frames:
 //   one that keeps moving is easing or chasing the finger (a CSS transition left on while it drags).
 // - not 1:1: in no direction it drags does the carrier move at least 0.9 of the finger's travel. A rubber band past an edge is
-//   fine; a surface that only ever moves part of the way is not. A control that moves in whole steps of 8px or more (a text box a
-//   line at a time) follows the finger when it is within one step of it. The mapping is read once the surface moves, so one that
+//   fine; a surface that only ever moves part of the way is not. A control that moves in whole steps longer than one of the drag's
+//   4px moves (a slider's notches, a text box a line at a time) follows the finger when it is within one step of it. The mapping is read once the surface moves, so one that
 //   starts a few px behind and then follows every move exactly (a swipe that takes its origin from the first move) follows the
 //   finger, so long as the gap stays within a touch's 12px slop.
 // - catch jump: let go, and grab it again two frames into its settle. It must hold where it shows, not jump to where it was
@@ -302,11 +302,11 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
     if (at < 0) return null;
     carrier = chain[at]!;
     const travelled = travel(axis, sign, before[at]!, held.at(-1)![at]!);
-    // A control that moves in whole steps (a text box a line at a time) stands still between its jumps: it follows the finger
-    // when it is within one step of it.
+    // A control that moves in whole steps (a slider's notches, a text box a line at a time) stands still between its jumps,
+    // each longer than a move: it follows the finger when it is within one step of it.
     const path = [0, ...moving.map((boxes) => travel(axis, sign, before[at]!, boxes[at]!)), travelled];
     const jumps = path.slice(1).map((value, index) => Math.abs(value - path[index]!)).filter((jump) => jump > 0.5);
-    const stepped = jumps.length > 0 && jumps.length < SLOW.frames - 1 && Math.min(...jumps) >= 8;
+    const stepped = jumps.length > 0 && jumps.length < SLOW.frames - 1 && Math.min(...jumps) > SLOW.step;
     // 1:1 is the mapping once the surface moves: one that starts a few px behind, where the drag began (a swipe that takes its
     // origin from the first move, as UIKit's pans do), then follows every move exactly, follows the finger, so long as the
     // gap stays within a touch's slop.
@@ -340,6 +340,8 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
           if (index >= 1) jump = Math.max(jump, Math.abs(along(axis, carried.getBoundingClientRect()) - caught));
         }
         catcher.up();
+        // A finger lifts and lands in separate tasks: what the page does on the lift runs before the next press.
+        await Promise.resolve();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
         // Caught cleanly, it settles on from where it is: a flick that comes next catches it again where it shows.
         else return { ratio, carrier: carried, findings, settled: false };
