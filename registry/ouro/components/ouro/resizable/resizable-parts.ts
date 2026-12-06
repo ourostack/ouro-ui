@@ -12,12 +12,29 @@ interface Box {
   height: number;
 }
 
-const timing: KeyframeAnimationOptions = { duration: SLIDE_MS, easing: SLIDE_EASE, fill: "forwards" };
+/** A slide's own duration and easing as the app wrote them: a time or `var(--token)`, and an easing or `var(--token)`. */
+export interface SlideTiming {
+  duration?: string | undefined;
+  ease?: string | undefined;
+}
+
+/** A CSS value as written, or the custom property a `var(--name)` reads, taken from the element. */
+function resolved(element: HTMLElement, value: string | undefined): string | undefined {
+  const name = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
+  return (name ? getComputedStyle(element).getPropertyValue(name) : value)?.trim() || undefined;
+}
+
+/** The animation options for one slide: the panel's own timing where it gave one that reads, else the group's own. */
+function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions {
+  const time = resolved(element, own.duration)?.match(/^([\d.]+)(ms|s)$/);
+  const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
+  return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
+}
 // Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The others in the row slide from where they were to where the change left them. */
-function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement): Animation[] {
+function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement, timing: KeyframeAnimationOptions): Animation[] {
   const moved: Animation[] = [];
   for (const sibling of row.children) {
     if (sibling === panel) continue;
@@ -31,7 +48,8 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
 }
 
 /** Slides the panel between its place and past the row's start, with the others; `out` leaves, otherwise returns. Returns the way to stop it. */
-function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, done?: () => void): () => void {
+function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, own: SlideTiming, done?: () => void): () => void {
+  const timing = timingOf(element, own);
   const was = { position: row.style.position, overflow: row.style.overflow };
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.position = "relative";
@@ -41,7 +59,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   // Stryker disable next-line EqualityOperator: a panel centred exactly on the row's middle crosses as much either way.
   const toEnd = box.left + box.width / 2 > row.clientWidth / 2;
   const away = `translateX(${toEnd ? row.clientWidth - box.left : -(box.left + box.width)}px)`;
-  const animations = [...slideOthers(row, lefts, element), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
+  const animations = [...slideOthers(row, lefts, element, timing), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
   const live = { on: true };
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
     // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
@@ -73,7 +91,7 @@ const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => 
  *
  * @internal
  */
-export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean): { leaving: boolean; style: CSSProperties | undefined } {
+export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming): { leaving: boolean; style: CSSProperties | undefined } {
   const [seen, setSeen] = useState(hidden);
   const [leaving, setLeaving] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
@@ -85,18 +103,22 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     setLeaving(hidden && box !== null && !reduced());
   }
 
+  // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
+  const duration = own.duration;
+  const ease = own.ease;
   useLayoutEffect(() => {
     const element = panel.current!;
     const row = element.parentElement!;
     const at = boxRef.current;
     if (!at || reduced()) return;
-    if (leaving) return slide(element, row, at, lefts.current, true, () => {
+    const timing = { duration, ease };
+    if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The slide has ended, so the others are where the hide left them, and a return before the next frame must start from there.
         lefts.current = leftsOf(row);
         setLeaving(false);
       });
-    if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false);
-  }, [hidden, leaving, panel]);
+    if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
+  }, [hidden, leaving, panel, duration, ease]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {
