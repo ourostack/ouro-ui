@@ -15,6 +15,27 @@ export interface MotionOptions {
   frequent?: boolean;
 }
 
+/** A settle shorter than this, in px, is too small to judge; a step this large onto the release is a jump. */
+const SETTLE_MIN_PX = 4;
+/** One frame covering this share of a settle is a jump: Ouro's spring covers at most about 15% in a 60 Hz frame. */
+const SETTLE_JUMP_SHARE = 0.8;
+/** A frame longer than this, in ms, could hold most of a real spring, so a jump in it is unmeasured. */
+const SETTLE_LONG_FRAME_MS = 50;
+
+interface Box { left: number; top: number; right: number; bottom: number }
+interface Settle {
+  /** The box last read. */
+  last: Box;
+  /** Each change of the box: px moved by its furthest edge, the frame's length in ms, and whether it came onto the release. */
+  steps: { px: number; ms: number; release: boolean }[];
+  /** Frames sampled since the watch began. */
+  frames: number;
+  /** Frames in a row the box held still. */
+  still: number;
+  /** Whether a pointer released this element's drag. */
+  released: boolean;
+}
+
 /** Watches browser animations and, when requested, a drag target. */
 export function createMotionProbe(options: MotionOptions) {
   const details: MotionDetail[] = [];
@@ -26,7 +47,7 @@ export function createMotionProbe(options: MotionOptions) {
   let keyboard = false;
   const keyboardTargets = new Set<Element>();
   let keyGeneration = 0;
-  let drag: { pointer: number; start: number; origin: number; distance: number; pending: boolean } | undefined;
+  let drag: { pointer: number; start: number; origin: number; distance: number; pending: boolean; bounded: boolean } | undefined;
   let active = true;
   let frame = 0;
   let sampled = false;
@@ -35,6 +56,10 @@ export function createMotionProbe(options: MotionOptions) {
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (options.frequent) counts.motionFrequent = 0;
   if (reduced) counts.motionReduced = 0;
+  // Under reduced motion a settle lands at once, which is correct, so jumps are not judged.
+  else counts.motionSettleJumps = 0;
+  const settles = new Map<Element, Settle>();
+  let lastFrame = 0;
 
   const name = (el: Element): string => {
     if (el.id) return `${el.tagName.toLowerCase()}#${CSS.escape(el.id)}`;
@@ -60,6 +85,70 @@ export function createMotionProbe(options: MotionOptions) {
     return options.axis === "y" ? box.y : box.x;
   };
   const target = () => options.gesture ? document.querySelector(options.gesture) : null;
+  const box = (element: Element): Box => {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    return { left, top, right, bottom };
+  };
+  const moved = (a: Box, b: Box) => Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom));
+  const watchSettle = (element: Element, released: boolean) => {
+    if (reduced || !active) return;
+    const current = settles.get(element);
+    if (!current) {
+      settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released });
+      return;
+    }
+    // A settle that starts after the release: any change before its first moving frame came onto the release.
+    const now = box(element);
+    const px = moved(current.last, now);
+    if (px >= 0.01) current.steps.push({ px, ms: 0, release: current.released && !current.steps.some((step) => !step.release) });
+    current.last = now;
+  };
+  // "still": it came to rest. "pressed": a new press cut it short, so only a jump onto the release is whole.
+  // "stopped": the watch ended first.
+  const judgeSettle = (element: Element, settle: Settle, end: "still" | "pressed" | "stopped") => {
+    settles.delete(element);
+    const path = settle.steps.reduce((sum, step) => sum + step.px, 0);
+    const onRelease = settle.steps.filter((step) => step.release).reduce((sum, step) => sum + step.px, 0);
+    const notes: string[] = [];
+    if (onRelease >= SETTLE_MIN_PX) notes.push(`jumped ${onRelease.toFixed(1)}px on the release, before any settle frame`);
+    if (end === "still" && path >= SETTLE_MIN_PX) {
+      const largest = settle.steps.reduce((best, step) => step.px > best.px ? step : best, settle.steps[0]!);
+      const frames = settle.steps.filter((step) => step.px >= 0.01).length;
+      if (largest.px / path >= SETTLE_JUMP_SHARE) {
+        if (largest.ms > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance in a ${Math.round(largest.ms)}ms frame, which could hold most of a real spring`;
+        else notes.push(`settled ${path.toFixed(1)}px with ${largest.px.toFixed(1)}px (${Math.round((largest.px / path) * 100)}%) in one ${largest.release ? "step onto the release" : `${Math.round(largest.ms)}ms frame`}, over ${frames} moving step${frames === 1 ? "" : "s"}`);
+      }
+    } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= "a settle was still moving when the watch stopped";
+    if (notes.length) add("motionSettleJumps", element, notes.join("; "));
+  };
+  const sampleSettles = (now: number) => {
+    const ms = lastFrame ? now - lastFrame : 0;
+    lastFrame = now;
+    for (const [element, settle] of settles) {
+      if (!element.isConnected) {
+        settles.delete(element);
+        continue;
+      }
+      const current = box(element);
+      const px = moved(settle.last, current);
+      settle.last = current;
+      // A real settle has not moved by the first frame after the release: an animation or a spring starts there, so
+      // the first frame shows where it starts. A change in that frame came with the release.
+      const release = settle.released && settle.frames === 0;
+      settle.frames++;
+      if (px >= 0.01) {
+        settle.steps.push({ px, ms, release });
+        settle.still = 0;
+      } else settle.still++;
+      // Still: data-ouro-settling gone, then two frames unchanged.
+      if (!element.hasAttribute("data-ouro-settling") && settle.still >= 2) judgeSettle(element, settle, "still");
+    }
+  };
+  const marks = typeof MutationObserver === "function" ? new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.target instanceof Element && record.target.hasAttribute("data-ouro-settling")) watchSettle(record.target, false);
+    }
+  }) : undefined;
   const animations = () => supportsAnimations ? document.getAnimations() : [];
   const easingValue = (value: string): string => {
     const style = document.createElement("div").style;
@@ -168,9 +257,10 @@ export function createMotionProbe(options: MotionOptions) {
       }
     }
   };
-  const tick = () => {
+  const tick = (now: number) => {
     if (!active) return;
     sampled = true;
+    sampleSettles(now);
     scan();
     frame = requestAnimationFrame(tick);
   };
@@ -198,12 +288,17 @@ export function createMotionProbe(options: MotionOptions) {
   };
   const down = (event: PointerEvent) => {
     scan();
+    // A new press interrupts any settle under way: what it showed so far is not a whole settle.
+    for (const [element, settle] of settles) judgeSettle(element, settle, "pressed");
     actionId++;
     pointerClick = true;
     const el = target();
     if (!el || !(event.target instanceof Node) || !el.contains(event.target)) return;
     const before = position(el);
-    drag = { pointer: event.pointerId, start: coordinate(event), origin: before, distance: 0, pending: false };
+    // A separator that starts at its least or most size may resist or stop past it, which the follow check cannot judge.
+    const value = el.getAttribute("aria-valuenow");
+    const bounded = el.getAttribute("role") === "separator" && value !== null && (value === el.getAttribute("aria-valuemin") || value === el.getAttribute("aria-valuemax"));
+    drag = { pointer: event.pointerId, start: coordinate(event), origin: before, distance: 0, pending: false, bounded };
     const running = animations().some((animation) => animation.playState === "running" && (animation.effect as KeyframeEffect | null)?.target === el);
     if (running) requestAnimationFrame(() => {
       if (!active || !el.isConnected) return;
@@ -223,12 +318,24 @@ export function createMotionProbe(options: MotionOptions) {
       if (!active || !el.isConnected) return;
       current.pending = false;
       const distance = current.distance;
-      const moved = position(el) - current.origin;
-      if (Math.abs(moved - distance) >= 1) add("motionGesture", el, `pointer moved ${distance.toFixed(1)}px, element moved ${moved.toFixed(1)}px`);
+      const followed = position(el) - current.origin;
+      if (Math.abs(followed - distance) < 1) return;
+      if (current.bounded) unmeasured.motionGesture ??= "the drag began at a separator's least or most size (aria-valuenow at aria-valuemin or aria-valuemax), where it may resist or stop";
+      else add("motionGesture", el, `pointer moved ${distance.toFixed(1)}px, element moved ${followed.toFixed(1)}px`);
     }));
   };
   const up = (event: PointerEvent) => {
-    if (drag?.pointer === event.pointerId) drag = undefined;
+    if (drag?.pointer !== event.pointerId) return;
+    drag = undefined;
+    // The release: read the box before the page's own handlers run, so a jump onto the release counts.
+    const el = target();
+    if (!el) return;
+    watchSettle(el, true);
+    // A resize edge moves the box it sizes: the element it names, or the one it sits in.
+    if (el.getAttribute("role") === "separator") {
+      const named = (el.getAttribute("aria-controls") ?? "").split(/\s+/).flatMap((id) => document.getElementById(id) ?? []);
+      for (const box of named.length ? named : el.parentElement ? [el.parentElement] : []) watchSettle(box, true);
+    }
   };
   const hover = () => {
     scan();
@@ -251,6 +358,7 @@ export function createMotionProbe(options: MotionOptions) {
   document.addEventListener("click", click, true);
   document.addEventListener("animationstart", scan, true);
   document.addEventListener("transitionrun", scan, true);
+  marks?.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ouro-settling"] });
   if (supportsAnimations) frame = requestAnimationFrame(tick);
   return {
     stop() {
@@ -267,7 +375,9 @@ export function createMotionProbe(options: MotionOptions) {
       document.removeEventListener("click", click, true);
       document.removeEventListener("animationstart", scan, true);
       document.removeEventListener("transitionrun", scan, true);
-      const applicable = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", ...(options.frequent ? ["motionFrequent"] : []), ...(reduced ? ["motionReduced"] : [])];
+      marks?.disconnect();
+      for (const [element, settle] of settles) judgeSettle(element, settle, "stopped");
+      const applicable = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", ...(options.frequent ? ["motionFrequent"] : []), ...(reduced ? ["motionReduced"] : ["motionSettleJumps"])];
       if (!supportsAnimations) for (const key of [...applicable, "motionInterruption"]) unmeasured[key] = "browser animation inspection is unavailable";
       if (!sampled) for (const key of applicable) unmeasured[key] ??= "no animation frame was sampled";
       if (typeof matchMedia !== "function") unmeasured.motionReduced ??= "reduced-motion preference is unavailable";
