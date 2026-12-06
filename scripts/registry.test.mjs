@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { readComponents } from "./components.mts";
 import { axeMinimum } from "../registry/ouro/lib/ouro/testing/axe-version.ts";
-import { buildRegistry, censusAxeVersion, cssToItem, feelProbeScript, itemForFile, rewriteDependencies, testingSetup, toolingMinimum, unreadableOnGitHub } from "./registry.mts";
+import { animationDependencies, buildRegistry, censusAxeVersion, cssToItem, feelProbeScript, itemForFile, rewriteDependencies, testingSetup, toolingMinimum, unreadableOnGitHub } from "./registry.mts";
 import { uncommitted } from "./generated-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree, treeFiles } from "./tree.mjs";
@@ -532,6 +532,15 @@ test("npm dependencies are pinned to the ranges this repository tests", () => {
   }
 });
 
+test("no shipped item depends on an animation or gesture library, scoped or not, and a look-alike name is not one (MC-16)", () => {
+  assert.deepEqual(
+    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.8.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
+    ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0"],
+  );
+  assert.deepEqual(animationDependencies({}), []);
+  for (const entry of registry.items) assert.deepEqual(animationDependencies(entry), [], `${entry.name} depends on an animation library`);
+});
+
 test("Ouro check installs under scripts/ouro/check/, beside the Ouro AX items its imports name, as ouro-images does", () => {
   assert.equal(item("ouro-check").files.find((file) => file.path === "registry/ouro/check/check.ts").target, "~/scripts/ouro/check/check.ts");
   assert.equal(item("ouro-check").files.find((file) => file.path === "registry/ouro/check/check-register.ts").type, "registry:file");
@@ -970,23 +979,33 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
   assert.equal(shipped, feelProbeScript(root));
   assert.deepEqual(item("ouro-feel-probe").files.map((file) => [file.type, file.target]), [["registry:file", "~/scripts/ouro/feel/ouro-feel-probe.js"]]);
   assert.doesNotMatch(shipped, /^\s*(import|export)\b/m, "a plain script, not a module");
+  assert.match(shipped, /function createWatch\(hooks\)/, "the shipped script includes the layout sampler");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    await page.setContent(`<div id="list" style="height:200px;overflow:auto">${'<div class="row" style="height:48px"></div>'.repeat(10)}</div>`);
+    await page.setContent(`<div id="list" style="height:200px;overflow:auto">${'<div class="row" style="height:48px"></div>'.repeat(10)}</div><div role="menu" style="position:fixed;left:-50px;top:0;width:40px;height:40px"></div>`);
     await page.addScriptTag({ content: shipped });
     const result = await page.evaluate(async () => {
       const { ouroFeel } = globalThis;
       ouroFeel.watch({ case: "shipped", scroller: "#list", rows: ".row" });
       await ouroFeel.painted();
-      return { version: ouroFeel.version, result: ouroFeel.stop(true), leaked: "JUMP_PX" in globalThis };
+      const chrome = ouroFeel.stop(true);
+      const layout = ouroFeel.layoutStability();
+      await layout.ready();
+      await ouroFeel.painted();
+      await ouroFeel.painted();
+      return { version: ouroFeel.version, chrome, layout: layout.stop(), leaked: "JUMP_PX" in globalThis };
     });
     assert.equal(result.version, 1);
-    assert.ok(result.result.measures.frames >= 1);
+    assert.ok(result.chrome.measures.frames >= 1);
+    assert.equal(result.chrome.measures.offscreenOverlays, 1);
+    assert.ok(result.chrome.details.some((detail) => detail.measure === "offscreenOverlays"));
     for (const name of ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]) {
-      assert.equal(result.result.measures[name], 0);
+      assert.equal(result.chrome.measures[name], 0);
     }
-    assert.deepEqual(Object.keys(result.result.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
+    assert.ok(result.layout.measures.bootGeometryJumps >= 0);
+    assert.ok(result.layout.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
     assert.equal(result.leaked, false, "the probe's names stay out of the page's");
   } finally {
     await browser.close();

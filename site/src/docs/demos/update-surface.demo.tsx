@@ -11,12 +11,11 @@ export default function UpdateSurfaceDemo(): JSX.Element {
       appName="Tandem"
       current="1.3.0"
       version="1.4.0"
-      presentation="prominent"
+      presentation={state === "installed" ? "inline" : "prominent"}
       whatsNew={{ version: "1.4.0", text: "Faster startup." }}
       onCheck={() => setState("current")}
       onDownload={() => setState("readyToRelaunch")}
       onRelaunch={() => setState("installed")}
-      onDismiss={() => setState("current")}
       className="max-w-md"
     />
   );
