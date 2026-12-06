@@ -429,6 +429,12 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /**
+   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
+   */
+  slideDuration?: string | undefined;
+  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
+  slideEase?: string | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -485,7 +491,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
   const { release } = group;
-  const slide = useSlide(panel, hidden, () => release(index));
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, () => release(index));
   const kept = group.kept[index] === true;
   useEffect(() => {
     if (kept && !slide.leaving) release(index);

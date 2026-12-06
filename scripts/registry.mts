@@ -75,6 +75,24 @@ const appPackages = new Set(["react", "react-dom"]);
 const companions: Record<string, string[]> = { "@storybook/react-vite": ["storybook"] };
 
 /**
+ * Animation and gesture libraries no shipped item may depend on (MC-16 in ouro-ui-core's standard/hx/motion-craft.md): Ouro's
+ * motion is CSS transitions on the theme's tokens, and its gesture settles are lib/ouro/spring.ts and lib/ouro/use-drag.ts, so a
+ * library added to make motion pass is a dependency every app pays for. A scope (`@react-spring/`) covers each package in it.
+ */
+export const animationLibraries = [
+  "motion", "framer-motion", "@motionone/", "gsap", "@gsap/", "react-spring", "@react-spring/", "animejs", "popmotion", "@formkit/auto-animate",
+  "react-transition-group", "react-motion", "velocity-animate", "@use-gesture/", "lottie-web", "lottie-react", "@lottiefiles/", "@rive-app/", "theatre", "@theatre/",
+];
+
+/** The animation or gesture libraries (`animationLibraries`) among an item's dependencies, as the item names them. */
+export function animationDependencies(item: { dependencies?: string[] | undefined }): string[] {
+  return (item.dependencies ?? []).filter((dependency) => {
+    const name = dependency.replace(/(?<=.)@[^@/]*$/, "");
+    return animationLibraries.some((library) => (library.endsWith("/") ? name.startsWith(library) : name === library));
+  });
+}
+
+/**
  * The files an app adds to run the shipped tests and specs, exactly as the ouro-testing
  * docs message prints them. test/install-fixture-tests holds these files verbatim (the registry
  * test checks), so the install test proves the docs work.
@@ -362,7 +380,7 @@ const kits = [
       source: { test: "scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules" },
       verify: { testExists: "scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules" },
     })} It installs scripts/ouro/feel/ouro-feel-probe.js.`,
-    docs: `Ouro Feel's probe is scripts/ouro/feel/ouro-feel-probe.js. Put it first in the page you measure, before the page's own scripts (inject it into your web view, or serve it with data-ouro-feel-bridge), and call window.ouroFeel.watch from your cases. Docs: ${DOCS_URL}/guardrails.md`,
+    docs: `Ouro Feel's probe is scripts/ouro/feel/ouro-feel-probe.js. Put it first in the page you measure, before the page's own scripts (inject it into your web view, or serve it with data-ouro-feel-bridge), and call window.ouroFeel.watch or window.ouroFeel.layoutStability from your cases. Docs: ${DOCS_URL}/guardrails.md`,
   },
 ];
 
@@ -410,7 +428,10 @@ const censusDir = "registry/ouro/census/";
 /** Ouro Feel's probe, built from its source modules by feelProbeScript. */
 const feelDir = "registry/ouro/feel/";
 const FEEL_PROBE = `${feelDir}ouro-feel-probe.js`;
+const FEEL_LAYOUT_SOURCE = "feel/layout-stability.ts";
+const FEEL_TRANSITION_SOURCE = "feel/transition-check.ts";
 const FEEL_SOURCES = [
+  "feel/probe/inspection.ts",
   "feel/probe/chrome/common.ts",
   "feel/probe/chrome/agent-presence.ts",
   "feel/probe/chrome/elevation-mismatch.ts",
@@ -419,6 +440,7 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/pane-edge-mismatch.ts",
   "feel/probe/chrome/text-off-center.ts",
   "feel/probe/chrome/index.ts",
+  "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];
 const sourceRulesDir = "registry/ouro/source-rules/";
@@ -503,7 +525,7 @@ export function itemForFile(path: string): string | null {
     const component = components.find(
       (entry) =>
         entry.folder === folder &&
-        (new RegExp(`^${entry.stem}(-parts|-styles)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
+        (new RegExp(`^${entry.stem}(-parts|-styles|-loader)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
           // A test file of its own, for a case that needs fresh module state: dialog.first-mount.touch.test.tsx.
           new RegExp(`^${entry.stem}\\.[a-z][a-z-]*\\.(test|touch\\.test)\\.tsx$`).test(file)),
     );
@@ -1027,13 +1049,17 @@ export function withLlmsItems(llms: string, registry: Registry): string {
  * in a function of its own so its names stay out of the page's. This script writes it, and --check fails when it differs.
  */
 export function feelProbeScript(root: string): string {
-  const source = FEEL_SOURCES.map((path) => readFileSync(join(root, path), "utf8"))
+  const inspection = ts.transpile(readFileSync(join(root, FEEL_SOURCES[0]!), "utf8"), { module: 1, removeComments: false });
+  const source = FEEL_SOURCES.slice(1).map((path) => readFileSync(join(root, path), "utf8"))
     .join("\n")
     .replace(/^import .*;\s*$/gm, "")
     .replace(/^export\s+/gm, "");
   const outputText = ts.transpile(source, { removeComments: false });
   const body = outputText.replace(/^export \{\};\n?/m, "").trimEnd();
-  return `(() => {\n// Generated by scripts/registry.mts from feel/probe/. Edit those files and run pnpm registry.\n${body}\n})();\n`;
+  const transition = readFileSync(join(root, FEEL_TRANSITION_SOURCE), "utf8").replace(/^export (?=(?:interface|type|const|function)\b)/gm, "");
+  const layout = readFileSync(join(root, FEEL_LAYOUT_SOURCE), "utf8").replace(/^import \{ moves, type Box \} from "\.\/transition-check\.ts";\s*/m, "");
+  const layoutBody = [transition, layout].map((part) => ts.transpile(part, { removeComments: false }).replace(/^export \{\};\n?/m, "").trimEnd()).join("\n");
+  return `(() => {\n// Generated by scripts/registry.mts from feel/probe/ and the layout helpers. Edit those files and run pnpm registry.\n{\n${layoutBody}\n}\n{\nconst inspection = {};\n((exports) => {\n${inspection}\n})(inspection);\nconst { inspect } = inspection;\n${body}\n}\n})();\n`;
 }
 
 /**
@@ -1100,7 +1126,7 @@ function main(argv: string[]): number {
   const llmsText = own ? withLlmsItems(readFileSync(join(root, llmsSource), "utf8"), buildRegistry(root)) : undefined;
   const censusPath = join(root, "registry/ouro/census/census-axe-version.mjs");
   const census = own ? censusAxeVersion(root) : undefined;
-  // Ouro Feel's built probe, which main does not commit either, so no source change can leave a stale copy: it is
+  // Ouro Feel's built probe, which main does not commit either, so no change to its sources can leave a stale copy: it is
   // built on every run, as the files the run reads, unless git tracks it (a release commit's), which --check compares.
   const feelFile = FEEL_PROBE;
   const feelPath = join(root, feelFile);
@@ -1147,7 +1173,7 @@ function main(argv: string[]): number {
       return 1;
     }
     if (feelTracked && feel !== readText(feelPath)) {
-      process.stderr.write(`${feelFile} differs from feel/probe source modules. Run pnpm registry and commit the result.\n`);
+      process.stderr.write(`${feelFile} differs from its feel sources. Run pnpm registry and commit the result.\n`);
       return 1;
     }
     process.stdout.write(own && !outTracked ? "registry.json and site/public/llms.txt are written, and git does not track them.\n" : "registry.json is up to date.\n");

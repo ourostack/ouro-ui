@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -27,9 +28,9 @@ export default defineConfig({
   css: { postcss: { plugins: [squircleCorners(), ...(process.env.OURO_FEEL_FALLBACK === "1" ? [fallback] : [])] } },
   resolve: { alias: { "@": repo } },
   build: {
-    outDir: `${repo}.tmp/feel/page`,
+    outDir: resolve(repo, process.env.OURO_FEEL_WORK ?? ".tmp/feel", "page"),
     emptyOutDir: true,
-    rollupOptions: { input: { index: fileURLToPath(new URL("index.html", import.meta.url)), corners: fileURLToPath(new URL("corners.html", import.meta.url)), settled: fileURLToPath(new URL("settled.html", import.meta.url)), chrome: fileURLToPath(new URL("chrome.html", import.meta.url)) } },
+    rollupOptions: { input: { index: fileURLToPath(new URL("index.html", import.meta.url)), corners: fileURLToPath(new URL("corners.html", import.meta.url)), settled: fileURLToPath(new URL("settled.html", import.meta.url)), stability: fileURLToPath(new URL("stability.html", import.meta.url)), chrome: fileURLToPath(new URL("chrome.html", import.meta.url)), motion: fileURLToPath(new URL("motion.html", import.meta.url)) } },
   },
   logLevel: "warn",
 });

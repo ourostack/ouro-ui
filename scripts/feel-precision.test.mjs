@@ -1,0 +1,673 @@
+/* global window, document, requestAnimationFrame, KeyboardEvent */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath, URL } from "node:url";
+import { test } from "node:test";
+import { chromium, webkit } from "playwright";
+import { feelProbeScript } from "./registry.mts";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const clean = readFileSync(new URL("../feel/fixture/stability-precision-clean.html", import.meta.url), "utf8");
+const prepend = readFileSync(new URL("../feel/fixture/stability-precision-prepend.html", import.meta.url), "utf8");
+
+test("layout precision detects a single-frame prepend drift and resting physical pixels at each device scale", async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const dpr of [1, 2, 1.25]) {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: dpr });
+      await page.setContent(clean);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const stable = await page.evaluate(async () => {
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      });
+      assert.equal(stable.measures.restingOffPixelElements, 0, `clean DPR ${dpr}`);
+      assert.equal(stable.measures.subpixelShifts, 0, `clean DPR ${dpr}`);
+      const scaled = await page.evaluate(async () => {
+        const target = document.getElementById("target");
+        target.style.transformOrigin = "top left";
+        target.style.transform = "translateY(0.25px) scale(1.25)";
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      });
+      assert.equal(scaled.measures.restingOffPixelElements, 1, `scaled element DPR ${dpr}`);
+      assert.deepEqual(scaled.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort(), ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"]);
+
+      await page.setContent(prepend);
+      const result = await page.evaluate(async () => {
+        let advance;
+        const watch = window.ouroFeelLayoutStability({
+          painted: () => new Promise((resolve) => { advance = resolve; }),
+          quietly: (fn) => fn(),
+        });
+        const step = async () => {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          advance();
+          await Promise.resolve();
+          await Promise.resolve();
+        };
+        await step();
+        await watch.ready();
+        await step();
+        const target = document.getElementById("target");
+        const scroller = document.getElementById("scroller");
+        const row = document.createElement("div");
+        row.style.height = "20px";
+        document.getElementById("content").prepend(row);
+        scroller.scrollTop += 20;
+        await step();
+        await step();
+        const before = target.getBoundingClientRect().top;
+        target.style.transform = "translateY(0.109375px)";
+        target.style.width = "102px";
+        await step();
+        const shifted = target.getBoundingClientRect().top;
+        target.style.transform = "";
+        target.style.width = "100px";
+        await step();
+        return { result: watch.stop(), before, shifted };
+      });
+      assert.equal(result.before, 660.5);
+      assert.equal(result.shifted, 660.609375);
+      const shift = result.result.details.find((d) => d.measure === "subpixelShifts" && d.element.includes("#target"));
+      assert.equal(shift?.valuePx, 0.109375, `one-frame drift DPR ${dpr}`);
+      assert.equal(shift.before.y, 660.5);
+      assert.equal(shift.after.y, 660.609375);
+      assert.equal(shift.after.width - shift.before.width, 2, "a larger width change does not hide the vertical drift");
+      const edge = result.result.details.find((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target"));
+      if (dpr === 2) assert.equal(edge, undefined, "a half CSS pixel is a whole physical pixel at DPR 2");
+      else {
+        assert.ok(edge, `resting fractional edge DPR ${dpr}`);
+        assert.equal(edge.devicePixelRatio, dpr);
+        assert.equal(edge.physicalPosition, 660.5 * dpr);
+        assert.deepEqual(result.result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort(), ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"]);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("layout precision suppresses input, real scroll and active animation, then resumes after settling", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    await page.setContent(prepend);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      let advance;
+      const watch = window.ouroFeelLayoutStability({
+        painted: () => new Promise((resolve) => { advance = resolve; }),
+        quietly: (fn) => fn(),
+      });
+      const step = async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        advance();
+        await Promise.resolve();
+        await Promise.resolve();
+      };
+      await step();
+      await watch.ready();
+      const target = document.getElementById("target");
+      document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }));
+      target.style.transform = "translateY(0.25px)";
+      await step();
+      document.getElementById("scroller").scrollTop = 10;
+      await step();
+      const animation = target.animate([{ transform: "translateY(0.25px)" }, { transform: "translateY(0.5px)" }], { duration: 5000, fill: "forwards" });
+      await step();
+      animation.finish();
+      await step();
+      animation.cancel();
+      target.style.transform = "translateY(0.5px)";
+      await step();
+      target.style.transform = "translateY(0.625px)";
+      await step();
+      return watch.stop();
+    });
+    const shifts = result.details.filter((d) => d.measure === "subpixelShifts" && d.element.includes("#target"));
+    assert.equal(shifts.length, 1, JSON.stringify(result));
+    assert.equal(shifts[0].valuePx, 0.125);
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("layout precision excludes transparent and ancestor-transformed edges without excluding visible overrides or target transforms", async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const dpr of [1, 2, 1.25]) {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: dpr });
+      for (const [name, ancestor, target, rootStyle, eligible] of [
+        ["visible", "", "", "", true],
+        ["own opacity zero", "", "opacity:0", "", false],
+        ["ancestor opacity zero", "opacity:0", "opacity:1", "", false],
+        ["partial opacity", "opacity:.5", "", "", true],
+        ["body opacity zero", "", "", "body { opacity:0 }", false],
+        ["html opacity zero", "", "", "html { opacity:0 }", false],
+        ["ancestor translate", "transform:translateY(.25px)", "", "", false],
+        ["ancestor scale", "transform:scale(1.25)", "", "", false],
+        ["ancestor rotation", "transform:rotate(5deg)", "", "", false],
+        ["individual translate", "translate:0 .25px", "", "", false],
+        ["individual rotate", "rotate:5deg", "", "", false],
+        ["individual scale", "scale:1.25", "", "", false],
+        ["ancestor perspective", "perspective:500px", "", "", false],
+        ["identity transform", "transform:translateY(0)", "", "", false],
+        ["body transform", "", "", "body { transform:translateY(.25px) }", false],
+        ["html transform", "", "", "html { transform:translateY(.25px) }", false],
+        ["own transform", "", "transform:translateY(.125px) scale(1.25);transform-origin:top left", "", true],
+        ["inherited visibility", "visibility:hidden", "", "", false],
+        ["visible override", "visibility:hidden", "visibility:visible", "", true],
+      ]) {
+        await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box } ${rootStyle}</style><div style="${ancestor}"><div><div id="target" style="${target}"></div></div></div>`);
+        await page.addScriptTag({ content: feelProbeScript(root) });
+        const result = await page.evaluate(async () => {
+          const watch = window.ouroFeel.layoutStability();
+          await watch.ready();
+          for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+          return watch.stop();
+        });
+        const edges = result.details.filter((detail) => detail.measure === "restingOffPixelElements" && detail.element.includes("#target"));
+        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), eligible ? ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"] : [], `${name}, DPR ${dpr}`);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("layout precision keeps edges eligible when computed transform properties are unsupported", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor"><div id="target"></div></div>');
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    for (const property of ["transform", "translate", "rotate", "scale", "perspective"]) {
+      for (const missing of ["", undefined]) {
+        const result = await page.evaluate(async ({ property, missing }) => {
+          const original = window.getComputedStyle;
+          window.getComputedStyle = (...args) => {
+            const style = original(...args);
+            return new Proxy(style, {
+              get(target, key) {
+                if (key === property) return missing;
+                const value = Reflect.get(target, key, target);
+                return typeof value === "function" ? value.bind(target) : value;
+              },
+            });
+          };
+          const watch = window.ouroFeel.layoutStability();
+          let result;
+          try {
+            await watch.ready();
+            for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+          } finally {
+            result = watch.stop();
+            window.getComputedStyle = original;
+          }
+          return result;
+        }, { property, missing });
+        const edges = result.details.filter((detail) => detail.measure === "restingOffPixelElements" && detail.element.includes("#target"));
+        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"], `${property}: ${String(missing)}`);
+      }
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("layout precision keeps excluded edges in drift comparisons and requires two eligible snapshots before reporting edges", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const ancestor of ["opacity:0", "transform:translateY(.25px)"]) {
+      await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor" style="${ancestor}"><div id="target"></div></div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async () => {
+        const run = async (reveal, settle) => {
+          let advance;
+          const watch = window.ouroFeelLayoutStability({
+            painted: () => new Promise((resolve) => { advance = resolve; }),
+            quietly: (fn) => fn(),
+          });
+          const step = async () => {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            advance();
+            await Promise.resolve();
+            await Promise.resolve();
+          };
+          await step();
+          await watch.ready();
+          const target = document.getElementById("target");
+          if (reveal) {
+            // Removing an identity transform changes eligibility without moving the box.
+            document.getElementById("ancestor").style.cssText = "";
+          } else {
+            target.style.top = "100.375px";
+          }
+          await step();
+          if (settle) await step();
+          return watch.stop();
+        };
+        const drift = await run(false, false);
+        document.getElementById("target").style.top = "100.25px";
+        const ancestor = document.getElementById("ancestor");
+        const hiddenStyle = ancestor.style.opacity === "0" ? "opacity:0" : "transform:translateY(0)";
+        ancestor.style.cssText = hiddenStyle;
+        const firstVisible = await run(true, false);
+        ancestor.style.cssText = hiddenStyle;
+        const settledVisible = await run(true, true);
+        return { drift, firstVisible, settledVisible };
+      });
+      const targetDetails = (result, measure) => result.details.filter((detail) => detail.measure === measure && detail.element.includes("#target"));
+      assert.equal(targetDetails(result.drift, "subpixelShifts")[0]?.valuePx, ancestor === "opacity:0" ? undefined : 0.125, ancestor);
+      assert.deepEqual(targetDetails(result.drift, "restingOffPixelElements"), [], ancestor);
+      assert.deepEqual(targetDetails(result.firstVisible, "restingOffPixelElements"), [], ancestor);
+      assert.deepEqual(targetDetails(result.settledVisible, "restingOffPixelElements").map((detail) => detail.measurement).sort(), ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"], ancestor);
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("layout precision reports unavailable comparisons instead of a clean result", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(clean);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      return watch.stop();
+    });
+    for (const measure of ["restingOffPixelElements", "subpixelShifts"]) {
+      assert.equal(result.measures[measure], undefined);
+      assert.ok(result.unmeasured[measure]);
+    }
+    const newPhase = await page.evaluate(async () => {
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      watch.phase("panel-toggle");
+      return watch.stop();
+    });
+    for (const measure of ["restingOffPixelElements", "subpixelShifts"]) {
+      assert.equal(newPhase.measures[measure], undefined, "a prior phase cannot supply this phase's comparison");
+      assert.ok(newPhase.unmeasured[measure]);
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("resting off-pixel counts only a visible edge off the grid: a border, ring, outline or text line, never a bare box", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
+    const edges = async (target) => {
+      await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.5px; left:10px; width:100px; height:20.25px; box-sizing:border-box; font:16px/20px sans-serif; ${target.style} }</style><div id="target">${target.text ?? ""}</div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async () => {
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      });
+      return result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement);
+    };
+    assert.deepEqual(await edges({ style: "" }), [], "a bare box draws nothing");
+    assert.deepEqual(await edges({ style: "border:1px solid transparent" }), [], "a transparent border draws nothing");
+    assert.deepEqual(await edges({ style: "background:#ccc" }), [], "a fill's edge is not a hairline");
+    assert.deepEqual(await edges({ style: "box-shadow:0 8px 16px #0006" }), [], "a blurred shadow is not a hairline");
+    assert.ok((await edges({ style: "border:1px solid #000" })).includes("top-border-off-physical-pixel"));
+    assert.ok((await edges({ style: "box-shadow:0 0 0 1px #000" })).includes("top-ring-off-physical-pixel"));
+    assert.ok((await edges({ style: "outline:2px solid #00f" })).includes("top-outline-off-physical-pixel"));
+    assert.ok((await edges({ style: "", text: "Hello" })).some((m) => m.startsWith("text-baseline")), "a line of text");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("subpixel shifts count only visible content, and a panel toggle skips the panel's own subtree", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    await page.setContent(`<style>body { margin:0 } #ink, #ghost, #panel, #other { position:absolute; left:0; width:50px; height:20px } #ink { top:10px; background:#000 } #ghost { top:40px } #panel { top:70px; background:#ccc } #other { top:200px; background:#ccc }</style><div id="ink"></div><div id="ghost"></div><div id="panel"><div id="inner" style="position:absolute;top:0;width:10px;height:10px;background:#000"></div></div><div id="other"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      await step();
+      document.getElementById("ink").style.top = "10.25px";
+      document.getElementById("ghost").style.top = "40.25px";
+      await step();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.height = "60px";
+      document.getElementById("inner").style.top = "20px";
+      document.getElementById("other").style.top = "260px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const named = (measure) => result.details.filter((d) => d.measure === measure).map((d) => d.element);
+    assert.ok(named("subpixelShifts").some((e) => e.includes("#ink")));
+    assert.ok(!named("subpixelShifts").some((e) => e.includes("#ghost")), "content with nothing painted cannot visibly shift");
+    const jumps = named("panelToggleGeometryJumps");
+    assert.ok(jumps.some((e) => e.includes("#other")), "a sibling outside the panel moved");
+    assert.ok(!jumps.some((e) => e.includes("#panel") || e.includes("#inner")), "the panel's own change is its intended transition");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("subpixel shifts excuse the frame after an animation reports finished for its own subtree only", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    await page.setContent(`<style>body { margin:0 } #fin { position:absolute; top:0; left:0; width:100px; height:60px } .ink { position:absolute; left:0; width:20px; height:20px; background:#000 } #inside { top:10px } #outside { top:300px }</style><div id="fin"><div class="ink" id="inside"></div></div><div class="ink" id="outside"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      await frame();
+      await frame();
+      watch.phase("panel-toggle", document.getElementById("fin"));
+      const animation = document.getElementById("fin").animate([{ left: "0px" }, { left: "20px" }], { duration: 120, fill: "forwards" });
+      while (animation.playState !== "finished") await frame();
+      await frame();
+      document.getElementById("inside").style.top = "10.25px";
+      document.getElementById("outside").style.top = "300.25px";
+      for (let i = 0; i < 6; i += 1) await frame();
+      return watch.stop();
+    });
+        const shifted = result.details.filter((d) => d.measure === "subpixelShifts").map((d) => d.element);
+    assert.ok(shifted.some((e) => e.includes("#outside")), "an element outside the animation's subtree still counts");
+    assert.ok(!shifted.some((e) => e.includes("#inside")), "the animation's own subtree settles");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a panel's wrappers and followers reflow with it without being panel-toggle jumps, while a sibling that moves sideways still is", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #wrap { width:300px; background:#eee } #panel { height:50px; background:#ccc } #after { height:20px; background:#999 } #side { position:absolute; top:300px; left:400px; width:50px; height:20px; background:#ccc }</style><div id="wrap"><div id="panel"></div><div id="after"></div></div><div id="side"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.height = "116px";
+      await step();
+      await step();
+      document.getElementById("side").style.left = "440px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(!jumps.some((e) => e.includes("#wrap") || e.includes("#after") || e.includes("#panel")), "the panel's own reflow is not a jump");
+    assert.ok(jumps.some((e) => e.includes("#side")), "an unrelated sideways move still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a panel's wrapper counts as a jump when it shifts sideways as well as growing", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #wrap { position:relative; left:0; width:300px; background:#eee } #panel { height:50px; background:#ccc }</style><div id="wrap"><div id="panel"></div></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.height = "116px";
+      document.getElementById("wrap").style.left = "30px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(jumps.some((e) => e.includes("#wrap")), "a wrapper that also shifts is a jump");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a scroll moves content without being a panel-toggle jump, while a real reflow in the same phase still is", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #scroller { height:100px; width:200px; overflow:auto } #tall { height:1000px; background:#ccc } #other { position:absolute; top:300px; left:300px; width:50px; height:20px; background:#ccc }</style><div id="scroller"><div id="tall"></div></div><div id="other"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle");
+      await step();
+      document.getElementById("scroller").scrollTop = 300;
+      await step();
+      await step();
+      document.getElementById("other").style.top = "340px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(!jumps.some((e) => e.includes("#tall")), "scrolled content is not a jump");
+    assert.ok(jumps.some((e) => e.includes("#other")), "a reflow still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+// A field like Composer's: the frame draws the ring for the text inside it (an outline from the keyboard, or after a press
+// the field cue, its border in the ring colour), and its expand clip runs from the top. #ring is the layer that can draw
+// the frame's edge along the clip, outside it.
+const focusField = `<style>
+  body { margin:0 }
+  #root { position:relative; margin:40px; width:300px }
+  #frame { position:relative; box-sizing:border-box; height:120px; border:1px solid rgb(128, 128, 128); border-radius:12px; outline-offset:2px }
+  #frame.keyboard { outline:2px solid rgb(0, 0, 255) }
+  #frame.ouro-field-cue[data-ouro-pressed-within] { border-color:rgb(0, 0, 255) }
+  textarea { display:block; width:100%; height:100%; margin:0; border:0; outline:0; box-sizing:border-box; resize:none }
+  #ring { position:absolute; left:0; right:0; bottom:0; box-sizing:border-box; display:none; pointer-events:none; border-radius:12px }
+</style><div id="root" data-ouro="composer"><div id="frame" class="ouro-field-cue" data-ouro-part="frame"><textarea></textarea></div><span id="ring"></span></div>`;
+
+async function focusWatch(page, script, arg) {
+  await page.addScriptTag({ content: feelProbeScript(root) });
+  return page.evaluate(async ({ script, arg }) => {
+    const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const watch = window.ouroFeel.layoutStability();
+    await watch.ready();
+    await new Function("step", "arg", `return (async () => { ${script} })()`)(step, arg);
+    return watch.stop();
+  }, { script, arg });
+}
+
+const moveClip = `
+  const frame = document.getElementById("frame");
+  const ring = document.getElementById("ring");
+  document.querySelector("textarea").focus();
+  if (arg.mode === "keyboard") frame.classList.add("keyboard");
+  else frame.setAttribute("data-ouro-pressed-within", "");
+  await step();
+  for (const inset of [40, 30, 20, 10, 0]) {
+    frame.style.clipPath = arg.shape === "polygon"
+      ? "polygon(-4px calc(100% + 4px), -4px " + inset + "px, calc(100% + 4px) " + inset + "px, calc(100% + 4px) calc(100% + 4px))"
+      : "inset(" + inset + "px -4px -4px -4px round 16px)";
+    if (arg.ring) {
+      const style = getComputedStyle(frame);
+      ring.style.display = "block";
+      ring.style.height = (120 - inset) + "px";
+      ring.style.border = style.borderTopWidth + " " + style.borderTopStyle + " " + style.borderTopColor;
+      ring.style.outline = style.outlineWidth + " " + style.outlineStyle + " " + style.outlineColor;
+      ring.style.outlineOffset = style.outlineOffset;
+    }
+    await step();
+  }
+  frame.style.clipPath = "";
+  ring.style.display = "none";
+  await step();
+  await step();
+`;
+
+test("focus ring drops: a clip that cuts the focused field's ring or field cue is a finding, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [mode, shape, measurement, valuePx] of [
+        ["keyboard", "inset", "outline-cut-top", 44],
+        ["cue", "inset", "field-cue-cut-top", 40],
+        ["keyboard", "polygon", "outline-cut-top", 44],
+        ["cue", "polygon", "field-cue-cut-top", 40],
+      ]) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip, { mode, shape, ring: false });
+        const label = `${engine.name()} ${mode} ${shape}`;
+        assert.equal(result.measures.focusRingDrops, 1, label);
+        const [detail] = result.details.filter((d) => d.measure === "focusRingDrops");
+        assert.match(detail.element, /div#frame:0$/, label);
+        assert.equal(detail.measurement, measurement, label);
+        assert.equal(detail.valuePx, valuePx, label);
+        assert.equal(detail.after.y - detail.before.y, valuePx, `${label}: the clip's top is that far into the ring`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: a ring drawn along the clip's edge, outside it, keeps the indicator whole, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [mode, shape] of [["keyboard", "inset"], ["cue", "inset"], ["keyboard", "polygon"], ["cue", "polygon"]]) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip, { mode, shape, ring: true });
+        const label = `${engine.name()} ${mode} ${shape}`;
+        assert.equal(result.unmeasured?.focusRingDrops, undefined, label);
+        assert.equal(result.measures.focusRingDrops, 0, label);
+      }
+      // A ring in another colour, or one that stops short of the clip's edge, draws nothing in the cut's place.
+      for (const change of ['ring.style.outlineColor = "rgb(255, 0, 0)"', 'ring.style.height = (100 - inset) + "px"']) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip.replace("await step();\n  }", `${change};\n    await step();\n  }`), { mode: "keyboard", shape: "inset", ring: true });
+        assert.equal(result.measures.focusRingDrops, 1, `${engine.name()} ${change}`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: an ancestor's overflow cuts a ring past its padding box, unless the ring sits inside or escapes it by position", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      const ring = (layout) => `<style>body { margin:0 } .box { width:200px; height:60px; margin:40px; border:3px solid #ccc } button { display:block; margin:0; width:100px; height:30px; border:0; outline:2px solid rgb(0, 0, 255); outline-offset:2px }</style>${layout}`;
+      const focus = 'document.getElementById("target").focus(); await step(); await step(); await step();';
+      for (const [layout, expected, label] of [
+        [`<div class="box" style="overflow:hidden"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "flush in a clipped box"],
+        [`<div class="box" style="overflow:auto"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "flush in a scroller"],
+        [`<div class="box" style="overflow-x:auto; overflow-y:visible"><button id="target" style="margin-left:4px">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "a scroller on one axis clips the other too"],
+        [`<div class="box" style="contain:paint"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "contained paint"],
+        [`<div class="box" style="clip-path:inset(10px 0 0 0)"><div style="padding:8px"><button id="target" style="margin-top:20px">A</button></div></div>`, undefined, "an ancestor's clip that stops above the ring"],
+        [`<div class="box" style="clip-path:inset(30px 0 0 0)"><div style="padding:8px"><button id="target" style="margin-top:20px">A</button></div></div>`, { measurement: "outline-cut-top", valuePx: 3 }, "an ancestor's clip through the ring"],
+        [`<div class="box" style="overflow:hidden; padding:4px"><button id="target">A</button></div>`, undefined, "inside the padding box"],
+        [`<div class="box" style="overflow:hidden"><button id="target" style="outline-offset:-4px">A</button></div>`, undefined, "an inset ring"],
+        [`<div class="box" style="overflow:hidden"><button id="target" style="position:absolute; top:100px; left:100px">A</button></div>`, undefined, "positioned out of a box that is not its containing block"],
+        [`<div class="box" style="overflow:hidden; position:relative"><button id="target" style="position:absolute; top:-10px; left:10px">A</button></div>`, { measurement: "outline-cut-top", valuePx: 14 }, "positioned in its containing block"],
+        [`<div class="box" style="overflow:hidden; position:relative"><button id="target" style="position:fixed; top:-10px; left:10px">A</button></div>`, undefined, "fixed, out of every box"],
+      ]) {
+        await page.setContent(ring(layout));
+        const result = await focusWatch(page, focus);
+        const found = result.details.filter((d) => d.measure === "focusRingDrops");
+        const name = `${engine.name()} ${label}`;
+        assert.equal(result.measures.focusRingDrops, expected ? 1 : 0, name);
+        if (expected) {
+          assert.equal(found[0].measurement, expected.measurement, name);
+          assert.equal(Math.round(found[0].valuePx * 100) / 100, expected.valuePx, name);
+          assert.match(found[0].element, /button#target:0$/, name);
+        }
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: a ring that vanishes while focus stays is a drop, unless a press took it away, and focus with no ring is unmeasured", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      const buttons = `<style>body { margin:0 } button { margin:40px; outline:none } .ring { outline:2px solid rgb(0, 0, 255) } #thumb { position:relative; display:inline-block; width:20px; height:20px; outline:2px solid rgb(0, 0, 255) } #thumb input { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); outline:auto }</style>
+        <button id="dropped" class="ring">Dropped</button><button id="pressed" class="ring">Pressed</button><button id="bare">Bare</button><span id="thumb"><input type="range"></span>`;
+      await page.setContent(buttons);
+      const result = await focusWatch(page, `
+        for (const id of ["dropped", "pressed"]) {
+          const button = document.getElementById(id);
+          button.focus();
+          await step();
+          if (id === "pressed") button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+          button.classList.remove("ring");
+          await step();
+          await step();
+        }
+        document.querySelector("#thumb input").focus();
+        await step();
+        await step();
+      `);
+      const found = result.details.filter((d) => d.measure === "focusRingDrops");
+      assert.equal(result.measures.focusRingDrops, 1, engine.name());
+      assert.match(found[0].element, /button#dropped:0$/, engine.name());
+      assert.equal(found[0].measurement, "outline-dropped", engine.name());
+      assert.equal(found[0].valuePx, 2, engine.name());
+      // A visually hidden input is not the ring: the thumb around it draws it, whole.
+      assert.ok(!found.some((d) => d.element.includes("input")), engine.name());
+
+      await page.setContent(buttons);
+      const unmeasured = await focusWatch(page, 'document.getElementById("bare").focus(); await step(); await step();');
+      assert.equal(unmeasured.measures.focusRingDrops, undefined, engine.name());
+      assert.match(unmeasured.unmeasured.focusRingDrops, /focus indicator/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
