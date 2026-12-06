@@ -217,6 +217,7 @@
   --ouro-duration-draw: 240ms; /* a stroke drawn along its path: the checkbox tick, a checklist strike */
   --ouro-duration-slow: 300ms; /* dialogs, backdrops */
   --ouro-duration-sheet: 500ms; /* sheets only */
+  --ouro-duration-reading: 1000ms; /* a mark that fades while the eye finds it: a message's arrival tint */
   --ouro-duration-column: 200ms; /* a column sliding in from an edge: a left or right sheet, a pane, a drawer */
   --ouro-ease-column: cubic-bezier(0.25, 1, 0.5, 1); /* under half the travel in the first 60 Hz frame of 200 ms */
   /* A dialog's enter and exit, popup and backdrop (also Command and Lightbox): an app sets these on :root. */
@@ -391,6 +392,38 @@
   @media (width >= 200rem) {
     html {
       font-size: 125%;
+    }
+  }
+}
+
+/* A message's arrival mark: the message an app brings the reader to (a jump, a search, an opened item) takes data-arrived="on", then data-arrived="off" or no mark. Only its bubble is tinted, the brand's tint or the warning's when it @mentions the reader, then fades. The tint alone, never an outline or edge: a mark that fades is still no ring. It is a layer over the bubble, so its colour changes and nothing moves. A message with no bubble (pictures or files alone) tints its body instead. */
+@layer base {
+  [data-arrived] {
+    --arrived-tint: color-mix(in oklab, var(--primary) 14%, transparent);
+  }
+  [data-arrived]:has([data-mention][data-self="true"]) {
+    --arrived-tint: color-mix(in oklab, var(--warning) 20%, transparent);
+  }
+  [data-arrived] [data-ouro-arrival-target] {
+    position: relative;
+  }
+  [data-arrived] [data-ouro-arrival-target]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    pointer-events: none;
+    background-color: transparent;
+    transition: background-color var(--ouro-duration-reading) var(--ouro-ease-out);
+  }
+  [data-arrived="on"] [data-ouro-arrival-target]::after {
+    background-color: var(--arrived-tint);
+    transition: none;
+  }
+  @media (forced-colors: active) {
+    [data-arrived="on"] [data-ouro-arrival-target]::after {
+      background-color: Mark;
     }
   }
 }
