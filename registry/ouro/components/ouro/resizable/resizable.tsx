@@ -33,7 +33,6 @@ import {
   gripClass,
   groupClass,
   handleClass,
-  hitAreaClass,
   initialSizes,
   KEY_STEP,
   limits,
@@ -712,7 +711,6 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
       ref={hold}
     >
       <TouchTarget />
-      <span aria-hidden="true" className={hitAreaClass[orientation]} />
       <span aria-hidden="true" data-ouro-resizable-grip="" className={gripClass[orientation]} />
     </div>
   );
