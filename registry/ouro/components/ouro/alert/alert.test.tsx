@@ -156,6 +156,24 @@ describe("Alert", () => {
     expect(narrowDescription.left).toBeCloseTo(narrowTitle.left, 0);
   });
 
+  it("is a compact band only with both a description and an action, centring its icon from the sm breakpoint", async () => {
+    const action = <Button size="sm">Sign in</Button>;
+    const cases = [
+      { node: <Alert title="T" description="D" action={action} />, compact: true },
+      { node: <Alert title="T" description="D" />, compact: false },
+      { node: <Alert title="T" action={action} />, compact: false },
+    ];
+    for (const { node, compact } of cases) {
+      const shown = await render(node);
+      const icon = shown.alert.querySelector("[data-ouro-alert-icon]")!;
+      expect(shown.alert.classList.contains("sm:items-center")).toBe(compact);
+      expect(shown.alert.classList.contains("sm:py-2")).toBe(compact);
+      expect(shown.alert.classList.contains("p-4")).toBe(!compact);
+      expect(icon.classList.contains("sm:mt-0")).toBe(compact);
+      expect(icon.classList.contains("mt-0.5")).toBe(true);
+    }
+  });
+
   it("puts an action beside a title with no description where they fit, and under it where they don't", async () => {
     const band = (width: string) => (
       <div style={{ width }}>
