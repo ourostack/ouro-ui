@@ -13,6 +13,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
 import { settled as settledBox } from "@/registry/ouro/lib/ouro/testing/settled";
 import { pressAndLetGo, pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 /** The colour behind an element: the nearest background around it that is not transparent. */
 function behind(element: Element): string {
@@ -144,6 +145,31 @@ afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
   mounted = [];
+});
+
+// First in this file's fresh page, before any focus key or pointer press.
+it("keeps an Enter-opened listbox highlighted before a focus key and rings the next control on the first Tab", async () => {
+  expect(document.documentElement.hasAttribute("data-ouro-input-seen")).toBe(false);
+  const { trigger, host } = await render(<><Select label="Course" options={courses} /><Button>Next</Button></>);
+  trigger.focus();
+  await userEvent.keyboard("{Enter}");
+  const starter = option("Starter");
+  await expect.element(starter).toHaveAttribute("data-highlighted");
+  await expect.poll(() => document.activeElement).toBe(starter.element());
+  expect(starter.element().hasAttribute("data-ouro-pressed-focus")).toBe(false);
+  expect(getComputedStyle(starter.element()).outlineStyle).toBe("none");
+  expect(getComputedStyle(starter.element()).backgroundColor).not.toBe(behind(starter.element()));
+  await userEvent.keyboard("{ArrowDown}");
+  const main = option("Main");
+  await expect.element(main).toHaveAttribute("data-highlighted");
+  await expect.poll(() => document.activeElement).toBe(main.element());
+  expect(main.element().hasAttribute("data-ouro-pressed-focus")).toBe(false);
+  expect(getComputedStyle(main.element()).backgroundColor).not.toBe(behind(main.element()));
+  await pressTab();
+  const next = host.querySelector<HTMLElement>('[data-ouro="button"]')!;
+  expect(document.activeElement).toBe(next);
+  expect(getComputedStyle(next).outlineStyle).toBe("solid");
+  expect(getComputedStyle(next).outlineWidth).toBe("2px");
 });
 
 describe("Select", () => {
