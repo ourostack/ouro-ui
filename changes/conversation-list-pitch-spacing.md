@@ -1,0 +1,1 @@
+- Fixed: a ConversationList row's `lines` pitch is in spacing steps, so an app with a tighter `--spacing` (a compact density) gets shorter rows instead of rows held at 56 and 76 px.
