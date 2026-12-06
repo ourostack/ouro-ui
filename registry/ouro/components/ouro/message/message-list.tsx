@@ -1508,6 +1508,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Stryker disable next-line ArrowFunction: a snapshot of undefined reads as false, as the client's does.
   const hydrating = useSyncExternalStore(noChange, () => false, () => true);
   const firstView = hydrating ? FIRST_VIEW : Math.min(lastView ?? Infinity, window.innerHeight);
+  // The keys of the rows drawn as of the last commit.
+  const lastDrawn = useRef<ReadonlySet<string>>(new Set());
   let draws: (index: number) => boolean = () => true;
   if (windowed) {
     const last = keys.length - 1;
@@ -1533,7 +1535,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // drew whole until now, draws, to begin with, no more than the WINDOW_ABOVE children it drew whole, from the first of them:
       // the rest, and what came with the page, is space. The window then finds itself from where those children are, before the
       // browser draws, so the view stays where it is, though code moved it before the browser reported the scroll.
-      const from = indexes.get(String(edge.drawn))!;
+      // A drawn first child that moved elsewhere (to the end, as a reply does) no longer starts what was drawn: the first child
+      // that was drawn does, so the rows the reader has stay mounted instead of all going and coming back as new ones.
+      const drawnBefore = keys.findIndex((key) => lastDrawn.current.has(key));
+      const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? Infinity : drawnBefore);
       range = [from, Math.min(last, from + WINDOW_ABOVE)];
     } else {
       const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
@@ -1560,6 +1565,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The slots, with space kept for each run of children not drawn: their heights and the gaps between them, less the gap the
   // list puts before the space itself.
   const slots: ReactNode[] = [];
+  const drawnNow = new Set<string>();
   let run: number | null = null;
   const space = (end: number) => {
     let height = 0;
@@ -1617,6 +1623,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             {child}
           </MessageListItemContext.Provider>
         );
+    drawnNow.add(key);
     slots.push(
       <div key={key} {...{ [SLOT]: key }} className="contents">
         {divider}
@@ -1630,6 +1637,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const viewRef = useRef(view);
   useLayoutEffect(() => {
     viewRef.current = view;
+    lastDrawn.current = drawnNow;
   });
   // The keys of the newest few children: when they or the first child's change, the list looks again for a switch.
   const recent = all.slice(-RECENT).map(keyOf);
