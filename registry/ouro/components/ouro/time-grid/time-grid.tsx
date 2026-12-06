@@ -447,7 +447,7 @@ const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid bor
 
 /** A length in minutes as a share of the grid's hour height. */
 // Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
-const minutesTall = (minutes: number, rounding: "down" | "up" = "down") => `round(${rounding}, calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
+const minutesTall = (minutes: number, rounding: "down" | "up" | "none" = "down") => rounding === "none" ? `calc(var(--ouro-time-grid-hour) * ${minutes / 60})` : `round(${rounding}, calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
 // The height runs between two rounded edges, so events that meet stay flush and an end lands on its hour line.
 const eventHeight = (top: number, bottom: number) => {
@@ -1358,7 +1358,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             </>
           ) : null}
         </div>
-        <div data-ouro-time-grid-body="" className="relative grid" style={{ gridTemplateColumns: columns, height: minutesTall(dayLength) }}>
+        <div data-ouro-time-grid-body="" className="relative grid" style={{ gridTemplateColumns: columns, height: minutesTall(dayLength, "none") }}>
           {onSlotSelect && days.length > 0 ? (
             <div
               role="grid"
