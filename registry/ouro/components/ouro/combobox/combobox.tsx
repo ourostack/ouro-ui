@@ -24,6 +24,7 @@ import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import {
   chipClass,
   chipRemoveClass,
@@ -773,7 +774,7 @@ function ListBody({
         )}
       </BaseCombobox.Status>
       <BaseCombobox.Empty className={emptyClass}>{!loading && showEmpty && (empty ?? emptyLabel)}</BaseCombobox.Empty>
-      <BaseCombobox.List className={className}>{renderItem}</BaseCombobox.List>
+      <BaseCombobox.List ref={scrollThumbsRef} className={className}>{renderItem}</BaseCombobox.List>
     </>
   );
 }

@@ -169,3 +169,14 @@ it("leaves the element alone when disabled (the app set its own tabIndex)", asyn
   const { host } = await render(<Scroller lines={10} enabled={false} />);
   expect(scroller(host).hasAttribute("tabindex")).toBe(false);
 });
+
+it.each([true, false])("draws Ouro's scroll thumb beside the container while it overflows, with or without the tab stop (%s)", async (enabled) => {
+  const { host, rerender } = await render(<Scroller lines={1} enabled={enabled} />);
+  await frames();
+  const thumb = () => host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]');
+  expect(thumb()!.hidden).toBe(true);
+  await rerender(<Scroller lines={10} enabled={enabled} />);
+  await expect.poll(() => thumb()!.hidden).toBe(false);
+  await rerender(<p>Gone</p>);
+  expect(thumb()).toBeNull();
+});
