@@ -261,14 +261,15 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
  * A finger on the middle of the sheet, as Base UI hears one: its touch events, which follow the pointer events. Its moves come
  * a frame apart and it lifts at once, so how fast it moved when it lifted does not hang on how busy the machine is.
  */
-function fingerOn(sheet: HTMLElement) {
+function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") {
   const box = sheet.getBoundingClientRect();
   const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
   const target = document.elementFromPoint(x, y)!;
   let at = 0;
   const fire = (type: "down" | "move" | "up") => {
     const point = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y + at };
-    target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType: "touch", isPrimary: true, buttons: type === "up" ? 0 : 1 }));
+    target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType, isPrimary: true, button: type === "move" ? -1 : 0, buttons: type === "up" ? 0 : 1 }));
+    if (pointerType === "mouse") return;
     const touch = new Touch({ identifier: 9, target, clientX: x, clientY: y + at });
     const held = type === "up" ? [] : [touch];
     target.dispatchEvent(new TouchEvent({ down: "touchstart", move: "touchmove", up: "touchend" }[type], { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
@@ -753,6 +754,33 @@ describe("dragging (Chromium)", () => {
     await nextFrame();
     expect(popup()).toBe(sheet);
     // A frame after the lift it is still going down, rather than turning back at once.
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("keeps going the way a mouse flicked it", async () => {
+    const sheet = await openUncontrolled();
+    const mouse = fingerOn(sheet, "mouse");
+    await mouse.drag(24, 3);
+    const letGo = sheet.getBoundingClientRect().top;
+    mouse.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("keeps the speed of the finger's last moves, not of the whole drag, when it held still first", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    await finger.drag(8, 1);
+    // Held still a while, then flicked: over the whole drag the speed is a crawl.
+    await new Promise((done) => setTimeout(done, 400));
+    for (const dy of [16, 24, 32]) await finger.to(dy);
+    const letGo = sheet.getBoundingClientRect().top;
+    finger.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
     expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
     await expect.poll(() => isIdentity(sheet)).toBe(true);
   });

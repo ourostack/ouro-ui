@@ -349,7 +349,6 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
     (viewport) => {
       const horizontal = side === "left" || side === "right";
       const sheet = () => viewport.querySelector<HTMLElement>('[data-ouro="sheet"]');
-      const settles = (popup: HTMLElement) => popup.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform");
       // Whether the press may still need measuring: it is inside the viewport, Base UI has not begun a drag, and the sheet is moving.
       let watching = false;
       /** How far the sheet shows from where it rests. */
@@ -380,9 +379,10 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         if (event.type === "pointerdown") {
           const inside = viewport.contains(event.target as Node);
           dragged = inside ? sheet() : null;
+          // Stryker disable next-line ArrayDeclaration: an earlier press's moves are more than 100 ms before this one's, which the speed leaves out.
           samples = [];
           watching = inside && measure();
-          held = watching && dragged ? settles(dragged).filter((animation) => animation.playState === "running") : [];
+          held = watching && dragged ? dragged.getAnimations().filter((animation) => animation.playState === "running") : [];
           for (const animation of held) animation.pause();
         } else if (!lift) {
           if (watching) watching = measure();
@@ -396,6 +396,7 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         if (!lift) return void samples.push({ t: event.timeStamp, at: horizontal ? event.clientX : event.clientY });
         dragged = null;
         const last = samples.at(-1);
+        // Stryker disable next-line EqualityOperator: a move exactly 100 ms before the last changes the speed by a hair either way.
         const first = samples.find((each) => last!.t - each.t <= 100);
         // A tap leaves nothing to settle, and a finger that stood still before it lifted lets go of a sheet at rest.
         if (!last || last.t <= first!.t || event.timeStamp - last.t > 100 || !popup.hasAttribute("data-swiping")) return;
@@ -408,9 +409,8 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         const ended = new MutationObserver(() => {
           ended.disconnect();
           if (popup.hasAttribute("data-ending-style")) return;
-          // Starts the settle, if the release has not read the layout yet, so it takes this timing. Reduced motion has no settle.
-          popup.getBoundingClientRect();
-          for (const animation of settles(popup)) animation.effect?.updateTiming(settle);
+          // Base UI has started the settle on its own timing by now; reduced motion has none.
+          for (const animation of popup.getAnimations()) animation.effect!.updateTiming(settle);
         });
         ended.observe(popup, { attributes: true, attributeFilter: ["data-swiping"] });
       };
