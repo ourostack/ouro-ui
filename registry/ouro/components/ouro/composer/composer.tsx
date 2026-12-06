@@ -443,14 +443,14 @@ const frameClass =
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
-// The resize edge sits over the frame's top border: 8px tall, 4px above it. Its line shows on a mouse's hover, on keyboard focus and
-// while it is dragged, by opacity and colour only; the height itself never animates.
+// The resize edge sits over the frame's top border: 8px tall, 4px above it. Its resting line
+// stays visible; the highlight fades in on a mouse's hover or a drag. Keyboard focus has its own outline.
 const resizeEdgeClass =
   "group/edge absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none items-center rounded-ouro-sm outline-ring " +
   "focus-visible:outline-2 focus-visible:outline-solid";
 const resizeLineClass =
   "pointer-events-none block h-0.5 w-full rounded-ouro-sm bg-ring opacity-0 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
-  "pointer-fine:group-hover/edge:opacity-60 group-data-[ouro-edge]/edge:opacity-100";
+  "absolute inset-x-0 pointer-fine:group-hover/edge:opacity-60 group-data-[dragging]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
 // reduced motion it only fades in.
@@ -489,6 +489,7 @@ function ComposerEdge({ label, read, onResize }: { label: string; read: () => Re
   return (
     <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
       <TouchTarget />
+      <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
       <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
     </div>
   );

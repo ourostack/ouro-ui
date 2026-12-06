@@ -1,0 +1,332 @@
+/** A finding with a structural selector, without text or attribute values. */
+export interface InspectionDetail {
+  measure: string;
+  index: number;
+  selector: string;
+  rect: { x: number; y: number; width: number; height: number };
+  value: number;
+}
+
+/** An on-demand inspection. `primary` is meaningful only in the same document. */
+export interface FeelInspection {
+  measures: Record<string, number>;
+  unmeasured: Record<string, string>;
+  details: InspectionDetail[];
+  primary: number[];
+  /** Structural locations of the primary controls in the same order as `primary`. */
+  primaryDetails: InspectionDetail[];
+  /** Opaque identity for the document that produced the snapshot. */
+  document: string;
+}
+
+export interface InspectionOptions {
+  /** Pass the returned inspection object directly; separator baselines are kept privately by the probe. */
+  previous?: FeelInspection;
+  /** The caller has just completed a drag of a separator. */
+  dragged?: boolean;
+  /** Pointer position after the drag, in viewport CSS pixels. */
+  pointer?: { x: number; y: number };
+}
+
+const primaryIds = new WeakMap<Element, number>();
+let nextPrimaryId = 1;
+const documentId = `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+const separatorSnapshots = new WeakMap<FeelInspection, Map<Element, { paint: string; hovered: boolean }>>();
+const paintProperties = [
+  "color", "background-color", "background-image", "border-top-color", "border-right-color",
+  "border-bottom-color", "border-left-color", "border-top-style", "border-right-style",
+  "border-bottom-style", "border-left-style", "border-top-width", "border-right-width",
+  "border-bottom-width", "border-left-width", "box-shadow", "outline-color", "outline-style",
+  "outline-width", "text-decoration-color", "text-decoration-line", "opacity", "filter", "transform",
+];
+
+function selector(element: Element): string {
+  const parts: string[] = [];
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    let position = 1;
+    for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+      if (sibling.localName === node.localName) position++;
+    }
+    parts.push(`${node.localName}:nth-of-type(${position})`);
+  }
+  return parts.reverse().join(" > ");
+}
+
+function box(element: Element): InspectionDetail["rect"] {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+}
+
+function fullyClips(rect: DOMRect, style: CSSStyleDeclaration): boolean {
+  const inset = /^inset\(([^)]*)\)/.exec(style.clipPath)?.[1];
+  if (inset) {
+    const values = inset.split(/\s+/).slice(0, 4);
+    if (values.every((value) => /^\d+(?:\.\d+)?(?:%|px)?$/.test(value))) {
+      const [topValue = "0", rightValue = topValue, bottomValue = topValue, leftValue = rightValue] = values;
+      const resolve = (value: string, length: number) => value.endsWith("%") ? Number.parseFloat(value) * length / 100 : Number.parseFloat(value);
+      const vertical = resolve(topValue, rect.height) + resolve(bottomValue, rect.height);
+      const horizontal = resolve(rightValue, rect.width) + resolve(leftValue, rect.width);
+      if (vertical >= rect.height || horizontal >= rect.width) return true;
+    }
+  }
+  return /^rect\(\s*0(?:px)?\s*,\s*0(?:px)?\s*,\s*0(?:px)?\s*,\s*0(?:px)?\s*\)$/.test(style.clip);
+}
+
+function visible(element: Element): boolean {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.display === "none" || style.contentVisibility === "hidden" || Number(style.opacity) === 0) return false;
+    if (fullyClips(node.getBoundingClientRect(), style)) return false;
+  }
+  if (getComputedStyle(element).visibility !== "visible") return false;
+  const rect = element.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function clippedRect(element: Element): { left: number; right: number; top: number; bottom: number } {
+  const rect = element.getBoundingClientRect();
+  let left = rect.left;
+  let right = rect.right;
+  let top = rect.top;
+  let bottom = rect.bottom;
+  for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    const style = getComputedStyle(ancestor);
+    if (!(ancestor instanceof HTMLElement)) continue;
+    const bounds = ancestor.getBoundingClientRect();
+    if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
+      left = Math.max(left, bounds.left + ancestor.clientLeft);
+      right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
+    }
+    if (/(hidden|clip|auto|scroll)/.test(style.overflowY)) {
+      top = Math.max(top, bounds.top + ancestor.clientTop);
+      bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
+    }
+  }
+  return { left, right, top, bottom };
+}
+
+function onScreen(element: Element): boolean {
+  if (!visible(element)) return false;
+  const rect = clippedRect(element);
+  return Math.min(innerWidth, rect.right) > Math.max(0, rect.left) &&
+    Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
+}
+
+function separatorPaint(element: Element): string {
+  const surfaces: string[] = [];
+  for (const node of [element, ...element.querySelectorAll("*")]) {
+    for (const target of [node, "::before", "::after"] as const) {
+      const style = getComputedStyle(node, typeof target === "string" ? target : undefined);
+      surfaces.push(paintProperties.map((property) => style.getPropertyValue(property)).join("|"));
+    }
+  }
+  return surfaces.join(";");
+}
+
+function rgba(color: string): number[] | undefined {
+  const match = /^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(color);
+  if (!match) return undefined;
+  return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])];
+}
+
+/** A solid opaque background, without guessing about images or translucent layers. */
+function background(element: Element | null): number[] | undefined {
+  for (let node = element; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.backgroundImage !== "none" || Number(style.opacity) < 1) return undefined;
+    const color = rgba(style.backgroundColor);
+    if (!color) return undefined;
+    if (color[3] === 1) return color;
+    if (color[3] !== 0) return undefined;
+  }
+  return undefined;
+}
+
+function sameColor(a: number[], b: number[]): boolean {
+  return a.slice(0, 3).every((value, index) => value === b[index]);
+}
+
+/** Read the rendered scene once. No observer, animation frame, or page data is retained. */
+export function inspect(options: InspectionOptions = {}): FeelInspection {
+  const result: FeelInspection = { measures: {}, unmeasured: {}, details: [], primary: [], primaryDetails: [], document: documentId };
+  const currentSeparators = new Map<Element, { paint: string; hovered: boolean }>();
+  const count = (name: string) => { result.measures[name] = 0; };
+  const unknown = (name: string, reason: string) => { delete result.measures[name]; result.unmeasured[name] = reason; };
+  const found = (name: string, element: Element, index: number, value = 1) => {
+    if (result.measures[name] !== undefined) result.measures[name]!++;
+    result.details.push({ measure: name, index, selector: selector(element), rect: box(element), value });
+  };
+  const overlays = [...document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [popover]')];
+  count("offscreenOverlays");
+  overlays.forEach((element, index) => {
+    if (!visible(element)) return;
+    const clipped = clippedRect(element);
+    if (clipped.right <= clipped.left || clipped.bottom <= clipped.top) return;
+    const overflow = Math.max(0, -clipped.left, -clipped.top, clipped.right - innerWidth, clipped.bottom - innerHeight);
+    if (overflow > 0) found("offscreenOverlays", element, index, overflow);
+  });
+
+  count("clippedTextLines");
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let text: Node | null;
+  let textIndex = 0;
+  let inspectedText = false;
+  while ((text = walker.nextNode())) {
+    const parent = text.parentElement;
+    if (!parent || !text.textContent?.trim() || !onScreen(parent) || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
+    inspectedText = true;
+    const index = textIndex++;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const lines = [...range.getClientRects()];
+    let clipped = false;
+    for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
+      const style = getComputedStyle(ancestor);
+      if (!(ancestor instanceof HTMLElement)) continue;
+      if (!/(hidden|clip|auto|scroll)/.test(style.overflowX) && !/(hidden|clip|auto|scroll)/.test(style.overflowY)) continue;
+      const bounds = ancestor.getBoundingClientRect();
+      const left = bounds.left + ancestor.clientLeft;
+      const right = left + ancestor.clientWidth;
+      const top = bounds.top + ancestor.clientTop;
+      const bottom = top + ancestor.clientHeight;
+      const verticalWriting = /^(vertical|sideways)/.test(style.writingMode);
+      let sameLineContainer = true;
+      for (let node: Element | null = parent; node && node !== ancestor; node = node.parentElement) {
+        if (getComputedStyle(node).display !== "inline") sameLineContainer = false;
+      }
+      const ellipsis = style.textOverflow.includes("ellipsis") && sameLineContainer &&
+        style.display !== "inline";
+      const clamp = Number.parseInt(style.getPropertyValue("line-clamp"), 10) > 0 ||
+        (Number.parseInt(style.getPropertyValue("-webkit-line-clamp"), 10) > 0 &&
+          style.display.includes("box") && style.getPropertyValue("-webkit-box-orient") === "vertical");
+      const intentionallyHandled = (axis: "x" | "y") =>
+        (ellipsis && (axis === "y") === verticalWriting) ||
+        (clamp && (axis === "x") === verticalWriting);
+      const cut = (line: DOMRect, axis: "x" | "y") => {
+        const overflow = axis === "x" ? style.overflowX : style.overflowY;
+        if (!/(hidden|clip|auto|scroll)/.test(overflow)) return false;
+        const start = axis === "x" ? line.left : line.top;
+        const end = axis === "x" ? line.right : line.bottom;
+        const min = axis === "x" ? left : top;
+        const max = axis === "x" ? right : bottom;
+        if (!((start < min && end > min) || (start < max && end > max))) return false;
+        if (intentionallyHandled(axis)) return false;
+        const clientSize = axis === "x" ? ancestor.clientWidth : ancestor.clientHeight;
+        const scrollSize = axis === "x" ? ancestor.scrollWidth : ancestor.scrollHeight;
+        const inlineAxis = (axis === "y") === verticalWriting;
+        if (/^(auto|scroll)$/.test(overflow) && scrollSize > clientSize) {
+          const offset = axis === "x" ? ancestor.scrollLeft : ancestor.scrollTop;
+          const reverse = axis === "x"
+            ? verticalWriting ? style.writingMode.endsWith("-rl") : style.direction === "rtl"
+            : verticalWriting && style.direction === "rtl";
+          const towardStart = reverse ? offset + scrollSize - clientSize : offset;
+          const towardEnd = reverse ? -offset : scrollSize - clientSize - offset;
+          const revealStart = start >= min || (inlineAxis ? towardStart > 0 : towardStart >= min - start);
+          const revealEnd = end <= max || (inlineAxis ? towardEnd > 0 : towardEnd >= end - max);
+          if (revealStart && revealEnd && (inlineAxis || end - start <= clientSize)) return false;
+        }
+        return true;
+      };
+      if (lines.some((line) => line.width > 0 && line.height > 0 && (
+        cut(line, "x") || cut(line, "y")
+      ))) {
+        clipped = true;
+        break;
+      }
+    }
+    if (clipped) found("clippedTextLines", parent, index);
+  }
+  if (inspectedText) unknown("clippedTextLines", "text range boxes are not glyph ink; clipping candidates and a clean result require visual verification");
+
+  const separators = [...document.querySelectorAll('[role="separator"]')].filter(onScreen);
+  count("invisibleSeparators");
+  let unknownPaint = false;
+  separators.forEach((element, index) => {
+    currentSeparators.set(element, { paint: separatorPaint(element), hovered: element.matches(":hover") });
+    const style = getComputedStyle(element);
+    const surface = background(element.parentElement);
+    const paint = background(element);
+    if (!surface || !paint || style.backgroundImage !== "none") { unknownPaint = true; return; }
+    let distinct = !sameColor(paint, surface);
+    for (const part of [element, ...element.querySelectorAll("*")]) {
+      if (!visible(part)) continue;
+      const partStyle = getComputedStyle(part);
+      const partPaint = background(part);
+      if (!partPaint || partStyle.boxShadow !== "none" || partStyle.filter !== "none") { unknownPaint = true; continue; }
+      if (!sameColor(partPaint, surface)) distinct = true;
+      if (["top", "right", "bottom", "left"].some((side) => {
+        const width = Number.parseFloat(partStyle.getPropertyValue(`border-${side}-width`));
+        const color = rgba(partStyle.getPropertyValue(`border-${side}-color`));
+        return width > 0 && color?.[3] === 1 && !sameColor(color, surface);
+      })) distinct = true;
+    }
+    if (!distinct) found("invisibleSeparators", element, index);
+  });
+  if (unknownPaint) unknown("invisibleSeparators", "a separator's paint or background is not a solid opaque color");
+
+  if (!options.dragged) unknown("stuckSeparatorHover", "no completed separator drag was supplied");
+  else if (!separators.length) unknown("stuckSeparatorHover", "no visible separator was found after the drag");
+  else if (!options.pointer) unknown("stuckSeparatorHover", "the pointer position after the drag was not supplied");
+  else if (!options.previous) unknown("stuckSeparatorHover", "no resting inspection was supplied for comparison");
+  else if (options.previous.document !== documentId) unknown("stuckSeparatorHover", "the resting inspection belongs to another document");
+  else {
+    const restingSeparators = separatorSnapshots.get(options.previous);
+    if (!restingSeparators) {
+      unknown("stuckSeparatorHover", "the resting inspection has no separator paint snapshot");
+    } else {
+      let unmatched = false;
+      let hoveredBaseline = false;
+      count("stuckSeparatorHover");
+      const pointer = options.pointer;
+      separators.forEach((element, index) => {
+        const resting = restingSeparators.get(element);
+        if (!resting) {
+          unmatched = true;
+          return;
+        }
+        if (resting.hovered) {
+          hoveredBaseline = true;
+          return;
+        }
+        const rect = element.getBoundingClientRect();
+        const outside = pointer.x < rect.left || pointer.x >= rect.right || pointer.y < rect.top || pointer.y >= rect.bottom;
+        if (outside && resting.paint !== currentSeparators.get(element)?.paint) found("stuckSeparatorHover", element, index);
+      });
+      if ([...restingSeparators.keys()].some((element) => !currentSeparators.has(element))) unmatched = true;
+      if (hoveredBaseline) unknown("stuckSeparatorHover", "a separator was already hovered in the resting inspection");
+      else if (unmatched) unknown("stuckSeparatorHover", "a visible separator was not present in the resting inspection");
+    }
+  }
+  separatorSnapshots.set(result, currentSeparators);
+
+  const primary = [...document.querySelectorAll("[data-ouro-feel-primary]")];
+  for (const [index, element] of primary.filter(onScreen).entries()) {
+    if (!primaryIds.has(element)) primaryIds.set(element, nextPrimaryId++);
+    const id = primaryIds.get(element)!;
+    result.primary.push(id);
+    result.primaryDetails.push({ measure: "disappearedPrimaryControls", index, selector: selector(element), rect: box(element), value: 1 });
+  }
+  if (!options.previous) unknown("disappearedPrimaryControls", "no earlier inspection was supplied");
+  else if (options.previous.document !== documentId) unknown("disappearedPrimaryControls", "the earlier inspection belongs to another document");
+  else if (!options.previous.primary.length) unknown("disappearedPrimaryControls", "the earlier inspection had no visible marked primary controls");
+  else {
+    const missing = options.previous.primary.filter((id) => !result.primary.includes(id));
+    const added = result.primary.some((id) => !options.previous!.primary.includes(id));
+    if (missing.length && added) unknown("disappearedPrimaryControls", "marked controls were replaced or added, so their identities cannot be compared");
+    else if (missing.some((id) => !options.previous!.primaryDetails?.[options.previous!.primary.indexOf(id)])) unknown("disappearedPrimaryControls", "the earlier inspection's control locations are unavailable");
+    else {
+      result.measures.disappearedPrimaryControls = missing.length;
+      result.details.push(...missing.map((id) => options.previous!.primaryDetails[options.previous!.primary.indexOf(id)]!));
+    }
+  }
+
+  const counts = [...document.querySelectorAll("[data-ouro-feel-count]")].filter(visible);
+  if (!counts.length) unknown("unformattedLargeCounts", "no visible marked count was found");
+  else {
+    count("unformattedLargeCounts");
+    counts.forEach((element, index) => {
+      if (/(?:^|[^\p{N}])\p{N}{4,}(?:$|[^\p{N}])/u.test(element.textContent ?? "")) found("unformattedLargeCounts", element, index);
+    });
+  }
+  return result;
+}
