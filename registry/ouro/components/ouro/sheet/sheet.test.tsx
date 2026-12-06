@@ -255,6 +255,39 @@ async function springBack(sheet: HTMLElement, gesture: () => Promise<void>): Pro
 const springDuration = () => ms(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-sheet"));
 
 /** Drags the sheet by its handle area (outside Drawer.Content, so a mouse drag swipes). */
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/**
+ * A finger on the middle of the sheet, as Base UI hears one: its touch events, which follow the pointer events. Its moves come
+ * a frame apart and it lifts at once, so how fast it moved when it lifted does not hang on how busy the machine is.
+ */
+function fingerOn(sheet: HTMLElement) {
+  const box = sheet.getBoundingClientRect();
+  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+  const target = document.elementFromPoint(x, y)!;
+  let at = 0;
+  const fire = (type: "down" | "move" | "up") => {
+    const point = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y + at };
+    target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType: "touch", isPrimary: true, buttons: type === "up" ? 0 : 1 }));
+    const touch = new Touch({ identifier: 9, target, clientX: x, clientY: y + at });
+    const held = type === "up" ? [] : [touch];
+    target.dispatchEvent(new TouchEvent({ down: "touchstart", move: "touchmove", up: "touchend" }[type], { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
+  };
+  return {
+    /** Presses, then moves `dy` px down in `steps` moves, a frame apart. */
+    async drag(dy: number, steps: number) {
+      fire("down");
+      await nextFrame();
+      for (let step = 1; step <= steps; step++) {
+        at = (dy * step) / steps;
+        fire("move");
+        await nextFrame();
+      }
+    },
+    up: () => fire("up"),
+  };
+}
+
 async function dragSheet(dy: number, { durationMs = 600, steps = 12, hold = false } = {}) {
   const rect = popup()!.getBoundingClientRect();
   const x = rect.left + rect.width / 2;
@@ -693,46 +726,25 @@ describe("dragging (Chromium)", () => {
 
   chromiumOnly("keeps going the way it was dragged when let go short of closing, before it springs back to rest", async () => {
     const sheet = await openUncontrolled();
-    await dragSheet(sheet.offsetHeight * 0.1, { durationMs: 250, steps: 6 });
+    const finger = fingerOn(sheet);
+    // A tenth of the sheet's height down, a move a frame, and let go mid-move.
+    await finger.drag(sheet.offsetHeight * 0.1, 6);
+    const letGo = sheet.getBoundingClientRect().top;
+    finger.up();
+    await nextFrame();
     expect(popup()).toBe(sheet);
-    const settle = sheet.getAnimations().find((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "transform")!;
-    settle.pause();
-    const length = Number(settle.effect!.getComputedTiming().duration);
-    settle.currentTime = 0;
-    const letGo = translation(sheet).y;
-    settle.currentTime = length * 0.02;
     // A frame after the lift it is still going down at the speed it had, rather than turning back at once.
-    expect(translation(sheet).y).toBeGreaterThanOrEqual(letGo);
-    settle.play();
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
     await expect.poll(() => isIdentity(sheet)).toBe(true);
   });
 
   chromiumOnly("keeps going the way a finger flicked it, though a touch's release reads the layout first", async () => {
     const sheet = await openUncontrolled();
-    const box = sheet.getBoundingClientRect();
-    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-    const target = document.elementFromPoint(x, y)!;
-    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    // Base UI hears a finger by its touch events, which follow the pointer events.
-    const finger = (type: "down" | "move" | "up", dy: number) => {
-      const point = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y + dy };
-      target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType: "touch", isPrimary: true, buttons: type === "up" ? 0 : 1 }));
-      const touch = new Touch({ identifier: 9, target, clientX: x, clientY: y + dy });
-      const held = type === "up" ? [] : [touch];
-      target.dispatchEvent(new TouchEvent({ down: "touchstart", move: "touchmove", up: "touchend" }[type], { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
-    };
-    const flick = async () => {
-      finger("down", 0);
-      await frame();
-      for (const dy of [8, 16, 24]) {
-        finger("move", dy);
-        await frame();
-      }
-    };
-    await flick();
+    const finger = fingerOn(sheet);
+    await finger.drag(24, 3);
     const letGo = sheet.getBoundingClientRect().top;
-    finger("up", 24);
-    await frame();
+    finger.up();
+    await nextFrame();
     expect(popup()).toBe(sheet);
     // A frame after the lift it is still going down, rather than turning back at once.
     expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
