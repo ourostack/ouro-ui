@@ -1673,12 +1673,20 @@ describe("Resizable slide", () => {
     );
     const screen = await render(pair(false));
     await settle();
-    await screen.rerender(pair(true));
-    await vi.waitFor(() => expect(screen.panels.slice(0, 2).map((panel) => getComputedStyle(panel).display)).toEqual(["none", "none"]), { timeout: 10_000 });
-    await settle();
-    await screen.rerender(pair(false));
-    expect(screen.panels[0]!.getAnimations()).toHaveLength(1);
-    expect(screen.panels[1]!.getAnimations()).toHaveLength(1);
+    // No frame runs from the hide to the return, as when the two come back before the frame after their slides end: what
+    // each slide's end recorded is all the return has, and the other panel was still drawn sliding away then.
+    const frame = window.requestAnimationFrame;
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => held.push(callback);
+    try {
+      await screen.rerender(pair(true));
+      await vi.waitFor(() => expect(screen.panels.slice(0, 2).map((panel) => getComputedStyle(panel).display)).toEqual(["none", "none"]), { timeout: 10_000 });
+      await screen.rerender(pair(false));
+      expect(screen.panels[0]!.getAnimations()).toHaveLength(1);
+      expect(screen.panels[1]!.getAnimations()).toHaveLength(1);
+    } finally {
+      window.requestAnimationFrame = frame;
+    }
     await screen.unmount();
   });
 });
