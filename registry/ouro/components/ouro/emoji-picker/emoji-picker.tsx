@@ -1226,6 +1226,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   useLayoutEffect(() => {
     if (!asSheet) return;
     const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    if (!sheet || !scrollerRef.current!.closest("[data-ouro-sheet-content]")) { const chain = []; for (let e: Element | null = scrollerRef.current; e; e = e.parentElement) chain.push(`${e.tagName}[${e.getAttribute('data-ouro') ?? ''}${e.hasAttribute('data-ouro-sheet-content') ? ' content' : ''}]`); console.error(`PROBE2 asSheet sheet=${!!sheet} mq=${matchMedia('(min-width: 640px)').matches} w=${innerWidth} chain=${chain.join('>')}`); }
     const content = scrollerRef.current!.closest<HTMLElement>("[data-ouro-sheet-content]")!;
     const measure = () => {
       const max = parseFloat(getComputedStyle(sheet).maxHeight);
