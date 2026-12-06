@@ -1373,6 +1373,19 @@ describe("Resizable slide", () => {
     expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
     await screen.rerender(own(true, "soon", "var(--missing)"));
     expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: 240 });
+    await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+    // A time with spaces round it still reads; a token with words round it is no token, so the group's own duration holds.
+    await screen.rerender(own(false, " 0.3s ", "ease"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+    for (const written of ["x var(--slide-ms)", "var(--slide-ms) x", "9ms x", "x 9ms"]) {
+      await screen.rerender(own(true, written, "ease"));
+      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(240);
+      await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+      await screen.rerender(own(false, "0.3s", "ease"));
+      await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+      middle.getAnimations().forEach((a) => a.cancel());
+    }
   });
 
   it("slides the hidden panel out from where it was, with the rest following it", async () => {

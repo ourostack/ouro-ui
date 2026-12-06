@@ -25,10 +25,10 @@ function resolved(element: HTMLElement, value: string | undefined): string | und
 }
 
 /** The animation options for one slide: the panel's own timing where it gave one that reads, else the group's own. */
-function timingOf(element: HTMLElement, own: SlideTiming | undefined): KeyframeAnimationOptions {
-  const time = resolved(element, own?.duration)?.match(/^([\d.]+)(ms|s)$/);
+function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions {
+  const time = resolved(element, own.duration)?.match(/^([\d.]+)(ms|s)$/);
   const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
-  return { duration, easing: resolved(element, own?.ease) ?? SLIDE_EASE, fill: "forwards" };
+  return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
 }
 // Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -48,7 +48,7 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
 }
 
 /** Slides the panel between its place and past the row's start, with the others; `out` leaves, otherwise returns. Returns the way to stop it. */
-function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, own: SlideTiming | undefined, done?: () => void): () => void {
+function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, own: SlideTiming, done?: () => void): () => void {
   const timing = timingOf(element, own);
   const was = { position: row.style.position, overflow: row.style.overflow };
   if (out) {
@@ -91,7 +91,7 @@ const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => 
  *
  * @internal
  */
-export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own?: SlideTiming): { leaving: boolean; style: CSSProperties | undefined } {
+export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming): { leaving: boolean; style: CSSProperties | undefined } {
   const [seen, setSeen] = useState(hidden);
   const [leaving, setLeaving] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
