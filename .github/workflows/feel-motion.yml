@@ -1,0 +1,68 @@
+name: Feel motion
+# Ouro Feel's motion measures (feel/motion.mts, feel/README.md): every story in Chromium and Playwright's WebKit, in normal and
+# reduced motion, split into shards so a slow story costs one shard and not the sweep. A story that outlives
+# --story-timeout is recorded as unmeasured, never skipped. Each shard uploads its motion-report.json; the `findings` job
+# merges them into feel-motion-findings.json (component, measure, count, example), the artifact to commit as
+# feel/motion-findings.json. By hand only, until the sweep reads 0 in both engines.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: feel-motion-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  sweep:
+    name: sweep (${{ matrix.engine }} ${{ matrix.shard }}/6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        shard: [1, 2, 3, 4, 5, 6]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Sweep the stories
+        continue-on-error: true
+        run: node feel/motion.mts --engine ${{ matrix.engine }} --shard ${{ matrix.shard }}/6 --workers 2 --story-timeout 90 --out .tmp/feel/motion
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feel-motion-${{ matrix.engine }}-${{ matrix.shard }}
+          path: .tmp/feel/motion
+          if-no-files-found: warn
+  findings:
+    name: findings
+    needs: [sweep]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: feel-motion-*
+          path: .tmp/feel/shards
+      - name: Merge the shards
+        run: node feel/motion-findings.mts .tmp/feel/shards feel-motion-findings.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feel-motion-findings
+          path: feel-motion-findings.json

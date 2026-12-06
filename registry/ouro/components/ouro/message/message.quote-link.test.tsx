@@ -721,6 +721,7 @@ describe("Message quote link", () => {
     );
     const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
     const target = context.querySelector<HTMLElement>("a, button")!;
+    await userEvent.keyboard("{ArrowDown}");
     target.focus();
     const css = getComputedStyle(target);
     const reach = parseFloat(css.outlineOffset) + parseFloat(css.outlineWidth);
