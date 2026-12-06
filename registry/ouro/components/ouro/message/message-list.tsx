@@ -2481,12 +2481,28 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // the resize observer's own, later pass - still correct, but no longer in the same frame, opening a gap under heavy
     // load that the follow test only exposed under extra CPU throttling, where the placeholder stays up long enough
     // for the gap to be sampled.
+    // Only the newest message needs that same-frame catch: it is the one a pinned reader is watching grow (a
+    // streaming reply, a loading placeholder). An older message growing the same way still falls through to the
+    // resize observer's own pass, one frame later, exactly as it did before this fix - so watching characterData is
+    // scoped to just that one message's subtree, re-aimed whenever the newest message changes, rather than the whole
+    // list's `content`. A long history draws many messages that never mutate their own text again once rendered;
+    // asking the browser to track characterData across every one of them (not just whether any record fires) costs
+    // real time per node added or removed under subtree:true, growing with the list instead of staying flat.
+    let textWatch: HTMLElement | null = null;
+    const textGrowth = new MutationObserver(() => hold());
+    const rescopeTextGrowth = (target: HTMLElement | null) => {
+      if (target === textWatch) return;
+      textWatch = target;
+      textGrowth.disconnect();
+      if (target !== null) textGrowth.observe(target, { characterData: true, subtree: true });
+    };
     const moves = new MutationObserver((all) => {
       const records = all.filter((record) => !barOnly(record));
       if (records.length === 0) return;
       // The first messages, which may come after the list mounted empty, open it, before the browser draws them.
       if (!opened) return open();
       const newest = [...content.querySelectorAll<HTMLElement>(items)].at(-1);
+      rescopeTextGrowth(newest ?? null);
       // The mark holds the scroll height, so a committed change of the content's own height is looked for too.
       // Stryker disable next-line ConditionalExpression,ArrowFunction: not equivalent; "drops the room at once when hasOlder ends" (message-list.test.tsx) fails on both mutants, but per-test coverage attributes this observer callback to another test, so the shard never runs it.
       const floorMoved = () => floor !== 0 && content.offsetHeight !== floor;
@@ -2513,7 +2529,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       }
     });
-    moves.observe(content, { childList: true, subtree: true, characterData: true });
+    moves.observe(content, { childList: true, subtree: true });
     const onScroll = (event: Event) => {
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
@@ -2608,7 +2624,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
+    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), textGrowth.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
   }, [toBottom]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
