@@ -237,6 +237,7 @@ describe("ChatHeader", () => {
     await userEvent.hover(button);
     expect(gaps()[0]).toBeGreaterThanOrEqual(-0.1);
     expect(gaps()[1]).toBeGreaterThanOrEqual(11.9);
+    await userEvent.keyboard("{ArrowDown}");
     await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
     expect(button.matches(":focus-visible")).toBe(true);
     expect(gaps()[0]).toBeGreaterThanOrEqual(-0.1);

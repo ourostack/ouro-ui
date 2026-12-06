@@ -14,6 +14,9 @@ export type { CornerState };
 // can picture it: a browser the runner launched or the bare WKWebView host, which knows nothing but how to take a picture.
 
 setProjectAnnotations([]);
+// These pictures simulate input states, including keyboard focus, rather than the page's pre-input state.
+document.documentElement.setAttribute("data-ouro-input-seen", "");
+document.documentElement.setAttribute("data-ouro-modality", "keyboard");
 const modules = import.meta.glob<Parameters<typeof composeStories>[0]>("../../registry/**/*.stories.tsx", { eager: true });
 
 /** Every story by `File/Story`, files and stories in a fixed order. */
