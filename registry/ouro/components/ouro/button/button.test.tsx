@@ -676,6 +676,21 @@ describe("appearance", () => {
     expect(style.outlineOffset).toBe("2px");
     expect(style.outlineColor).toBe(getComputedStyle(host.querySelector("i")!).backgroundColor);
   });
+
+  it("hides a plain button's ring after a press and restores it on a focus key", async () => {
+    const { button } = await render(<Button variant="plain">Plain</Button>);
+    document.body.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(button);
+    expect(getComputedStyle(button).outlineStyle).toBe("solid");
+    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    expect(button.matches(":focus-visible")).toBe(true);
+    expect(button.hasAttribute("data-ouro-pressed-focus")).toBe(true);
+    expect(getComputedStyle(button).outlineStyle).toBe("none");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(button.hasAttribute("data-ouro-pressed-focus")).toBe(false);
+    expect(getComputedStyle(button).outlineStyle).toBe("solid");
+  });
 });
 
 describe("inline size", () => {
@@ -1597,4 +1612,3 @@ describe("Button and a page scroll at the press", () => {
     });
   }
 });
-
