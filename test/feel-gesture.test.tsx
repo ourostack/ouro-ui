@@ -59,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -74,6 +74,14 @@ function mountSurface(fault: Fault): HTMLElement {
   card.style.cssText = `width:240px;height:120px;background:#ddd;${fault === "chase" ? "transition:transform 120ms ease-out;" : ""}`;
   surface.append(card);
   document.body.append(surface);
+  // What the finger presses inside the card, which its list draws again while the finger holds still, as a windowed row is.
+  let inner: HTMLElement | null = null;
+  if (fault === "redrawn") {
+    inner = document.createElement("div");
+    inner.style.cssText = "width:240px;height:120px";
+    card.replaceChildren(inner);
+  }
+  let moves = 0;
 
   let offset = 0;
   let settling: SpringHandle | undefined;
@@ -104,6 +112,11 @@ function mountSurface(fault: Fault): HTMLElement {
     offset = grab.from + (fault === "lines" ? Math.trunc(moved / 20) * 20 : fault === "notches" ? Math.round(moved / 4.4) * 4.4 : moved);
     samples.push({ t: event.timeStamp, x: event.clientX });
     draw();
+    // A few frames after the slow drag's last move, while the finger holds still.
+    if (inner && ++moves === 6) {
+      const later = (count: number) => requestAnimationFrame(() => (count > 1 ? later(count - 1) : inner!.replaceWith((inner = inner!.cloneNode() as HTMLElement))));
+      later(4);
+    }
   });
   surface.addEventListener("pointerup", (event) => {
     if (!grab) return;
@@ -196,6 +209,12 @@ describe("gestures prove they can fail", () => {
   it("judges a flick against the stiffest settle Ouro ships, Sheet's, so the limit moves with it", () => {
     // A slow, a usual and a quick flick, each against where that spring, critically damped at Ouro's stiffest response, is a 60 Hz frame on.
     for (const speed of [0.25, 0.5, 1]) expect(turnBack(speed, 1000 / 60)).toBe(24 - springAt(24, 0, speed, 1000 / 60, { response: STIFFEST_RESPONSE }).value);
+  });
+
+  it("reads no chase from what the finger pressed when its list draws it again mid-hold: a box that left the page moved nowhere", async () => {
+    mountSurface("redrawn");
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+    expect(reports.map((report) => report.measured)).toEqual([true]);
   });
 
   it("lets a control that moves in whole steps follow the finger to within one step, a slider's notches as well as a text box's lines", async () => {

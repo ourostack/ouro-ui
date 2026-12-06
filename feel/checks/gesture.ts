@@ -279,6 +279,9 @@ const running = () =>
   document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && (animation.playState === "running" || animation.pending)) ||
   document.querySelector("[data-ouro-settling]") !== null;
 
+/** Whether two reads of the same boxes are where each other are. */
+const same = (a: DOMRect[], b: DOMRect[]) => a.every((box, index) => box.x === b[index]!.x && box.y === b[index]!.y && box.width === b[index]!.width && box.height === b[index]!.height);
+
 /** Waits until `element` has held still for three frames and nothing runs, or two seconds. */
 async function rest(element: Element): Promise<void> {
   const begin = performance.now();
@@ -323,6 +326,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
   let carrier: Element | null = null;
+  let untouched = false;
   try {
     // Read a frame after the press: a slider's thumb comes to the finger as it lands, which is a tap's result, not the drag.
     await frame();
@@ -339,12 +343,19 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
       await frame();
       held.push(chain.map((element) => element.getBoundingClientRect()));
       // Nothing under the finger has moved two frames after its last move: there is nothing here to follow it.
-      if (index === 1 && chain.every((element, at) => Math.max(travel(axis, 1, before[at]!, held[1]![at]!), travel(axis, -1, before[at]!, held[1]![at]!)) < 2)) break;
+      if (index === 1 && chain.every((element, at) => Math.max(travel(axis, 1, before[at]!, held[1]![at]!), travel(axis, -1, before[at]!, held[1]![at]!)) < 2)) {
+        untouched = true;
+        break;
+      }
+      // Still for three frames from the second on, with nothing running: whatever follows the finger has stopped, so it did not chase.
+      if (index >= 3 && same(held[index]!, held[index - 1]!) && same(held[index - 1]!, held[index - 2]!) && !running()) break;
     }
     // The carrier is whatever around the finger moved furthest along the axis; the outermost of equals.
     let furthest = 0;
     let at = -1;
-    for (const [index] of chain.entries()) {
+    for (const [index, element] of chain.entries()) {
+      // A box that left the page (a row its list drew again) reads as all zeros: it moved nowhere, and nothing shows it.
+      if (!element.isConnected) continue;
       const moved = Math.max(travel(axis, 1, before[index]!, held.at(-1)![index]!), travel(axis, -1, before[index]!, held.at(-1)![index]!));
       if (moved >= furthest && moved >= 2) {
         furthest = moved;
@@ -405,7 +416,9 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
     // A drag that threw stops here, with the finger lifted.
     if (carrier === null) {
       press.up();
-      await rest(surface);
+      // Nothing moved under the finger: one frame shows whether the lift started anything to wait for.
+      if (untouched) await frame();
+      if (!untouched || running()) await rest(surface);
     }
   }
 }
