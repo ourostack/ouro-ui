@@ -114,11 +114,12 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
   const fromText = useRef(false);
   const root = useRef<HTMLSpanElement>(null);
   const returnTo = useMemo<ReturnTo>(() => {
+    // Stryker disable next-line OptionalChaining: the root is mounted before a focus or a close calls this.
     const text = () => root.current?.closest('[data-ouro="composer"]')?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]") ?? null;
     return {
-      // Where focus came from as the button took it, by a press or a key.
+      // Where focus came from as the button took it, by a press or a key. Outside a Composer there is no text, so it is the button.
       onFocus: (related) => {
-        if (related !== null) fromText.current = related === text();
+        fromText.current = related === text();
       },
       finalFocus: () => (fromText.current ? (text() ?? true) : true),
     };
@@ -173,10 +174,10 @@ function CheckIcon(): JSX.Element {
 /** One button and its list: the model's, or the effort's. */
 function Picker({ part, label, value, onValueChange, disabled, reason, groups, shown, triggerRef, returnTo }: PickerProps): JSX.Element {
   // Phones (below sm, with a coarse pointer) get the list as a bottom sheet, as Select does.
+  // Stryker disable next-line BooleanLiteral: only a server render reads this default, and the list renders only open, after hydration.
   const sheet = useMediaQuery(sheetQuery, false);
   const presentation = sheet ? "sheet" : undefined;
   const portal = usePortalContainer("ModelPicker", true);
-  const items = useMemo(() => groups.flatMap((group) => group.rows.map((row) => ({ value: row.value, label: row.name }))), [groups]);
   const row = (entry: Row) => (
     <BaseSelect.Item
       key={entry.value}
@@ -204,9 +205,9 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
   );
   return (
     <BaseSelect.Root<string, false>
-      items={items}
       value={value}
       onValueChange={(next) => {
+        // Stryker disable next-line ConditionalExpression: a Select of one value never clears it, so Base UI never passes null here.
         if (next !== null) onValueChange(next);
       }}
       disabled={reason?.off ? false : disabled}
@@ -380,7 +381,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const [ownEffort, setOwnEffort] = useState<string | null>(null);
   const chosenValue = value !== undefined ? value : ownValue;
   const chosenEffort = effort !== undefined ? effort : ownEffort;
-  const all = flattenModels(models ?? []);
+  const all = flattenModels(models);
   const chosen = all.find((model) => model.value === chosenValue);
   const efforts = useMemo(() => effortsOf(chosen), [chosen]);
   const effortShown = efforts.find((entry) => entry.value === chosenEffort) ?? defaultEffortOf(chosen);
@@ -414,15 +415,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
-  const modelGroups = useMemo(() => {
-    const groups: Array<{ label?: string | undefined; rows: Row[] }> = [];
-    for (const entry of models ?? []) {
-      if (isModelGroup(entry)) groups.push({ label: entry.label, rows: entry.models.map(modelRow) });
-      else if (groups.length > 0 && groups.at(-1)!.label === undefined) groups.at(-1)!.rows.push(modelRow(entry));
-      else groups.push({ rows: [modelRow(entry)] });
-    }
-    return groups;
-  }, [models]);
+  const modelGroups = useMemo(() => models.map((entry) => (isModelGroup(entry) ? { label: entry.label, rows: entry.models.map(modelRow) } : { rows: [modelRow(entry)] })), [models]);
   const effortGroups = useMemo(() => [{ rows: efforts.map((entry) => ({ value: entry.value, name: entry.name })) }], [efforts]);
 
   return (
@@ -449,6 +442,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       />
       {effortShown && (
         <Picker
+          // A model's efforts are its own list: a new model gets a new one, so Base UI never carries a choice from the last.
+          key={chosen!.value}
           part="effort"
           label={effortLabel}
           value={effortShown.value}

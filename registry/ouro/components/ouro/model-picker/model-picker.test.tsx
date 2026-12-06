@@ -6,6 +6,8 @@ import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
+import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
+import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -40,7 +42,7 @@ const models: ModelPickerModels = [
     label: "Premium",
     models: [
       { value: "sonnet-5", name: "Claude Sonnet 5", badge: "1x", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
-      { value: "gpt-6", name: "GPT-6", badge: "1x", efforts: ["medium", "xhigh", { value: "t", name: "Turbo" }] },
+      { value: "gpt-6", name: "GPT-6", badge: "1x", efforts: ["low", "medium", "xhigh", { value: "t", name: "Turbo" }] },
       { value: "opus-5", name: "Claude Opus 5", badge: "Preview", disabledReason: "Needs a Pro plan" },
     ],
   },
@@ -227,6 +229,32 @@ describe("ModelPicker", () => {
     await open(trigger());
     await userEvent.click(option(/^Claude Haiku 5/));
     expect(onPick).toHaveBeenLastCalledWith("haiku-5", null);
+    await closed();
+    // From a model with no efforts, the new model runs at its own default.
+    await open(trigger());
+    await userEvent.click(option(/^Claude Sonnet 5/));
+    expect(onPick).toHaveBeenLastCalledWith("sonnet-5", "medium");
+  });
+
+  it("keeps its own effort when the app keeps neither, carrying it across models that offer it", async () => {
+    const { trigger, effort } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" />);
+    const effortButton = () => page.getByRole("combobox", { name: "Reasoning effort" });
+    await open(effort()!);
+    await userEvent.click(option("Low"));
+    await expect.element(effortButton()).toHaveTextContent("Low");
+    await closed();
+    await open(effort()!);
+    await userEvent.click(option("High"));
+    await expect.element(effortButton()).toHaveTextContent("High");
+    await closed();
+    // GPT-6 has no High, so it runs at its first, Low; back on Sonnet, Low carries over.
+    await open(trigger());
+    await userEvent.click(option(/^GPT-6\s?1x/));
+    await expect.element(effortButton()).toHaveTextContent("Low");
+    await closed();
+    await open(trigger());
+    await userEvent.click(option(/^Claude Sonnet 5/));
+    await expect.element(effortButton()).toHaveTextContent("Low");
   });
 
   it("names a runtime's effort values in words, and an effort with a name of its own by it", async () => {
@@ -234,9 +262,10 @@ describe("ModelPicker", () => {
     await open(effort()!);
     await expect.element(option("Medium")).toBeVisible();
     await expect.element(option("Extra high")).toBeVisible();
+    expect(option("Extra high").element().getAttribute("data-ouro-part")).toBe("effort-option");
     await expect.element(option("Turbo")).toBeVisible();
     // GPT-6 has no defaultEffort, so it starts on its first.
-    await expect.element(option("Medium")).toHaveAttribute("aria-selected", "true");
+    await expect.element(option("Low")).toHaveAttribute("aria-selected", "true");
   });
 
   it("words every effort a runtime names, and capitalizes one it doesn't", async () => {
@@ -255,6 +284,9 @@ describe("ModelPicker", () => {
     await open(trigger());
     expect(option(/^Claude Sonnet 5/).element().querySelector('[data-slot="model-picker-check"] svg')).not.toBeNull();
     expect(option(/^GPT-6 mini/).element().querySelector('[data-slot="model-picker-check"]')).toBeNull();
+    expect(option(/^GPT-6 mini/).element().getAttribute("data-ouro-part")).toBe("option");
+    // A model with no line has no line's element.
+    expect(option(/^Claude Haiku 5/).element().querySelector('[data-slot="model-picker-description"]')).toBeNull();
     // A list beside its button has no backdrop: only a phone's sheet does.
     expect(document.querySelector('[data-slot="model-picker-backdrop"]')).toBeNull();
   });
@@ -281,6 +313,20 @@ describe("ModelPicker", () => {
     expect(popup()).toBeNull();
     expect(effort()).toBeNull();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps a reasoned picker in the Tab order", async () => {
+    const { trigger } = await render(
+      <>
+        <button type="button" data-test-harness="">
+          Before
+        </button>
+        <ModelPicker label="Model" models={[]} disabledReason="Loading models" />
+      </>,
+    );
+    page.getByRole("button", { name: "Before" }).element().focus();
+    await pressTab();
+    expect(document.activeElement).toBe(trigger());
   });
 
   it("turns on once the models arrive, in the same place, keeping focus", async () => {
@@ -326,6 +372,43 @@ describe("ModelPicker", () => {
     await userEvent.keyboard("{Escape}");
     await closed();
     await expect.poll(() => document.activeElement).toBe(text);
+  });
+
+  it("gives focus back to its button when Escape closes a list opened from the button", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+    trigger().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => popup()).not.toBeNull();
+    await expect.poll(() => popup()!.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    await expect.poll(() => document.activeElement).toBe(trigger());
+  });
+
+  it("is named ModelPicker in its development message for a list outside every landmark, and X-ray names its list for it", async () => {
+    const main = document.body.appendChild(document.createElement("main"));
+    try {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      await open(trigger());
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[ouro-ui\] ModelPicker: the open popup renders outside every landmark/));
+      expect(itemFor(popup()!.getAttribute("data-ouro")!)).toBe("model-picker");
+    } finally {
+      main.remove();
+    }
+  });
+
+  it("stays open and stops the page where it is, pressed as a smooth scroll begins", async () => {
+    await render(
+      <div style={{ height: 5000 }}>
+        <header style={{ position: "sticky", top: 0, height: 100, paddingTop: 320 }}>
+          <ModelPicker label="Model" models={models} defaultValue="haiku-5" />
+        </header>
+      </div>,
+    );
+    const { behaviorAtPress } = await pressDuringScroll('[data-ouro-control="model-picker"][data-ouro-part="trigger"]', { from: 2000, to: 4000, scroll: "begins" });
+    await expect.poll(() => Boolean(popup() && !popup()!.hasAttribute("data-starting-style") && popup()!.getAnimations().length === 0)).toBe(true);
+    expect(behaviorAtPress).toBe("auto");
+    expect(window.scrollY).toBe(2000);
   });
 
   it("keeps focus on its button when it was opened from the button itself, in a Composer too", async () => {
@@ -384,6 +467,6 @@ describe("ModelPicker dev messages", () => {
   it("names the fix for an appearance class", async () => {
     await render(<ModelPicker label="Model" models={models} className="bg-red-500" />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[ouro-ui] ModelPicker: '));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("bg-red-500"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; ModelPicker sets its own look from the theme'));
   });
 });
