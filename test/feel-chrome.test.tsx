@@ -26,7 +26,7 @@ function readingPanes(scope: ParentNode, pagePanes: ReadonlySet<HTMLElement> = n
   );
 }
 
-// A scroll or an opened popup, whose transitions are finished, starts no animations of the story's own, so only a frame has to land; the full settle() ran several rounds each time.
+// A scroll starts no stories' own animations, so only its own frame has to land; the full settle() ran three times per pane.
 async function scrollSettled(): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   await vi.waitFor(() => {
@@ -96,7 +96,7 @@ async function openReadingOverlay(opener: Opener, pagePanes?: ReadonlySet<HTMLEl
   const animating = portal.getAnimations({ subtree: true }).some((animation) =>
     Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
   );
-  if (animating || readingPanes(popup, pagePanes).length > 0) await scrollSettled();
+  if (animating || readingPanes(popup, pagePanes).length > 0) await settle();
   return popup;
 }
 
