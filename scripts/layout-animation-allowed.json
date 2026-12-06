@@ -17,8 +17,5 @@
   "registry/ouro/components/ouro/navigation-menu/navigation-menu.tsx": {
     "motion-safe:data-sliding:transition-[left,right]": "moving between panels, the one popup slides along under the bar to the new button instead of closing and opening again; it sits in its own fixed layer, so nothing in the page moves, and with reduced motion it jumps",
     "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out),scale_var(--ouro-duration-base)_var(--ouro-ease-out),width_var(--ouro-duration-slow)_var(--ouro-ease-out),height_var(--ouro-duration-slow)_var(--ouro-ease-out)]": "the one popup resizes to the next panel (Base UI's --popup-width and --popup-height) instead of closing and opening again; it is in its own fixed layer, so the page does not reflow, and with reduced motion only opacity changes"
-  },
-  "registry/ouro/components/ouro/suggested-edit/suggested-edit.tsx": {
-    "transition-[grid-template-rows,opacity]": "a decided card eases its height closed so the cards below glide up instead of jumping, which a transform would leave a gap for; it is off with reduced motion"
   }
 }

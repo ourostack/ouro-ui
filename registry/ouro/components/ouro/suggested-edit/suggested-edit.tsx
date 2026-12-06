@@ -2,6 +2,7 @@
 
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type Key, type ReactElement, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 
 /** The props SuggestionMark adds to the `<span>` attributes it passes through. */
@@ -250,7 +251,7 @@ function showing(current: ReactElement[], leaving: Leaving[]): { card: ReactElem
   return out;
 }
 
-/** A card's place in the list: its height eases closed when it goes, so the cards below glide up instead of jumping. */
+/** A card's place in the list: its height eases closed when it goes (the shared CssPanel), so the cards below glide up instead of jumping. */
 function CardSlot({ gone, onGone, children }: { gone: boolean; onGone: () => void; children: ReactNode }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const done = useRef(onGone);
@@ -259,14 +260,15 @@ function CardSlot({ gone, onGone, children }: { gone: boolean; onGone: () => voi
   });
   useEffect(() => {
     const slot = ref.current;
-    if (!gone || !slot) return;
+    const panel = slot?.firstElementChild;
+    if (!gone || !slot || !panel) return;
     // With reduced motion the transition is off, so nothing is left to wait for.
-    if (slot.getAnimations().length === 0) {
+    if (panel.getAnimations().length === 0) {
       done.current();
       return;
     }
     const end = (event: Event) => {
-      if (event.target === slot) done.current();
+      if (event.target === panel) done.current();
     };
     slot.addEventListener("transitionend", end);
     slot.addEventListener("transitioncancel", end);
@@ -276,20 +278,12 @@ function CardSlot({ gone, onGone, children }: { gone: boolean; onGone: () => voi
     };
   }, [gone]);
   return (
-    <div
-      ref={ref}
-      data-slot="suggested-edit-slot"
-      data-leaving={gone ? "" : undefined}
-      inert={gone}
-      aria-hidden={gone ? true : undefined}
-      className={
-        "grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
-        "data-leaving:grid-rows-[0fr] data-leaving:opacity-0 motion-reduce:transition-none"
-      }
-    >
-      <div data-slot="suggested-edit-clip" className="min-h-0 overflow-hidden">
-        <div data-slot="suggested-edit-body" className="pt-2">{children}</div>
-      </div>
+    <div ref={ref} data-slot="suggested-edit-slot" data-leaving={gone ? "" : undefined} inert={gone} aria-hidden={gone ? true : undefined}>
+      <CssPanel open={!gone} onFound={noop} contentClassName="pt-2">
+        {children}
+      </CssPanel>
     </div>
   );
 }
+
+const noop = () => {};
