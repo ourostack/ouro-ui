@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
+import { useEffect, useId, useState, type CSSProperties, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -247,11 +247,15 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   );
 
   // A count that appears after the first paint grows in; the ones drawn with the bar do not.
-  const lastCounts = useRef(new Map<string, number>());
-  const painted = useRef(false);
-  const growsIn = painted.current;
+  const [lastCounts, setLastCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const remembered = new Map(lastCounts);
+  for (const reaction of shown) if (reaction.count !== undefined) remembered.set(reaction.key, reaction.count);
+  if ([...remembered].some(([key, count]) => lastCounts.get(key) !== count)) setLastCounts(remembered);
+  // Set once the first render has committed, so only a reaction added later eases in.
+  const [growsIn, setGrowsIn] = useState(false);
   useEffect(() => {
-    painted.current = true;
+    const frame = requestAnimationFrame(() => setGrowsIn(true));
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   const reasonId = `${id}-reason`;
@@ -276,8 +280,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         const emoji = <span aria-hidden="true">{reaction.emoji}</span>;
         const name = <span className="sr-only">{counted ? `${reaction.label}, ` : reaction.label}</span>;
         // The count's width eases open from nothing and closed again when it goes (its gap is its own padding, pulled back by the margin), so the reactions after it glide instead of jumping.
-        if (reaction.count !== undefined) lastCounts.current.set(reaction.key, reaction.count);
-        const shownCount = lastCounts.current.get(reaction.key);
+        const shownCount = remembered.get(reaction.key);
         const count = shownCount !== undefined && (
           <span
             data-ouro-part="count"
