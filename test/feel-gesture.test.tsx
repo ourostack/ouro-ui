@@ -124,6 +124,9 @@ function mountSurface(fault: Fault): HTMLElement {
   return surface;
 }
 
+/** What each finding measured, for an assertion's message. */
+const found = (reports: GestureReport[]) => JSON.stringify(reports.flatMap((report) => report.findings.map((finding) => [finding.measure, finding.direction, finding.measurements])));
+
 const measures = (reports: GestureReport[]) => {
   const counts: Record<GestureMeasure, number> = { chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 };
   for (const finding of reports.flatMap((report) => report.findings)) counts[finding.measure]++;
@@ -131,6 +134,7 @@ const measures = (reports: GestureReport[]) => {
 };
 
 describe("gestures prove they can fail", () => {
+  let reports: GestureReport[] = [];
   beforeEach(async () => {
     await page.viewport(1280, 800);
   });
@@ -148,27 +152,27 @@ describe("gestures prove they can fail", () => {
 
   it("finds a card that eases after the finger, a transition left on while it drags", async () => {
     mountSurface("chase");
-    expect(measures(await measureGestures()).chase).toBeGreaterThan(0);
+    expect(measures((reports = await measureGestures())).chase, found(reports)).toBeGreaterThan(0);
   });
 
   it("finds a card that moves half as far as the finger", async () => {
     mountSurface("half");
-    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 1, catchJump: 0, dropsVelocity: 0 });
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 1, catchJump: 0, dropsVelocity: 0 });
   });
 
   it("finds a card that jumps back to rest when caught mid-settle", async () => {
     mountSurface("jumpOnCatch");
-    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 2, dropsVelocity: 0 });
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 2, dropsVelocity: 0 });
   });
 
   it("finds a card that settles from rest, throwing the finger's speed away", async () => {
     mountSurface("settleFromRest");
-    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
   });
 
   it("finds a card that keeps the finger's speed but starts its settle a frame late, standing still for its first frame", async () => {
     mountSurface("lateStart");
-    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 2 });
   });
 
   it("reads the first frame on the page's own clock: a lift the machine takes 200ms to get through neither fails a card that keeps its speed nor passes one that drops it", async () => {
@@ -180,10 +184,10 @@ describe("gestures prove they can fail", () => {
     addEventListener("pointerup", stall, true);
     try {
       mountSurface("clean");
-      expect(measures(await measureGestures()).dropsVelocity).toBe(0);
+      expect(measures((reports = await measureGestures())).dropsVelocity, found(reports)).toBe(0);
       document.body.replaceChildren();
       mountSurface("lateStart");
-      expect(measures(await measureGestures()).dropsVelocity).toBe(2);
+      expect(measures((reports = await measureGestures())).dropsVelocity, found(reports)).toBe(2);
     } finally {
       removeEventListener("pointerup", stall, true);
     }
@@ -191,18 +195,18 @@ describe("gestures prove they can fail", () => {
 
   it("lets a control that moves in whole steps follow the finger to within one step, a slider's notches as well as a text box's lines", async () => {
     mountSurface("lines");
-    expect(measures(await measureGestures()).notOneToOne).toBe(0);
+    expect(measures((reports = await measureGestures())).notOneToOne, found(reports)).toBe(0);
     document.body.replaceChildren();
     mountSurface("notches");
-    expect(measures(await measureGestures()).notOneToOne).toBe(0);
+    expect(measures((reports = await measureGestures())).notOneToOne, found(reports)).toBe(0);
   });
 
   it("lets a surface that starts a few px behind the finger and then follows every move exactly pass, but not one a slop away", async () => {
     mountSurface("behind");
-    expect(measures(await measureGestures()).notOneToOne).toBe(0);
+    expect(measures((reports = await measureGestures())).notOneToOne, found(reports)).toBe(0);
     document.body.replaceChildren();
     mountSurface("farBehind");
-    expect(measures(await measureGestures()).notOneToOne).toBe(1);
+    expect(measures((reports = await measureGestures())).notOneToOne, found(reports)).toBe(1);
   });
 
   it("judges no catch and no speed where motion is reduced, whose settle is immediate, but still the 1:1", async () => {
@@ -211,9 +215,9 @@ describe("gestures prove they can fail", () => {
     reduced.style.display = "contents";
     document.body.append(reduced);
     reduced.append(mountSurface("settleFromRest"));
-    expect(measures(await measureGestures())).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
     reduced.replaceChildren(mountSurface("half"));
-    expect(measures(await measureGestures()).notOneToOne).toBe(1);
+    expect(measures((reports = await measureGestures())).notOneToOne, found(reports)).toBe(1);
   });
 
   it("leaves out a surface that nothing under the finger follows, a clear layer, and a scroller that takes both pans", async () => {
