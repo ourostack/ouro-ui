@@ -1660,7 +1660,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 ) : (
                   // The rows stay mounted so the section's height eases to and from its rows instead of snapping the whole list.
                   <CssPanel open={open} onFound={() => toggle(section, true)}>
-                    <ul id={groupId} aria-label={section.title} className={cn(listClass, "mt-(--ouro-gap-min)")}>
+                    <ul id={groupId} data-slot="conversation-list-section-rows" aria-label={section.title} className={cn(listClass, "mt-(--ouro-gap-min)")}>
                       {shownRows}
                     </ul>
                   </CssPanel>
