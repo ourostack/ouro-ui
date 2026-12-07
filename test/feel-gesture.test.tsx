@@ -211,7 +211,7 @@ describe("gestures prove they can fail", () => {
     for (const speed of [0.25, 0.5, 1]) expect(turnBack(speed, 1000 / 60)).toBe(24 - springAt(24, 0, speed, 1000 / 60, { response: STIFFEST_RESPONSE }).value);
   });
 
-  it("reads no chase from what the finger pressed when its list draws it again mid-hold: a box that left the page moved nowhere", async () => {
+  it("reads no chase from what the finger pressed when its list draws it again mid-hold: a box the page stopped drawing moved nowhere", async () => {
     mountSurface("redrawn");
     expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
     expect(reports.map((report) => report.measured)).toEqual([true]);

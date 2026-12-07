@@ -279,6 +279,9 @@ const running = () =>
   document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && (animation.playState === "running" || animation.pending)) ||
   document.querySelector("[data-ouro-settling]") !== null;
 
+/** Whether a read is of a box the page draws: one it does not (left the page, or `display: none`) reads as all zeros. */
+const drawn = (box: DOMRect) => box.width !== 0 || box.height !== 0 || box.x !== 0 || box.y !== 0;
+
 /** Whether two reads of the same boxes are where each other are. */
 const same = (a: DOMRect[], b: DOMRect[]) => a.every((box, index) => box.x === b[index]!.x && box.y === b[index]!.y && box.width === b[index]!.width && box.height === b[index]!.height);
 
@@ -353,9 +356,10 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
     // The carrier is whatever around the finger moved furthest along the axis; the outermost of equals.
     let furthest = 0;
     let at = -1;
-    for (const [index, element] of chain.entries()) {
-      // A box that left the page (a row its list drew again) reads as all zeros: it moved nowhere, and nothing shows it.
-      if (!element.isConnected) continue;
+    for (const [index] of chain.entries()) {
+      // A box that stopped being drawn (a row its list drew again, or hid) reads as all zeros at the page's corner: it moved
+      // nowhere, and nothing shows it.
+      if (![before, ...moving, ...held].every((boxes) => drawn(boxes[index]!))) continue;
       const moved = Math.max(travel(axis, 1, before[index]!, held.at(-1)![index]!), travel(axis, -1, before[index]!, held.at(-1)![index]!));
       if (moved >= furthest && moved >= 2) {
         furthest = moved;
