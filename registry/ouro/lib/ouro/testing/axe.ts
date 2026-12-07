@@ -875,7 +875,7 @@ function overlappingText(measured: Element[]): Set<Element> {
 // stick: the groups in one popup layer (or all outside any) share one measurement, of the box that
 // holds them all, so a dialog's separate blocks of text cost one picture, not one each.
 function sharingPicture(byRoot: Map<Element, Measured[]>): Map<Element, Measured[]> {
-  if (byRoot.size < 2 || !viewportHeld()) return byRoot;
+  if (byRoot.size < 2 || !viewportHeld() || (globalThis as { __noSharing?: boolean }).__noSharing) return byRoot;
   const layers = new Map<Element | null, Element[]>();
   for (const root of byRoot.keys()) {
     const layer = root.closest("[data-base-ui-portal]");

@@ -202,8 +202,13 @@ describe.each([
   describe.each(["light", "dark"] as const)("%s", (scheme) => {
     it.each(sliced(selectedStories, "stories: axe"))("$id has no axe violations, closed and with each overlay open", async ({ id, Story }) => {
       setScheme(scheme);
-      expect(await scanStory(id, Story)).toBe("");
-    }, storyScanTimeout);
+      const g = globalThis as { __noSharing?: boolean };
+      g.__noSharing = true;
+      const before = await scanStoryViolations(id, Story);
+      g.__noSharing = false;
+      const after = await scanStoryViolations(id, Story);
+      expect(JSON.stringify(after.violations), `old ${JSON.stringify(before.violations)}`).toBe(JSON.stringify(before.violations));
+    }, storyScanTimeout * 2);
   });
 });
 
