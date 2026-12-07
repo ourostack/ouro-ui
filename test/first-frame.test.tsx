@@ -63,7 +63,7 @@ const pin = (ids: string[], elements: string[], reason: string, sometimes?: true
  */
 export const firstFrameFindings: Record<string, FirstFrameFinding> = {
   ...pin(
-    ["PaneHeader/InContext", "PaneHeader/Playground", "PaneHeader/TitleOnly"],
+    ["AgentPane/Default", "AgentPane/Narrow", "PaneHeader/InContext", "PaneHeader/Playground", "PaneHeader/TitleOnly"],
     ["header[data-ouro=pane-header]"],
     "Designed motion: a pane header that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),

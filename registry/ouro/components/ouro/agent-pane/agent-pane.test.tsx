@@ -76,7 +76,11 @@ describe("AgentPane layout", () => {
     expect(headers[1]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(messages.getBoundingClientRect().top + 1);
     expect(messages.getBoundingClientRect().bottom).toBeLessThanOrEqual(composer.getBoundingClientRect().top + 1);
     expect(composer.getBoundingClientRect().bottom).toBeLessThanOrEqual(panels[1]!.getBoundingClientRect().bottom + 1);
-    expect(handle.getBoundingClientRect().width).toBe(1);
+    // The handle's line is its content box, 1px, inside the padding that holds its hit area and focus ring.
+    const handleStyle = getComputedStyle(handle);
+    const line = handle.getBoundingClientRect().width - parseFloat(handleStyle.paddingLeft) - parseFloat(handleStyle.paddingRight);
+    expect(line).toBe(1);
+    expect(panels[1]!.getBoundingClientRect().left - panels[0]!.getBoundingClientRect().right).toBe(1);
 
     const probe = document.createElement("div");
     probe.style.borderColor = "var(--border)";
