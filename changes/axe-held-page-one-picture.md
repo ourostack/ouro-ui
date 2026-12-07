@@ -1,1 +1,1 @@
-- Fixed: the accessibility scan measured each block of text on a page held by a popup's scroll lock from a picture of its own, so a dialog with several captions took many screenshots of the same screen; the blocks in one popup layer now share one picture.
+- Fixed: the accessibility scan took a separate picture of the held screen for a dialog's blocks of text, so a dialog with several captions ran slowly; the blocks in one popup layer now share a picture.
