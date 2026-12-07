@@ -1872,6 +1872,15 @@ const designRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && n
 /** The mutation shards': they also skip when the plan counts none (no changed path is runtime source). */
 const mutationRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.mutation-plan.outputs.count != '0' }}";
 
+test("the yield job's timeout is above the hard cap it waits to, so a starved merge group delays a pull request and never cancels it", () => {
+  const ci = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const job = ci.slice(ci.indexOf("\n  yield:"), ci.indexOf("\n  plan:"));
+  const cap = Number(job.match(/YIELD_HARD_CAP_MINUTES: (\d+)/)?.[1]);
+  const timeout = Number(job.match(/timeout-minutes: (\d+)/)?.[1]);
+  assert.ok(cap > 0, "the yield step sets its hard cap");
+  assert.ok(timeout > cap, `the yield job's timeout (${timeout}) must exceed YIELD_HARD_CAP_MINUTES (${cap})`);
+});
+
 /** The screen-reader lane (sr-yield and screen-reader): a pull request from this repository whose change reaches a spec, which the plan's screen_reader names. */
 const laneRuns = "${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.plan.outputs.screen_reader != 'none' }}";
 
