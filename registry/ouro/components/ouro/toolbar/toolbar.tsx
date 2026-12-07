@@ -700,8 +700,14 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   },
   // Stryker disable next-line ArrayDeclaration: equivalent; a constant dependency list runs the effect once on mount and cleans up on unmount, exactly as an empty one does.
   []);
+  const watched = useRef(new Set<Element>());
   useLayoutEffect(() => {
-    for (const element of rootRef.current!.querySelectorAll(":scope > [data-ouro-toolbar-entry]")) entries.current!.observe(element);
+    const now = new Set(rootRef.current!.querySelectorAll(":scope > [data-ouro-toolbar-entry]"));
+    // An entry that left the row has no size to report; observed on, it would report 0 by 0 from outside the page, a
+    // shallower depth than the row's own, and the browser would raise a "ResizeObserver loop" error.
+    for (const element of watched.current) if (!now.has(element)) entries.current!.unobserve(element);
+    for (const element of now) entries.current!.observe(element);
+    watched.current = now;
   });
 
   const shown = measuring ? items.length : layout.shown;

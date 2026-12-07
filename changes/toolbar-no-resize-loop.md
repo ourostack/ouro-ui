@@ -1,1 +1,1 @@
-- Fixed: Toolbar no longer re-lays out its row from a resize report when the row is already drawn as it should be, which raised the browser's "ResizeObserver loop" notice.
+- Fixed: Toolbar stops observing an entry once it moves into More, which raised the browser's "ResizeObserver loop" notice when a row narrowed.
