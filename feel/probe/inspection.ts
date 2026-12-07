@@ -208,9 +208,11 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     range.selectNodeContents(text);
     const lines = [...range.getClientRects()];
     let clipped = false;
+    const scrollable = { x: false, y: false };
     for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
       const style = getComputedStyle(ancestor);
       if (!(ancestor instanceof HTMLElement)) continue;
+      const root = ancestor === document.body || ancestor === document.documentElement;
       if (!/(hidden|clip|auto|scroll)/.test(style.overflowX) && !/(hidden|clip|auto|scroll)/.test(style.overflowY)) continue;
       const bounds = ancestor.getBoundingClientRect();
       const left = bounds.left + ancestor.clientLeft;
@@ -238,6 +240,8 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         const min = axis === "x" ? left : top;
         const max = axis === "x" ? right : bottom;
         if (!((start < min && end > min) || (start < max && end > max))) return false;
+        // A scroll-locked root is the window's edge: text an inner scroller can reveal is reachable, not cut by it.
+        if (root && scrollable[axis]) return false;
         if (intentionallyHandled(axis)) return false;
         const clientSize = axis === "x" ? ancestor.clientWidth : ancestor.clientHeight;
         const scrollSize = axis === "x" ? ancestor.scrollWidth : ancestor.scrollHeight;
@@ -261,6 +265,8 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         clipped = true;
         break;
       }
+      if (/^(auto|scroll)$/.test(style.overflowX) && ancestor.scrollWidth > ancestor.clientWidth) scrollable.x = true;
+      if (/^(auto|scroll)$/.test(style.overflowY) && ancestor.scrollHeight > ancestor.clientHeight) scrollable.y = true;
     }
     if (clipped) found("clippedTextLines", parent, index);
   }
