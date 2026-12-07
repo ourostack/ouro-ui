@@ -747,7 +747,7 @@ describe("TimeGrid", () => {
       expect(count.height).toBeLessThan(20);
     });
 
-    it.each(["ltr", "rtl"] as const)("keeps the more chip clear of the day edge by the inset of an event block (%s)", async (direction) => {
+    it.each(["ltr", "rtl"] as const)("keeps the more chip clear of the day edge (%s)", async (direction) => {
       await render({ view: "day", events: crowd(5) }, (grid) => <div dir={direction} style={{ width: "260px", height: "600px" }}>{grid}</div>);
       await expect.poll(() => chip()?.getBoundingClientRect().width).toBeGreaterThan(0);
       const day = chip()!.closest<HTMLElement>("[data-ouro-time-grid-day]")!;
