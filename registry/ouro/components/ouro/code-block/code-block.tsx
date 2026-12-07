@@ -266,7 +266,7 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
       <div
         data-slot="code-clip"
         className={cn(
-          "col-span-2 col-start-1 grid min-h-0 min-w-0 overflow-hidden",
+          "col-span-2 col-start-1 grid min-h-0 min-w-0",
           bar ? "row-start-2 [[data-ouro-message-content]_&]:row-start-1" : "row-start-1",
           copy && "[--ouro-button-h:calc(var(--spacing)*9)] sm:[--ouro-button-h:calc(var(--spacing)*8)] [[data-ouro-message-content]_&]:ouro-code-gap",
         )}
