@@ -19,6 +19,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
     let left = count;
+    /* istanbul ignore next @preserve -- runs only in a tab that paints nothing, which the script test in check-corners.test.mts drives from Node */
     const dead = () => reject(new Error("squircle-paint: no frame painted in 5 s"));
     let timer = setTimeout(dead, 5000);
     const step = () => {
