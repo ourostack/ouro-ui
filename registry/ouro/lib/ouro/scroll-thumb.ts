@@ -41,9 +41,6 @@ const shortest = 24;
  * @claim "a macOS, iOS or Android overlay scrollbar takes no room" https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter verify:urlOk(https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter)
  */
 function drawScrollThumbs(scroller: HTMLElement): () => void {
-  // The thumbs' frames are their own drawing, apart from the surface's: they take the frame functions as they are drawn,
-  // so a test that wraps them afterwards to count a surface's frames (MessageList's) counts only the surface's.
-  const { requestAnimationFrame: nextFrame, cancelAnimationFrame: dropFrame } = window;
   const axes = ["y", "x"] as const;
   const thumbs = {} as Record<(typeof axes)[number], HTMLElement>;
   for (const axis of axes) {
@@ -68,7 +65,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   let ended = false;
   const draw = (end: boolean) => () => {
     ended ||= end;
-    drawing ||= nextFrame(() => {
+    drawing ||= requestAnimationFrame(() => {
       drawing = 0;
       if (ended) rest();
       else move();
@@ -145,7 +142,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
     for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box);
   };
   const children = new MutationObserver(() => {
-    frame ||= nextFrame(observe);
+    frame ||= requestAnimationFrame(observe);
   });
   observe();
   children.observe(scroller, { childList: true });
@@ -159,8 +156,8 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
     children.disconnect();
     scroller.removeEventListener("scroll", scrolled);
     scroller.removeEventListener("scrollend", stopped);
-    dropFrame(frame);
-    dropFrame(drawing);
+    cancelAnimationFrame(frame);
+    cancelAnimationFrame(drawing);
     thumbs.y.remove();
     thumbs.x.remove();
   };
