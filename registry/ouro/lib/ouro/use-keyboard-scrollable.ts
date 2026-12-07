@@ -46,17 +46,27 @@ export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): 
       // right after every React commit, before the browser's own one, and for
       // a container in a closed `hidden="until-found"` panel a layout of the
       // skipped content (a ship's log the voyage's every press writes to).
+      //
+      // The mutation may come from another observer's callback, mid-delivery,
+      // where a box observed afresh lands at or below the depth being delivered
+      // and the browser skips it with a loop error. So the new observation waits
+      // for a frame, and a burst of mutations makes one.
       const resize = new ResizeObserver(update);
+      let frame = 0;
       const observe = () => {
+        frame = 0;
         resize.disconnect();
         resize.observe(element);
         for (const child of element.children) resize.observe(child);
       };
-      const children = new MutationObserver(observe);
+      const children = new MutationObserver(() => {
+        frame ||= requestAnimationFrame(observe);
+      });
       observe();
       children.observe(element, { childList: true, subtree: true, characterData: true });
       element.addEventListener("blur", update);
       return () => {
+        cancelAnimationFrame(frame);
         resize.disconnect();
         children.disconnect();
         element.removeEventListener("blur", update);
