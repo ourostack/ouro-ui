@@ -1096,6 +1096,23 @@ describe("MessageList", () => {
     expect(scroller.scrollTop).toBe(heldAt - 4);
   });
 
+  chromiumOnly("puts back a stray that lands exactly ECHO_ROUNDING past the held place, the range's own inclusive edge (ourostack/ouro-ui#5247)", async () => {
+    // The write moved this list toward a smaller scrollTop, so the range's low edge is heldTop - ECHO_ROUNDING (2px):
+    // a split delivery overshooting by exactly the rounding allowance is still the write's own echo. The companion test
+    // above shows 4px past is not; this one pins the edge itself, which an exclusive `position > lo` would let through.
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
+    const heldAt = await armHeld(scroller, items, rerender);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 2);
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(scroller.scrollTop).toBe(heldAt);
+  });
+
   chromiumOnly("expires a chain ECHO_MS after its own write, not after an echo settling pushes its own clock forward (ourostack/ouro-ui#5247)", async () => {
     // Settling one echo must not re-arm the chain from the echo's own moment: that would let the window run
     // indefinitely (never expiring) as long as strays keep landing within it, one echo settle at a time.
