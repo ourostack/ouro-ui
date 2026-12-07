@@ -183,15 +183,16 @@ const traced = new WeakSet<object>();
  * and names the file by the test's short id (see `endTrace`), because Vitest's own `trace` option
  * names the file after the title, and a long title then fails with ENAMETOOLONG. The trace leaves
  * out screencast frames, which slow WebKit tests down a great deal, and keeps DOM snapshots only when
- * CI runs a job again (`GITHUB_RUN_ATTEMPT` past 1), the run that looks into a failure: a snapshot
- * on every action costs every test a fifth to a quarter of its time, passing or not.
+ * CI runs a job again (`GITHUB_RUN_ATTEMPT` past 1), the run that looks into a failure, or when the run
+ * sets `OURO_TRACE_SNAPSHOTS=1`: a snapshot on every action costs every test a fifth to a quarter of its
+ * time, passing or not.
  */
 async function startTrace(ctx: Parameters<BrowserCommand<[]>>[0]): Promise<void> {
   const tracing = (ctx as unknown as { context?: BrowserContext }).context?.tracing;
   if (!tracing) return;
   if (!traced.has(ctx.context)) {
     traced.add(ctx.context);
-    await tracing.start({ screenshots: false, snapshots: Number(process.env.GITHUB_RUN_ATTEMPT ?? 1) > 1 });
+    await tracing.start({ screenshots: false, snapshots: Number(process.env.GITHUB_RUN_ATTEMPT ?? 1) > 1 || process.env.OURO_TRACE_SNAPSHOTS === "1" });
   }
   await tracing.startChunk();
 }

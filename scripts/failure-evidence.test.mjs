@@ -17,10 +17,10 @@ const outputs = [".vitest/timelines", ".vitest/attachments", ".vitest/traces"].m
 const names = (dir) => (existsSync(dir) ? treeFiles(dir) : []);
 
 /** Runs the test that fails on purpose, as CI's given attempt at its job, and returns what it left. */
-function failOnPurpose(attempt) {
+function failOnPurpose(attempt, env = {}) {
   const run = spawnSync("pnpm", ["exec", "vitest", "run", "--project", "ouro-chromium", "test/failure-evidence.test.ts"], {
     cwd: root,
-    env: { ...process.env, VITE_FAIL_ON_PURPOSE: "1", GITHUB_RUN_ATTEMPT: String(attempt) },
+    env: { ...process.env, VITE_FAIL_ON_PURPOSE: "1", GITHUB_RUN_ATTEMPT: String(attempt), OURO_TRACE_SNAPSHOTS: "", ...env },
     encoding: "utf8",
   });
   assert.notEqual(run.status, 0, "the test fails on purpose");
@@ -58,13 +58,18 @@ test("a failing browser test keeps its screenshot, trace and performance timelin
   }
 });
 
-test("a failing browser test's trace keeps DOM snapshots when CI runs its job again", () => {
+/** Runs the failing test as the given attempt, with `env`, and expects its kept traces to hold DOM snapshots. */
+function expectSnapshots(attempt, env) {
   const before = outputs.map(names);
   try {
-    const traces = failOnPurpose(2)[2].filter((file) => file.endsWith(".zip") && !before[2].includes(file));
+    const traces = failOnPurpose(attempt, env)[2].filter((file) => file.endsWith(".zip") && !before[2].includes(file));
     assert.ok(traces.length > 0, "the failing tests kept their traces");
-    assert.ok(traces.every((file) => hasSnapshots(join(outputs[2], file))), "a re-run's trace has its DOM snapshots");
+    assert.ok(traces.every((file) => hasSnapshots(join(outputs[2], file))), "the trace has its DOM snapshots");
   } finally {
     clean(before);
   }
-});
+}
+
+test("a failing browser test's trace keeps DOM snapshots when CI runs its job again", () => expectSnapshots(2, {}));
+
+test("a failing browser test's trace keeps DOM snapshots when the run sets OURO_TRACE_SNAPSHOTS=1", () => expectSnapshots(1, { OURO_TRACE_SNAPSHOTS: "1" }));
