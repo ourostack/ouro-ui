@@ -179,7 +179,7 @@ export interface TraceEnd {
 
 const traced = new WeakSet<object>();
 
-/** The test a page is running, and its own timeout in milliseconds. A timeout at or below zero leaves the page unwatched. */
+/** The test a page is running, and its own timeout in milliseconds. A test without a positive timeout is not watched. */
 export interface PageWatch extends Omit<TraceEnd, "keep"> {
   timeout: number;
 }
@@ -217,15 +217,26 @@ function watchPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch): vo
   watchdogs.set(ctx.context, timer);
 }
 
-/** Keeps the frozen test's trace, reports the test by name, and closes its page. The steps are bounded, since the page may not answer them. */
+/** Keeps the frozen test's trace, reports the test by name, and stops the page's running script. The steps are bounded, since the page may not answer them. */
 async function closeFrozenPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch, waited: number): Promise<void> {
   const bound = <T>(work: Promise<T>) => Promise.race([work.catch(() => undefined), sleep(5_000).then(() => undefined)]);
   const error = new Error(
-    `The page stopped answering during "${watch.title}" (${watch.file}). Its ${watch.timeout}ms timeout runs inside the page, which did not end the test within ${waited}ms, so the page was closed and the run went on.`,
+    `The page stopped answering during "${watch.title}" (${watch.file}). Its ${watch.timeout}ms timeout runs inside the page, which did not end the test within ${waited}ms, so its script was stopped and the run went on.`,
   );
   ctx.project.vitest.state.catchError(error, "Frozen browser page");
   await bound(endTrace(ctx, { ...watch, keep: true }));
-  await bound(ctx.page.close({ runBeforeUnload: false }));
+  await bound(
+    (async () => {
+      const session = await (ctx.context as BrowserContext).newCDPSession(ctx.page);
+      await session.send("Runtime.terminateExecution");
+    })(),
+  );
+  const grace = setTimeout(() => {
+    watchdogs.delete(ctx.context);
+    void bound(ctx.page.close({ runBeforeUnload: false }));
+  }, 5_000);
+  grace.unref();
+  watchdogs.set(ctx.context, grace);
 }
 
 /**
