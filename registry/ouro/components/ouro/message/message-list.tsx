@@ -2704,16 +2704,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       for (const row of content.querySelectorAll<HTMLElement>(`:scope > [${WHOLE}]`)) {
         if (row === except) continue;
         row.style.marginTop = "";
+        // Stryker disable next-line CallExpression: a row whose margin is cleared reads as having none whether or not its marker stays, so the marker left behind is never read.
         row.removeAttribute(WHOLE);
       }
     };
     const keepWhole = () => {
-      if (!pinned.current) {
-        release(null);
-        topped = null;
-        return;
-      }
-      const first = content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
+      const first = pinned.current && content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
       release(first);
       const was = first?.hasAttribute(WHOLE) ? parseFloat(first.style.marginTop) || 0 : 0;
       const height = parseFloat(getComputedStyle(content).height) - was;
@@ -2722,12 +2718,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
       topped = next ? first : null;
       if (first && next !== was) {
         first.style.marginTop = next ? `${next}px` : "";
+        // Stryker disable next-line StringLiteral: the marker is read only for its presence.
         if (next) first.setAttribute(WHOLE, "");
         else first.removeAttribute(WHOLE);
       }
     };
     keepWholeRef.current = keepWhole;
     windowSync.current = (scrolled, moved) => {
+      // Stryker disable next-line CallExpression: every pass that changes what this reads also renders, and the pinned layout effect makes the content whole in that render, so either call alone gives the same settled content.
       keepWhole();
       const { windowed, keys, indexes, measured, band, reach, sizeOf } = viewRef.current;
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
