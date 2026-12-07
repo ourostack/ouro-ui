@@ -37,7 +37,7 @@ test("the files are plain CSS: no Tailwind at-rules, imports or nested rules", (
 test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :root and leaves out its Tailwind utilities", () => {
   const source = readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8");
   const split = splitBase(source);
-  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "keyboard-quiet", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "bdw", "state-wash", "ouro-composer-clip", "ouro-inline-context", "ouro-rich-gap", "ouro-code-gap", "ouro-code-surface", "ouro-code-copy", "ouro-code-text"]);
+  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "bdw", "state-wash", "ouro-inline-context", "ouro-rich-gap", "ouro-code-gap", "ouro-code-surface", "ouro-code-copy", "ouro-code-text"]);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
     ["ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-queue-rise", "ouro-moment-arrive"],
@@ -51,7 +51,7 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
     assert.ok(rootLines.includes(line), line);
   }
   for (const name of ["ouro-spin", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe"]) assert.ok(css.includes(`@keyframes ${name} {`), name);
-  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, keyboard-quiet, press, ouro-fade-end, ouro-fade-start, ouro-fade-scroll, ouro-theme-picker-spacing, state-layer, bdw, state-wash, ouro-composer-clip, ouro-inline-context, ouro-rich-gap, ouro-code-gap, ouro-code-surface, ouro-code-copy, ouro-code-text."));
+  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, keyboard-quiet, press, ouro-fade-end, ouro-fade-start, ouro-fade-scroll, ouro-theme-picker-spacing, state-layer, bdw, state-wash, ouro-inline-context, ouro-rich-gap, ouro-code-gap, ouro-code-surface, ouro-code-copy, ouro-code-text."));
   assert.equal(split.supports.length, 1);
   assert.match(split.supports[0], /^@supports \(corner-shape: squircle\) and \(clip-path: shape\(from 0 0, close\)\) \{\n {2}\[data-ouro-bite\] \{/);
   for (const text of [...split.supports, ...split.fontFaces]) assert.ok(css.includes(text), text);
