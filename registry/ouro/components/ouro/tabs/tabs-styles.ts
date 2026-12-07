@@ -125,8 +125,8 @@ const tabFaceClass =
  * The line under the selected tab (beside it, in a column). The selected tab is its CSS anchor and
  * the line's edges are the anchor's edges, so nothing measures in script and the line is right on
  * the page's first frame; it slides by the transition on those edges, on the ease-in-out token in
- * the fast duration. Where the browser has no CSS anchor positioning, the tab draws its own static
- * line and this one stays hidden. With reduced motion, or while the keys move the selection, it
+ * the fast duration. A browser that lacks CSS anchor positioning gets the tab's own static line
+ * instead. With reduced motion, or while the keys move the selection, it
  * moves without a transition.
  *
  * @internal
