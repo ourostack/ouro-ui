@@ -1778,9 +1778,7 @@ const NOT_DOWNLOADED = /Executable doesn't exist/;
 // Chromium for the sweep. On a first run Playwright has none yet, so it is downloaded once and the check goes on,
 // rather than stopping and costing the person (or agent) a turn to run the download themselves.
 async function launch(chromium: BrowserType, executablePath: string | undefined, install: (() => Promise<void>) | undefined): Promise<Browser> {
-  // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
-  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
-  const options = { headless: true, ...(chromium.name() === "chromium" ? { args: keepAwake } : {}), ...(executablePath ? { executablePath } : {}) };
+  const options = { headless: true, ...(executablePath ? { executablePath } : {}) };
   try {
     return await chromium.launch(options);
   } catch (problem) {
@@ -1907,7 +1905,10 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   const playwright = env.PLAYWRIGHT_MODULE ?? ["playwright", "playwright-core"].map((name) => load(name, from)).find(Boolean);
   if (!playwright) throw refusal("no-playwright", "check", "needs Playwright", "install playwright (npm i -D playwright), or set PLAYWRIGHT_MODULE to it");
   const browsers = createRequire(import.meta.url)(playwright) as { chromium: BrowserType; webkit: BrowserType };
-  const chromium = args.engine === "chromium" ? browsers.chromium : browsers.webkit;
+  // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
+  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
+  const awake = Object.create(browsers.chromium, { launch: { value: (options: LaunchOptions) => browsers.chromium.launch({ ...options, args: keepAwake }) } }) as BrowserType;
+  const chromium = args.engine === "chromium" ? awake : browsers.webkit;
   // A browser the app names is used as it is; otherwise a missing browser is downloaded on first run.
   const executable = env.BROWSER_EXECUTABLE ? { executablePath: env.BROWSER_EXECUTABLE } : { install: installer(playwright, cwd, log, args.engine) };
   const configFile = resolve(cwd, args.config ?? "ouro-check.json");
