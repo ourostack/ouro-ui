@@ -2759,6 +2759,9 @@ describe("TimeGrid", () => {
     expect(folded.textContent).toBe("+2 more events");
     const shown = many.grid.querySelectorAll("[data-ouro-time-grid-head] ul li:not(:has([data-ouro-part='all-day-more']))").length;
     expect(shown + 2).toBe(3);
+    const lane = many.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!.getBoundingClientRect();
+    expect(folded.getBoundingClientRect().bottom).toBeLessThanOrEqual(lane.bottom);
+    expect(folded.getBoundingClientRect().top).toBeGreaterThanOrEqual(lane.top);
     expect(many.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!.getBoundingClientRect().height).toBe(held);
   });
 
