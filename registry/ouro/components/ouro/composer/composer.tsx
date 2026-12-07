@@ -593,7 +593,7 @@ function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
 /** A rounded square, for Stop. */
 function StopIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="size-ouro-5 shrink-0">
+    <svg aria-hidden="true" data-slot="composer-stop-icon" viewBox="0 0 20 20" fill="currentColor" className="size-ouro-5 shrink-0">
       <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
     </svg>
   );
