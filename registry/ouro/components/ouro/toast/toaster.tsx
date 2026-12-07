@@ -172,6 +172,7 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
     // Stryker disable next-line ConditionalExpression: equivalent; the effect runs only when className changes, and on mount the viewport is not yet mounted, so viewportElement.current is null and nothing is read.
     if (classed.current === className) return;
     classed.current = className;
+    // Stryker disable next-line ConditionalExpression: equivalent; the viewport is mounted by the first className change, and before it nothing reaches this line.
     /* istanbul ignore else @preserve -- the viewport mounts once Connect reports active, in the first commit's passive effects, before any later className change */
     if (viewportElement.current) markEdgeInFrame(viewportElement.current);
   }, [className]);

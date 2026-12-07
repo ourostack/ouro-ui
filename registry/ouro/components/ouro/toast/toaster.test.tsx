@@ -175,6 +175,8 @@ describe("Toaster", () => {
     const reads = watchLayoutReads();
     await act(async () => toast.dismiss());
     await gone("Only");
+    // A read the departure asked for would come on the next frame.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     reads.stop();
     expect(reads.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
     const arriving = watchLayoutReads();
@@ -197,6 +199,12 @@ describe("Toaster", () => {
     flushSync(() => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
     classes.stop();
     expect(classes.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
+    const frame = watchLayoutReads();
+    flushSync(() => roots.at(-1)!.render(<Toaster className="top-2 bottom-auto" />));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    frame.stop();
+    // The arrival and both class changes asked before the frame; the page is read once.
+    expect(frame.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toHaveLength(1);
     await until(() => viewport()!.getAttribute("data-edge"), "top");
   });
 
