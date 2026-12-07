@@ -282,7 +282,8 @@ test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull
   assert.match(yml, /^permissions:\n {2}contents: read\n#/m, "ci.yml's default stays read-only");
   assert.ok(!Object.keys(jobs).includes("fail-fast"), "ci.yml holds no watcher job of its own");
   for (const id of Object.keys(jobs)) {
-    assert.doesNotMatch(jobs[id], /actions: write/, `${id} has no actions: write`);
+    // The one write to Actions: the merge queue's install handoff cleanup deletes its own run's cache entries (#5542).
+    if (id !== "install-handoff-cleanup") assert.doesNotMatch(jobs[id], /actions: write/, `${id} has no actions: write`);
     // A cancel that reaches a job before it finishes would turn its failure into cancelled.
     assert.doesNotMatch(jobs[id], /gh run cancel|\/cancel\b/, `${id} does not cancel the run`);
   }
