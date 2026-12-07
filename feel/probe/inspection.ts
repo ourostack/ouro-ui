@@ -203,7 +203,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         style.display !== "inline";
       const clamp = Number.parseInt(style.getPropertyValue("line-clamp"), 10) > 0 ||
         (Number.parseInt(style.getPropertyValue("-webkit-line-clamp"), 10) > 0 &&
-          style.display.includes("box") && style.getPropertyValue("-webkit-box-orient") === "vertical");
+          (style.display.includes("box") || style.display === "flow-root") && style.getPropertyValue("-webkit-box-orient") === "vertical");
       const intentionallyHandled = (axis: "x" | "y") =>
         (ellipsis && (axis === "y") === verticalWriting) ||
         (clamp && (axis === "x") === verticalWriting);

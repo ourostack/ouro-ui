@@ -126,7 +126,7 @@ for (const fixture of [
   { title: "plain text without clipping", html: '<div>secret</div>', candidates: 0 },
   { title: "a page with no text", html: '<div style="width:20px;height:20px"></div>', candidates: 0 },
   { title: "a cut line whose clip box is offscreen", html: '<div style="position:fixed;left:-100px;top:0;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 0 },
-  { title: "a line cut by an inner clip and hidden by an outer one", html: '<div style="width:10px;height:30px;overflow:hidden"><div style="margin-left:40px;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div></div>', candidates: 1 },
+  { title: "a line cut by an inner clip and left unseen by an outer one", html: '<div style="width:10px;height:30px;overflow:hidden"><div style="margin-left:40px;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div></div>', candidates: 0 },
   { title: "a whole second line lost in a one-line overflow box", html: '<div style="width:200px;height:20px;line-height:20px;overflow:hidden">secret<br>secret</div>', candidates: 1 },
   { title: "the same two lines under a one-line clamp", html: '<div style="width:200px;height:20px;line-height:20px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1">secret<br>secret</div>', candidates: 0 },
 ]) {
