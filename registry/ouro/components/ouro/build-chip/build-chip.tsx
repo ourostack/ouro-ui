@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type JSX, type MouseEvent, type Ref } from "react";
+import { useSyncExternalStore, type JSX, type MouseEvent, type Ref } from "react";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from "@/registry/ouro/components/ouro/menu/menu";
@@ -12,11 +12,11 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 export interface BuildChipBuild {
   /** Reported to `onSelect`, and matched against `current`. */
   id: string;
-  /** What shows in the trigger and the picker: "Official 1.2.3", or a branch name such as "feature/x". Never a commit hash or other id. */
+  /** What shows in the trigger and the picker: "Official 1.2.3", or a branch name such as "feature/x". A name a person can use, not an id. */
   label: string;
-  /** When the build was made, in milliseconds since 1970. The picker reads it as "built 12 min ago", after the page has hydrated. */
+  /** When the build was made, as a `Date.now()` value. The picker reads it as "built 12 min ago", after the page has hydrated. */
   builtAt?: number | undefined;
-  /** Developer detail for this build, such as its commit. Never shown: a person copies it with the picker's "Copy build info" item. */
+  /** Developer detail for this build, such as its commit. Kept out of sight: a person copies it with the picker's "Copy build info" item. */
   info?: string | undefined;
   /** Local edits since the build's own commit, not yet in any build. Adds "+ edits" after the label. @default false */
   dirty?: boolean | undefined;
@@ -83,10 +83,18 @@ function buildLabel(build: BuildChipBuild, dirtyWord: string): string {
   return build.dirty ? `${build.label} ${dirtyWord}` : build.label;
 }
 
+let clockNow = 0;
+function startClock(): () => void {
+  clockNow = Date.now();
+  return () => {};
+}
+const readClock = () => clockNow;
+const serverClock = () => 0;
+
 /**
  * A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the
  * build the window runs ("Official 1.2.3", or a branch name with "+ edits" for local changes not
- * yet in any build; never a commit hash), and opens a picker of the official build plus the builds serving now so a
+ * yet in any build), and opens a picker of the official build plus the builds serving now so a
  * person can switch to the official build from the trigger. A `skew` line reads how far behind the
  * current build is and offers its fix, in the same neutral tone as the rest of the chip, since
  * running another build is routine, not an error.
@@ -122,8 +130,8 @@ export function BuildChip(props: BuildChipProps): JSX.Element {
   const dirtyWord = labels?.dirty ?? words.dirty;
   const active = builds.find((build) => build.id === current);
   // The clock is read after hydration, so the server's and the browser's first render agree.
-  const [now, setNow] = useState<number | undefined>(undefined);
-  useEffect(() => setNow(Date.now()), []);
+  const clock = useSyncExternalStore(startClock, readClock, serverClock);
+  const now = clock === 0 ? undefined : clock;
   const builtWords = labels?.built ?? ((when: string) => `built ${when}`);
   const pickerLabel = (build: BuildChipBuild) => {
     const label = buildLabel(build, dirtyWord);

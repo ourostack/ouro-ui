@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BuildChip, type BuildChipBuild } from "@/registry/ouro/components/ouro/build-chip/build-chip";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 
 const builds: readonly BuildChipBuild[] = [
   { id: "official", label: "Official 1.2.3" },
@@ -23,7 +24,36 @@ async function render(node: ReactNode) {
   return { root, el: host.querySelector<HTMLElement>('[data-ouro="build-chip"]')! };
 }
 
+const NOW = Date.UTC(2026, 11, 4, 12, 0, 0);
+const minutesAgo = (minutes: number) => NOW - minutes * 60_000;
+let clipboard: string[] = [];
+
+/** Puts a Clipboard API in place that records what it is given, or refuses. */
+function stubClipboard(behaviour: "write" | "refuse" | "absent") {
+  const value =
+    behaviour === "absent"
+      ? undefined
+      : {
+          writeText: (text: string) => {
+            if (behaviour === "refuse") return Promise.reject(new DOMException("Denied", "NotAllowedError"));
+            clipboard.push(text);
+            return Promise.resolve();
+          },
+        };
+  Object.defineProperty(navigator, "clipboard", { configurable: true, get: () => value });
+}
+
+async function builtLine(minutes: number, labels?: { built?: (when: string) => string }) {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  await render(<BuildChip builds={[{ id: "w1", label: "feature/x", builtAt: minutesAgo(minutes) }]} current="w1" labels={labels} />);
+  await userEvent.click(page.getByRole("button", { name: "feature/x" }));
+  return page.getByRole("menuitemradio");
+}
+
 afterEach(async () => {
+  vi.useRealTimers();
+  clipboard = [];
+  delete (navigator as { clipboard?: unknown }).clipboard;
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   for (const host of hosts.splice(0)) host.remove();
   vi.restoreAllMocks();
@@ -103,5 +133,93 @@ describe("BuildChip", () => {
     const said = [...error.mock.calls, ...warn.mock.calls].map((c) => String(c[0])).join("\n");
     expect(said).toContain('[ouro-ui] BuildChip: "text-red-500" sets appearance');
     expect(said).toContain('Fix: remove "text-red-500"; BuildChip takes its colors from the theme.');
+  });
+
+  it("reads a build's age in minutes, hours and days, and moves up at each boundary", async () => {
+    await expect.element(await builtLine(12)).toHaveTextContent("feature/x · built 12 min. ago");
+  });
+
+  it("reads 59 minutes in minutes and 60 in hours", async () => {
+    await expect.element(await builtLine(59)).toHaveTextContent("built 59 min. ago");
+  });
+
+  it("reads an hour", async () => {
+    await expect.element(await builtLine(60)).toHaveTextContent("built 1 hr. ago");
+  });
+
+  it("reads the last hour of the day in hours", async () => {
+    await expect.element(await builtLine(1439)).toHaveTextContent("built 24 hr. ago");
+  });
+
+  it("reads a day", async () => {
+    await expect.element(await builtLine(1440)).toHaveTextContent("built yesterday");
+  });
+
+  it("words the age in another language", async () => {
+    await expect.element(await builtLine(12, { built: (when) => `compilé ${when}` })).toHaveTextContent("feature/x · compilé 12 min. ago");
+  });
+
+  it("shows no age for a build without builtAt", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    await render(<BuildChip builds={builds} current="official" />);
+    await userEvent.click(page.getByRole("button", { name: "Official 1.2.3" }));
+    await expect.element(page.getByRole("menuitemradio", { name: "feature/x + edits" })).toHaveTextContent(/^feature\/x \+ edits$/);
+  });
+
+  it("copies the current build's info from the picker and says Copied once", async () => {
+    stubClipboard("write");
+    await render(<BuildChip builds={[{ id: "w1", label: "feature/x", info: "feature/x@9a3c7f1" }]} current="w1" />);
+    const announced = watchAnnouncements();
+    try {
+      await userEvent.click(page.getByRole("button", { name: "feature/x" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Copy build info" }));
+      await expect.poll(() => clipboard).toEqual(["feature/x@9a3c7f1"]);
+      await expect.poll(() => announced.count("Copied")).toBe(1);
+    } finally {
+      announced.stop();
+    }
+  });
+
+  it("never puts info in the trigger or the picker's names", async () => {
+    stubClipboard("write");
+    await render(<BuildChip builds={[{ id: "w1", label: "feature/x", info: "feature/x@9a3c7f1" }]} current="w1" />);
+    await userEvent.click(page.getByRole("button", { name: "feature/x" }));
+    expect(document.body.textContent).not.toContain("9a3c7f1");
+  });
+
+  it("takes the copy item's and the confirmation's words in another language", async () => {
+    stubClipboard("write");
+    await render(<BuildChip builds={[{ id: "w1", label: "feature/x", info: "x" }]} current="w1" labels={{ copyInfo: "Copier", copied: "Copié" }} />);
+    const announced = watchAnnouncements();
+    try {
+      await userEvent.click(page.getByRole("button", { name: "feature/x" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Copier" }));
+      await expect.poll(() => announced.count("Copié")).toBe(1);
+    } finally {
+      announced.stop();
+    }
+  });
+
+  it("offers no copy item for a build without info", async () => {
+    await render(<BuildChip builds={builds} current="w1" />);
+    await userEvent.click(page.getByRole("button", { name: "feature/x + edits" }));
+    expect(page.getByRole("menuitem", { name: "Copy build info" }).query()).toBeNull();
+  });
+
+  it("stays quiet when the clipboard refuses or is absent", async () => {
+    for (const behaviour of ["refuse", "absent"] as const) {
+      stubClipboard(behaviour);
+      await render(<BuildChip builds={[{ id: "w1", label: "feature/x", info: "x" }]} current="w1" />);
+      const announced = watchAnnouncements();
+      try {
+        await userEvent.click(page.getByRole("button", { name: "feature/x" }));
+        await userEvent.click(page.getByRole("menuitem", { name: "Copy build info" }));
+        await act(async () => {});
+        expect(announced.count("Copied")).toBe(0);
+      } finally {
+        announced.stop();
+      }
+      for (const root of roots.splice(0)) await act(async () => root.unmount());
+    }
   });
 });
