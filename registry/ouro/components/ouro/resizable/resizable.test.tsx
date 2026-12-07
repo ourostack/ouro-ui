@@ -1569,7 +1569,7 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
-  it("slides nothing under reduced motion", async () => {
+  it("fades a panel in under reduced motion, with no travel", async () => {
     const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);
     const screen = await render(tree(false));
@@ -1581,7 +1581,77 @@ describe("Resizable slide", () => {
     expect(screen.group.style.overflow).toBe("");
     await settle();
     await screen.rerender(tree(false));
-    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
+    expect(screen.panels[0]!.getAnimations()).toHaveLength(0);
+    const fades = screen.panels[1]!.getAnimations() as CSSAnimation[];
+    expect(fades).toHaveLength(1);
+    const frames = (fades[0]!.effect as KeyframeEffect).getKeyframes();
+    expect(frames.map((frame) => frame.opacity)).toEqual(["0", "1"]);
+    expect(frames.every((frame) => frame.transform === undefined)).toBe(true);
+    const root = getComputedStyle(document.documentElement);
+    expect(fades[0]!.effect!.getTiming().duration).toBe(parseFloat(root.getPropertyValue("--ouro-duration-fast")) * (root.getPropertyValue("--ouro-duration-fast").trim().endsWith("ms") ? 1 : 1000));
+    expect(fades[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+    await screen.unmount();
+    expect(fades[0]!.playState).toBe("idle");
+  });
+
+  it("brings in a panel that shows as another one hides, from the row's end to the place the other leaves", async () => {
+    const swap = (second: boolean) => (
+      <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "0 0 0 37px" }}>
+        <Resizable>
+          <ResizablePanel label="List" defaultSize={40} hidden={second}>
+            List
+          </ResizablePanel>
+          <ResizablePanel label="Stage" hidden={!second}>
+            Stage
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(swap(false));
+    await settle();
+    const [list, stage] = screen.panels as [HTMLElement, HTMLElement];
+    const rowBox = screen.group.getBoundingClientRect();
+    await screen.rerender(swap(true));
+    const [from, to] = slideOf(stage);
+    expect(from).toBeCloseTo(screen.group.clientWidth, 2);
+    // It ends where the row puts it when the list has gone: back by the room the list still holds.
+    expect(stage.offsetLeft).toBeGreaterThan(100);
+    expect(to).toBeCloseTo(-stage.offsetLeft, 0);
+    expect(list.getAnimations()).toHaveLength(1);
+    await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
+    expect(stage.getBoundingClientRect().left).toBeCloseTo(rowBox.left, 0);
+    await screen.unmount();
+  });
+
+  it("brings in a panel to the place the other leaves when that place is not the row's start", async () => {
+    const swap = (second: boolean) => (
+      <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "0 0 0 37px" }}>
+        <Resizable>
+          <ResizablePanel label="Nav" defaultSize={12}>
+            Nav
+          </ResizablePanel>
+          <ResizablePanel label="List" defaultSize={10} hidden={second}>
+            List
+          </ResizablePanel>
+          <ResizablePanel label="Stage" hidden={!second}>
+            Stage
+          </ResizablePanel>
+          <ResizablePanel label="Side" defaultSize={40}>
+            Side
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(swap(false));
+    await settle();
+    const [, list, stage] = screen.panels as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const leaves = list.getBoundingClientRect().left;
+    const rowLeft = screen.group.getBoundingClientRect().left;
+    expect(leaves - rowLeft).toBeGreaterThan(20);
+    await screen.rerender(swap(true));
+    const [, to] = slideOf(stage);
+    expect(to).toBeCloseTo(leaves - rowLeft - stage.offsetLeft, 0);
+    await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
     await screen.unmount();
   });
 
