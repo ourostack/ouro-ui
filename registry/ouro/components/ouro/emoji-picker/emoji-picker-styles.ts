@@ -124,7 +124,7 @@ const panelClass = "box-border flex w-full min-w-0 flex-col gap-(--ouro-gap-min)
 /** The category bar: its buttons spread across the panel, or scrolling sideways when they do not fit, over a rule. @internal */
 const barClass =
   "flex min-w-0 shrink-0 items-center justify-between gap-0.5 overflow-x-auto [scrollbar-width:none] " +
-  "border-0 border-b border-solid border-border pb-1 opacity-(--ouro-emoji-bar-rest,1) hover:opacity-100 focus-within:opacity-100";
+  "border-0 border-b border-solid border-border pb-1 opacity-(--ouro-emoji-bar-rest,1) pointer-fine:hover:opacity-100 focus-within:opacity-100";
 
 /**
  * The quick row: on the grid's columns, so its emoji line up with the grid's, over a rule. @internal
