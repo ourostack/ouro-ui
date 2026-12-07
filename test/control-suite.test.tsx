@@ -70,7 +70,7 @@ describe("openReopened", () => {
     const host = await renderStory(() => <div />);
     host.append(nativeButton("Detached opener"));
     const opener = await reopener("control-suite-reopener-spec", host, "Detached opener", {});
-    opener.element.remove();
+    opener.element?.remove();
     const started = performance.now();
     await expect(opener.open()).rejects.toBeInstanceOf(OpenerGoneError);
     expect(performance.now() - started).toBeLessThan(2000);
