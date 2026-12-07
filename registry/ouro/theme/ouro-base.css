@@ -568,6 +568,29 @@
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
     mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
   }
+  /* With no script to set data-before and data-more, the row's own scroll timeline fades the same edges past the same
+     1px. A row that fits has no timeline, so the colours stay unset and it draws no mask. */
+  @supports (animation-timeline: scroll()) {
+    &:not([data-before], [data-more]) {
+      --ouro-fade-to: to right;
+      /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
+      mask-image: linear-gradient(var(--ouro-fade-to), var(--ouro-fade-s), #000 3rem, #000 calc(100% - 3rem), var(--ouro-fade-e));
+      animation: ouro-fade-s linear both, ouro-fade-e linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 1px 3px, calc(100% - 2px) 100%;
+    }
+    &:dir(rtl) {
+      --ouro-fade-to: to left;
+    }
+  }
+}
+@keyframes ouro-fade-s {
+  from { --ouro-fade-s: #000; }
+  to { --ouro-fade-s: transparent; }
+}
+@keyframes ouro-fade-e {
+  from { --ouro-fade-e: transparent; }
+  to { --ouro-fade-e: #000; }
 }
 
 @utility ouro-theme-picker-spacing {

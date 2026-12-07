@@ -68,6 +68,17 @@ function clearOfEdge(row: HTMLElement, link: HTMLElement): boolean {
   return at.left >= box.left + (left ? 0 : 8) - 1 && at.right <= box.right - (right ? 0 : 8) + 1;
 }
 
+/** The row's edges its mask fades out, "left", "right", both or neither, read from the computed gradient. */
+function fadedEdges(row: HTMLElement): string {
+  const mask = getComputedStyle(row).maskImage;
+  if (mask === "none") return "none";
+  const [to, ...stops] = mask.slice(mask.indexOf("(") + 1, -1).split(/,(?![^(]*\))/).map((part) => part.trim());
+  const clear = (stop: string) => /rgba\(0, 0, 0, 0\)|transparent/.test(stop);
+  const [first, last] = [clear(stops[0]!), clear(stops.at(-1)!)];
+  const [left, right] = to === "to left" ? [last, first] : [first, last];
+  return [left && "left", right && "right"].filter(Boolean).join(" and ") || "none";
+}
+
 describe("FamilyBar", () => {
   it("renders a labelled nav of the family's links in order, small and muted, the current site marked with aria-current, semibold and in the text colour", async () => {
     const { nav, link } = await render(<FamilyBar links={sites} current="docs" />);
@@ -250,6 +261,38 @@ describe("FamilyBar", () => {
     await expect.poll(() => getComputedStyle(fits.row).maskImage).toBe("none");
     await act(async () => fits.root.render(<FamilyBar links={sites} />));
     await expect.poll(() => getComputedStyle(fits.row).maskImage).not.toBe("none");
+  });
+
+  it.each(["ltr", "rtl"] as const)("fades the same cut-off edges with no script as with it, in %s, where the browser has scroll timelines", async (dir) => {
+    await page.viewport(320, 640);
+    const scripted = await render(<FamilyBar links={sites} />, dir === "rtl" ? dir : undefined);
+    const host = document.createElement("div");
+    if (dir === "rtl") host.dir = dir;
+    document.body.append(host);
+    mounted.push(host);
+    host.innerHTML = renderToString(<FamilyBar links={sites} />);
+    const row = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
+    const max = row.scrollWidth - row.clientWidth;
+    expect(max).toBeGreaterThan(4);
+    expect(max).toBe(scripted.row.scrollWidth - scripted.row.clientWidth);
+    // Without scroll timelines the row draws no fade until script runs, never one over an edge that hides nothing.
+    if (!CSS.supports("animation-timeline", "scroll()")) {
+      expect(fadedEdges(row)).toBe("none");
+      return;
+    }
+    const [start, end] = dir === "rtl" ? ["right", "left"] : ["left", "right"];
+    for (const offset of [0, 1, 2, Math.round(max / 2), max - 2, max - 1, max]) {
+      for (const each of [row, scripted.row]) each.scrollLeft = (dir === "rtl" ? -1 : 1) * offset;
+      const expected = [offset > 1 && start, max - offset > 1 && end].filter(Boolean).sort().join(" and ") || "none";
+      await expect.poll(() => fadedEdges(scripted.row), { message: `scripted at ${offset}` }).toBe(expected);
+      await expect.poll(() => fadedEdges(row), { message: `no script at ${offset}` }).toBe(expected);
+      expect(row.hasAttribute("data-before") || row.hasAttribute("data-more")).toBe(false);
+    }
+    // A row that fits has no scroll timeline, and no mask.
+    host.innerHTML = renderToString(<FamilyBar links={sites.slice(0, 1)} />);
+    const fits = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
+    expect(fits.scrollWidth).toBeLessThanOrEqual(fits.clientWidth);
+    expect(getComputedStyle(fits).maskImage).toBe("none");
   });
 
   it("brings each link the keyboard focuses clear of the row's edge, outline and all", async () => {

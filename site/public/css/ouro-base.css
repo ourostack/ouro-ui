@@ -316,6 +316,24 @@
   initial-value: 0;
 }
 
+@keyframes ouro-fade-s {
+  from {
+    --ouro-fade-s: #000;
+  }
+  to {
+    --ouro-fade-s: transparent;
+  }
+}
+
+@keyframes ouro-fade-e {
+  from {
+    --ouro-fade-e: transparent;
+  }
+  to {
+    --ouro-fade-e: #000;
+  }
+}
+
 @keyframes ouro-spin {
   to {
     rotate: 1turn;
