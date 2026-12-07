@@ -102,6 +102,8 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     setSeen(hidden);
     setLeaving(hidden && box !== null && !reduced() && !instant);
   }
+  // A fold the layout makes while a hide is sliding out ends the slide, so the group takes the panel at once.
+  if (instant && leaving) setLeaving(false);
 
   // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
   const duration = own.duration;
@@ -109,6 +111,11 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   useLayoutEffect(() => {
     const element = panel.current!;
     const row = element.parentElement!;
+    // Noted here, not after paint, so a parent that clears `instant` in its own layout effect gets no slide in.
+    if (instant) {
+      wasHidden.current = hidden;
+      return;
+    }
     const at = boxRef.current;
     if (!at || reduced()) return;
     const timing = { duration, ease };
@@ -118,7 +125,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
         setLeaving(false);
       });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
-  }, [hidden, leaving, panel, duration, ease]);
+  }, [hidden, leaving, panel, duration, ease, instant]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {

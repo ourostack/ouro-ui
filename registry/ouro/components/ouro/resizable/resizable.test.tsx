@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -164,6 +164,77 @@ describe("Resizable layout", () => {
     expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(400);
     expect(screen.panels[0]!.getAnimations()).toHaveLength(0);
     expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    await screen.unmount();
+  });
+
+  it("shows a panel with no slide when the change is instant, and slides a person's toggle", async () => {
+    const tree = (hidden: boolean, instant: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={instant}>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false, false), { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    const shown = widths(screen.panels);
+    await screen.rerender(tree(true, true));
+    await settle();
+    await screen.rerender(tree(false, true));
+    expect(screen.panels.every((panel) => panel.getAnimations().length === 0)).toBe(true);
+    expect(widths(screen.panels)).toEqual(shown);
+    await settle();
+    await screen.rerender(tree(true, false));
+    expect(screen.panels[1]!.getAnimations().length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    await settle();
+    await screen.rerender(tree(false, false));
+    expect(screen.panels[1]!.getAnimations().length).toBeGreaterThan(0);
+    await screen.unmount();
+  });
+
+  it("shows with no slide when a parent clears instant in its own layout effect", async () => {
+    function Parent({ hidden }: { hidden: boolean }) {
+      const [instant, setInstant] = useState(true);
+      useLayoutEffect(() => {
+        setInstant(false);
+      }, [hidden]);
+      return (
+        <Resizable>
+          <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={instant}>
+            Sidebar
+          </ResizablePanel>
+          <ResizablePanel label="Stage">Stage</ResizablePanel>
+        </Resizable>
+      );
+    }
+    const screen = await render(<Parent hidden={true} />, { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    await screen.rerender(<Parent hidden={false} />);
+    expect(screen.panels.every((panel) => panel.getAnimations().length === 0)).toBe(true);
+    await screen.unmount();
+  });
+
+  it("releases a panel at once when an instant change arrives while it slides out", async () => {
+    const tree = (hidden: boolean, instant: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={instant}>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false, false), { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    await screen.rerender(tree(true, false));
+    expect(getComputedStyle(screen.panels[0]!).display).not.toBe("none");
+    await screen.rerender(tree(true, true));
+    expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    expect(screen.panels[0]!.hasAttribute("inert")).toBe(true);
     await screen.unmount();
   });
 
