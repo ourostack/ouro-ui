@@ -50,6 +50,8 @@ export function SuggestionMark(props: SuggestionMarkProps): JSX.Element {
 export interface SuggestedEditOwnProps {
   /** Who suggests it: "Copilot". */
   by: string;
+  /** A mark for who suggests it, drawn inside the card before its name. */
+  leading?: ReactNode;
   /** The words it would replace. Leave it out for an insertion. */
   old?: string | undefined;
   /** The words it would put in. Leave it out for a deletion. */
@@ -98,6 +100,7 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
     text,
     why,
     stale = false,
+    leading,
     onAccept,
     onReject,
     acceptLabel = "Accept",
@@ -119,6 +122,7 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
       aria-describedby={why != null ? reasonId : undefined}
       className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-ouro-xl border border-solid border-border bg-card p-2.5 text-card-foreground", className)}
     >
+      {leading != null ? <span data-slot="leading" className="order-1 inline-flex shrink-0">{leading}</span> : null}
       <p id={titleId} data-slot="by" className="order-1 m-0 min-w-32 flex-1 text-(length:--text-sm) font-semibold text-foreground">
         {by} suggests
       </p>
