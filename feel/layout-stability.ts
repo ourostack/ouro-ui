@@ -3,7 +3,7 @@ import { moves, type Box } from "./transition-check.ts";
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops";
+  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -44,6 +44,7 @@ interface Snapshot {
   hidden: Set<Element>;
   scroll: Map<Element | Window, [number, number]>;
   focus: FocusSample;
+  scrollers: Map<Element, Scroller>;
 }
 
 type Side = "top" | "right" | "bottom" | "left";
@@ -66,10 +67,21 @@ interface FocusSample {
   indicator?: FocusIndicator;
 }
 
+type Axis = "x" | "y";
+
+/** An Ouro element that scrolls: how far its content runs past it on each axis, and the axes it shows no affordance for. */
+interface Scroller {
+  box: Box;
+  hidden: Record<Axis, number>;
+  missing: Axis[];
+}
+
 type Finding = LayoutDetail;
 
 const BOX_THRESHOLD_PX = 0.5;
 const CAPSULE_OVERFLOW_THRESHOLD_PX = 1;
+/** An element Ouro draws to show that its scroll surface scrolls, inside the surface or beside it (in its parent). */
+const SCROLL_AFFORDANCE = '[data-ouro-scroll-affordance], [data-slot="composer-scroll-thumb"]';
 const FOCUS_CUT_THRESHOLD_PX = 0.5;
 const GEOMETRY_PROPERTIES = new Set([
   "blockSize",
@@ -117,6 +129,7 @@ const MEASURES: LayoutResult["measures"] = {
   restingOffPixelElements: 0,
   subpixelShifts: 0,
   focusRingDrops: 0,
+  scrollAffordanceMissing: 0,
 };
 
 function describe(element: Element): string {
@@ -496,6 +509,46 @@ function focusSample(): FocusSample {
   return { element };
 }
 
+/** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
+function drawnAffordance(scroller: Element): boolean {
+  const around = scroller.parentElement ?? scroller;
+  for (const mark of around.querySelectorAll(SCROLL_AFFORDANCE)) {
+    const { width, height } = mark.getBoundingClientRect();
+    if (width <= 0 || height <= 0 || getComputedStyle(mark).visibility !== "visible") continue;
+    let transparent = false;
+    for (let node: Element | null = mark; node && node !== around.parentElement; node = node.parentElement) {
+      if (getComputedStyle(node).opacity === "0") transparent = true;
+    }
+    if (!transparent) return true;
+  }
+  return false;
+}
+
+/**
+ * An element inside an Ouro component that scrolls (`auto` or `scroll` overflow on an axis, with more than 1 CSS px hidden),
+ * and the axes on which it shows neither a classic scrollbar that takes room nor an Ouro-drawn affordance. An overlay
+ * scrollbar takes no room and shows nothing at rest, so it counts as none.
+ */
+function scrollerOf(element: Element, style: CSSStyleDeclaration, box: Box): Scroller | undefined {
+  if (!element.closest("[data-ouro]") || !(element instanceof HTMLElement)) return undefined;
+  const scrolls = (overflow: string) => overflow === "auto" || overflow === "scroll";
+  const hidden = {
+    x: scrolls(style.overflowX) ? element.scrollWidth - element.clientWidth : 0,
+    y: scrolls(style.overflowY) ? element.scrollHeight - element.clientHeight : 0,
+  };
+  const axes = (["x", "y"] as const).filter((axis) => hidden[axis] > 1);
+  if (axes.length === 0) return undefined;
+  const border = (side: string) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) || 0;
+  const bars = style.scrollbarWidth !== "none";
+  const gutter = {
+    // A vertical scrollbar takes room across the element, a horizontal one down it.
+    y: bars && element.offsetWidth - element.clientWidth - border("left") - border("right") > 0,
+    x: bars && element.offsetHeight - element.clientHeight - border("top") - border("bottom") > 0,
+  };
+  const drawn = axes.some((axis) => !gutter[axis]) && drawnAffordance(element);
+  return { box, hidden, missing: axes.filter((axis) => !gutter[axis] && !drawn) };
+}
+
 function snapshot(): Snapshot {
   const boxes = new Map<Element, Box>();
   const edges = new Map<Element, Map<string, number>>();
@@ -518,6 +571,7 @@ function snapshot(): Snapshot {
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
   const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
+  const scrollers = new Map<Element, Scroller>();
   const continuous = new Set<Element>();
   const hidden = new Set<Element>();
   const cuts = clipCuts();
@@ -578,6 +632,8 @@ function snapshot(): Snapshot {
     }
     if (element.matches('[data-ouro="resizable"]') || resizableComposers.has(element)) splitContainers.set(element, box);
     if (element.matches('[data-ouro="resizable-panel"]') || resizableEditors.has(element)) splitContent.set(element, box);
+    const scroller = scrollerOf(element, style, box);
+    if (scroller) scrollers.set(element, scroller);
     const shortest = Math.min(width, height);
     const radius = Math.max(radiusPx(style.borderTopLeftRadius), radiusPx(style.borderTopRightRadius), radiusPx(style.borderBottomLeftRadius), radiusPx(style.borderBottomRightRadius));
     if (radius > 0 && radius >= shortest / 2 - BOX_THRESHOLD_PX) {
@@ -588,7 +644,7 @@ function snapshot(): Snapshot {
       });
     }
   }
-  return { boxes, edges, inked, splitContainers, splitContent, capsules, animated, hidden, scroll, focus: focusSample() };
+  return { boxes, edges, inked, splitContainers, splitContent, capsules, animated, hidden, scroll, focus: focusSample(), scrollers };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -612,7 +668,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
@@ -720,6 +776,19 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  // At rest only: a surface that overflows for a frame while it opens or grows is not one a person scrolls.
+  function recordScrollers(sample: Snapshot, atMs: number): void {
+    if (!previous || previous.animated.size > 0 || sample.animated.size > 0) return;
+    for (const [element, now] of sample.scrollers) {
+      const was = previous.scrollers.get(element);
+      if (!was || was.hidden.x !== now.hidden.x || was.hidden.y !== now.hidden.y) continue;
+      observed.scroller += 1;
+      const [axis] = now.missing;
+      if (axis === undefined) continue;
+      record({ measure: "scrollAffordanceMissing", phase, element: describe(element), measurement: `${axis}-scroll-without-affordance`, frame, atMs: Math.round(atMs), valuePx: Math.max(...now.missing.map((missing) => now.hidden[missing])), after: now.box }, element);
+    }
+  }
+
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
@@ -770,6 +839,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       }
     }
     recordCapsules(sample, atMs);
+    recordScrollers(sample, atMs);
     recordFocus(sample, atMs);
     pressSinceSample = false;
     previous = sample;
@@ -818,6 +888,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["splitContentMotion", observed.content],
         ["capsuleOverflows", observed.capsule],
         ["focusRingDrops", observed.focus],
+        ["scrollAffordanceMissing", observed.scroller],
       ] as const) {
         if (measure === "bootGeometryJumps" && (seen === 0 || phaseFrames.boot < 2)) {
           unmeasured[measure] = everyFrameSuppressed("boot") ? "all painted frames overlapped a finite geometry animation" : "no painted frames contained measurable elements";
@@ -844,6 +915,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = capsuleSuppressedFrames > 0 ? "capsule samples overlapped finite geometry animations" : "no capsule-shaped element was measured";
         } else if (measure === "focusRingDrops" && seen === 0) {
           unmeasured[measure] = "no two sampled frames in a row held focus on one element with a focus indicator drawn";
+        } else if (measure === "scrollAffordanceMissing" && seen === 0) {
+          unmeasured[measure] = "no Ouro element that scrolls was measured at rest in two frames in a row";
         }
       }
       for (const measure of Object.keys(measures) as Finding["measure"][]) {
