@@ -1,1 +1,1 @@
-- Fixed: Ouro check gives each page 120 s per size and theme and fails a page that never finishes by name, instead of holding a job to its own timeout.
+- Fixed: Ouro check gives a page a deadline per size and theme, and fails a page that does not finish by name, instead of holding a job to its own timeout.
