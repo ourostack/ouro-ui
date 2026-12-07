@@ -4712,3 +4712,9 @@ test("each pin workflow leaves a branch that already pins its release or a newer
     assert.ok(text.includes(`node scripts/branch-holds-pin.mjs ${kind} "$TAG"`), `${file} checks whether the branch already holds the pin before it pushes`);
   }
 });
+
+test("docs-pin.yml folds the merged size raises into their ceilings after it writes the docs, in the pin's own commit", () => {
+  const text = workflow("docs-pin.yml");
+  assert.ok(text.indexOf("pnpm run docs\n") < text.indexOf("node scripts/ceiling-fold.mjs"), "the fold runs after pnpm run docs");
+  assert.ok(text.indexOf("node scripts/ceiling-fold.mjs") < text.indexOf("git add -A"), "the fold is staged with the pin");
+});
