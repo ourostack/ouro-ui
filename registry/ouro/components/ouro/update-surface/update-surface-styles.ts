@@ -26,7 +26,7 @@ const stateInfo: Readonly<Record<UpdateState, { label: string; tone: "secondary"
 /** Root classes by presentation. */
 const root = {
   inline: "grid gap-3 text-sm text-foreground",
-  window: "grid w-full max-w-[420px] gap-2 p-4 text-sm text-foreground",
+  window: "grid max-w-sm gap-2 p-4 text-sm text-foreground",
   prominent: "grid gap-3 rounded-ouro-xl border border-border bg-card p-4 text-sm text-card-foreground ring-1 ring-border/60",
 } as const;
 
