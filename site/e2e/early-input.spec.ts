@@ -93,6 +93,17 @@ async function answerWithin(page: Page): Promise<number> {
   return within;
 }
 
+/**
+ * Waits for `count` frames the page itself draws, so a stall after hydration (a runner's, not the page's) spends none of
+ * a wall-clock bound: the page answers a frame after the control hydrates and shows it on the next.
+ */
+async function framesDrawn(page: Page, count: number): Promise<void> {
+  await page.evaluate((frames) => new Promise<void>((done) => {
+    const step = (left: number) => (left <= 0 ? done() : requestAnimationFrame(() => step(left - 1)));
+    step(frames);
+  }), count);
+}
+
 /** Runs `check`, and on a failure adds the page's timeline (`recordTimeline`) to its message. */
 async function explained(page: Page, check: () => Promise<void>): Promise<void> {
   try {
@@ -115,9 +126,9 @@ for (const path of ["./", "docs/tooltip/", "ax/"]) {
     await releaseNoted(page, release);
     await hydrated(button);
     await page.evaluate(() => (window as unknown as { __timeline: string[] }).__timeline.push(`${Math.round(performance.now())}: the button has hydrated`));
-    const within = await answerWithin(page);
+    await framesDrawn(page, 6);
     // real clock: the menu stays open until it is closed; no timer ends it.
-    await explained(page, () => expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible({ timeout: within }));
+    await explained(page, () => expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible({ timeout: ANSWERED }));
     // real clock: the menu stays open until it is closed; no timer ends it.
     await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("navigation", { name: "Primary" })).toBeVisible();
   });
