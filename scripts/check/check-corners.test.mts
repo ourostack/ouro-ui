@@ -488,7 +488,7 @@ test("squircle-paint fails by name, and quickly, in a tab that never runs an ani
       const started = Date.now();
       if (frames) found.push((await tab.evaluate(findSquirclePaint)).map((issue) => issue.element));
       else {
-        await assert.rejects(tab.evaluate(findSquirclePaint), /squircle-paint: no frame painted in 500 ms/);
+        await assert.rejects(tab.evaluate(findSquirclePaint), /squircle-paint: no frame painted in 5 s/);
         assert.ok(Date.now() - started < 20_000);
       }
       await tab.close();
