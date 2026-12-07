@@ -77,6 +77,9 @@ export interface CornerFinding {
   gaps: number;
   /** The largest channel difference in the crop, out of 255. */
   most: number;
+  /** The corner's radius and its box's height, in CSS pixels. */
+  radius: number;
+  boxHeight: number;
   crop?: string;
 }
 
@@ -227,7 +230,7 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
     if (crop.width <= 0 || crop.height <= 0) continue;
     // The other picture's own box for the corner where it reads one, else the same place (in one engine the boxes are the same).
     const cropB = other ? cropOf(other, scale, b) : crop;
-    const finding: CornerFinding = { story: reference.story, element: corner.element, corner: corner.corner, state: reference.state, scheme: reference.scheme, scale, ...compare(a, b, crop, cropB) };
+    const finding: CornerFinding = { story: reference.story, element: corner.element, corner: corner.corner, state: reference.state, scheme: reference.scheme, scale, radius: corner.radius, boxHeight: corner.box.height, ...compare(a, b, crop, cropB) };
     if (finding.pixels > 0) differing++;
     if (finding.gaps === 0) continue;
     findings.push(finding);
