@@ -295,6 +295,49 @@ describe("Lightbox fit", () => {
     }
   });
 
+  it("centres a wide picture and its caption in the figure on a whole pixel with fit, and centres it without", async () => {
+    const shore: LightboxImage[] = [{ src: picture(1800, 500, "#68a"), alt: "A long shore", width: 1800, height: 500, caption: "The long shore" }];
+    const gaps = (figure: HTMLElement) => {
+      const box = figure.getBoundingClientRect();
+      const img = figure.querySelector("img")!.getBoundingClientRect();
+      const caption = figure.querySelector("figcaption")!.getBoundingClientRect();
+      return { above: img.top - box.top, below: box.bottom - caption.bottom, top: img.top };
+    };
+    for (const fit of [true, false]) {
+      // One of three heights a pixel apart leaves an odd gap to split, which centring alone would put half a pixel off.
+      for (const height of [799, 800, 801]) {
+        await page.viewport(1280, height);
+        const host = await render(fit, shore);
+        await userEvent.click(thumbnail(host));
+        await settled();
+        const figure = popup()!.querySelector<HTMLElement>("[data-ouro-lightbox-figure]")!;
+        await expect.poll(() => gaps(figure).above).toBeGreaterThan(10);
+        const { above, below, top } = gaps(figure);
+        expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
+        if (fit) expect(top % 1).toBe(0);
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(popup).toBeNull();
+      }
+    }
+  });
+
+  it("takes the fitted lead off the figure when fit is turned off", async () => {
+    const host = document.createElement("div");
+    host.style.width = "400px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const shore: LightboxImage[] = [{ src: picture(1800, 500, "#68a"), alt: "A long shore", width: 1800, height: 500 }];
+    await act(async () => root.render(<Lightbox label="Photos" images={shore} layout="mosaic" fit />));
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const figure = popup()!.querySelector<HTMLElement>("[data-ouro-lightbox-figure]")!;
+    await expect.poll(() => figure.style.getPropertyValue("--ouro-lightbox-lead")).toMatch(/^\d+px$/);
+    await act(async () => root.render(<Lightbox label="Photos" images={shore} layout="mosaic" fit={false} />));
+    expect(figure.style.getPropertyValue("--ouro-lightbox-lead")).toBe("");
+  });
+
   it("draws a wide picture as wide as its figure, and again when the window narrows", async () => {
     const host = await render(true, [{ src: picture(1800, 500, "#68a"), alt: "A long shore", width: 1800, height: 500 }]);
     await userEvent.click(thumbnail(host));
