@@ -1522,6 +1522,31 @@ test("an update that vendors a new action generator finds generate in a workflow
   assert.match(broken.pulls[0].body, /Running `generate` with the new `tools\/ouro-actions\/ouro-actions\.mts` on `actions\/gone\.actions\.mts`, as `package\.json` does, failed: 'actions\/gone\.actions\.mts' is not in the repository\./);
 });
 
+test("an update that vendors a new action generator also generates again with a generator beside it that imports it, though its own bytes did not change (ourostack/ouroboros#2132)", async () => {
+  // As ouroboros vendors core: ouro-actions-tools.mts is unchanged between releases, but stamps tools.json with the
+  // ACTIONS_VERSION it imports from ouro-actions.mts, so its check fails when only ouro-actions.mts moves.
+  const tools = [
+    'import { mkdirSync, writeFileSync } from "node:fs";',
+    'import { ACTIONS_VERSION } from "./ouro-actions.mts";',
+    "const [cmd, , dir] = process.argv.slice(2);",
+    'if (cmd === "generate") { mkdirSync(dir, { recursive: true }); writeFileSync(`${dir}/tools.json`, `${JSON.stringify({ generator: `ouro-actions-tools ${ACTIONS_VERSION}` })}\\n`); }',
+    "",
+  ].join("\n");
+  const workflow = "jobs:\n  x:\n    steps:\n      - run: |\n          node tools/ouro-actions/ouro-actions.mts check actions/notes.actions.mts actions/generated\n          node tools/ouro-actions/ouro-actions-tools.mts check actions/notes.actions.mts actions/generated/notes-tools\n";
+  const repo = fakeRepo(oldActionsApp({
+    ".github/workflows/ax-xray.yml": workflow,
+    "tools/ouro-actions/ouro-actions-tools.mts": tools,
+    "actions/generated/notes-tools/tools.json": `${JSON.stringify({ generator: "ouro-actions-tools 1.1.0" })}\n`,
+  }));
+  await keepRepo(repo.gh, "o/r", RELEASES, newCore());
+  const version = /export const ACTIONS_VERSION = "([^"]+)"/.exec(NEW_GENERATOR)[1];
+  assert.equal(repo.fileAt(BRANCH, "tools/ouro-actions/ouro-actions-tools.mts"), tools, "the unchanged generator stays as it was");
+  assert.equal(repo.fileAt(BRANCH, "actions/generated/notes-tools/tools.json"), `${JSON.stringify({ generator: `ouro-actions-tools ${version}` })}\n`);
+  assert.match(repo.pulls[0].body, /Runs `generate` with the new `tools\/ouro-actions\/ouro-actions-tools\.mts` on `actions\/notes\.actions\.mts`, as `\.github\/workflows\/ax-xray\.yml` does, and commits what it changed: `actions\/generated\/notes-tools\/tools\.json`/);
+  assert.doesNotMatch(repo.pulls[0].body, /could not find a step that runs `tools\/ouro-actions\/ouro-actions-tools\.mts`/);
+  assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), []);
+});
+
 test("a repository whose whole update is held back gets no pull request, and the reason", async () => {
   const oldManifest = { coreTag: "v0.13.0", files: { "dist/actions/ouro-actions.mts": sha256("gen v1") } };
   const newManifest = JSON.stringify({ coreTag: "v0.15.0", files: { "dist/actions/ouro-actions.mts": sha256("gen v2") } });

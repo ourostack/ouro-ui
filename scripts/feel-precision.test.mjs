@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -330,6 +330,9 @@ test("resting off-pixel counts only a visible edge off the grid: a border, ring,
     assert.deepEqual(await edges({ style: "border:1px solid transparent" }), [], "a transparent border draws nothing");
     assert.deepEqual(await edges({ style: "background:#ccc" }), [], "a fill's edge is not a hairline");
     assert.deepEqual(await edges({ style: "box-shadow:0 8px 16px #0006" }), [], "a blurred shadow is not a hairline");
+    const screenReaderOnly = "width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap";
+    assert.deepEqual(await edges({ style: screenReaderOnly, text: "<span>Hello</span>" }), [], "text inside a screen-reader-only clip is not seen");
+    assert.ok((await edges({ style: "", text: "<span>Hello</span>" })).some((m) => m.startsWith("text-baseline")), "the same text, shown, is");
     assert.ok((await edges({ style: "border:1px solid #000" })).includes("top-border-off-physical-pixel"));
     assert.ok((await edges({ style: "box-shadow:0 0 0 1px #000" })).includes("top-ring-off-physical-pixel"));
     assert.ok((await edges({ style: "outline:2px solid #00f" })).includes("top-outline-off-physical-pixel"));
@@ -483,6 +486,264 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
     const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
     assert.ok(!jumps.some((e) => e.includes("#tall")), "scrolled content is not a jump");
     assert.ok(jumps.some((e) => e.includes("#other")), "a reflow still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+// A field like Composer's: the frame draws the ring for the text inside it (an outline from the keyboard, or after a press
+// the field cue, its border in the ring colour), and its expand clip runs from the top. #ring is the layer that can draw
+// the frame's edge along the clip, outside it.
+const focusField = `<style>
+  body { margin:0 }
+  #root { position:relative; margin:40px; width:300px }
+  #frame { position:relative; box-sizing:border-box; height:120px; border:1px solid rgb(128, 128, 128); border-radius:12px; outline-offset:2px }
+  #frame.keyboard { outline:2px solid rgb(0, 0, 255) }
+  #frame.ouro-field-cue[data-ouro-pressed-within] { border-color:rgb(0, 0, 255) }
+  textarea { display:block; width:100%; height:100%; margin:0; border:0; outline:0; box-sizing:border-box; resize:none }
+  #ring { position:absolute; left:0; right:0; bottom:0; box-sizing:border-box; display:none; pointer-events:none; border-radius:12px }
+</style><div id="root" data-ouro="composer"><div id="frame" class="ouro-field-cue" data-ouro-part="frame"><textarea></textarea></div><span id="ring"></span></div>`;
+
+async function focusWatch(page, script, arg) {
+  await page.addScriptTag({ content: feelProbeScript(root) });
+  return page.evaluate(async ({ script, arg }) => {
+    const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const watch = window.ouroFeel.layoutStability();
+    await watch.ready();
+    await new Function("step", "arg", `return (async () => { ${script} })()`)(step, arg);
+    return watch.stop();
+  }, { script, arg });
+}
+
+const moveClip = `
+  const frame = document.getElementById("frame");
+  const ring = document.getElementById("ring");
+  document.querySelector("textarea").focus();
+  if (arg.mode === "keyboard") frame.classList.add("keyboard");
+  else frame.setAttribute("data-ouro-pressed-within", "");
+  await step();
+  for (const inset of [40, 30, 20, 10, 0]) {
+    frame.style.clipPath = arg.shape === "polygon"
+      ? "polygon(-4px calc(100% + 4px), -4px " + inset + "px, calc(100% + 4px) " + inset + "px, calc(100% + 4px) calc(100% + 4px))"
+      : "inset(" + inset + "px -4px -4px -4px round 16px)";
+    if (arg.ring) {
+      const style = getComputedStyle(frame);
+      ring.style.display = "block";
+      ring.style.height = (120 - inset) + "px";
+      ring.style.border = style.borderTopWidth + " " + style.borderTopStyle + " " + style.borderTopColor;
+      ring.style.outline = style.outlineWidth + " " + style.outlineStyle + " " + style.outlineColor;
+      ring.style.outlineOffset = style.outlineOffset;
+    }
+    await step();
+  }
+  frame.style.clipPath = "";
+  ring.style.display = "none";
+  await step();
+  await step();
+`;
+
+test("focus ring drops: a clip that cuts the focused field's ring or field cue is a finding, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [mode, shape, measurement, valuePx] of [
+        ["keyboard", "inset", "outline-cut-top", 44],
+        ["cue", "inset", "field-cue-cut-top", 40],
+        ["keyboard", "polygon", "outline-cut-top", 44],
+        ["cue", "polygon", "field-cue-cut-top", 40],
+      ]) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip, { mode, shape, ring: false });
+        const label = `${engine.name()} ${mode} ${shape}`;
+        assert.equal(result.measures.focusRingDrops, 1, label);
+        const [detail] = result.details.filter((d) => d.measure === "focusRingDrops");
+        assert.match(detail.element, /div#frame:0$/, label);
+        assert.equal(detail.measurement, measurement, label);
+        assert.equal(detail.valuePx, valuePx, label);
+        assert.equal(detail.after.y - detail.before.y, valuePx, `${label}: the clip's top is that far into the ring`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: a ring drawn along the clip's edge, outside it, keeps the indicator whole, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [mode, shape] of [["keyboard", "inset"], ["cue", "inset"], ["keyboard", "polygon"], ["cue", "polygon"]]) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip, { mode, shape, ring: true });
+        const label = `${engine.name()} ${mode} ${shape}`;
+        assert.equal(result.unmeasured?.focusRingDrops, undefined, label);
+        assert.equal(result.measures.focusRingDrops, 0, label);
+      }
+      // A ring in another colour, or one that stops short of the clip's edge, draws nothing in the cut's place.
+      for (const change of ['ring.style.outlineColor = "rgb(255, 0, 0)"', 'ring.style.height = (100 - inset) + "px"']) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, moveClip.replace("await step();\n  }", `${change};\n    await step();\n  }`), { mode: "keyboard", shape: "inset", ring: true });
+        assert.equal(result.measures.focusRingDrops, 1, `${engine.name()} ${change}`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: an ancestor's overflow cuts a ring past its padding box, unless the ring sits inside or escapes it by position", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      const ring = (layout) => `<style>body { margin:0 } .box { width:200px; height:60px; margin:40px; border:3px solid #ccc } button { display:block; margin:0; width:100px; height:30px; border:0; outline:2px solid rgb(0, 0, 255); outline-offset:2px }</style>${layout}`;
+      const focus = 'document.getElementById("target").focus(); await step(); await step(); await step();';
+      for (const [layout, expected, label] of [
+        [`<div class="box" style="overflow:hidden"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "flush in a clipped box"],
+        [`<div class="box" style="overflow:auto"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "flush in a scroller"],
+        [`<div class="box" style="overflow-x:auto; overflow-y:visible"><button id="target" style="margin-left:4px">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "a scroller on one axis clips the other too"],
+        [`<div class="box" style="contain:paint"><button id="target">A</button></div>`, { measurement: "outline-cut-top", valuePx: 4 }, "contained paint"],
+        [`<div class="box" style="clip-path:inset(10px 0 0 0)"><div style="padding:8px"><button id="target" style="margin-top:20px">A</button></div></div>`, undefined, "an ancestor's clip that stops above the ring"],
+        [`<div class="box" style="clip-path:inset(30px 0 0 0)"><div style="padding:8px"><button id="target" style="margin-top:20px">A</button></div></div>`, { measurement: "outline-cut-top", valuePx: 3 }, "an ancestor's clip through the ring"],
+        [`<div class="box" style="overflow:hidden; padding:4px"><button id="target">A</button></div>`, undefined, "inside the padding box"],
+        [`<div class="box" style="overflow:hidden"><button id="target" style="outline-offset:-4px">A</button></div>`, undefined, "an inset ring"],
+        [`<div class="box" style="overflow:hidden"><button id="target" style="position:absolute; top:100px; left:100px">A</button></div>`, undefined, "positioned out of a box that is not its containing block"],
+        [`<div class="box" style="overflow:hidden; position:relative"><button id="target" style="position:absolute; top:-10px; left:10px">A</button></div>`, { measurement: "outline-cut-top", valuePx: 14 }, "positioned in its containing block"],
+        [`<div class="box" style="overflow:hidden; position:relative"><button id="target" style="position:fixed; top:-10px; left:10px">A</button></div>`, undefined, "fixed, out of every box"],
+      ]) {
+        await page.setContent(ring(layout));
+        const result = await focusWatch(page, focus);
+        const found = result.details.filter((d) => d.measure === "focusRingDrops");
+        const name = `${engine.name()} ${label}`;
+        assert.equal(result.measures.focusRingDrops, expected ? 1 : 0, name);
+        if (expected) {
+          assert.equal(found[0].measurement, expected.measurement, name);
+          assert.equal(Math.round(found[0].valuePx * 100) / 100, expected.valuePx, name);
+          assert.match(found[0].element, /button#target:0$/, name);
+        }
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("focus ring drops: a ring that vanishes while focus stays is a drop, unless a press took it away, and focus with no ring is unmeasured", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      const buttons = `<style>body { margin:0 } button { margin:40px; outline:none } .ring { outline:2px solid rgb(0, 0, 255) } #thumb { position:relative; display:inline-block; width:20px; height:20px; outline:2px solid rgb(0, 0, 255) } #thumb input { position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); outline:auto }</style>
+        <button id="dropped" class="ring">Dropped</button><button id="pressed" class="ring">Pressed</button><button id="bare">Bare</button><span id="thumb"><input type="range"></span>`;
+      await page.setContent(buttons);
+      const result = await focusWatch(page, `
+        for (const id of ["dropped", "pressed"]) {
+          const button = document.getElementById(id);
+          button.focus();
+          await step();
+          if (id === "pressed") button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+          button.classList.remove("ring");
+          await step();
+          await step();
+        }
+        document.querySelector("#thumb input").focus();
+        await step();
+        await step();
+      `);
+      const found = result.details.filter((d) => d.measure === "focusRingDrops");
+      assert.equal(result.measures.focusRingDrops, 1, engine.name());
+      assert.match(found[0].element, /button#dropped:0$/, engine.name());
+      assert.equal(found[0].measurement, "outline-dropped", engine.name());
+      assert.equal(found[0].valuePx, 2, engine.name());
+      // A visually hidden input is not the ring: the thumb around it draws it, whole.
+      assert.ok(!found.some((d) => d.element.includes("input")), engine.name());
+
+      await page.setContent(buttons);
+      const unmeasured = await focusWatch(page, 'document.getElementById("bare").focus(); await step(); await step();');
+      assert.equal(unmeasured.measures.focusRingDrops, undefined, engine.name());
+      assert.match(unmeasured.unmeasured.focusRingDrops, /focus indicator/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("scroll affordance: an Ouro element that scrolls with no scrollbar taking room and no drawn affordance is a finding, in Chromium and WebKit", async () => {
+  // Playwright's headless Chromium hides scrollbars unless asked not to; the last case below is the sweep's default launch.
+  for (const [engine, options, hiddenBars] of [[chromium, { ignoreDefaultArgs: ["--hide-scrollbars"] }, false], [webkit, {}, false], [chromium, {}, true]]) {
+    const browser = await engine.launch(options);
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      // A styled ::-webkit-scrollbar takes room in both engines, so the classic case does not depend on the host's overlay setting.
+      const surface = (scroller, beside = "", inside = "") => `<style>body { margin:0 } .classic::-webkit-scrollbar { width:8px; height:8px } .classic::-webkit-scrollbar-thumb { background:#888 }</style>
+        <div data-ouro="list" style="position:relative; margin:40px; width:200px"><div id="target" style="height:60px; ${scroller}">${inside}<div style="width:120px; height:240px">Rows</div></div>${beside}</div>`;
+      const thumb = (attributes, style = "") => `<span ${attributes} style="position:absolute; top:4px; right:2px; width:3px; height:20px; background:#888; ${style}"></span>`;
+      for (const [label, html, expected] of [
+        ["no scrollbar at all", surface("overflow-y:auto; scrollbar-width:none"), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a scrollbar the page hides as overlay scrollbars hide at rest", surface("overflow-y:scroll; scrollbar-width:none"), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["sideways", surface("overflow-x:auto; overflow-y:hidden; scrollbar-width:none", "", '<div style="width:600px; height:1px"></div>'), { measurement: "x-scroll-without-affordance", valuePx: 400 }],
+        ["a classic scrollbar that takes room", `${surface("overflow-y:auto").replace('id="target"', 'id="target" class="classic"')}`, hiddenBars ? { measurement: "y-scroll-without-affordance", valuePx: 180 } : undefined],
+        ["an Ouro thumb beside it", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance")), undefined],
+        ["an Ouro thumb inside it", surface("overflow-y:auto; scrollbar-width:none", "", thumb("data-ouro-scroll-affordance")), undefined],
+        ["Composer's thumb", surface("overflow-y:auto; scrollbar-width:none", thumb('data-slot="composer-scroll-thumb"')), undefined],
+        ["a hidden thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance hidden")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a transparent thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance", "opacity:0")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["an unmarked thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+      ]) {
+        await page.setContent(html);
+        await page.addScriptTag({ content: feelProbeScript(root) });
+        const result = await page.evaluate(async () => {
+          const watch = window.ouroFeel.layoutStability();
+          await watch.ready();
+          for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+          return watch.stop();
+        });
+        const name = `${engine.name()}${hiddenBars ? " with scrollbars hidden" : ""} ${label}`;
+        assert.equal(result.unmeasured?.scrollAffordanceMissing, undefined, name);
+        assert.equal(result.measures.scrollAffordanceMissing, expected ? 1 : 0, name);
+        if (expected) {
+          const [detail] = result.details.filter((d) => d.measure === "scrollAffordanceMissing");
+          assert.match(detail.element, /div#target:0$/, name);
+          assert.equal(detail.measurement, expected.measurement, name);
+          assert.equal(detail.valuePx, expected.valuePx, name);
+        }
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("scroll affordance: content clipped without scrolling, a scroller outside Ouro's components, or one that only overflows mid-animation is unmeasured", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    for (const [label, html, script] of [
+      ["clipped, not scrolled", `<div data-ouro="card"><div style="height:60px; overflow:hidden"><div style="height:240px"></div></div></div>`, ""],
+      ["outside any Ouro component", `<div style="height:60px; overflow:auto; scrollbar-width:none"><div style="height:240px"></div></div>`, ""],
+      ["overflowing only while it grows", `<div data-ouro="list"><div id="grow" style="height:60px; overflow:auto; scrollbar-width:none"><div style="height:30px"></div></div></div>`,
+        'document.querySelector("#grow > div").animate([{ height: "30px" }, { height: "240px" }, { height: "30px" }], { duration: 2000 });'],
+    ]) {
+      await page.setContent(html);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async (script) => {
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        new Function(script)();
+        for (let i = 0; i < 6; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      }, script);
+      assert.equal(result.measures.scrollAffordanceMissing, undefined, label);
+      assert.match(result.unmeasured.scrollAffordanceMissing, /scrolls/, label);
+    }
     await page.close();
   } finally {
     await browser.close();
