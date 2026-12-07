@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type CSSProperties, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
+import { useEffect, useId, useMemo, useState, type CSSProperties, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -248,8 +248,11 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
 
   // A count that appears after the first paint grows in; the ones drawn with the bar do not.
   const [lastCounts, setLastCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const remembered = new Map(lastCounts);
-  for (const reaction of shown) if (reaction.count !== undefined) remembered.set(reaction.key, reaction.count);
+  const remembered = useMemo(() => {
+    const next = new Map(lastCounts);
+    for (const reaction of shown) if (reaction.count !== undefined) next.set(reaction.key, reaction.count);
+    return next;
+  }, [lastCounts, shown]);
   if ([...remembered].some(([key, count]) => lastCounts.get(key) !== count)) setLastCounts(remembered);
   // Set once the first render has committed, so only a reaction added later eases in.
   const [growsIn, setGrowsIn] = useState(false);
@@ -284,7 +287,6 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         const count = shownCount !== undefined && (
           <span
             data-slot="reaction-bar-count"
-            data-ouro-part="count"
             aria-hidden={!counted || undefined}
             style={{ "--ouro-count-digits": String(shownCount).length } as CSSProperties}
             className={cn(

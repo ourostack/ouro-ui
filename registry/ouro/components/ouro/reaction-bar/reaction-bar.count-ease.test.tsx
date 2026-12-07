@@ -55,7 +55,7 @@ describe("ReactionBar count", () => {
     const before = button.getBoundingClientRect().width;
     await act(async () => button.click());
     // Held at its start and its middle rather than sampled by frame, so a slow frame can't skip past the ease.
-    const ease = widthEase(button.querySelector("[data-ouro-part=count]")!);
+    const ease = widthEase(button.querySelector("[data-slot=reaction-bar-count]")!);
     ease.currentTime = 0;
     const start = button.getBoundingClientRect().width;
     ease.currentTime = Number(ease.effect!.getTiming().duration) / 2;
@@ -75,7 +75,7 @@ describe("ReactionBar count", () => {
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(<ReactionBar reactions={[{ key: "like", label: "Like", emoji: "👍", count: 12, mine: false }]} onReact={() => {}} />));
-    const count = host.querySelector<HTMLElement>("[data-ouro-part=count]")!;
+    const count = host.querySelector<HTMLElement>("[data-slot=reaction-bar-count]")!;
     expect(count.getBoundingClientRect().width).toBeGreaterThan(8);
   });
 
@@ -96,7 +96,7 @@ describe("ReactionBar count", () => {
         />,
       ),
     );
-    for (const count of host.querySelectorAll<HTMLElement>("[data-ouro-part=count]")) {
+    for (const count of host.querySelectorAll<HTMLElement>("[data-slot=reaction-bar-count]")) {
       expect(Number.parseFloat(getComputedStyle(count).maxWidth)).toBeCloseTo(count.getBoundingClientRect().width, 0);
     }
   });
@@ -111,11 +111,11 @@ describe("ReactionBar count", () => {
     await frame();
     await frame();
     const [, like, party] = [...host.querySelectorAll("button")];
-    expect(like!.querySelector("[data-ouro-part=count]")?.textContent).toBe("9");
+    expect(like!.querySelector("[data-slot=reaction-bar-count]")?.textContent).toBe("9");
     const open = party!.getBoundingClientRect().left;
     await act(async () => like!.click());
     expect([...host.querySelectorAll("button")]).toEqual([expect.anything(), like, party]);
-    const ease = widthEase(like!.querySelector("[data-ouro-part=count]")!);
+    const ease = widthEase(like!.querySelector("[data-slot=reaction-bar-count]")!);
     ease.currentTime = 0;
     const start = party!.getBoundingClientRect().left;
     ease.currentTime = Number(ease.effect!.getTiming().duration) / 2;
@@ -126,6 +126,6 @@ describe("ReactionBar count", () => {
     expect(start).toBeGreaterThan(closed + 1);
     expect(middle).toBeLessThan(start);
     expect(middle).toBeGreaterThan(closed);
-    expect(like!.querySelector("[data-ouro-part=count]")?.getAttribute("aria-hidden")).toBe("true");
+    expect(like!.querySelector("[data-slot=reaction-bar-count]")?.getAttribute("aria-hidden")).toBe("true");
   });
 });
