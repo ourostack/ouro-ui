@@ -4,7 +4,7 @@ import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
-import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
+import { describeFindings, parkPointer, scan, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { sliced } from "./slice.ts";
 import { applyThemeFixture } from "./theme-fixtures.ts";
