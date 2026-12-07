@@ -365,14 +365,16 @@ describe("Composer", () => {
     expect(getComputedStyle(textarea).overflowY).toBe("auto");
   });
 
-  it("draws one focus outline, on the frame, while the text has focus, and none on the text itself", async () => {
+  it("draws one focus ring, inside the frame, while the text has focus, and none on the text itself", async () => {
     const { frame, textarea } = await render(<Composer label="Message" onSend={() => {}} />);
-    expect(getComputedStyle(frame).outlineStyle).toBe("none");
+    expect(getComputedStyle(frame).boxShadow).toBe("none");
     await userEvent.click(textarea);
-    expect(getComputedStyle(frame).outlineStyle).toBe("solid");
-    expect(getComputedStyle(frame).outlineWidth).toBe("2px");
+    const ring = getComputedStyle(frame);
+    expect(ring.outlineStyle).toBe("none");
+    expect(ring.boxShadow).toContain("inset");
+    expect(ring.borderTopColor).toBe(ring.outlineColor);
     expect(getComputedStyle(textarea).outlineWidth).toBe("0px");
-    expect(getComputedStyle(frame).borderTopStyle).toBe("solid");
+    expect(ring.borderTopStyle).toBe("solid");
     expect(getComputedStyle(textarea).borderTopWidth).toBe("0px");
   });
 
@@ -380,6 +382,7 @@ describe("Composer", () => {
     const { frame, send } = await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     send.focus();
     expect(getComputedStyle(frame).outlineStyle).toBe("none");
+    expect(getComputedStyle(frame).boxShadow).toBe("none");
   });
 
   it("sends on Enter with the text and the key event, clears itself, and keeps focus in the box", async () => {

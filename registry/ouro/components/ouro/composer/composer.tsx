@@ -427,11 +427,13 @@ export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, ke
 const sendKeys = ["enter", "mod-enter"] as const;
 const draftLimit = 50;
 
-// One frame for the whole composer, with the field's border and one focus outline while the
-// text has focus; the textarea inside draws neither.
+// One frame for the whole composer, with the field's border and one focus ring while the
+// text has focus, drawn inside the frame (the border and an inset 1px line: 2px all round, never clipped by the grow and shrink
+// reveal; forced colours keep an outline); the textarea inside draws neither.
 const frameClass =
   "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-input bg-card text-card-foreground " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "ouro-field-cue outline-ring outline-offset-2 has-[textarea:focus-visible]:forced-colors:outline-2 has-[textarea:focus-visible]:forced-colors:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:forced-colors:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:forced-colors:outline-solid " +
+  "has-[textarea:focus-visible]:not-forced-colors:border-ring has-[textarea:focus-visible]:not-forced-colors:shadow-[inset_0_0_0_1px_var(--ring)] has-[[data-ouro-composer-editor]:focus-visible]:not-forced-colors:border-ring has-[[data-ouro-composer-editor]:focus-visible]:not-forced-colors:shadow-[inset_0_0_0_1px_var(--ring)] " +
   "[&_textarea:focus-visible]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
