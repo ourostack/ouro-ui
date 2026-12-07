@@ -461,8 +461,8 @@ test("only main saves a cache: every cache save in a workflow or action is guard
     });
   }
   assert.ok(saves.length >= 6, `found ${saves.length} saves`);
-  const exempt = saves.filter(({ step }) => /path: \.tmp\/stryker-(?:incremental|dry-run)\.json/.test(step));
-  assert.deepEqual(exempt.map(({ file }) => file), ["ci.yml", "ci.yml"], "the saves a pull request makes are the mutation job's results and a mutation shard's dry run");
+  const exempt = saves.filter(({ step }) => /path: \.tmp\/stryker-(?:incremental|dry-run)\.json|key: install-handoff-/.test(step));
+  assert.deepEqual(exempt.map(({ file }) => file), ["ci.yml", "ci.yml", "ci.yml"], "the saves a pull request makes are the mutation job's results, a mutation shard's dry run and install prep's run-keyed copy of the prepared app (#5542)");
   for (const { file, step } of saves.filter((save) => !exempt.includes(save))) {
     const condition = step.match(/if: (.*)$/m)?.[1] ?? "";
     for (const part of guard) assert.ok(condition.includes(part), `${file} saves a cache without ${part}:\n${step}`);
@@ -2451,8 +2451,11 @@ test("the install jobs' artifact downloads try once for a minute and then once m
     const block = jobs[job];
     const first = block.match(new RegExp(`^ {6}- id: ${id}\\n(?: {8}if: .*\\n)? {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 1\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
     assert.ok(first, `${job}: the first download has id ${id}, a one-minute limit and continue-on-error`);
-    const again = block.match(new RegExp(`^ {6}- if: steps\\.${id}\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
-    assert.ok(again, `${job}: a failed first download is tried once more, without continue-on-error`);
+    const gated = id === "app";
+    const again = block.match(new RegExp(gated
+      ? `^ {6}- id: app-again\\n {8}if: steps\\.app\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`
+      : `^ {6}- if: steps\\.${id}\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
+    assert.ok(again, `${job}: a failed first download is tried once more${gated ? ", then the run's cache entry is restored" : ", without continue-on-error"}`);
     assert.equal(again[1], first[1], `${job}: the second try downloads the same artifact`);
   }
 });
@@ -4710,5 +4713,21 @@ test("each pin workflow leaves a branch that already pins its release or a newer
   for (const [file, kind] of [["docs-pin.yml", "docs"], ["core-pin.yml", "core"], ["kit-pin.yml", '"$KIT"']]) {
     const text = readFileSync(join(root, file), "utf8");
     assert.ok(text.includes(`node scripts/branch-holds-pin.mjs ${kind} "$TAG"`), `${file} checks whether the branch already holds the pin before it pushes`);
+  }
+});
+
+test("an install job whose artifact download stalls twice restores the prepared app from the run's own cache entry", () => {
+  const key = /key: install-handoff-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ matrix\.variant \}\}-\$\{\{ matrix\.preset \}\}/;
+  const prep = ciJobs()["install-prep"];
+  assert.match(prep, /actions\/cache\/save[^\n]*\n\s+with:\n\s+path: \$\{\{ runner\.temp \}\}\/app\.tar\.zst\n\s+key: install-handoff-/);
+  assert.match(prep, key);
+  const users = Object.entries(ciJobs()).filter(([, job]) => job.includes("name: install-app-${{ matrix.variant }}"));
+  assert.ok(users.length >= 2);
+  for (const [name, job] of users.filter(([, j]) => j.includes("id: app\n"))) {
+    const again = job.slice(job.indexOf("id: app-again"), job.indexOf("name: Restore the prepared app"));
+    assert.match(again, /timeout-minutes: 3\n\s+continue-on-error: true/, name);
+    assert.match(again, /if: steps\.app-again\.outcome == 'failure'/, name);
+    assert.match(again, key, name);
+    assert.match(again, /fail-on-cache-miss: true/, name);
   }
 });

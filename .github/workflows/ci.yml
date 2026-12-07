@@ -3553,6 +3553,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+      # The same file under this run's own key, for a shard whose artifact download stalls (#5542):
+      # a cache entry of this run cannot be stale, and every shard of the run can read it.
+      - continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/app.tar.zst
+          key: install-handoff-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.variant }}-${{ matrix.preset }}
   install-shard:
     # Installs every item into a fresh Vite app with the pinned shadcn CLI and runs the app's type
     # check, build, the shipped Vitest tests and the shipped Playwright specs
@@ -3650,14 +3657,26 @@ jobs:
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app.outcome == 'failure'
+      - id: app-again
+        if: steps.app.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
+        continue-on-error: true
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
+      # Both downloads stalled (#5542): the prepare job saved the same file under this run's key.
+      - if: steps.app-again.outcome == 'failure'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/app.tar.zst
+          key: install-handoff-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.variant }}-${{ matrix.preset }}
+          fail-on-cache-miss: true
       - name: Restore the prepared app
-        run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+        run: |
+          packed="$RUNNER_TEMP/prepared/app.tar.zst"
+          [ -f "$packed" ] || packed="$RUNNER_TEMP/app.tar.zst"
+          tar -I zstd -xf "$packed" -C "$(dirname "$OURO_APP")"
       - name: Install test
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
@@ -3794,14 +3813,26 @@ jobs:
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app.outcome == 'failure'
+      - id: app-again
+        if: steps.app.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
+        continue-on-error: true
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
+      # Both downloads stalled (#5542): the prepare job saved the same file under this run's key.
+      - if: steps.app-again.outcome == 'failure'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/app.tar.zst
+          key: install-handoff-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.variant }}-${{ matrix.preset }}
+          fail-on-cache-miss: true
       - name: Restore the prepared app
-        run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+        run: |
+          packed="$RUNNER_TEMP/prepared/app.tar.zst"
+          [ -f "$packed" ] || packed="$RUNNER_TEMP/app.tar.zst"
+          tar -I zstd -xf "$packed" -C "$(dirname "$OURO_APP")"
       - name: Check the app
         env:
           VARIANT: ${{ matrix.variant }}
