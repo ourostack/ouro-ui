@@ -744,6 +744,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-spring`,
 `lib-squircle-corners`,
 `lib-squircle-curve`,
+`lib-squircle-size`,
 `lib-stretched-link`,
 `lib-theme-preset`,
 `lib-theme-preset-script`,
