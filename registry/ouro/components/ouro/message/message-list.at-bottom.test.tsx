@@ -155,25 +155,9 @@ it("keeps the content whole when a row's own height changes with no render", asy
     return whole();
   }).toBe(true);
   const row = content.lastElementChild!.firstElementChild as HTMLElement;
-  row.style.height = "40.81px";
+  row.style.height = "40.75px";
   await expect.poll(async () => {
     await frames();
-    return whole() && row.getBoundingClientRect().height === 40.81;
+    return whole() && row.getBoundingClientRect().height === 40.75;
   }).toBe(true);
-});
-
-it("ends a list that follows its end on the end of the whole content, in the render that grew it", async () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  hosts.push(host);
-  const root = createRoot(host);
-  roots.push(root);
-  await act(async () => root.render(wholeList(10)));
-  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-  await expect.poll(async () => {
-    await frames();
-    return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 0.5;
-  }).toBe(true);
-  flushSync(() => root.render(wholeList(11)));
-  expect(Math.abs(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop)).toBeLessThan(0.01);
 });

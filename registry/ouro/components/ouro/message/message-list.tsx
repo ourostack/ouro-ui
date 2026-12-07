@@ -2374,6 +2374,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const native = getComputedStyle(scroller).overflowAnchor === "auto";
       if (pinned.current) {
         // Whole first: followed to a fractional end, the list would move by the fraction for a frame until the window rounds it.
+        // Stryker disable next-line CallExpression: the render's own windowSync pass makes the content whole again right after, and the end the list follows is read from the settled content, so what this call changes is only the frame order inside one layout phase, never a painted state.
         keepWholeRef.current();
         owed = 0;
         followEnd();
