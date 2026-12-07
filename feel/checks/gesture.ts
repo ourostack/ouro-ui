@@ -223,12 +223,12 @@ const touchEvents = (() => {
  */
 function finger(x: number, y: number, input: Input = "touch") {
   const target = document.elementFromPoint(x, y) ?? document.body;
-  const fire = (type: "down" | "move" | "up", at: { x: number; y: number }, buttons: number) => {
+  // Returns the pointer event's own time, which is what a component samples.
+  const fire = (type: "down" | "move" | "up", at: { x: number; y: number }, buttons: number): number => {
     const to = type === "down" ? target : (captured ?? target);
     const point = { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y };
-    to.dispatchEvent(
-      new PointerEvent(`pointer${type}`, { ...point, pointerId: POINTER_ID, pointerType: input, isPrimary: true, button: type === "move" ? -1 : 0, buttons, width: input === "touch" ? 12 : 1, height: input === "touch" ? 12 : 1, pressure: buttons ? 0.5 : 0 }),
-    );
+    const event = new PointerEvent(`pointer${type}`, { ...point, pointerId: POINTER_ID, pointerType: input, isPrimary: true, button: type === "move" ? -1 : 0, buttons, width: input === "touch" ? 12 : 1, height: input === "touch" ? 12 : 1, pressure: buttons ? 0.5 : 0 });
+    to.dispatchEvent(event);
     if (input === "mouse") {
       to.dispatchEvent(new MouseEvent(`mouse${type}`, { ...point, button: 0, buttons }));
     } else if (touchEvents) {
@@ -236,18 +236,21 @@ function finger(x: number, y: number, input: Input = "touch") {
       const held = type === "up" ? [] : [touch];
       target.dispatchEvent(new TouchEvent(type === "down" ? "touchstart" : type === "move" ? "touchmove" : "touchend", { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
     }
+    return event.timeStamp;
   };
   let at = { x, y };
-  fire("down", at, 1);
+  const pressedAt = fire("down", at, 1);
   return {
     target,
-    move(to: { x: number; y: number }) {
+    pressedAt,
+    move(to: { x: number; y: number }): number {
       at = to;
-      fire("move", at, 1);
+      return fire("move", at, 1);
     },
-    up() {
-      fire("up", at, 0);
+    up(): number {
+      const liftedAt = fire("up", at, 0);
       captured = null;
+      return liftedAt;
     },
   };
 }
@@ -453,9 +456,9 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
-  // When the finger was where, as a component samples it: the press, then each move.
-  const path = [{ t: performance.now(), at: 0 }];
   const press = finger(start.x, start.y, input);
+  // When the finger was where, as a component samples it, by each event's own time: the press, then each move.
+  const path = [{ t: press.pressedAt, at: 0 }];
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
   await frame();
@@ -463,8 +466,8 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   // A finger lifts as it moves, not a frame after its last move: one that stood still first would slow the release itself.
   for (let step = 1; step <= FLICK.frames; step++) {
     if (step > 1) await frame();
-    press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
-    path.push({ t: performance.now(), at: step * FLICK.step });
+    const t = press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
+    path.push({ t, at: step * FLICK.step });
   }
   const moved = chain.map((element, index) => (along(axis, element.getBoundingClientRect()) - before[index]!) * sign);
   const furthest = Math.max(...moved);
@@ -476,17 +479,11 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
     return null;
   }
   const earlier = new Set(document.getAnimations());
-  // The speed a component reads at the lift (useDrag's): from where the finger was over the last 100ms up to the lift itself, so
-  // a slow runner's frames between the moves, and its time between the last move and the lift, slow the finger it saw and the
-  // settle it owes. A finger that rested 100ms reads 0.
-  const liftAt = performance.now();
-  const last = path.at(-1)!;
-  const first = path.find((point) => liftAt - point.t <= 100);
-  const speed = first && liftAt > first.t ? (last.at - first.at) / (liftAt - first.t) : 0;
   const clock = holdClock();
   let back: number;
+  let liftAt: number;
   try {
-    press.up();
+    liftAt = press.up();
     // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
     await Promise.resolve();
     // A settle the release started in CSS or the Web Animations API runs one frame; one a frame callback starts, from there.
@@ -507,6 +504,12 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   await rest(carrier);
   // Half as far on as the stiffest settle Ouro ships, had it kept the speed, so a softer spring or a stepwise one passes and a settle that
   // stood still for its first frame does not; where that settle would turn back, no further back than it.
+  // The speed a component reads at the lift (useDrag's), by the events' own times: from where the finger was over the last 100ms
+  // up to the lift itself, so a slow runner's frames between the moves, and its time between the last move and the lift, slow the
+  // finger it saw and the settle it owes. A finger that rested 100ms reads 0.
+  const last = path.at(-1)!;
+  const first = path.find((point) => liftAt - point.t <= 100);
+  const speed = first && liftAt > first.t ? (last.at - first.at) / (liftAt - first.t) : 0;
   const kept = turnBack(speed, FRAME_MS);
   const limit = (kept < 0 ? kept / 2 : kept) + 0.5;
   if (back <= limit) return null;
