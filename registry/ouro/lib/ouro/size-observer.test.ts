@@ -215,4 +215,21 @@ describe("observeSize", () => {
     expect(new Set(first.map((entry) => entry.target)).size).toBe(boxes.length);
     expect(first.every((entry) => Math.round(entry.contentRect.width) === 40)).toBe(true);
   });
+
+  it("delivers a held report once: a later drag that ends without a resize delivers nothing", async () => {
+    const { group, box } = mount(true);
+    const callback = vi.fn();
+    watch(box, callback);
+    await frame();
+    box.style.width = "150px";
+    await frame();
+    group.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => callback.mock.calls.length).toBe(1);
+    group.setAttribute("data-ouro-resizing", "");
+    await frame();
+    group.removeAttribute("data-ouro-resizing");
+    await frame();
+    await frame();
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
 });

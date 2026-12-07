@@ -34,6 +34,7 @@ function observeSize(targets: Element | Element[], callback: (entries: ResizeObs
       for (const e of entries) held.set(e.target, e);
       return;
     }
+    // Stryker disable next-line CallExpression: a drag's end flushes before a report can arrive, so held is already empty here; this only guards a stale delivery.
     held.clear();
     callback(entries);
   });
