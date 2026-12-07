@@ -73,6 +73,12 @@ describe("ConversationList", () => {
     expect(Math.round(second!.top - first!.bottom)).toBe(2);
   });
 
+  it("names its spacing on its root, roomy unless told tight", async () => {
+    await render(<ConversationList label="Tight" spacing="tight" items={[items[1]!]} onSelect={() => {}} />);
+    await render(<ConversationList label="Roomy" items={[items[1]!]} onSelect={() => {}} />);
+    expect([...document.querySelectorAll('[data-ouro="conversation-list"]')].map((root) => root.getAttribute("data-spacing"))).toEqual(["tight", "roomy"]);
+  });
+
   it("holds a three-line row to the tight pitch", async () => {
     const view = await render(<ConversationList label="Chats" lines="three-line" spacing="tight" items={[{ id: "full", title: "Noor Example", context: "mentioned you in Design reviews", preview: "Can you sign off on the mockups?", time: "1:02 PM" }]} onSelect={() => {}} />);
     expect(Math.round(view.rows[0]!.getBoundingClientRect().height)).toBe(76);

@@ -376,7 +376,9 @@ const headerClass =
   "gap-1.5 py-1.5 text-sm data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground data-[drop=into]:outline-2 data-[drop=into]:outline-solid";
 // A dragged header or row is lifted off the list, as Reorderable lifts a row.
 const liftedClass = "data-dragging:z-10 data-dragging:rounded-ouro-lg data-dragging:bg-background data-dragging:shadow-(--shadow-lg)";
-const listClass = "m-0 flex list-none flex-col gap-(--conversation-list-gap) p-0";
+const listClass = "m-0 flex list-none flex-col p-0";
+// The gaps are inline: --conversation-list-gap is set on the list's root by `spacing`, and an inline value adds no class to an app's CSS.
+const listGap: CSSProperties = { gap: "var(--conversation-list-gap)" };
 
 const moves: Readonly<Record<string, (index: number, last: number) => number>> = {
   ArrowDown: (index, last) => Math.min(index + 1, last),
@@ -625,7 +627,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-(--conversation-list-line-gap)">
+        <span id={contentId} className="flex min-w-0 flex-1 flex-col" style={{ gap: "var(--conversation-list-line-gap)" }}>
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {shown(item.icon) && (
@@ -811,6 +813,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     empty = "Nothing here yet",
     density: densityProp = "comfortable",
     lines,
+    // Stryker disable next-line StringLiteral: only "tight" changes anything, so any other default draws the same.
     spacing = "roomy",
     firstViewHeight,
     estimatedRowHeight,
@@ -1647,7 +1650,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           onPointerCancel={endPress}
           onClickCapture={onClickCapture}
           className={cn(listClass, windowed && "relative block")}
-          style={windowed ? { height: total } : undefined}
+          style={windowed ? { height: total } : listGap}
         >
           {loose.map((item, index) => rendered(`row:${item.id}`) && rowFor(item, index + 1, outer))}
           {groupsShown.map(({ section, rows }, index) => {
@@ -1761,7 +1764,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 {open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--conversation-list-gap)")}>
+                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : listClass} style={windowed ? undefined : { ...listGap, marginTop: "var(--conversation-list-gap)" }}>
                       {shownRows}
                     </ul>
                   ) : (
