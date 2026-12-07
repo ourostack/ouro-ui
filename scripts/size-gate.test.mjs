@@ -225,6 +225,6 @@ test("fold adds the deltas into the constants and deletes the folded files", () 
   const dir = join(root, "ceiling-raises");
   fold(readRaises(dir), root, dir);
   assert.equal(readFileSync(join(root, "site/e2e/catalog.spec.ts"), "utf8"), "const MEASURED = { voyage: 1 + 2, docs: 204_001 + 529 + 7 } as const;\nconst CSS_CEILINGS = { voyage: 63200, docs: 64648 + 97, docsPage: 44054, docsShell: 32891 } as const;\n");
-  assert.match(readFileSync(join(root, "scripts/pattern-size.mjs"), "utf8"), /"dashboard-page": \{ js: 87_617 \+ 3, css: 11_127 \+ 256 \},\n  "settings-page": \{ js: 106_479, css: 14_586 \+ 256 \+ 4 \}/);
+  assert.match(readFileSync(join(root, "scripts/pattern-size.mjs"), "utf8"), /"dashboard-page": \{ js: 87_617 \+ 3, css: 11_127 \+ 256 \},\n {2}"settings-page": \{ js: 106_479, css: 14_586 \+ 256 \+ 4 \}/);
   assert.deepEqual(readdirSync(dir), []);
 });
