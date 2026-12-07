@@ -1750,7 +1750,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     return () => cancelAnimationFrame(frame);
   }, [edge]);
   // Another conversation opens at its newest message, wherever the reader was in the one before, before the browser draws it.
-  const reopen = useRef<() => void>(() => {});
+  const reopen = useRef<() => void>(undefined);
   // Set as the list switches, for the keyboard effect: focus on a message that went goes to the new conversation's Tab stop.
   // Stryker disable next-line BooleanLiteral: the keyboard effect's first sync(true) sets it false, on mount, before any focus or switch can read it.
   const switched = useRef(false);
@@ -2375,7 +2375,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (pinned.current) {
         // Whole first: followed to a fractional end, the list would move by the fraction for a frame until the window rounds it.
         // Stryker disable next-line CallExpression: the render's own windowSync pass makes the content whole again right after, and the end the list follows is read from the settled content, so what this call changes is only the frame order inside one layout phase, never a painted state.
-        keepWholeRef.current();
+        keepWholeRef.current!();
         owed = 0;
         followEnd();
       } else if (!turning()) setFloor(0);
@@ -2551,7 +2551,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // children the view and OVERSCAN reach.
   const windowSync = useRef<(scrolled: boolean, moved?: boolean) => void>(undefined);
   // Makes the content of a list that follows its end whole pixels tall (see the window's effect).
-  const keepWholeRef = useRef<() => void>(() => {});
+  const keepWholeRef = useRef<() => void>(undefined);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
@@ -2712,7 +2712,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const keepWhole = () => {
       const first = pinned.current && content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
       release(first);
-      const was = first?.hasAttribute(WHOLE) ? parseFloat(first.style.marginTop) || 0 : 0;
+      const was = first?.hasAttribute(WHOLE) ? parseFloat(first.style.marginTop) : 0;
       const height = parseFloat(getComputedStyle(content).height) - was;
       const short = Math.round((Math.ceil(height) - height) * 64) / 64;
       const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
@@ -2734,7 +2734,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (windowed && content.getClientRects().length === 0) return;
       if (windowed && !scrolled) {
         // The rows are placed as if the fraction keepWhole puts above them were not there, so it never moves the band it rounds.
-        const contentTop = content.getBoundingClientRect().top + (topped === null ? 0 : parseFloat(topped.style.marginTop) || 0);
+        const contentTop = content.getBoundingClientRect().top + (topped === null ? 0 : parseFloat(topped.style.marginTop));
         const rounded = Math.round(scroller.clientWidth / BUCKET);
         // Stryker disable next-line ArithmeticOperator: the bucket only keys the cache, and any one number for each rounded width keys it alike.
         const bucket = rounded * BUCKET;
