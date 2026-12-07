@@ -1367,7 +1367,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     /* node:coverage ignore next */
                     (evaluate(readWaits) as Promise<WaitState>).catch(() => undefined),
                     new Promise<undefined>((done) => {
-                      wait = setTimeout(done, STALL_READ_MS);
+                      wait = setTimeout(() => done(undefined), STALL_READ_MS);
                     }),
                   ]);
                   clearTimeout(wait);
