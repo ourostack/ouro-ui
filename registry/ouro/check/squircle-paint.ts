@@ -16,9 +16,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   const capture = (window as unknown as { __ouroPaintCapture?: PaintCapture }).__ouroPaintCapture;
   if (!capture) throw new Error("squircle-paint needs a screenshot capture supplied by its host");
   // A tab the browser never paints (hidden, occluded) never runs animation frames, so a bare wait for one never ends; the
-  // timer lets the next capture go ahead, and the capture's own bound names a page that still cannot be shot.
-  const nextFrame = (count: number) => new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, 500);
+  // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
+  const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("squircle-paint: no frame painted in 500 ms")), 500);
     let left = count;
     const step = () => {
       if (--left > 0) requestAnimationFrame(step);
