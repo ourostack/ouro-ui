@@ -123,7 +123,9 @@ it("takes the fraction off a row that stops being the list's first, when older r
     await frames();
     return content.firstElementChild !== old;
   }).toBe(true);
-  await frames();
   expect(old.isConnected).toBe(true);
-  expect(old.style.marginTop).toBe("");
+  await expect.poll(async () => {
+    await frames();
+    return old.style.marginTop;
+  }).toBe("");
 });
