@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-type SheetModule = typeof import("@/registry/ouro/components/ouro/sheet/sheet");
+type SheetModule = typeof import("@/registry/ouro/components/ouro/sheet/sheet-lazy");
 
 /** Where the sheet's code stands: not asked for, on its way, here, or its last load failed. */
 let loaded: SheetModule | undefined;
@@ -16,7 +16,7 @@ const notify = () => listeners.forEach((l) => l());
  *
  * Internal: `Dialog`, `Popover` and apps' own lazy sheets use it. `load` is the import, which a test can stand in for.
  */
-export function loadSheet(load: () => Promise<SheetModule> = () => import("@/registry/ouro/components/ouro/sheet/sheet")): Promise<SheetModule> {
+export function loadSheet(load: () => Promise<SheetModule> = () => import("@/registry/ouro/components/ouro/sheet/sheet-lazy")): Promise<SheetModule> {
   if (loading === undefined) {
     // Stryker disable next-line ConditionalExpression: when nothing failed, clearing it changes no snapshot, so React draws nothing new.
     if (failed) {

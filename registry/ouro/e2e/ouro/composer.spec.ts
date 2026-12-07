@@ -199,8 +199,8 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
   await settle();
   const box = (await frame.boundingBox())!;
   const tall = box.height;
-  // The clip's own rounding (--ouro-composer-radius) always matches the frame's border-radius
-  // (composer.tsx sets it from the same value), so this is the one true radius to sample past.
+  // The clip's top corners and the ring drawn along its edge trace the frame's own corners (composer.tsx's
+  // moveClip reads the same border-radius), so this is the one true radius to sample past.
   const radius = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-ouro-part="frame"]')!).borderTopLeftRadius));
   // The frame's own border legitimately changes color while this click's focus lingers: the Expand
   // button's click is a press, and ouro-base.css's field cue (.ouro-field-cue[data-ouro-pressed-
