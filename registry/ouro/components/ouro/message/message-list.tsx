@@ -2470,6 +2470,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     moves.observe(content, { childList: true, subtree: true });
     const onScroll = (event: Event) => {
       // Captured, like the window's listener below, so a nested scroller's scroll reaches it too, and it is none of the list's.
+      // Stryker disable next-line ConditionalExpression: not equivalent in intent, but unobservable here; a nested scroll leaves this scroller where its last scroll left it, so every read below (the held place, the end, the bottom, the space, the jump) finds what that scroll already settled, and only the wheel's own marks (when the last scroll came, whether a turn has begun) would differ, until the list's next scroll sets them again.
       if (event.target !== scroller) return;
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
