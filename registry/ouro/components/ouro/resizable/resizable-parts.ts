@@ -89,7 +89,10 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   };
 }
 
-const leftsOf = (row: HTMLElement) => new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
+// A yielded panel is out of the row, even while it is still drawn sliding away, so it is no place for a return to slide it from:
+// a panel that comes back with it slides itself, and moving it as well would be a second slide on top of its own.
+const leftsOf = (row: HTMLElement) =>
+  new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left]));
 
 function place(element: HTMLElement, row: HTMLElement): Box {
   const r = element.getBoundingClientRect();
