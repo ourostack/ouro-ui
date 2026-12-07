@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import matrix from "./generated/control-matrix.json";
 import { collectControls, controlRole } from "./controls.ts";
-import { cleanupStories, openOverlay, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, storySelected, waitOptions, type Opener, type OuroStoryParameters } from "./stories.tsx";
+import { cleanupStories, openOverlay, OpenerGoneError, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, storySelected, waitOptions, type Opener, type OuroStoryParameters } from "./stories.tsx";
 import { sliced } from "./slice.ts";
 import { storyScanTimeout } from "./story-axe.ts";
 
@@ -89,6 +89,22 @@ export async function reopener(id: string, host: HTMLElement, name: string, para
 }
 
 /**
+ * Opens the named opener's overlay, finding the opener again when a re-render replaces its node between the query and the press.
+ *
+ * @internal exported for test/control-suite.test.tsx only.
+ */
+export async function openReopened(id: string, host: HTMLElement, name: string, parameters?: OuroStoryParameters, options: typeof waitOptions = waitOptions): Promise<HTMLElement> {
+  const until = Date.now() + options.timeout;
+  for (;;) {
+    try {
+      return await openOverlay(await reopener(id, host, name, parameters, options));
+    } catch (error) {
+      if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
+    }
+  }
+}
+
+/**
  * Shows the story's states one at a time and calls `visit` in each until it returns true: closed,
  * with each overlay open, and with each overlay that one opens (a submenu, a Select in a Dialog).
  * Returns whether a visit returned true.
@@ -98,17 +114,16 @@ async function visitStates(id: string, host: HTMLElement, visit: (state: string)
   const top = overlayOpeners(id, host);
   for (let index = 0; index < top.length; index++) {
     const name = top[index]!.name;
-    const opener = await reopener(id, host, name);
-    const popup = await openOverlay(opener);
-    if (visit(`with "${opener.name}" open`)) return closeAll().then(() => true);
+    const popup = await openReopened(id, host, name);
+    if (visit(`with "${name}" open`)) return closeAll().then(() => true);
     const nested = overlayOpeners(id, [popup], {}, false).length;
     for (let inner = 0; inner < nested; inner++) {
-      if (inner > 0) await openOverlay(await reopener(id, host, name));
+      if (inner > 0) await openReopened(id, host, name);
       const second = overlayOpeners(id, [openPopup()!], {}, false)[inner];
       if (!second) continue;
       await second.open();
       await settle();
-      const hit = visit(`with "${opener.name}", then "${second.name}" open`);
+      const hit = visit(`with "${name}", then "${second.name}" open`);
       await closeAll();
       if (hit) return true;
     }
