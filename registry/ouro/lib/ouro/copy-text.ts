@@ -14,6 +14,7 @@ export interface CopyEnv {
 export type CopyResult = { ok: true; value: string } | { ok: false; reason: "blocked" } | { ok: false; reason: "value"; error: unknown };
 
 async function plain(text: string, env: CopyEnv, selection: boolean): Promise<CopyResult> {
+  // Stryker disable next-line ConditionalExpression: calling a missing writeText throws inside the try, which falls through to the selection as its absence does.
   if (env.writeText) {
     try {
       await env.writeText(text);
@@ -54,6 +55,7 @@ async function copyText(value: CopyValue, env: CopyEnv): Promise<CopyResult> {
   try {
     return await plain(await text, env, false);
   } catch {
+    // Stryker disable next-line OptionalChaining: plain never throws, so only the value's rejection lands here, and it has set failure first.
     return { ok: false, reason: "value", error: failure?.error };
   }
 }
