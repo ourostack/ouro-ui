@@ -22,6 +22,9 @@ export const Playground: Story = {};
 /** The words it would put in, with nothing replaced. */
 export const Insertion: Story = { args: { old: undefined, text: "Thanks again, ", why: "The reply opens with no greeting" } };
 
+/** A mark for who suggests it, such as an avatar, drawn inside the card before the name. */
+export const WithMark: Story = { args: { leading: <span style={{ display: "inline-block", width: 20, height: 20, borderRadius: "50%", background: "currentColor" }} /> } };
+
 /** The words it would take out. */
 export const Deletion: Story = { args: { old: "very", text: undefined, why: "Shorter reads better here" } };
 

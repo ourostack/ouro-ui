@@ -48,6 +48,19 @@ describe("SuggestionMark", () => {
 });
 
 describe("SuggestedEdit", () => {
+  it("draws a leading mark inside the card before the name, hidden from a screen reader, and nothing when it is left out", async () => {
+    const { host, rerender } = await render(<SuggestedEdit by="Copilot" old="noon" text="1 pm" leading={<i data-testid="mark" />} />);
+    const card = host.querySelector('[data-slot="suggested-edit"]')!;
+    const lead = card.querySelector('[data-slot="leading"]')!;
+    const by = card.querySelector('[data-slot="by"]')!;
+    expect(lead.contains(card.querySelector('[data-testid="mark"]'))).toBe(true);
+    expect(lead.getAttribute("aria-hidden")).toBe("true");
+    expect(lead.compareDocumentPosition(by) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lead.getBoundingClientRect().right).toBeLessThanOrEqual(by.getBoundingClientRect().left + 1);
+    await rerender(<SuggestedEdit by="Copilot" old="noon" text="1 pm" />);
+    expect(host.querySelector('[data-slot="leading"]')).toBeNull();
+  });
+
   it("is a group named by who suggests it, with the reason as its description", async () => {
     await render(<SuggestedEdit by="Copilot" old="noon" text="1 pm" why="Dana is out until 1 pm" />);
     const group = page.getByRole("group", { name: "Copilot suggests" });
