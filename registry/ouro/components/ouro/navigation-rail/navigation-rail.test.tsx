@@ -304,6 +304,7 @@ describe("NavigationRail counts", () => {
     ];
     const rail = await render(<NavigationRail label="Main" items={counted} hideLabels={hideLabels} />, 200);
     const modality = document.documentElement.getAttribute("data-ouro-modality");
+    const seen = document.documentElement.getAttribute("data-ouro-input-seen");
     try {
       await pressTab();
       expect(rail.nav.contains(document.activeElement)).toBe(true);
@@ -329,6 +330,8 @@ describe("NavigationRail counts", () => {
     } finally {
       if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
       else document.documentElement.setAttribute("data-ouro-modality", modality);
+      if (seen === null) document.documentElement.removeAttribute("data-ouro-input-seen");
+      else document.documentElement.setAttribute("data-ouro-input-seen", seen);
     }
   });
 
