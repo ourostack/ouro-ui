@@ -148,6 +148,25 @@ describe("Resizable layout", () => {
     await screen.unmount();
   });
 
+  it("hides a panel with no slide when the change is `instant`", async () => {
+    const tree = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={hidden}>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false), { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    await screen.rerender(tree(true));
+    expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(400);
+    expect(screen.panels[0]!.getAnimations()).toHaveLength(0);
+    expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    await screen.unmount();
+  });
+
   it("yields only under its length, follows the group as it resizes, and measures height when stacked", async () => {
     const tree = (orientation: "horizontal" | "vertical") => (
       <Resizable orientation={orientation}>

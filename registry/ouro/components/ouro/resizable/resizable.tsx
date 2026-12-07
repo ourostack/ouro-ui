@@ -408,6 +408,8 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /** True in the render where `hidden` changes because the layout changed, not because the person asked (a fold when the room narrows): the change takes effect with no slide. */
+  instant?: boolean | undefined;
   /**
    * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
    */
@@ -469,7 +471,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const yielded = group.yielded[index] === true;
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
-  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase });
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true);
   const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.

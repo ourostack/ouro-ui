@@ -91,7 +91,7 @@ const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => 
  *
  * @internal
  */
-export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming): { leaving: boolean; style: CSSProperties | undefined } {
+export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming, instant = false): { leaving: boolean; style: CSSProperties | undefined } {
   const [seen, setSeen] = useState(hidden);
   const [leaving, setLeaving] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
@@ -100,7 +100,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   const lefts = useRef<Map<Element, number>>(new Map());
   if (seen !== hidden) {
     setSeen(hidden);
-    setLeaving(hidden && box !== null && !reduced());
+    setLeaving(hidden && box !== null && !reduced() && !instant);
   }
 
   // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
