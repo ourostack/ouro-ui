@@ -35,12 +35,12 @@ import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
-type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu");
+type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu-lazy");
 
 // Menu's code, loaded once, as the first row with a menu renders, so a press opens the menu at once.
 let menuModule: Promise<MenuModule> | undefined;
 let menuLoaded: MenuModule | undefined;
-const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu").then((module) => (menuLoaded = module)));
+const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu-lazy").then((module) => (menuLoaded = module)));
 
 // How long a finger rests on a row, in ms, before its menu opens, as a long press does on a phone.
 const LONG_PRESS = 500;
