@@ -269,3 +269,28 @@ describe("Dialog close button pressed (landscape phone, 844x390)", () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
   });
 });
+
+describe("long content in the phone's sheet form", () => {
+  it("sits under no clipping ancestor but its own scrolling body, so a line past the window's edge scrolls into view", async () => {
+    await mount(
+      <Dialog title="Method" trigger={<Button>Show method</Button>}>
+        {Array.from({ length: 24 }, (_, index) => (
+          <p key={index} data-step="">
+            Step {index + 1}. Simmer the tomatoes with the peppers and spices until thick, then make wells for the eggs.
+          </p>
+        ))}
+      </Dialog>,
+    );
+    await commands.tap(TRIGGER);
+    const element = await opened();
+    const step = element.querySelector("[data-step]")!;
+    const scroller = element.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const clippers: Element[] = [];
+    for (let node = step.parentElement; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (/(hidden|clip)/.test(style.overflowX + style.overflowY)) clippers.push(node);
+    }
+    expect(clippers).toEqual([]);
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+  });
+});
