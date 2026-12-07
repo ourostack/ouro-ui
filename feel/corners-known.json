@@ -232,6 +232,7 @@
         "snap-pip/ControlledCorner": 20790,
         "stack/InContext": 603,
         "subagent-thread/InAConversation": 2298,
+        "suggested-edit/Deletion": 23,
         "swipe-actions/InContext": 1947,
         "sync-status/InContext": 164,
         "text-area/AutoGrow": 164,

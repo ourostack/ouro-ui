@@ -187,6 +187,38 @@ describe("SuggestedEdits", () => {
     expect(between.length).toBeGreaterThanOrEqual(3);
   });
 
+  it("takes a single card, not only a list of them", async () => {
+    const { host, rerender } = await render(
+      <SuggestedEdits count={1}>
+        <SuggestedEdit key="only" by="Copilot" old="a" text="A" />
+      </SuggestedEdits>,
+    );
+    expect(host.querySelectorAll("[data-ouro='suggested-edit']").length).toBe(1);
+    await rerender(<SuggestedEdits count={0}>{null}</SuggestedEdits>);
+    expect(host.querySelectorAll("[data-slot='suggested-edit-slot']").length).toBe(1);
+  });
+
+  it("keeps each card that is still leaving once, and in the list, when another card goes", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const { host, rerender } = await render(list(["a", "b", "c"]));
+    await rerender(list(["b", "c"]));
+    await rerender(list(["c"]));
+    expect(host.querySelectorAll("[data-slot='suggested-edit-slot']").length).toBe(3);
+    expect(host.querySelectorAll("[data-leaving]").length).toBe(2);
+    expect(host.querySelectorAll("[data-ouro='suggested-edit']").length).toBe(3);
+  });
+
+  it("stops a card leaving when it comes back before it has closed", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const { host, rerender } = await render(list(["a", "b", "c"]));
+    await rerender(list(["b", "c"]));
+    expect(host.querySelectorAll("[data-leaving]").length).toBe(1);
+    await rerender(list(["a", "b", "c"]));
+    expect(host.querySelectorAll("[data-leaving]").length).toBe(0);
+    expect(host.querySelectorAll("[data-slot='suggested-edit-slot']").length).toBe(3);
+    expect(host.querySelectorAll("[data-ouro='suggested-edit']").length).toBe(3);
+  });
+
   it("closes at once under reduced motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {

@@ -192,7 +192,9 @@ export function SuggestedEdits(props: SuggestedEditsProps): JSX.Element {
   if (seen !== current) {
     const dropped = seen.filter((card) => !keys.has(card.key) && !leaving.some((gone) => gone.card.key === card.key));
     const stillHere = leaving.filter((gone) => !keys.has(gone.card.key));
-    if (dropped.length > 0 || stillHere.length !== leaving.length) {
+    const revived = stillHere.length !== leaving.length;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: setting the same leaving list again changes nothing a person or a test can see
+    if (dropped.length > 0 || revived) {
       const added = dropped.map((card) => ({ card, after: seen[seen.indexOf(card) - 1]?.key ?? null }));
       setLeaving([...stillHere, ...added]);
     }
