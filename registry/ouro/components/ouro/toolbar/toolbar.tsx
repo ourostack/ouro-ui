@@ -398,7 +398,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         if (entry.type === "separator") return <div key={index} role="separator" aria-orientation="vertical" data-ouro-toolbar-entry={index} className={separatorClass} />;
         if (entry.type === "group") {
           return (
-            <div key={index} role="group" aria-label={entry.label} data-ouro-toolbar-entry={index} className="flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))]">
+            <div key={index} role="group" aria-label={entry.label} data-ouro-toolbar-entry={index} className="flex items-center gap-[calc(4px_+_var(--spacing))]">
               {entry.items.map((item) => control(item, context, item.label))}
             </div>
           );
@@ -619,10 +619,6 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   // Stryker disable next-line BooleanLiteral: equivalent; the measure's effect sets it before any observer reports.
   const pending = useRef(true);
   const alwaysMoreRef = useRef(alwaysMore);
-  const layoutRef = useRef(layout);
-  useLayoutEffect(() => {
-    layoutRef.current = layout;
-  });
   useLayoutEffect(() => {
     alwaysMoreRef.current = alwaysMore;
   }, [alwaysMore]);
@@ -737,12 +733,6 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
         // Until the first measure has read the entries there is nothing to fit; it fits them itself.
         if (pending.current) return;
         const fits = rowFits(root, widths.current!, alwaysMoreRef.current);
-        // A row already drawn as it should be changes nothing, so the browser has no new size to report.
-        const drawn = layoutRef.current;
-        if (drawn && !drawn.probe) {
-          const wanted = fits ? widths.current!.length : moreWidth.current > 0 ? countFits(root, widths.current!, moreWidth.current, { current: false }, alwaysMoreRef.current) : -1;
-          if (wanted === drawn.shown) return;
-        }
         // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
         flushSync(() => setLayout((current) => ({ inputs: current!.inputs, size: current!.size, epoch: current!.epoch, shown: widths.current!.length, ...(fits ? {} : { probe: true as const }) })));
       });
@@ -1021,7 +1011,7 @@ function plainControl(entry: ToolbarButtonEntry | ToolbarToggleEntry, context: C
     "data-ax-action": entry.axAction,
     "aria-busy": entry.pending || undefined,
     onMouseDown: keepFocus ? keepFocusOnPress : undefined,
-    className: "shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-busy:opacity-55",
+    className: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-busy:opacity-55",
   };
   const element =
     entry.type === "toggle" ? (
