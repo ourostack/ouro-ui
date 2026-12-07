@@ -291,7 +291,7 @@ export interface ConversationListOwnProps {
    * Set it when the list sits in a panel much shorter than the window; leave it out and the window's height is used, which is an upper bound.
    */
   firstViewHeight?: number | undefined;
-  /** How many lines the rows draw. The list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set, and every row keeps at least that height, a row with less to show centred in it, so the list has one pitch. */
+  /** How many lines the rows draw. The list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set, and a row keeps at least that height, a row with less to show centred in it, so the rows keep an even pitch. */
   lines?: ConversationListLines | undefined;
   /**
    * How close the rows sit. `roomy` spaces rows by the theme's minimum gap and the lines of a row by a small gap; `tight` packs rows a small gap apart
@@ -483,8 +483,8 @@ export interface ConversationListSectionHeaderProps {
 }
 
 /**
- * A section header drawn as ConversationList's own, for a section whose content is not rows: the same size, weight,
- * indent and press as the headers inside the list, so one list never shows two look-alikes. It opens and closes what
+ * A section header drawn as ConversationList's own, for a section whose content is not rows: it has the size, weight,
+ * indent and press of the headers inside the list, so the list's headers match. It opens and closes what
  * follows it; the app draws that content and keeps the state.
  *
  * Use ConversationList's own `sections` instead when its rows are the content.
@@ -496,6 +496,7 @@ export function ConversationListSectionHeader({ title, note, open, onOpenChange,
   return (
     <button
       type="button"
+      data-slot="conversation-list-section-toggle"
       data-ouro-control="conversation-list"
       data-ouro-part="section"
       aria-expanded={open}
@@ -510,11 +511,11 @@ export function ConversationListSectionHeader({ title, note, open, onOpenChange,
       className={cn(controlClass, headerClass)}
     >
       <Chevron open={open} />
-      <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+      <span data-slot="conversation-list-section-title" data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
         {title}
       </span>
       {shown(note) && (
-        <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+        <span data-slot="conversation-list-section-note" data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
           {note}
         </span>
       )}
@@ -743,7 +744,7 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className }: { rowKey: st
     >
       <TouchTarget fine />
       {/* Three dots drawn about the button's middle: a typed "…" would rest on the text's baseline, low in the button. */}
-      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-ouro-4" fill="currentColor">
+      <svg data-slot="conversation-list-more-icon" aria-hidden="true" viewBox="0 0 16 16" className="size-ouro-4" fill="currentColor">
         <circle cx="3" cy="8" r="1.25" />
         <circle cx="8" cy="8" r="1.25" />
         <circle cx="13" cy="8" r="1.25" />
