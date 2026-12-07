@@ -128,18 +128,16 @@ export function BuildChip(props: BuildChipProps): JSX.Element {
   const group = labels?.group ?? words.group;
   const dirtyWord = labels?.dirty ?? words.dirty;
   const active = builds.find((build) => build.id === current);
-  // The clock is read after hydration, so the server's and the browser's first render agree.
-  const clock = useSyncExternalStore(startClock, readClock, readClock);
-  const now = clock === 0 ? undefined : clock;
+  // The clock is read after hydration, so the server's and the browser's first render agree; the picker is closed until then.
+  const now = useSyncExternalStore(startClock, readClock, readClock);
   const builtWords = labels?.built ?? ((when: string) => `built ${when}`);
   const pickerLabel = (build: BuildChipBuild) => {
     const label = buildLabel(build, dirtyWord);
-    return build.builtAt !== undefined && now !== undefined ? `${label} · ${builtWords(relative(build.builtAt, now))}` : label;
+    return build.builtAt !== undefined ? `${label} · ${builtWords(relative(build.builtAt, now))}` : label;
   };
-  const copyInfo = () => {
-    const info = active?.info;
-    if (info === undefined) return;
-    void navigator.clipboard?.writeText(info).then(() => announce(labels?.copied ?? words.copied), () => {});
+  const info = active?.info;
+  const copyInfo = (text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => announce(labels?.copied ?? words.copied), () => {});
   };
   useAppearanceClassNameCheck(
     "BuildChip",
@@ -174,8 +172,8 @@ export function BuildChip(props: BuildChipProps): JSX.Element {
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
-        {active?.info !== undefined && (
-          <MenuItem onClick={copyInfo}>{labels?.copyInfo ?? words.copyInfo}</MenuItem>
+        {info !== undefined && (
+          <MenuItem onClick={() => copyInfo(info)}>{labels?.copyInfo ?? words.copyInfo}</MenuItem>
         )}
         {skew && (
           <MenuGroup label={skew.message}>
