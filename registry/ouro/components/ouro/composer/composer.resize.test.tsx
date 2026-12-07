@@ -307,7 +307,8 @@ describe("Composer resizable edge", () => {
     expect(getComputedStyle(lineEl).opacity).toBe("0");
     expect(view.edge.hasAttribute("data-released")).toBe(true);
     await act(async () => {
-      view.edge.dispatchEvent(new PointerEvent("pointerenter", { pointerId: 7 }));
+      // React derives onPointerEnter from pointerover, so a native pointerenter event never reaches it.
+      view.edge.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerId: 7 }));
     });
     expect(view.edge.hasAttribute("data-released")).toBe(false);
   });
