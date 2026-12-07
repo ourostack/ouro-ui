@@ -521,6 +521,7 @@ function snapshot(): Snapshot {
   const continuous = new Set<Element>();
   const hidden = new Set<Element>();
   const cuts = clipCuts();
+  const hiddenClips = new Set<Element>();
   const resizableComposers = new Set<Element>();
   const resizableEditors = new Set<Element>();
   for (const composer of document.body.querySelectorAll('[data-ouro="composer"]')) {
@@ -558,7 +559,13 @@ function snapshot(): Snapshot {
     if (style.display === "none" || style.visibility === "hidden") continue;
     const { x, y, width, height } = element.getBoundingClientRect();
     if (width <= 0 || height <= 0) continue;
-    if (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none")) continue;
+    if (
+      (element.parentElement && hiddenClips.has(element.parentElement)) ||
+      (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none"))
+    ) {
+      hiddenClips.add(element);
+      continue;
+    }
     const box = { x, y, width, height };
     boxes.set(element, box);
     if (cuts.some((cut) => cut.target !== element && cut.target.contains(element) && cut.bands.some((band) => within(box, band)))) hidden.add(element);
