@@ -96,6 +96,26 @@ test("CI's browser shards: every file runs exactly once, and no shard's total ti
   for (const [index, shard] of shards.entries()) assert.ok(shard.weight <= total / count + tolerance, `shard ${index + 1}: ${shard.weight}ms of a ${Math.round(total / count)}ms share`);
 });
 
+test("CI's browser shards: every shared suite in test/ and site/ has a measured time or runs sliced, none iterates every story in one shard, and no shard's predicted time is over the mean by more than 15%", () => {
+  const timings = readTimings("vitest");
+  const count = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
+  // A suite with no time takes its turn by name, as if it took no time: test/feel-chrome-craft.test.tsx put ~140 s per engine
+  // on one shard that way (#5520). A component's own test file is small, and a new one can have no time until its first run.
+  // test/conformance/ and the visual test run in their own jobs (vitest.config.ts), apart from the browser shards.
+  const measured = new Set(Object.keys(timings).map((key) => key.slice(projectOf(key).length + 1)));
+  const shared = ["test", "site/src", "site/test"].flatMap((dir) => treeFiles(join(root, dir)).map((file) => `${dir}/${file}`));
+  const unmeasured = shared.filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/conformance\/|\.visual\.test\./.test(file) && !measured.has(file) && !slicedSuites.includes(file));
+  assert.deepEqual(unmeasured, [], "a shared suite has no time in scripts/shard-timings.json: slice it if it iterates the stories or pages (slicedSuites, test/slice.ts), or download its pull request's timings-browser-* artifacts and run node scripts/shard.mjs refresh <dir>");
+  // A test over every story that is not sliced runs them all in one shard, or, in a sliced suite, in every shard.
+  const whole = shared.filter((file) => /\.tsx?$/.test(file) && /\b(?:it|test|describe)\.each\((?:selectedStories|stories)\)/.test(readFileSync(join(root, file), "utf8")));
+  assert.deepEqual(whole, [], "a test iterates every story in one shard: iterate sliced(selectedStories, \"<check>\") instead (test/slice.ts) and list the file in slicedSuites");
+  // Each shard runs its files and its slice of every sliced suite, whose recorded time is the longest slice any shard ran.
+  const slices = Object.entries(timings).filter(([key]) => slicedSuites.some((suite) => key.endsWith(` ${suite}`))).reduce((sum, [, ms]) => sum + ms, 0);
+  const predicted = browserBalance(count).map((shard) => shard.weight + slices);
+  const mean = predicted.reduce((sum, ms) => sum + ms, 0) / count;
+  for (const [index, ms] of predicted.entries()) assert.ok(ms <= mean * 1.15, `shard ${index + 1}/${count}: ${Math.round(ms / 1000)} s against a mean of ${Math.round(mean / 1000)} s`);
+});
+
 test("CI's 22 browser shards never put a site suite over a minute beside a windowing test, which reads frames and times out on a loaded runner", () => {
   const timings = readTimings("vitest");
   for (const [index, shard] of browserBalance(22).entries()) {

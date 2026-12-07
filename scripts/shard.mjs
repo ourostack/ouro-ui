@@ -40,6 +40,7 @@ export const slicedSuites = [
   "test/feel-chrome-craft.test.tsx",
   "test/feel-chrome.test.tsx",
   "test/feel-layers.test.tsx",
+  "test/feel-modal-body.test.tsx",
   "test/first-frame.test.tsx",
   "test/stories.test.tsx",
   "test/text-size.touch.test.tsx",

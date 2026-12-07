@@ -447,7 +447,7 @@ describe("chrome check fixtures", () => {
 });
 
 describe("chrome checks on Ouro stories", () => {
-  it.each(selectedStories)("$id has no chrome craft findings", async (entry) => {
+  it.each(sliced(selectedStories, "feel: chrome craft findings"))("$id has no chrome craft findings", async (entry) => {
     await renderStory(entry.Story);
     await settle();
     const report = measureChrome();
