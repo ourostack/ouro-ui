@@ -2715,6 +2715,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const was = first?.hasAttribute(WHOLE) ? parseFloat(first.style.marginTop) : 0;
       const height = parseFloat(getComputedStyle(content).height) - was;
       const short = Math.round((Math.ceil(height) - height) * 64) / 64;
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: layout heights are whole 1/64ths, so the gap to the next pixel is at most 63/64 and never reaches 1.
       const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
       topped = next ? first : null;
       // Stryker disable next-line LogicalOperator,ConditionalExpression: the guard only skips writing what is already there; writing the same margin and marker again leaves the same element, and with no first row neither value differs.
