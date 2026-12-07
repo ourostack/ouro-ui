@@ -19,16 +19,27 @@ export function scannedFiles(root = ".") {
 
 /** The words the site's stylesheet keeps out of its build with `@source not inline("{a,b,…}")`. */
 export function excludedWords(css) {
-  return new Set([...css.matchAll(/@source\s+not\s+inline\("\{(.*?)\}"\)/g)].flatMap((match) => match[1].split(",")));
+  return new Set([...css.matchAll(/@source\s+not\s+inline\("\{(.*?)\}"\)/g)].flatMap((match) => topLevel(match[1])));
+}
+
+/** A brace list's entries: split at its commas, but not at those inside an entry's brackets or parentheses (`bottom-[calc(1rem,2rem)]`). */
+function topLevel(list) {
+  const entries = [""];
+  let depth = 0;
+  for (const char of list) {
+    if (char === "," && depth === 0) entries.push("");
+    else {
+      depth += "[(".includes(char) ? 1 : ")]".includes(char) ? -1 : 0;
+      entries[entries.length - 1] += char;
+    }
+  }
+  return entries;
 }
 
 // A comment's prose: an `@example` shows real class names on purpose, and a claim's check is a pattern, not prose.
 const prose = (comment) => comment.split("@example")[0].replace(/@claim .*$/gm, "");
 // Words as Tailwind would take them from prose: split on spaces and quotes, with sentence punctuation trimmed.
 const words = (text) => text.split(/[\s"'`]+/).map((word) => word.replace(/^[(*/]+|[.,;:!?)*/]+$/g, "")).filter((word) => /^[!-]?[a-z@[]/.test(word));
-// Tokens a class name can be in code: anything between quotes, spaces, braces, brackets of calls and commas.
-const tokens = (text) => text.split(/[\s"'`{}();,]+/);
-
 const escape = (name) => name.replace(/^-?\d|[^a-zA-Z0-9_-]/g, (char) => `\\${char}`);
 
 /**
@@ -39,13 +50,13 @@ const escape = (name) => name.replace(/^-?\d|[^a-zA-Z0-9_-]/g, (char) => `\\${ch
  * @param {Set<string>} excluded
  */
 export async function commentUtilities(files, excluded = new Set()) {
-  const used = new Set();
   const spelled = new Map();
+  let code = "";
   for (const { path, text } of files) {
     const found = comments(path, text);
-    let code = text;
-    for (const comment of found) code = code.replace(comment, " ");
-    for (const token of tokens(code)) used.add(token);
+    let own = text;
+    for (const comment of found) own = own.replace(comment, " ");
+    code += `\n${own}`;
     for (const comment of found) {
       for (const word of words(prose(comment))) {
         if (!spelled.has(word)) spelled.set(word, new Set());
@@ -53,11 +64,14 @@ export async function commentUtilities(files, excluded = new Set()) {
       }
     }
   }
-  const candidates = [...spelled.keys()].filter((word) => !used.has(word) && !excluded.has(word));
+  const candidates = [...spelled.keys()].filter((word) => !excluded.has(word));
   const compiler = await compile(`${readFileSync(new URL("../node_modules/tailwindcss/theme.css", import.meta.url), "utf8")}\n@tailwind utilities;`);
   const css = compiler.build(candidates);
+  const literal = (text) => text.replace(/[\\[\]().*+?^$|{}]/g, "\\$&");
+  // Used in code: the whole class name, with no class character either side of it.
+  const usedInCode = (word) => new RegExp(`(?<![\\w:\\[\\]-])${literal(word)}(?![\\w:\\[\\]-])`).test(code);
   return candidates
-    .filter((word) => new RegExp(`\\.${escape(word).replace(/[\\[\]().*+?^$|]/g, "\\$&")}(?=[\\s{:,])`).test(css))
+    .filter((word) => new RegExp(`\\.${literal(escape(word))}(?=[\\s{:,])`).test(css) && !usedInCode(word))
     .sort()
     .map((word) => ({ word, files: [...spelled.get(word)].sort() }));
 }

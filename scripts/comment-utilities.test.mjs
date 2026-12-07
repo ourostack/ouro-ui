@@ -14,7 +14,7 @@ test("comment utilities: a utility only a comment spells is found, with the file
 test("comment utilities: a word used as a class, kept out by the stylesheet, shown in an @example, or no utility at all is not found", async () => {
   const files = [
     // Used outside a comment, so the comment adds no rule.
-    { path: "registry/ouro/a.tsx", text: '// The ring draws the outline.\nexport const a = "outline ring-2";\n' },
+    { path: "registry/ouro/a.tsx", text: '// The outline, and a surface for the scroller: [--ouro-scroller-surface:var(--card)].\nexport const a = "outline [--ouro-scroller-surface:var(--card)]";\n' },
     // Kept out by the site's @source not inline.
     { path: "registry/ouro/b.tsx", text: "// It eases with ease-out.\nexport const b = 1;\n" },
     // A JSDoc example shows real class names on purpose.
@@ -26,7 +26,7 @@ test("comment utilities: a word used as a class, kept out by the stylesheet, sho
 });
 
 test("comment utilities: excludedWords reads the site stylesheet's @source not inline lists", () => {
-  assert.deepEqual([...excludedWords('@source not inline("{a,b-2,c:d}");\n@source not inline("{e}");')], ["a", "b-2", "c:d", "e"]);
+  assert.deepEqual([...excludedWords('@source not inline("{a,b-2,c:d,bottom-[calc(1rem+max(1rem,env(x)))]}");\n@source not inline("{e}");')], ["a", "b-2", "c:d", "bottom-[calc(1rem+max(1rem,env(x)))]", "e"]);
 });
 
 test("comment utilities: no comment in a shipped registry or site source compiles a rule nothing applies", async () => {
