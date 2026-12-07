@@ -223,8 +223,6 @@ async function closeFrozenPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: Pa
   const error = new Error(
     `The page stopped answering during "${watch.title}" (${watch.file}). Its ${watch.timeout}ms timeout runs inside the page, which did not end the test within ${waited}ms, so its script was stopped and the run went on.`,
   );
-  ctx.project.vitest.state.catchError(error, "Frozen browser page");
-  await bound(endTrace(ctx, { ...watch, keep: true }));
   await bound(
     (async () => {
       const session = await (ctx.context as BrowserContext).newCDPSession(ctx.page);
@@ -232,6 +230,8 @@ async function closeFrozenPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: Pa
       console.error("watchdog-diag: terminated");
     })().catch((e) => console.error("watchdog-diag: terminate failed", String(e))),
   );
+  await bound(endTrace(ctx, { ...watch, keep: true }));
+  ctx.project.vitest.state.catchError(error, "Frozen browser page");
   const grace = setTimeout(() => {
     watchdogs.delete(ctx.context);
     void bound(ctx.page.close({ runBeforeUnload: false }));
