@@ -186,11 +186,10 @@ describe("Resizable layout", () => {
     await screen.rerender(tree(false, true));
     expect(screen.panels.every((panel) => panel.getAnimations().length === 0)).toBe(true);
     expect(widths(screen.panels)).toEqual(shown);
-    // The places the next slide starts from are read in a frame the show's after-paint effect asks for, which can land after two frames of a slow runner.
-    await settle();
     await settle();
     await screen.rerender(tree(true, false));
-    expect(screen.panels[1]!.getAnimations().length).toBeGreaterThan(0);
+    // A person's hide slides the panel out where it is; the stage keeps its room until the panel has left.
+    expect(screen.panels[0]!.getAnimations().length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
     await settle();
     await screen.rerender(tree(false, false));
