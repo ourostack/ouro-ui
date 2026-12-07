@@ -135,15 +135,15 @@ function unwaived(reads: readonly LayoutRead[], webkit: boolean): string[] {
 describe("mounting a page pattern", () => {
   it("counts a read in a waived component as that component's, and fails one in a component with no waiver or the page's own", () => {
     const screen = document.createElement("main");
-    screen.innerHTML = '<div data-ouro="tabs"><i>Tab</i><span data-ouro="card"></span><p>Pane</p></div><div data-ouro="radio-group"><b data-ouro="radio"></b></div><div data-ouro="sheet-portal"></div>';
+    screen.innerHTML = '<div data-ouro="time-grid"><i>Tab</i><span data-ouro="card"></span><p>Pane</p></div><div data-ouro="radio-group"><b data-ouro="radio"></b></div><div data-ouro="sheet-portal"></div>';
     const [tabs, radios, portal] = [...screen.children];
     const tabText = document.createRange();
     tabText.selectNodeContents(tabs!.querySelector("i")!.firstChild!);
-    // Tabs, and a radio whose root names radio-group's item, are waived.
+    // Time grid, and a radio whose root names radio-group's item, are waived.
     expect(unwaived([{ name: "offsetHeight", target: tabs!.querySelector("i") }, { name: "getBoundingClientRect", target: tabText }, { name: "scrollIntoView", target: radios!.firstElementChild }], false)).toEqual([]);
-    // Inside Tabs, a component with no waiver is held all the same.
+    // Inside Time grid, a component with no waiver is held all the same.
     expect(unwaived([{ name: "offsetWidth", target: tabs!.querySelector("span") }], false)).toEqual(['offsetWidth on <span data-ouro="card">, in card, which has no waiver']);
-    // Plain markup passed into Tabs reads as Tabs' own: the gap readerOf's comment names.
+    // Plain markup passed into Time grid reads as Time grid's own: the gap readerOf's comment names.
     expect(unwaived([{ name: "offsetHeight", target: tabs!.querySelector("p") }], false)).toEqual([]);
     expect(unwaived([{ name: "getComputedStyle", target: screen }, { name: "clientWidth", target: portal }, { name: "innerWidth", target: window }], false)).toEqual([
       "getComputedStyle on <main>, the page's own",
