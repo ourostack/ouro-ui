@@ -6,6 +6,7 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -96,6 +97,11 @@ export interface AutocompleteTrigger {
   onPick?: ((item: AutocompleteItem, query: string) => void) | undefined;
   /** How many characters must follow the trigger before the list opens: a couple for emoji shortcodes, so a colon in a time stays quiet. @default 0 */
   minQueryLength?: number | undefined;
+  /**
+   * What the text after the trigger must start with for the list to open: `queryPattern: /^\p{L}/u` keeps an emoticon, such as `:)` or `:-(`, from opening an emoji list, since a shortcode starts with a letter.
+   * @default any text
+   */
+  queryPattern?: RegExp | undefined;
   /** Keeps the list open across spaces, for names with a first and last name. A line break still closes it. */
   allowSpaces?: boolean | undefined;
 }
@@ -115,10 +121,10 @@ export interface AutocompleteProps {
    */
   resultsLabel?: ((count: number, trigger: AutocompleteTrigger) => string) | undefined;
   /**
-   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing.
+   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing. `null` shows nothing: the list closes when nothing matches, as a message box wants.
    * @default "No matches"
    */
-  emptyLabel?: string | undefined;
+  emptyLabel?: string | null | undefined;
 
   /** Not a prop. Ouro UI takes a list: `<Autocomplete triggers={[{ char: "@", label: "People", items }]}>`. */
   trigger?: { 'Use triggers={[{ char: "@", label: "People", items }]}': never };
@@ -205,7 +211,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
   const setRef = useMergedRef(control.props.ref, controlRef);
   const listId = useId();
   const state = useSuggestions(triggers);
-  const { match, trigger, items, open, empty, current } = state;
+  const { match, trigger, items, open, current } = state;
+  const empty = state.empty && emptyLabel !== null;
 
   const pick = (item: AutocompleteItem, element: HTMLTextAreaElement | HTMLInputElement) => {
     state.setPicked({ start: match!.start, query: insertPick(element, match!, trigger!, item) });
@@ -242,9 +249,20 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     document.fonts.addEventListener("loadingdone", onFontLoad);
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
+  const showing = open || empty;
+  const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
+  // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
+  useLayoutEffect(() => {
+    setBoundary(showing ? composerSpan(controlRef.current) : null);
+  }, [showing]);
   const anchor = useMemo(
     () => ({
-      getBoundingClientRect: () => caretRect(controlRef.current!, anchorAt),
+      getBoundingClientRect: () => {
+        const caret = caretRect(controlRef.current!, anchorAt);
+        const frame = controlRef.current!.closest<HTMLElement>("[data-ouro-composer-frame]")?.getBoundingClientRect();
+        // In a composer the list sits beside the whole box, at the caret's column, so it never covers the box's own controls.
+        return frame ? new DOMRect(caret.left, frame.top, caret.width, frame.height) : caret;
+      },
       get contextElement() {
         return controlRef.current!;
       },
@@ -266,7 +284,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
       } as ControlProps & Record<string, unknown>)}
       <SuggestionList
         open={open || empty}
-        emptyLabel={empty ? emptyLabel : undefined}
+        emptyLabel={empty ? emptyLabel! : undefined}
+        boundary={boundary}
         listId={listId}
         label={trigger?.label}
         query={match?.query}
@@ -476,6 +495,8 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
 interface SuggestionListProps {
   open: boolean;
   emptyLabel: string | undefined;
+  /** The span the list must stay inside sideways, such as the composer's width; it opens above the text, which has room where a composer sits at the foot of a pane. */
+  boundary: { x: number; y: number; width: number; height: number } | null | undefined;
   listId: string;
   label: string | undefined;
   query: string | undefined;
@@ -486,14 +507,23 @@ interface SuggestionListProps {
   onPick: (item: AutocompleteItem) => void;
 }
 
+// The composer's left and right edges with the whole window's height, so the list is held to the composer's width and still flips on the window.
+function composerSpan(control: Element | null): { x: number; y: number; width: number; height: number } | null {
+  // Stryker disable next-line OptionalChaining: the control ref is set before any layout effect reads it.
+  const frame = control?.closest<HTMLElement>("[data-ouro-composer-frame]");
+  if (!frame) return null;
+  const { left, width } = frame.getBoundingClientRect();
+  return { x: left, y: 0, width, height: window.innerHeight };
+}
+
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
-function SuggestionList({ open, emptyLabel, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
+function SuggestionList({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
   return (
     <BasePopover.Root open={open}>
       <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
-          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side="bottom" align="start" sideOffset={4} collisionPadding={8} data-ouro="autocomplete-positioner">
+          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side={boundary ? "top" : "bottom"} align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
             <BasePopover.Popup initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
               {emptyLabel !== undefined && (
                 <div role="option" aria-disabled="true" aria-selected="false" data-slot="autocomplete-empty" className={cn(optionClass, "text-muted-foreground")}>
@@ -541,7 +571,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
           {item.glyph}
         </span>
       ) : null}
-      <span className="min-w-0 flex-1 truncate">
+      <span className="min-w-0 flex-auto truncate">
         {at < 0 ? (
           item.label
         ) : (
@@ -555,7 +585,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
         )}
       </span>
       {item.description && (
-        <span className="ms-2 shrink-0 text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
+        <span className="ms-2 min-w-0 shrink-[20] truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
       )}
     </>
   );
