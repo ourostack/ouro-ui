@@ -1202,9 +1202,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
-      await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
-      );
+      const cdp = await context.newCDPSession(page);
+      await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) => {
+        const t0 = performance.now();
+        const a = await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS });
+        const t1 = performance.now();
+        const r = await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 }, fromSurface: true, captureBeyondViewport: false });
+        const b = Buffer.from(r.data, "base64");
+        const t2 = performance.now();
+        const { appendFileSync } = await import("node:fs");
+        appendFileSync("/tmp/cdp-prof.jsonl", JSON.stringify({ w: clip.width, h: clip.height, pw: Math.round(t1 - t0), cdp: Math.round(t2 - t1), same: a.equals(b), la: a.length, lb: b.length }) + "\n");
+        return a.toString("base64");
+      });
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       try {
         if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
