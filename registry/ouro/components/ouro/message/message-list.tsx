@@ -2698,20 +2698,32 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // the fraction of their heights would move every row by it, though nothing below them changed. Inside the content, so its
     // own box stays whole for the scroll range to round.
     let topped: HTMLElement | null = null;
+    const WHOLE = "data-ouro-whole";
+    const release = (except: HTMLElement | null) => {
+      for (const row of content.querySelectorAll<HTMLElement>(`:scope > [${WHOLE}]`)) {
+        if (row === except) continue;
+        row.style.marginTop = "";
+        row.removeAttribute(WHOLE);
+      }
+    };
     const keepWhole = () => {
       if (!pinned.current) {
-        if (topped) topped.style.marginTop = "";
+        release(null);
         topped = null;
         return;
       }
       const first = content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
-      const was = topped === first ? parseFloat(first?.style.marginTop ?? "") || 0 : 0;
+      release(first);
+      const was = first?.hasAttribute(WHOLE) ? parseFloat(first.style.marginTop) || 0 : 0;
       const height = parseFloat(getComputedStyle(content).height) - was;
       const short = Math.round((Math.ceil(height) - height) * 64) / 64;
       const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
-      if (topped && topped !== first) topped.style.marginTop = "";
       topped = next ? first : null;
-      if (first && next !== was) first.style.marginTop = next ? `${next}px` : "";
+      if (first && next !== was) {
+        first.style.marginTop = next ? `${next}px` : "";
+        if (next) first.setAttribute(WHOLE, "");
+        else first.removeAttribute(WHOLE);
+      }
     };
     keepWholeRef.current = keepWhole;
     windowSync.current = (scrolled, moved) => {
