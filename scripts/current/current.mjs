@@ -41,13 +41,16 @@ export async function latestReleases(gh) {
 }
 
 /** "Update to Ouro UI v1.3.187" or, for several, "Update to Ouro UI v1.3.187 and Ouro UI core v0.15.0". */
+/** What a pin is at, in words a person can read: a vendor lock's commit is "an earlier build", never its hash. */
+export const pinAt = (pin) => (/^commit [0-9a-f]+$/i.test(pin.current) ? "an earlier build" : pin.current);
+
 export function title(behind, releases) {
   const names = [...new Set(behind.map((pin) => pin.follows))].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
   return `Update to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
 }
 
 export function body(behind, releases, notes, sections = []) {
-  const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | \`${pin.current}\` | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
+  const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? "an earlier build" : `\`${pin.current}\``} | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
   return [
     // Versions and file names stay in code spans: a repository that runs Ouro UI's claims check on pull requests
     // reads a bare version as a claim to cite, and would fail every update.
@@ -577,7 +580,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
       seed ??= { ...one, path };
     }
   }
-  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pin.current} to ${releases[pin.follows].tag}`).join("; ")}.`;
+  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pinAt(pin)} to ${releases[pin.follows].tag}`).join("; ")}.`;
   const commit = await commitFiles(gh, repo, head, treeSha, files, `${name}\n\n${moves}`, existing);
   // Auto-merge left on from the last push lets a merge queue take the pull request in the same second as this push,
   // and GitHub then started no \`pull_request\` checks for it (ourostack/m365crawl#366, 07:45Z). It is turned off

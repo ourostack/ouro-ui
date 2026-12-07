@@ -1,0 +1,1 @@
+- Fixed: Ouro Current's page and its pull requests name a vendor lock's commit "an earlier build" instead of showing its hash.

@@ -24,6 +24,10 @@ const STATE: Record<string, { label: string; tone: "success" | "warning" | "dest
 /** One row per file, release and version: a project that takes two Ouro packages at one version is one row. */
 const pinRows = (pins: CurrentPin[]): CurrentPin[] => [...new Map(pins.map((pin) => [`${pin.file}-${pin.follows}-${pin.current}`, pin])).values()];
 
+/** A vendor lock's commit is "an earlier build" on screen: a hash tells a person nothing. */
+const isHash = (current: string): boolean => /^commit [0-9a-f]+$/i.test(current);
+const pinAt = (current: string): string => (isHash(current) ? "an earlier build" : current);
+
 function Repo({ repo }: { repo: CurrentRepo }): JSX.Element {
   const state = STATE[repo.state] ?? { label: repo.state, tone: "secondary" as const };
   return (
@@ -39,7 +43,7 @@ function Repo({ repo }: { repo: CurrentRepo }): JSX.Element {
       <ul className="current-pins">
         {pinRows(repo.pins).map((pin) => (
           <li key={`${pin.file}-${pin.follows}-${pin.current}`}>
-            <code>{pin.file}</code> {pin.behind ? `${pin.current} to ${pin.latest}` : `${pin.current}, up to date`}
+            <code>{pin.file}</code> {pin.behind ? `${pinAt(pin.current)} to ${pin.latest}` : (isHash(pin.current) ? "up to date" : `${pin.current}, up to date`)}
           </li>
         ))}
       </ul>
