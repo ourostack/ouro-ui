@@ -207,6 +207,8 @@ describe.each([
       g.__noSharing = true;
       const before = await scanStoryViolations(id, Story);
       g.__noSharing = false;
+      await cleanupStories();
+      setScheme(scheme);
       const after = await scanStoryViolations(id, Story);
       expect(JSON.stringify(after.violations), `old ${JSON.stringify(before.violations)}`).toBe(JSON.stringify(before.violations));
     }, storyScanTimeout * 2);
