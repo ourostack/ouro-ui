@@ -122,7 +122,17 @@ describe.each([390, 1280])("Ouro Feel reading panes at %i px", (width) => {
       }, pagePanes);
     }
     await check("closed", document);
-    const openers = overlayOpeners(id, host, parameters);
+    // A trigger a component repeats, one per row or event (its own part, not a control the app passed), opens the same overlay,
+    // with the same chrome, as the first of its kind, as the gesture and origin sweeps take it.
+    const kinds = new Set<string>();
+    const openers = overlayOpeners(id, host, parameters).filter(({ trigger }) => {
+      const part = trigger?.hasAttribute("data-ouro") === false && trigger.getAttribute("data-ouro-part");
+      if (!part) return true;
+      const kind = `${trigger!.closest("[data-ouro]")?.getAttribute("data-ouro")}|${trigger!.getAttribute("aria-haspopup")}|${trigger!.getAttribute("data-ouro-control")}|${part}`;
+      if (kinds.has(kind)) return false;
+      kinds.add(kind);
+      return true;
+    });
     for (const [index, opener] of openers.entries()) {
       const popup = await openReadingOverlay(opener);
       await check(`open ${opener.name}`, popup);
@@ -468,7 +478,7 @@ describe("chrome check fixtures", () => {
 });
 
 describe("chrome checks on Ouro stories", () => {
-  it.each(selectedStories)("$id has no chrome craft findings", async (entry) => {
+  it.each(sliced(selectedStories, "feel: chrome craft findings"))("$id has no chrome craft findings", async (entry) => {
     await renderStory(entry.Story);
     await settle();
     const report = measureChrome();
