@@ -128,7 +128,7 @@ export function TableFrame(props: TableFrameProps): JSX.Element {
             {caption}
           </div>
         )}
-        <ScrollArea orientation="both" label={caption} className="min-h-0 flex-1">
+        <ScrollArea orientation="both" label={caption} className="min-h-0 flex-1 overflow-visible [&>[data-scroll-viewport]]:relative">
           <table ref={tableRef} className="w-full border-separate border-spacing-0 text-base text-foreground pointer-fine:text-sm">
             <caption className="sr-only">{caption}</caption>
             {children}
