@@ -146,7 +146,7 @@ it("keeps the content whole when a row's own height changes with no render", asy
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(wholeList(10)));
+  await act(async () => root.render(wholeList(60)));
   const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
   const height = () => parseFloat(getComputedStyle(content).height);
   const whole = () => Math.abs(height() - Math.round(height())) < 0.01;
@@ -154,7 +154,7 @@ it("keeps the content whole when a row's own height changes with no render", asy
     await frames();
     return whole();
   }).toBe(true);
-  const row = content.lastElementChild!.firstElementChild as HTMLElement;
+  const row = host.querySelector<HTMLElement>("#m59")!;
   row.style.height = "40.75px";
   await expect.poll(async () => {
     await frames();
