@@ -1054,7 +1054,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
       // Stryker disable next-line all: a frame left after this finds no message moving, and asks for none.
       frame = (cancelAnimationFrame(frame), 0);
       [...moving.keys()].forEach(rest);
-      scroller.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("scroll", onScroll, true);
       scroller.removeEventListener("wheel", onWheel);
       scroller.removeEventListener("touchmove", onTouchMove);
       // Stryker disable next-line all: with the scroll, wheel and touchmove listeners gone, nothing reads what these change, and with no message moving a scrollend asks for no frame.
@@ -2543,7 +2543,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
+    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
   }, [toBottom]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
@@ -3075,7 +3075,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const press = () => ((state.held = true), byReader());
     const release = () => void (state.held = false);
-    const onScroll = () => {
+    const onScroll = (event: Event) => {
+      // A capture listener also hears a nested scroller's scroll, which does not bubble.
+      if (event.target !== scroller) return;
       // Stryker disable next-line EqualityOperator: a scroll exactly at the gap is the reader's or code's alike.
       if (performance.now() - state.at <= READER_GAP) state.going = true;
       // The list's own move (following the end, keeping the reader's place) leaves the last scroll's say.
@@ -3088,8 +3090,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // The reader's scroll is over: a scroll after this is code's, unless they act again.
     const onScrollEnd = () => void (state.going = false);
+    // Captured, so it reads the scroll position before any bubble listener an app or a sibling kit registered earlier can write style and move it.
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
-    scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("scroll", onScroll, { passive: true, capture: true });
     scroller.addEventListener("scrollend", onScrollEnd);
     const reading = ["wheel", "touchstart", "touchmove", "keydown"] as const;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
@@ -3119,7 +3122,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     slotWatch.current = slots;
     return () => {
       // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
-      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
+      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
       const pending = dripping.current;
       if (pending !== null) {
         cancelAnimationFrame(pending.frame);
