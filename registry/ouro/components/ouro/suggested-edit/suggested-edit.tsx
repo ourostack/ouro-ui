@@ -117,7 +117,7 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
       role="group"
       aria-labelledby={titleId}
       aria-describedby={why != null ? reasonId : undefined}
-      className={cn("@container grid min-w-0 gap-2 rounded-ouro-xl border border-solid border-border/85 bg-card p-3 text-card-foreground", className)}
+      className={cn("grid min-w-0 gap-2 rounded-ouro-xl border border-solid border-border bg-card p-3 text-card-foreground", className)}
     >
       <p id={titleId} data-slot="by" className="m-0 text-(length:--text-sm) font-semibold text-foreground">
         {by} suggests
