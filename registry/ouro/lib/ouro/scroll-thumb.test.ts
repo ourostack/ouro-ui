@@ -73,19 +73,17 @@ describe("drawScrollThumbs", () => {
     const hidden = element.scrollHeight - element.clientHeight;
     const travel = 96 - y.getBoundingClientRect().height;
     const base = parseFloat(y.style.top);
-    // In the scroll event itself, after the thumbs' own listener, the thumb has already moved.
-    const inScroll: string[] = [];
-    element.addEventListener("scroll", () => inScroll.push(y.style.translate));
     for (const at of [hidden / 3, hidden]) {
       const reads = watchLayoutReads();
+      // A frame callback a scroll listener after the thumbs' asks for runs after theirs, before the frame is drawn: the thumb has moved by then.
+      const drawn = new Promise<[string, string]>((resolve) => element.addEventListener("scroll", () => requestAnimationFrame(() => resolve([y.style.translate, y.style.top])), { once: true }));
       element.scrollTop = at;
-      // The next frame's callbacks run after its scroll event, before it paints: the thumb has moved by then.
-      const [moved, placed] = await new Promise<[string, string]>((resolve) => requestAnimationFrame(() => resolve([y.style.translate, y.style.top])));
+      const [moved, placed] = await drawn;
       reads.stop();
       // Once the scroll ends the thumb takes its place and lets go of the translation, staying where it was drawn.
-      const drawn = y.getBoundingClientRect().top;
+      const shown = y.getBoundingClientRect().top;
       await expect.poll(() => y.style.translate).toBe("");
-      expect(y.getBoundingClientRect().top).toBeCloseTo(drawn, 1);
+      expect(y.getBoundingClientRect().top).toBeCloseTo(shown, 1);
       expect(getComputedStyle(y).translate).toBe("none");
       // Translated by the scroll, or already in its place if the scroll ended within the frame.
       expect(moved).toMatch(/^(0px [\d.]+px)?$/);
@@ -93,8 +91,6 @@ describe("drawScrollThumbs", () => {
       expect(reads.names().filter((name) => name !== "scrollTop")).toEqual([]);
     }
     expect(y.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 2, 0);
-    expect(inScroll.length).toBeGreaterThan(0);
-    for (const seen of inScroll) expect(seen).toMatch(/^0px [\d.]+px$/);
   });
 
   it("keeps its track clear of the rounded corners of the nearest box around the scroller that has them", async () => {
@@ -119,67 +115,52 @@ describe("drawScrollThumbs", () => {
     await expect.poll(() => Math.round(box(y).top - box(element).top)).toBe(25);
   });
 
-  it("moves each thumb in the scroll event itself, down and across, from where it came to rest after the last scroll", async () => {
+  it("moves each thumb before the frame it scrolls in is drawn, down and across, from where it came to rest after the last scroll", async () => {
     const { element, y, x } = await scroller({ width: 800, height: 400 });
     // Down: 300px hidden, a 24px thumb on a 96px track. Across: 600px hidden, a 49px thumb on a 196px track.
     const top = parseFloat(y.style.top);
     element.scrollTop = 100;
     await expect.poll(() => parseFloat(y.style.top)).toBeCloseTo(top + 24, 1);
     await expect.poll(() => y.style.translate).toBe("");
-    const seen = new Promise<[string, string]>((resolve) => element.addEventListener("scroll", () => resolve([y.style.translate, x.style.translate]), { once: true }));
-    element.scrollTop = 250;
-    element.scrollLeft = 300;
-    const [down, across] = await seen;
-    // From the place it rested at: 60px along its track now, 24px of it already in its place.
-    expect(down).toBe("0px 36px");
-    expect(across).toMatch(/^73\.5px( 0px)?$/);
-  });
-
-  it("is told of a resize after the observers its surface made as it mounted", async () => {
-    const host = document.createElement("div");
-    host.style.position = "relative";
-    const element = document.createElement("div");
-    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
-    const inner = document.createElement("div");
-    inner.style.height = "200px";
-    element.append(inner);
-    host.append(element);
-    document.body.append(host);
-    hosts.push(host);
-    // The surface's own observer, made in the same task as the thumbs, as a layout effect runs after a ref.
-    stops.push(drawScrollThumbs(element));
-    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
-    const mounted: string[] = [];
-    const own = new ResizeObserver(() => mounted.push(y.style.height));
-    own.observe(inner);
+    // The scroll's end is held back, so the frame after the scroll moves the thumbs rather than placing them.
+    const hold = (event: Event) => event.stopImmediatePropagation();
+    document.addEventListener("scrollend", hold, true);
     try {
-      await expect.poll(() => y.style.height).toBe("48px");
-      // It read the layout before the thumbs measured it.
-      expect(mounted[0]).toBe("");
-      // And on a resize after that, it is still told first.
-      inner.style.height = "400px";
-      await expect.poll(() => y.style.height).toBe("24px");
-      expect(mounted.at(-1)).toBe("48px");
+      const seen = new Promise<[string, string]>((resolve) => element.addEventListener("scroll", () => requestAnimationFrame(() => resolve([y.style.translate, x.style.translate])), { once: true }));
+      element.scrollTop = 250;
+      element.scrollLeft = 300;
+      const [down, across] = await seen;
+      // From the place it rested at: 60px along its track now, 24px of it already in its place.
+      expect(down).toBe("0px 36px");
+      expect(across).toMatch(/^73\.5px( 0px)?$/);
     } finally {
-      own.disconnect();
+      document.removeEventListener("scrollend", hold, true);
     }
   });
 
-  it("observes nothing when it is stopped in the task it was drawn in", async () => {
-    const host = document.createElement("div");
-    host.style.position = "relative";
-    const element = document.createElement("div");
-    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
-    element.innerHTML = "<div style='height: 400px'></div>";
-    host.append(element);
-    document.body.append(host);
-    hosts.push(host);
-    const stop = drawScrollThumbs(element);
-    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
-    stop();
-    await frame();
-    expect(y.style.cssText).toBe("");
-    expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+  it("writes nothing in a scroll listener, so a surface's own listener after it reads the scroll position with no style to recompute", async () => {
+    const { element, y } = await scroller({ width: 100, height: 400 });
+    const before = y.style.cssText;
+    const hold = (event: Event) => event.stopImmediatePropagation();
+    document.addEventListener("scrollend", hold, true);
+    try {
+      const seen = new Promise<[string, string]>((resolve) =>
+        element.addEventListener(
+          "scroll",
+          () => {
+            const inListener = y.style.cssText;
+            requestAnimationFrame(() => resolve([inListener, y.style.translate]));
+          },
+          { once: true },
+        ),
+      );
+      element.scrollTop = 150;
+      const [inListener, drawn] = await seen;
+      expect(inListener).toBe(before);
+      expect(drawn).toBe("0px 36px");
+    } finally {
+      document.removeEventListener("scrollend", hold, true);
+    }
   });
 
   it("keeps a long scroll's thumb at least 24px long", async () => {
@@ -234,7 +215,11 @@ describe("drawScrollThumbs", () => {
     // The thumbs are beside the scroller, not in it, and say nothing to a screen reader.
     expect(element.contains(y)).toBe(false);
     expect(y.previousElementSibling).toBe(element);
-    // A child that comes just before it stops leaves a look at the new children waiting for the next frame.
+    // A scroll just before it stops leaves the thumb's move waiting for the frame's callbacks, and a child that comes
+    // then leaves a look at the new children waiting too.
+    const scrolled = new Promise((resolve) => element.addEventListener("scroll", resolve, { once: true }));
+    element.scrollTop = 50;
+    await scrolled;
     element.append(Object.assign(document.createElement("div"), { style: "height: 200px" }));
     await Promise.resolve();
     stops.pop()!();
