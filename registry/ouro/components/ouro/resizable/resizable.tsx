@@ -33,7 +33,6 @@ import {
   gripClass,
   groupClass,
   handleClass,
-  hitAreaClass,
   initialSizes,
   KEY_STEP,
   limits,
@@ -171,7 +170,7 @@ export function ResizableGroupFrame({
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: a panel kept when it need not be is released by its own effect as soon as no slide runs, so only the panel that hides while motion is allowed is held, and the slide tests prove that one
     setKept(askedNow.map((h, i) => h && asked[i] === false && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)));
   }
-  // Stryker disable next-line ArrowFunction,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing shows no difference
+  // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference
   const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   const panels: PanelLimits[] = panelElements.map(({ props }, index) => ({
     defaultSize: props.defaultSize,
@@ -699,8 +698,12 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = release(event);
+    const handle = event.currentTarget;
     // A pointer press leaves no focus ring behind: the purple line clears on release (the keyboard keeps its own).
-    event.currentTarget.blur();
+    if (document.activeElement === handle) handle.blur();
+    // The press itself takes no focus (its pointerdown is cancelled), so when nothing in the page has focus the handle
+    // takes it, with no ring, rather than leave it on <body>.
+    else if (document.activeElement === document.body) handle.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     // A press that ends where it started is not a new layout.
     if (current && current.latest[index] !== current.sizes[index]) commit(current.latest);
   };
@@ -737,7 +740,6 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
       ref={hold}
     >
       <TouchTarget />
-      <span aria-hidden="true" className={hitAreaClass[orientation]} />
       <span aria-hidden="true" data-ouro-resizable-grip="" className={gripClass[orientation]} />
     </div>
   );
