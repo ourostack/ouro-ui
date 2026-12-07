@@ -878,6 +878,15 @@ describe("Toolbar overflow", () => {
     const errors: unknown[] = [];
     const record = (event: ErrorEvent) => void errors.push(event.error ?? event.message);
     window.addEventListener("error", record);
+    // A frame's callbacks run before it lays out and paints, so each sample sees the row as the last frame painted it.
+    const overflowed: number[] = [];
+    let sampling = true;
+    const sample = () => {
+      const root = view.host.querySelector<HTMLElement>("[data-ouro=toolbar]")!;
+      if (root.scrollWidth > root.clientWidth) overflowed.push(root.clientWidth);
+      if (sampling) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
     try {
       for (const width of [200, 390, 150, 390]) {
         view.host.style.width = `${width}px`;
@@ -885,9 +894,11 @@ describe("Toolbar overflow", () => {
         await frames();
       }
     } finally {
+      sampling = false;
       window.removeEventListener("error", record);
     }
     expect(errors).toEqual([]);
+    expect(overflowed).toEqual([]);
   });
 
   it("waits for its first measure when a font starts loading before the first frame", async () => {
