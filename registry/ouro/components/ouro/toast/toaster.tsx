@@ -173,7 +173,7 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
     if (classed.current === className) return;
     classed.current = className;
     /* istanbul ignore else @preserve -- the viewport mounts once Connect reports active, in the first commit's passive effects, before any later className change */
-    if (viewportElement.current) markEdge(viewportElement.current);
+    if (viewportElement.current) markEdgeInFrame(viewportElement.current);
   }, [className]);
   const [active, setActive] = useState(false);
   useAppearanceClassNameCheck(
@@ -392,7 +392,7 @@ function ToastList({ closeLabel }: { closeLabel: string }): JSX.Element {
   // Read the edge again as toasts come and go: the app's own CSS may have moved the toaster since.
   useLayoutEffect(() => {
     // With no toasts there is nothing to swipe or unfurl, and a read would lay the page out for nothing.
-    if (toasts.length > 0) markEdge(document.querySelector<HTMLElement>('[data-ouro="toaster"]')!);
+    if (toasts.length > 0) markEdgeInFrame(document.querySelector<HTMLElement>('[data-ouro="toaster"]')!);
   }, [toasts.length]);
   return (
     <>
@@ -435,6 +435,23 @@ function markEdge(viewport: HTMLElement): void {
   let edge = "top";
   if (!viewport.hasAttribute("data-ouro-toaster-moved") && (viewport.style.bottom || viewport.getBoundingClientRect().top >= window.innerHeight / 2)) edge = "bottom";
   if (viewport.getAttribute("data-edge") !== edge) viewport.setAttribute("data-edge", edge);
+}
+
+const edgeFrames = new WeakMap<HTMLElement, number>();
+
+/**
+ * Reads the edge on the page's next frame, once, however many commits ask before it: a commit that
+ * reads layout makes the browser lay the page out in the middle of React's work.
+ */
+function markEdgeInFrame(viewport: HTMLElement): void {
+  if (edgeFrames.has(viewport)) return;
+  edgeFrames.set(
+    viewport,
+    requestAnimationFrame(() => {
+      edgeFrames.delete(viewport);
+      markEdge(viewport);
+    }),
+  );
 }
 
 function readEdge(viewport: HTMLElement | null): (() => void) | undefined {

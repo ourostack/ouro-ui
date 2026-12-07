@@ -177,8 +177,24 @@ describe("Toaster", () => {
     expect(reads.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
     const arriving = watchLayoutReads();
     await show("Next", { duration: 0 });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     arriving.stop();
     expect(arriving.reads.some((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toBe(true);
+  });
+
+  it("reads no layout in the commit that brings a toast or changes its classes, only on the next frame", async () => {
+    await render(<Toaster />);
+    const reads = watchLayoutReads();
+    await act(async () => {
+      toast("Sync", { duration: 0 });
+    });
+    reads.stop();
+    expect(reads.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
+    const classes = watchLayoutReads();
+    flushSync(() => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
+    classes.stop();
+    expect(classes.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
+    await until(() => viewport()!.getAttribute("data-edge"), "top");
   });
 
   it("hangs from the top and unfurls downward when its layout classes put it at the top", async () => {
@@ -215,20 +231,20 @@ describe("Toaster", () => {
     expect(box("Older").top).toBeGreaterThanOrEqual(box("Newer").bottom);
     // Layout classes that move it to the bottom read the edge again, with no resize.
     await act(async () => roots.at(-1)!.render(<Toaster className="bottom-4" />));
-    expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
+    await until(() => viewport()!.getAttribute("data-edge"), "bottom");
     await act(async () => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
-    expect(viewport()!.getAttribute("data-edge")).toBe("top");
+    await until(() => viewport()!.getAttribute("data-edge"), "top");
     // A toast arriving reads the edge again, after the app's own CSS moved the toaster with no resize.
     await act(async () => toast.dismiss());
     await gone("Older");
     await gone("Newer");
     await act(async () => roots.at(-1)!.render(<Toaster />));
-    expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
+    await until(() => viewport()!.getAttribute("data-edge"), "bottom");
     const sheet = document.head.appendChild(document.createElement("style"));
     sheet.textContent = '[data-ouro="toaster"] { top: 72px !important; bottom: auto !important; }';
     try {
       await show("Moved", { duration: 0 });
-      expect(viewport()!.getAttribute("data-edge")).toBe("top");
+      await until(() => viewport()!.getAttribute("data-edge"), "top");
     } finally {
       sheet.remove();
     }
