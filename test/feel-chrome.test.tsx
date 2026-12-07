@@ -29,6 +29,12 @@ function readingPanes(scope: ParentNode, pagePanes: ReadonlySet<HTMLElement> = n
 // A scroll starts no stories' own animations, so only its own frame has to land; the full settle() ran three times per pane.
 async function scrollSettled(): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(resolve));
+  // A scroll can start finite transitions (a sticky header's colours); the check reads their final colours, so they end now
+  // instead of in real time, as an opened popup's do.
+  for (const animation of document.getAnimations()) {
+    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+  }
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   await vi.waitFor(() => {
     const running = document.getAnimations().some((animation) =>
       Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
@@ -166,6 +172,21 @@ describe("chrome check fixtures", () => {
       expect(popup.querySelector("[data-open]")).toBeNull();
     }
     expect(portal!.isConnected).toBe(true);
+  });
+
+  it("reads a scroll's own colour transitions at their final colours instead of waiting them out", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div id="pane" style="height:60px;overflow-y:auto"><div id="bar" style="position:sticky;top:0;height:10px;background:rgb(255,0,0);transition:background-color 60s linear"></div><div style="height:400px"></div></div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const pane = host.querySelector<HTMLElement>("#pane")!;
+    const bar = host.querySelector<HTMLElement>("#bar")!;
+    pane.addEventListener("scroll", () => { bar.style.backgroundColor = pane.scrollTop > 0 ? "rgb(0,0,255)" : "rgb(255,0,0)"; });
+    const seen: string[] = [];
+    const started = performance.now();
+    await sweepReadingChrome(host, () => seen.push(getComputedStyle(bar).backgroundColor));
+    expect(seen).toEqual(["rgb(255, 0, 0)", "rgb(0, 0, 255)", "rgb(0, 0, 255)"]);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it("finishes the popup's transitions at their final geometry without changing the page's", async () => {
