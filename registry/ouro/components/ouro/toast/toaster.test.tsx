@@ -66,7 +66,44 @@ async function until<T>(read: () => T, expected: T) {
   const same = () => JSON.stringify(read()) === JSON.stringify(expected);
   const deadline = performance.now() + 10_000;
   while (!same() && performance.now() < deadline) await frame();
-  expect(read()).toEqual(expected);
+  expect(read(), same() ? undefined : toasterState()).toEqual(expected);
+}
+
+/**
+ * The focus events, presses and scrolls of the test so far, kept so a wait that fails can say what the page heard: a
+ * WebKit install run once left the stack under a Tab-focused control and never started a move (#5543).
+ */
+let heard: string[] = [];
+let heardFrom = 0;
+for (const type of ["focusin", "focusout", "keydown", "pointerdown", "scroll", "blur", "focus"]) {
+  window.addEventListener(
+    type,
+    (event) => {
+      const target = event.target instanceof Element ? (event.target.getAttribute("data-case") ?? event.target.tagName.toLowerCase()) : event.target === window ? "window" : "document";
+      // It reads no layout (not even scrollY), so it neither moves the timing it records nor counts in watchLayoutReads.
+      if (heard.length < 200) heard.push(`${Math.round(performance.now() - heardFrom)}ms ${type} ${target}`);
+    },
+    { capture: true, passive: true },
+  );
+}
+
+/** What a failing wait reports of the Toaster: its state attributes, where focus is and whether it shows, and what the page heard. */
+function toasterState(): string | undefined {
+  const bar = viewport();
+  if (!bar) return undefined;
+  const active = document.activeElement;
+  const box = (rect: DOMRect) => `${Math.round(rect.top)}..${Math.round(rect.bottom)}`;
+  const top = document
+    .elementsFromPoint(innerWidth / 2, 0)
+    .filter((node) => ["fixed", "sticky"].includes(getComputedStyle(node).position))
+    .map((node) => `${node.tagName.toLowerCase()}${node.getAttribute("data-ouro") ? `[${node.getAttribute("data-ouro")}]` : ""} ${box(node.getBoundingClientRect())}`);
+  return [
+    `edge=${bar.getAttribute("data-edge")} moved=${bar.getAttribute("data-ouro-toaster-moved")} fading=${bar.hasAttribute("data-ouro-toaster-fading")} opacity=${getComputedStyle(bar).opacity}`,
+    `focus on ${active?.getAttribute("data-case") ?? active?.tagName.toLowerCase()} ${active ? box(active.getBoundingClientRect()) : ""} focus-visible=${active?.matches(":focus-visible")} document has focus=${document.hasFocus()}`,
+    `window ${innerHeight}px scrolled ${Math.round(scrollY)}, toasts ${toasts().map((item) => box(item.getBoundingClientRect())).join(", ")}, viewport ${box(bar.getBoundingClientRect())}`,
+    `fixed or sticky at the top edge: ${top.join(", ") || "none"}`,
+    `heard: ${heard.join(" | ") || "nothing"}`,
+  ].join("\n");
 }
 
 /**
@@ -121,6 +158,8 @@ window.addEventListener("pointermove", (event) => (pointer = { x: event.clientX,
 
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
+  heard = [];
+  heardFrom = performance.now();
   // A pointer left where an earlier test pressed a toast would hover new ones and pause them.
   if (pointer.x > 8 || pointer.y > 8) await moveMouseAway();
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
