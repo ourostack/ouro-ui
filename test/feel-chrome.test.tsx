@@ -79,7 +79,8 @@ async function finishOverlayTransitions(popup: HTMLElement): Promise<void> {
       throw new Error("the overlay still has its starting style");
     }
   }, waitOptions);
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  // getAnimations() flushes style, so the transitions the cleared starting style began exist now: finishing them here takes
+  // no frames, which a large painted popup (Lightbox's images) stretched to 0.1-0.9 s each on a CI runner.
   // This check reads settled geometry, not animation frames. Finish only the popup's CSS transitions;
   // A popup with reading panes still waits for other animations before the snapshot.
   finishPortalTransitions(portal);
