@@ -32,7 +32,7 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
           `.stroke{${variables};width:80px;height:64px;background:#ff4400;clip-path:squircle-stroke()}`,
           { from: undefined },
         )).css;
-        await page.setContent(`<style>html{background:white}body{margin:0}${css}</style><div class="stroke"></div>`);
+        await page.setContent(`<style>:root{--sf:100%}html{background:white}body{margin:0}${css}</style><div class="stroke"></div>`);
         assert.notEqual(await page.locator(".stroke").evaluate((e) => globalThis.getComputedStyle(e).clipPath), "none");
         const png = (await page.screenshot()).toString("base64");
         const result = await page.evaluate(async ({ png, radii, widths }) => {
