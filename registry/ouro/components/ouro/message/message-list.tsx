@@ -3090,9 +3090,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // The reader's scroll is over: a scroll after this is code's, unless they act again.
     const onScrollEnd = () => void (state.going = false);
-    // Captured, so it reads the scroll position before any bubble listener an app or a sibling kit registered earlier can write style and move it.
+    // Captured on the document, which comes before the scroller's own listeners in every engine, so it reads the scroll position before any listener an app or a sibling kit registered earlier can write style and move it.
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
-    scroller.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    scroller.ownerDocument.addEventListener("scroll", onScroll, { passive: true, capture: true });
     scroller.addEventListener("scrollend", onScrollEnd);
     const reading = ["wheel", "touchstart", "touchmove", "keydown"] as const;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
@@ -3122,7 +3122,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     slotWatch.current = slots;
     return () => {
       // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
-      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
+      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.ownerDocument.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
       const pending = dripping.current;
       if (pending !== null) {
         cancelAnimationFrame(pending.frame);
