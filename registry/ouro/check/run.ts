@@ -1172,6 +1172,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       issues.push(...await page.evaluate(findHiddenAnimations));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
+      lapped = lapFrom(lapped, "r:early");
       if (measured) {
         const loading = await page.evaluate(findLoadingIssues, budgets);
         const first = loading.find((issue) => issue.rule === "first-content");
@@ -1181,23 +1182,25 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           if (settled) issues.push(settled);
         }
       }
+      lapped = lapFrom(lapped, "r:loading");
       // axe first: it names an element by its rarest attribute, which would otherwise be the other rules' marks, a new
       // one at each size.
       if (axe && axeAt.has(`${width}x${height}`)) {
+        lapped = lapFrom(lapped, "r:pre-axe");
         await page.evaluate(axe);
-        issues.push(...(await page.evaluate(runAxe)));
+        issues.push(...(await page.evaluate(runAxe))); lapped = lapFrom(lapped, "r:axe");
       }
       // The layout, text and design rules read what a person sees. While a modal is open, the page behind it is out of
       // reach and laid out for the modal (its scroll locked), so its findings are left to the page's own run.
       const shown: typeof issues = [];
-      shown.push(...(await page.evaluate(findOverlaps, {})));
-      await page.evaluate(decodeImages);
-      shown.push(...(await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) })));
-      shown.push(...(await page.evaluate(findImageFades)));
+      shown.push(...(await page.evaluate(findOverlaps, {}))); lapped = lapFrom(lapped, "r:findOverlaps");
+      await page.evaluate(decodeImages); lapped = lapFrom(lapped, "r:decodeImages");
+      shown.push(...(await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }))); lapped = lapFrom(lapped, "r:findSizeIssues");
+      shown.push(...(await page.evaluate(findImageFades))); lapped = lapFrom(lapped, "r:findImageFades");
       // A scrolled list shows other rows at its edges, so the edge rule reads every scroller at its start, however far
       // a script or an earlier step left it.
       await page.evaluate(resetScrollers);
-      shown.push(...(await page.evaluate(findDesignIssues, { legacyCorners: false })));
+      shown.push(...(await page.evaluate(findDesignIssues, { legacyCorners: false }))); lapped = lapFrom(lapped, "r:findDesignIssues");
       shown.push(...(await page.evaluate(findCornerIssues, {
         ...(config.windowRadius === undefined ? {} : { windowRadius: config.windowRadius }),
         ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
@@ -1207,6 +1210,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
+      lapped = lapFrom(lapped, "r:findCornerIssues+binding");
       try {
         if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
       /* node:coverage disable */
@@ -1214,29 +1218,32 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
       }
       /* node:coverage enable */
-      shown.push(...(await page.evaluate(findTextIssues)));
-      shown.push(...(await page.evaluate(findLayoutIssues, {})));
-      shown.push(...(await page.evaluate(findThemeIssues, {})));
+      lapped = lapFrom(lapped, "r:findSquirclePaint");
+      shown.push(...(await page.evaluate(findTextIssues))); lapped = lapFrom(lapped, "r:findTextIssues");
+      shown.push(...(await page.evaluate(findLayoutIssues, {}))); lapped = lapFrom(lapped, "r:findLayoutIssues");
+      shown.push(...(await page.evaluate(findThemeIssues, {}))); lapped = lapFrom(lapped, "r:findThemeIssues");
       // off-theme and off-scale read the page's style rules, the same at every size and theme: at one, inp's. Every one
       // is reported, not the first 40 (close-ups have their own limit), so the findings an update records as known are
       // all of them, and fixing one never brings an unrecorded one into view.
       if (inpAt === `${width}x${height} ${theme}`) shown.push(...(await page.evaluate(findOffThemeIssues, { maxIssues: 100000 })));
       // fragment-focus reads the page's stylesheets and scripts, the same at every size and theme: at one, inp's.
       if (inpAt === `${width}x${height} ${theme}`) issues.push(...(await page.evaluate(findFragmentFocusIssues)));
-      shown.push(...(await page.evaluate(findInteractionIssues)));
-      shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
-      shown.push(...(await page.evaluate(findWrapIssues, {})));
+      shown.push(...(await page.evaluate(findInteractionIssues))); lapped = lapFrom(lapped, "r:findInteractionIssues");
+      shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)))); lapped = lapFrom(lapped, "r:findDecisionIssues");
+      shown.push(...(await page.evaluate(findWrapIssues, {}))); lapped = lapFrom(lapped, "r:findWrapIssues");
       for (const issue of await page.evaluate(findPanelIssues, { clip: false })) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
-      shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
+      shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {}))); lapped = lapFrom(lapped, "r:findFirstRunIssues");
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
-      shown.push(...(await page.evaluate(findDeadZones)));
+      shown.push(...(await page.evaluate(findDeadZones))); lapped = lapFrom(lapped, "r:findDeadZones");
+      lapped = lapFrom(lapped, "r:panel+firstrun");
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
       // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
+      lapped = lapFrom(lapped, "r:behindModal");
       const art = await page.evaluate(readHeroArt, {});
       const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
       if (theme === "light") lightArt.set(artKey, art);
@@ -1245,6 +1252,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const corners = await page.evaluate(readCorners, await cornerShots(page, height));
       const cornerRefs = [...new Set(corners.map((issue) => issue.ref))];
       const cornersBehind = new Set([...(await page.evaluate(behindModal, cornerRefs)), ...(await page.evaluate(veiled, cornerRefs))]);
+      lapped = lapFrom(lapped, "r:cornerShots+readCorners");
       issues.push(...corners.filter((issue) => !cornersBehind.has(issue.ref)));
       issues.push(...runtime());
       if (inpAt === `${width}x${height} ${theme}`) {
