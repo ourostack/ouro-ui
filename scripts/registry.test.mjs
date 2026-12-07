@@ -426,6 +426,7 @@ test("helpers land in lib/ouro and the test kit in lib/ouro/testing and e2e/ouro
 
 test("every registry file ships in exactly one item, except the repository's own theme test", () => {
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/dialog-parts.tsx"), "dialog");
+  assert.equal(itemForFile("registry/ouro/components/ouro/sheet/sheet-lazy.ts"), "sheet");
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/confirm-dialog.test.tsx"), "confirm-dialog-tests");
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/dialog.stories.tsx"), "dialog-tests");
   assert.equal(itemForFile("registry/ouro/e2e/ouro/sheet.spec.ts"), "sheet-tests");
