@@ -64,4 +64,31 @@ describe("cut text proves it can fail", () => {
     const host = mount(`<div style="position:relative"><p style="margin:0;line-height:20px">Under the card</p><div style="position:absolute;left:0;top:0;width:200px;height:10px;background:rgb(255,255,255)"></div></div>`);
     expect(cutText(host).map((c) => c.text)).toEqual(["Under the card"]);
   });
+
+  const scrolledRows = (head: string) => {
+    const rows = Array.from({ length: 12 }, (_, i) => `<p style="margin:0;line-height:20px">Row ${i}</p>`).join("");
+    const host = mount(`<div style="position:relative"><div id="l" style="height:110px;overflow:auto">${rows}</div>${head}</div>`);
+    host.querySelector<HTMLElement>("#l")!.scrollTop = 5;
+    return host;
+  };
+  const headStyle = "position:absolute;left:0;right:0;top:0;height:30px;background:rgba(255,255,255,0.92)";
+
+  it("reads heavy glass over a scrolled row as a wash, not a cut", () => {
+    const host = scrolledRows(`<div style="${headStyle};backdrop-filter:blur(64px);-webkit-backdrop-filter:blur(64px)">Head</div>`);
+    expect(cutText(host)).toEqual([]);
+  });
+
+  it("still finds a row cut by an opaque head, and by a lightly blurred one", () => {
+    expect(cutText(scrolledRows(`<div style="${headStyle}">Head</div>`)).map((c) => c.text)).toEqual(["Row 1"]);
+    document.getElementById("feel-text-cut")?.remove();
+    const light = scrolledRows(`<div style="${headStyle};backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)">Head</div>`);
+    expect(cutText(light).map((c) => c.text)).toEqual(["Row 1"]);
+  });
+
+  it("reads nothing on a line scrolled out of its box, under a toolbar drawn over that spot", () => {
+    const rows = Array.from({ length: 12 }, (_, i) => `<p style="margin:0;line-height:20px">Row ${i}</p>`).join("");
+    const host = mount(`<div style="position:relative;padding-top:40px"><div style="position:absolute;left:0;right:0;top:0;height:35px;background:rgb(255,255,255)">Toolbar</div><div id="l" style="height:110px;overflow:auto">${rows}</div></div>`);
+    host.querySelector<HTMLElement>("#l")!.scrollTop = 40;
+    expect(cutText(host)).toEqual([]);
+  });
 });
