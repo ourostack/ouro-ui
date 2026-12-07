@@ -1203,12 +1203,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       try {
         if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
-      /* node:coverage disable */
       } catch (error) {
-        // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
-        log(`squircle-paint skipped ${pageOf(target)} at ${width}×${height} ${theme}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+        // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
+        const reason = (error as Error).message.split("\n")[0]!;
+        shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` });
       }
-      /* node:coverage enable */
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));

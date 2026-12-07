@@ -432,6 +432,36 @@ test("squircle-paint finds a descendant's square fill beyond a squircle, but pas
   assert.deepEqual(clipped, []);
 });
 
+test("a page whose paint capture fails fails the run, naming the rule, the surface, the size and the theme", async () => {
+  const folder = site("corner-capture-fails", { "paint.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
+  const failing = {
+    ...chromium,
+    name: () => "chromium",
+    launch: async (launchOptions?: Parameters<typeof chromium.launch>[0]) => {
+      const browser = await chromium.launch(launchOptions);
+      const newContext = browser.newContext.bind(browser);
+      browser.newContext = async (...args: Parameters<typeof newContext>) => {
+        const context = await newContext(...args);
+        const newPage = context.newPage.bind(context);
+        context.newPage = async () => {
+          const tab = await newPage();
+          const screenshot = tab.screenshot.bind(tab);
+          tab.screenshot = ((shot?: { animations?: string }) => shot?.animations === "disabled"
+            ? Promise.reject(new Error("Timeout 10000ms exceeded"))
+            : screenshot(shot as never)) as typeof tab.screenshot;
+          return tab;
+        };
+        return context;
+      };
+      return browser;
+    },
+  } as unknown as typeof chromium;
+  const result = await check({ targets: [folder], sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, chromium: failing, log: quiet, out: dir("corner-capture-fails") });
+  const found = result.findings.filter((finding) => finding.page === "/paint.html" && finding.rule === "squircle-paint");
+  assert.equal(found.length, 1);
+  assert.match(found[0]!.detail, /could not run at 390×844 light: squircle-paint could not capture \S+: Timeout 10000ms exceeded/);
+});
+
 test("squircle-paint fails by name, fast, when a capture cannot be taken", async () => {
   const browser = await chromium.launch({ headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
