@@ -91,7 +91,8 @@ function clippedRect(element: Element): { left: number; right: number; top: numb
   let bottom = rect.bottom;
   for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
     const style = getComputedStyle(ancestor);
-    if (!(ancestor instanceof HTMLElement)) continue;
+    // The root's overflow is the viewport's edge, which is what an overlay is measured against, not a clip of it.
+    if (!(ancestor instanceof HTMLElement) || ancestor === document.body || ancestor === document.documentElement) continue;
     const bounds = ancestor.getBoundingClientRect();
     if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
       left = Math.max(left, bounds.left + ancestor.clientLeft);
@@ -103,6 +104,33 @@ function clippedRect(element: Element): { left: number; right: number; top: numb
     }
   }
   return { left, right, top, bottom };
+}
+
+// A divider can be the border of the pane beside the handle: the line is drawn where the handle sits, so it is not invisible.
+function neighbourDrawsEdge(separator: Element, surface: number[]): boolean {
+  const at = separator.getBoundingClientRect();
+  const vertical = at.height >= at.width;
+  const scope = separator.parentElement;
+  if (!scope) return false;
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1.5;
+  return [scope, ...scope.querySelectorAll("*")].some((node) => {
+    if (node === separator || separator.contains(node) || !visible(node)) return false;
+    const box = node.getBoundingClientRect();
+    const overlap = vertical
+      ? Math.min(box.bottom, at.bottom) - Math.max(box.top, at.top)
+      : Math.min(box.right, at.right) - Math.max(box.left, at.left);
+    if (overlap < (vertical ? at.height : at.width) / 2) return false;
+    const style = getComputedStyle(node);
+    const sides = vertical
+      ? [["left", near(box.left, at.right)], ["right", near(box.right, at.left)]]
+      : [["top", near(box.top, at.bottom)], ["bottom", near(box.bottom, at.top)]];
+    return sides.some(([side, touching]) => {
+      if (!touching) return false;
+      const width = Number.parseFloat(style.getPropertyValue(`border-${side}-width`));
+      const color = rgba(style.getPropertyValue(`border-${side}-color`));
+      return width > 0 && style.getPropertyValue(`border-${side}-style`) !== "none" && color?.[3] === 1 && !sameColor(color, surface);
+    });
+  });
 }
 
 function onScreen(element: Element): boolean {
@@ -260,6 +288,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         return width > 0 && color?.[3] === 1 && !sameColor(color, surface);
       })) distinct = true;
     }
+    if (!distinct && neighbourDrawsEdge(element, surface)) distinct = true;
     if (!distinct) found("invisibleSeparators", element, index);
   });
   if (unknownPaint) unknown("invisibleSeparators", "a separator's paint or background is not a solid opaque color");

@@ -202,6 +202,7 @@ test("the motion matrix is plain data a browser test can import, one row per ste
       "choice-card data-invalid card",
       "choice-card data-disabled -",
       "composer data-expanded frame",
+      "composer data-expanded ring",
       "composer data-expanded toolbar",
       "composer data-dragging resize-line",
       "navigation-rail data-selected indicator",
