@@ -598,13 +598,19 @@
   border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
 }
 /* One device pixel, the step the squircle stroke's far edges snap to. */
-:root {
-  --sq-snap: 1px;
+@layer base {
+  :root {
+    --sq-snap: 1px;
+  }
   @media (min-resolution: 2dppx) {
-    --sq-snap: 0.5px;
+    :root {
+      --sq-snap: 0.5px;
+    }
   }
   @media (min-resolution: 3dppx) {
-    --sq-snap: 0.3333px;
+    :root {
+      --sq-snap: 0.3333px;
+    }
   }
 }
 @utility bdw {
