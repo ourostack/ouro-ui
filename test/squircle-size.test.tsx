@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { forceSquircleFallback } from "@/test/squircle-fallback";
+import { forceSquircleFallback } from "./squircle-fallback";
 import { watchSquircleHosts } from "@/registry/ouro/lib/ouro/squircle-size";
 
 const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
