@@ -177,6 +177,23 @@ describe("Composer height", () => {
     expect(frame.getBoundingClientRect().height).toBeCloseTo(target, 0);
   });
 
+  it("eases nothing when a line goes again before its easing has moved the frame", async () => {
+    const { frame, textarea } = await render(<Composer label="Reply" defaultValue="One" onSend={() => {}} />);
+    const oneLine = frame.getBoundingClientRect().height;
+    await userEvent.click(textarea);
+    const caught = nextEasing(frame);
+    await userEvent.keyboard("{End}{Shift>}{Enter}{/Shift}");
+    const first = await caught;
+    first.currentTime = 0;
+    expect(frame.getBoundingClientRect().height).toBeCloseTo(oneLine, 0);
+    // The line goes while the frame still stands at one line: it is already where the text is, so nothing eases.
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+    expect(frame.style.height).toBe("");
+    expect(frame.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.playState === "running")).toEqual([]);
+    expect(frame.getBoundingClientRect().height).toBeCloseTo(oneLine, 0);
+  });
+
   it("says which way it eases: grow for a line that comes, shrink for one that goes", async () => {
     const { frame, textarea } = await render(<Composer label="Reply" defaultValue="One" onSend={() => {}} />);
     textarea.focus();
