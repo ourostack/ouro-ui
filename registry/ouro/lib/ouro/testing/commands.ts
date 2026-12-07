@@ -209,7 +209,12 @@ function watchPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch): vo
   disarmWatchdog(ctx);
   if (!(watch.timeout > 0)) return;
   const waited = watch.timeout + watchdogMargin();
+  const t0 = Date.now();
+  console.error("watchdog-diag: armed", waited);
+  ctx.page.on("close", () => console.error("watchdog-diag: page closed after", Date.now() - t0));
+  ctx.page.on("crash", () => console.error("watchdog-diag: page crashed after", Date.now() - t0));
   const timer = setTimeout(() => {
+    console.error("watchdog-diag: fired after", Date.now() - t0);
     watchdogs.delete(ctx.context);
     void closeFrozenPage(ctx, watch, waited);
   }, waited);
