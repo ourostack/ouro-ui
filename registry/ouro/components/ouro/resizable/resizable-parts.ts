@@ -108,7 +108,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   });
   if (seen !== hidden) {
     setSeen(hidden);
-    setLeaving(hidden && box !== null && !reduced() && !instant && !!panel.current?.getClientRects().length);
+    setLeaving(hidden && box !== null && !reduced() && !instant && !!panel.current!.getClientRects().length);
   }
   // A fold the layout makes while a hide is sliding out ends the slide, so the group takes the panel at once.
   if (instant && leaving) setLeaving(false);
