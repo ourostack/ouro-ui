@@ -361,6 +361,28 @@ describe("Resizable handle (window splitter)", () => {
     }
   });
 
+  it("opens a panel that closed mid-drag through the panels' own sizes when the same drag brings it back", async () => {
+    const screen = await render(<Closing />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => (pointerId = event.pointerId), { once: true });
+    try {
+      await commands.drag({ from: [x, y], to: [x - 88, y], steps: 4, durationMs: 80, hold: true });
+      await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
+      // Back where it was grabbed, the panel is at 30% again, over its minSize: it opens while the pointer is still down.
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 0, clientX: x, clientY: y, pointerId }));
+      });
+      await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(false);
+      expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
   it("leaves no custom property behind when the browser cancels a drag", async () => {
     const screen = await render(<Editor />);
     const handle = screen.handles[0]!;
