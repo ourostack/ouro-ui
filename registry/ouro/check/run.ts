@@ -1142,9 +1142,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
   const lightArt = new Map<string, HeroArt | null>();
+  // Time spent in each step of a page's check, summed over every page and tab, so the log says where a run spends it.
+  const spent = new Map<string, number>();
+  const lapFrom = (since: number, step: string): number => {
+    const now = performance.now();
+    spent.set(step, (spent.get(step) ?? 0) + now - since);
+    return now;
+  };
   const checkPage = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+    let lapped = performance.now();
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
+    lapped = lapFrom(lapped, "navigate and settle");
     const issues: PageIssue[] = [];
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
     // scanned.rules * 0 findings looks like an empty report: the always-run rules below, plus the loading budgets
@@ -1249,10 +1258,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         report.allowances.push({ site: target.site, page: target.page, ...a });
       }
     }
+    lapped = lapFrom(lapped, "the rules");
     for (const issue of issues) await record(page, target, issue, width, height, theme);
+    lapped = lapFrom(lapped, "findings close-ups");
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
     await page.evaluate("window.scrollTo(0, 0)");
     await page.screenshot({ path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
+    lapped = lapFrom(lapped, "the page screenshot");
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
     let pressed = 0;
@@ -1269,6 +1281,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       pressed += await transit(stage, target, width, height, theme);
       await moving.close();
     }
+    lapped = lapFrom(lapped, "press and transit");
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
     if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme);
@@ -1279,6 +1292,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)));
       await own.close();
     }
+    lapFrom(lapped, "panels and walk");
     const count = issues.length + pressed + walked;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
@@ -1312,6 +1326,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }
     }
 
+    log(`Time by step, summed over tabs: ${[...spent].map(([step, ms]) => `${step} ${(ms / 1000).toFixed(1)} s`).join(", ")}`);
     inSweepOrder(findings, sizes, themes, list);
     inSweepOrder(report.shots, sizes, themes, list);
 
