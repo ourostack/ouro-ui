@@ -146,6 +146,40 @@ describe("Resizable layout", () => {
     await room.unmount();
   });
 
+  it("stops a drag or key at a minPx panel's room, in percent of the group's measured length", async () => {
+    const screen = await render(
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={50} minSize={1} minPx={200}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>,
+      { width: 600 },
+    );
+    const handle = screen.handles[0]!;
+    const room = Math.round((200 * 100) / screen.group.getBoundingClientRect().width);
+    await vi.waitFor(() => expect(handle.getAttribute("aria-valuemin")).toBe(String(room)), { timeout: 10_000 });
+    handle.focus();
+    await userEvent.keyboard("{Home}");
+    expect(handle.getAttribute("aria-valuenow")).toBe(String(room));
+    await screen.unmount();
+  });
+
+  it("keeps a minPx panel's room in height in a vertical group", async () => {
+    const screen = await render(
+      <Resizable orientation="vertical">
+        <ResizablePanel label="List" defaultSize={5} minSize={1} minPx={200}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>,
+      { width: 300, height: 600 },
+    );
+    await vi.waitFor(() => expect(heights(screen.panels)[0]).toBeGreaterThanOrEqual(200), { timeout: 10_000 });
+    expect(widths(screen.panels)[0]).toBe(300);
+    await screen.unmount();
+  });
+
   it("slides a hidden panel out on transforms, gives its room to the rest, and slides it back", async () => {
     const tree = (hidden: boolean) => (
       <Resizable>

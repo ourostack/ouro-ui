@@ -511,7 +511,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
       data-collapsed={collapsed ? "" : undefined}
       data-yielded={yielded ? "" : undefined}
       inert={collapsed || yielded}
-      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, ...(props.minPx ? (group.orientation === "horizontal" ? { minWidth: props.minPx } : { minHeight: props.minPx }) : null), display: away ? "none" : undefined, ...slide.style }}
+      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, ...(group.orientation === "horizontal" ? { minWidth: props.minPx } : { minHeight: props.minPx }), display: away ? "none" : undefined, ...slide.style }}
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div
