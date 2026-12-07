@@ -108,7 +108,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   });
   if (seen !== hidden) {
     setSeen(hidden);
-    setLeaving(hidden && box !== null && !reduced() && !!panel.current?.getClientRects().length);
+    setLeaving(hidden && box !== null && !!panel.current?.getClientRects().length);
   }
 
   // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
@@ -118,8 +118,33 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const element = panel.current!;
     const row = element.parentElement!;
     const at = boxRef.current;
-    if (!at || reduced()) return;
     const timing = { duration, ease };
+    if (reduced()) {
+      // Under reduced motion a panel fades, with no travel; the others reflow once, after a hidden one has faded out.
+      const ms = timingOf(element, timing).duration;
+      if (leaving) {
+        const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "linear", fill: "forwards" });
+        let live = true;
+        void fade.finished.then(
+          () => {
+            if (!live) return;
+            setLeaving(false);
+            left.current?.();
+          },
+          () => undefined,
+        );
+        return () => {
+          live = false;
+          fade.cancel();
+        };
+      }
+      if (!hidden && wasHidden.current) {
+        const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: "linear" });
+        return () => fade.cancel();
+      }
+      return;
+    }
+    if (!at) return;
     if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The slide has ended, so a return before the next frame must start from where the others are now.
         lefts.current = leftsOf(row);

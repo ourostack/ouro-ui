@@ -1569,19 +1569,23 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
-  it("slides nothing under reduced motion", async () => {
+  it("fades, and slides nothing, under reduced motion: the others reflow once, after the panel has faded out", async () => {
     const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);
     const screen = await render(tree(false));
     await settle();
     await screen.rerender(tree(true));
     expect(query).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
-    expect(getComputedStyle(screen.panels[1]!).display).toBe("none");
-    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
+    const fades = screen.panels[1]!.getAnimations();
+    expect(fades).toHaveLength(1);
+    expect((fades[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["1", "0"]);
+    expect((fades[0]!.effect as KeyframeEffect).getKeyframes().some((k) => "transform" in k)).toBe(false);
     expect(screen.group.style.overflow).toBe("");
-    await settle();
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[1]!).display).toBe("none"), { timeout: 3000 });
     await screen.rerender(tree(false));
-    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
+    const back = screen.panels[1]!.getAnimations();
+    expect(back).toHaveLength(1);
+    expect((back[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["0", "1"]);
     await screen.unmount();
   });
 
