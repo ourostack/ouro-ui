@@ -13,6 +13,7 @@
 
 /** @type {{ pattern: RegExp, tiers: string[], components: boolean, reason: string }[]} */
 export const scoped = [
+  { pattern: /^scripts\/feel-motion-timeout\.test\.mjs$/, tiers: [], components: false, reason: "a Feel script test run by the scripts-browser shard, not by the component, design or install tiers" },
   { pattern: /^scripts\/[^/]+\.test\.mjs$/, tiers: [], components: false, reason: "a Node script test (pnpm test:scripts)" },
   {
     pattern: /^scripts\/(ceiling-ratchet|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|release-commit|release-note|release-wait|run-script-tests|script-tests|check-node-coverage|check-node-coverage-merge|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|download-newest-artifacts|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$/,
@@ -91,7 +92,7 @@ export const runsAll = {
     "sandbox.mjs", "scratch.mjs", "shard.d.mts", "shared-instrumenter.mts", "size-gate.d.mts", "size-gate.mjs", "source-rules.mjs", "sr-classify.mjs", "sr-impact.mjs",
     "sr-lane-timings.mjs", "sr-yield.mjs", "stale-pages.mjs", "stall-reporter-default.mts", "stall-reporter.mts", "story-costs.mjs", "subset-coverage.mjs", "sweeps-compare.mjs", "sweeps-retake.mjs",
     "test-impact.mjs", "ts71.mts", "timings-node-reporter.mjs", "timings-playwright-reporter.mjs", "tree.d.mts", "tree.mjs", "upkeep/", "vendored.d.mts", "vendored.mjs", "waivers.mjs",
-    "write-atomic.mjs",
+    "write-atomic.d.mts", "write-atomic.mjs",
   ],
   test: [
     "__screenshots__/", "check-known.ts", "check-story.ts", "check-sweep.ts", "conformance/", "control-suite.tsx", "controls.ts", "fixtures/", "form-answer-fixture/",

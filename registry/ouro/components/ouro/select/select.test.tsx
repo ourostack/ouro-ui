@@ -787,3 +787,19 @@ describe("Select first frame", () => {
     expectFirstFramesInPlace(await recording.stop());
   });
 });
+
+describe("Select popup motion", () => {
+  it("transitions only opacity when the person asked for reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { trigger } = await render(<Select label="Course" name="course" options={courses} />);
+      await userEvent.click(trigger);
+      const popup = () => document.querySelector<HTMLElement>('[data-ouro="select-popup"]');
+      await expect.poll(popup).not.toBeNull();
+      await expect.poll(() => popup()!.hasAttribute("data-starting-style")).toBe(false);
+      expect(getComputedStyle(popup()!).transitionProperty).toBe("opacity");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+});
