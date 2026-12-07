@@ -2681,6 +2681,14 @@ describe("TimeGrid", () => {
     expect((scroller.scrollTop + 8) / perMinute).toBeCloseTo(450, 0);
   });
 
+  it("opens on the start of an event that runs across the now line, so none is cut under the header", async () => {
+    const { grid } = await render({ now: at(12, "10:41"), opensAtNow: true, events: [{ id: "across", title: "Across", start: at(12, "09:00"), end: at(12, "10:00") }] });
+    const hour = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 24;
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    expect(scroller.scrollTop / hour).toBeCloseTo(9 - 8 / 48, 1);
+  });
+
   it("scrollTimeGrid moves an opened grid for the page's own layout, and the grid still opens again where an earlier event arrives", async () => {
     const { grid, rerender } = await render({ now: at(12, "10:41"), events: [] });
     const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;

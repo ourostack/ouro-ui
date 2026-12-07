@@ -1,0 +1,1 @@
+- Fixed: TimeGrid opens on the start of an event that runs across its opening line, so no event is cut under the sticky day header ([test](registry/ouro/components/ouro/time-grid/time-grid.test.tsx "verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::opens on the start of an event that runs across the now line, so none is cut under the header)")).

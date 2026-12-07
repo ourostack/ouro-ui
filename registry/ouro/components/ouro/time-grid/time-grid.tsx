@@ -789,7 +789,12 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       // A now line past the first screen would open out of sight: scroll so it sits a little below the middle, as Outlook does.
       const shown = (viewport.clientHeight / Math.max(1, body.offsetHeight)) * dayLength;
       if (nowAt && todayIndex >= 0 && shown > 0 && nowAt.minutes > line + shown - 30) line = nowAt.minutes - shown * 0.6;
-      // The line sits half an hour above every timed event, so no event is cut in half under the header.
+      // The grid rests on a whole row: an event running across the line opens at its start, so none is cut under the header.
+      for (let again = true; again; ) {
+        const start = Math.min(line, ...timed.flat().filter((placed) => placed.top < line && placed.bottom > line).map((placed) => placed.top));
+        again = start < line;
+        line = start;
+      }
       const top = (between(0, line, dayLength) / dayLength) * body.offsetHeight;
       // Opens a little above the line, so it sits clear of the header's own hairline instead of drawing a double edge against it. The browser clamps a negative scrollTop to the top.
       viewport.scrollTop = top - 8;
