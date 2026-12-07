@@ -170,6 +170,8 @@ describe("Toaster", () => {
   it("reads its edge when a toast arrives, and not when the last one leaves", async () => {
     await render(<Toaster />);
     await show("Only", { duration: 0 });
+    // The arrival's own read comes on the next frame; let it pass before watching.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const reads = watchLayoutReads();
     await act(async () => toast.dismiss());
     await gone("Only");
