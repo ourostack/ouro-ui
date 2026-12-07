@@ -148,4 +148,9 @@ describe("Update placement", () => {
     expect(updatePlacementProblem(node)).toBe("tall");
     expect(updatePlacementProblem(node, true)).toBeNull();
   });
+
+  it("leaves a container exactly twice the update's height alone", async () => {
+    await render(<div style={{ height: 40 }}><p style={{ height: 20, margin: 0 }}>Update</p></div>);
+    expect(updatePlacementProblem(host.querySelector("p")!)).toBeNull();
+  });
 });
