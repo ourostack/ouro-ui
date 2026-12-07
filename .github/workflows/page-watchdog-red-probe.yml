@@ -1,0 +1,56 @@
+name: Page watchdog red proof
+# Red proof for the page watchdog: its test on main, without the watchdog. Every job and step ends green; the verdict
+# is in the step summary and the artifact. Remove it once the cause is fixed.
+on:
+  push:
+    branches: ["probe/page-watchdog-red"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1]
+    name: red proof
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        continue-on-error: true
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: Run the watchdog test without the watchdog
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          mkdir -p probe-out
+          timeout -k 10 300 node --test scripts/page-watchdog.test.mjs > probe-out/run.log 2>&1 && code=0 || code=$?
+          echo "exit $code (0 means the test passed; anything else means it failed)" | tee probe-out/verdict.txt >> "$GITHUB_STEP_SUMMARY"
+          tail -40 probe-out/run.log >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: Keep the evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: red-proof
+          path: probe-out/
+          if-no-files-found: ignore
+          retention-days: 7
