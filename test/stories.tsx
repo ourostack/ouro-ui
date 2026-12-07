@@ -331,8 +331,6 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
-/** How long one try of a press waits for its opener before it checks the opener is still on the page. */
-const PRESS_TRY = 1000;
 /**
  * Clicks this element and no other. Clicking the element itself has vitest name it by a selector it makes up, which can match
  * a hidden copy too (a menu button named "Menu" and the Navbar's sheet, built hidden ahead of the press and named "Menu" by
@@ -377,17 +375,29 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       position = { x: target.x - Number.parseFloat(style.borderLeftWidth), y: target.y - Number.parseFloat(style.borderTopWidth) };
     }
     // The press is a round trip to Playwright. A re-render that replaces the node meanwhile (the sheet's code arriving swaps a
-    // phone Combobox's input) leaves the click's id on no element, and one press would wait out its whole timeout (#5579):
-    // press in short tries instead, and name the opener as gone as soon as a try finds it left the page.
-    const deadline = performance.now() + waitOptions.timeout;
-    for (;;) {
-      try {
-        await userEvent.click(page.getByTestId(id), { ...(position === undefined ? {} : { position }), timeout: PRESS_TRY });
-        return;
-      } catch (error) {
-        if (!element.isConnected) throw new OpenerGoneError("the opener left the page while it was pressed", { cause: error });
-        if (performance.now() >= deadline) throw error;
-      }
+    // phone Combobox's input) leaves the click's id on no element, and the press would wait out its whole timeout (#5579).
+    // So the press races the opener leaving the page before any pointer reached it, and names it gone at once; an opener
+    // its own press removes (a trigger the overlay replaces) was reached first, so it is never pressed twice.
+    let reached = false;
+    const reach = () => (reached = true);
+    element.addEventListener("pointerdown", reach, { capture: true });
+    let stop = () => {};
+    const gone = new Promise<never>((_, reject) => {
+      const observer = new MutationObserver(() => {
+        if (!reached && !element.isConnected) reject(new OpenerGoneError("the opener left the page while it was pressed"));
+      });
+      observer.observe(element.ownerDocument, { childList: true, subtree: true });
+      stop = () => observer.disconnect();
+    });
+    const press = userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
+    press.catch(() => {});
+    gone.catch(() => {});
+    try {
+      await Promise.race([press, gone]);
+    } finally {
+      stop();
+      element.removeEventListener("pointerdown", reach, { capture: true });
     }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
