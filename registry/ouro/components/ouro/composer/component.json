@@ -24,8 +24,7 @@
         {
           "name": "resize",
           "tests": [
-            "registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release",
-            "registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it"
+            "registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release"
           ]
         }
       ]
