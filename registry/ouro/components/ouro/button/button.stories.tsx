@@ -94,7 +94,7 @@ export const TonesAndVariants: Story = {
           <span style={caption}>{variant}</span>
           <div style={row}>
             {tones.map((tone) => (
-              <Button key={tone} tone={tone} variant={variant}>
+              <Button key={tone} tone={tone} variant={variant} style={{ width: 96 }}>
                 {tone[0]!.toUpperCase() + tone.slice(1)}
               </Button>
             ))}
