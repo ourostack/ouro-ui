@@ -669,9 +669,6 @@
   border-color: transparent;
   background-color: color-mix(in oklab, currentColor 8%, transparent);
   grid-template-rows: minmax(0, 1fr);
-  & > [data-slot="code-clip"] {
-    overflow: visible;
-  }
 }
 @utility ouro-code-copy {
   position: absolute;
