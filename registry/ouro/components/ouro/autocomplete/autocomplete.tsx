@@ -284,7 +284,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
       } as ControlProps & Record<string, unknown>)}
       <SuggestionList
         open={open || empty}
-        emptyLabel={empty ? (emptyLabel ?? undefined) : undefined}
+        emptyLabel={empty ? emptyLabel! : undefined}
         boundary={boundary}
         listId={listId}
         label={trigger?.label}
