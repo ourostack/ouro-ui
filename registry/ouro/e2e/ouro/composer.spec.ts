@@ -221,9 +221,53 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     await expect.poll(() => shots.length).toBeGreaterThan(0);
     shots.length = 0;
   };
+  // Every state the page could paint while the box moves, both ways: after each task that changes the frame or its ring
+  // layer (a mutation batch), and at each animation frame. In each, one element paints the border and one the focus ring.
+  const watchEdges = () =>
+    page.evaluate(() => {
+      const frame = document.querySelector<HTMLElement>('[data-ouro-part="frame"]')!;
+      const ring = document.querySelector<HTMLElement>('[data-ouro-part="ring"]')!;
+      const drawn = (color: string) => !/^rgba\(.*,\s*0\)$|^transparent$/.test(color);
+      const states: { moving: boolean; borders: number; rings: number }[] = [];
+      const read = () => {
+        const own = getComputedStyle(frame);
+        const layer = getComputedStyle(ring);
+        const shown = layer.display !== "none";
+        const outline = (style: CSSStyleDeclaration) => style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && drawn(style.outlineColor);
+        states.push({
+          moving: frame.hasAttribute("data-ouro-moving"),
+          borders: Number(drawn(own.borderTopColor)) + Number(shown && drawn(layer.borderTopColor)),
+          rings: Number(outline(own)) + Number(shown && outline(layer)),
+        });
+      };
+      const observer = new MutationObserver(read);
+      for (const element of [frame, ring]) observer.observe(element, { attributes: true });
+      let on = true;
+      const tick = () => {
+        read();
+        if (on) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      (window as unknown as { edges: () => typeof states }).edges = () => {
+        on = false;
+        observer.disconnect();
+        return states;
+      };
+    });
+  const expectOneEdge = async (direction: string) => {
+    const states = await page.evaluate(() => (window as unknown as { edges: () => { moving: boolean; borders: number; rings: number }[] }).edges());
+    const moving = states.filter((state) => state.moving);
+    expect(moving.length, `${direction}: states seen while it moved`).toBeGreaterThan(1);
+    // The handoff at each end lands in one task: the move's first and last states paint one edge, as every other does.
+    for (const [name, state] of [["first", moving[0]!], ["last", moving.at(-1)!]] as const) {
+      expect([state.borders, state.rings], `${direction}: the ${name} moving state's borders and rings`).toEqual([1, 1]);
+    }
+    expect(states.filter((state) => state.borders !== 1 || state.rings !== 1), `${direction}: every state paints one border and one ring`).toEqual([]);
+  };
   await prime();
   recording = true;
   try {
+    await watchEdges();
     await expand.click();
     await settle();
     // Stop the screencast the moment settle() sees the DOM static, so no more of this story's own
@@ -233,6 +277,7 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     // own destination, since a late repaint here can paint a wholly different part of the page
     // near this same sampled column.
     await cdp.send("Page.stopScreencast");
+    await expectOneEdge("collapse");
     const shrinkImages = take();
     const shortBox = (await frame.boundingBox())!;
     const shrinkBorder = await readBorder();
@@ -243,9 +288,11 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     const shortPainted = await painted(shrinkBorder);
     expect(shortBox.height).toBeLessThan(tall);
     await prime();
+    await watchEdges();
     await expand.click();
     await settle();
     await cdp.send("Page.stopScreencast");
+    await expectOneEdge("expand");
     const growImages = take();
     const growBorder = await readBorder();
     const grow = await measure(growImages, box, growBorder, radius);
