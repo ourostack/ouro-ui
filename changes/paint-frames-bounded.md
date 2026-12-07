@@ -1,1 +1,1 @@
-- Fixed: Ouro check's painted-corner scan waits at most half a second for an animation frame, so a tab the browser never paints no longer holds a page until its deadline.
+- Fixed: Ouro check's painted-corner scan fails by name after half a second without an animation frame, so an unpainted tab is reported as unscanned instead of holding the page until its deadline.
