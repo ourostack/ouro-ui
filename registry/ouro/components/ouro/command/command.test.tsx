@@ -990,26 +990,26 @@ describe("Command match highlighting", () => {
   });
 
   it("draws marked words that keep their contrast in light and dark, highlighted or not, and in forced colours", async () => {
+    // One palette, opened once: the scheme and forced colours change under it, so each look is read without opening and typing again.
+    await openPalette({ items: recipes, highlightMatches: true });
+    await userEvent.type(input(), "link");
+    await expect.poll(() => document.querySelectorAll('[role="option"] mark').length).toBe(2);
     for (const dark of [false, true]) {
       document.documentElement.classList.toggle("dark", dark);
       try {
-        await openPalette({ items: recipes, highlightMatches: true });
-        await userEvent.type(input(), "link");
-        await expect.poll(() => document.querySelectorAll('[role="option"] mark').length).toBe(2);
+        // The switch of scheme eases the rows' colours: measure once they have landed, not a frame in between.
+        await expect.poll(() => popup()!.getAnimations({ subtree: true }).length).toBe(0);
         for (const mark of document.querySelectorAll('[role="option"] mark')) {
           expect(await measureTextContrast(mark, 4.5), `${dark ? "dark" : "light"}: ${mark.textContent}`).toEqual({ pass: true });
           expect(getComputedStyle(mark).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         }
-        await act(async () => roots.splice(0).forEach((root) => root.unmount()));
       } finally {
         document.documentElement.classList.remove("dark");
       }
     }
     await commands.emulateMedia({ forcedColors: "active" });
     try {
-      await openPalette({ items: recipes, highlightMatches: true });
-      await userEvent.type(input(), "link");
-      const mark = await expect.poll(() => document.querySelector('[role="option"] mark')).not.toBeNull().then(() => document.querySelector<HTMLElement>('[role="option"] mark')!);
+      const mark = document.querySelector<HTMLElement>('[role="option"] mark')!;
       const probe = document.createElement("span");
       probe.style.cssText = "background: Mark; color: MarkText";
       document.body.append(probe);
