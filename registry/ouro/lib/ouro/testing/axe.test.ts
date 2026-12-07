@@ -327,7 +327,8 @@ describe("audit", () => {
       shots.mockRestore();
       document.documentElement.style.overflow = "";
     }
-    expect(pictures).toHaveLength(1);
+    // One picture of the screen for the three blocks, and one of the faint block alone to confirm its failure.
+    expect(pictures).toHaveLength(2);
   });
 
   it("measures every label in one SVG from one screenshot of it, and fails the faint one once it is measured alone too", async () => {
