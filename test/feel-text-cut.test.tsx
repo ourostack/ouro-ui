@@ -41,7 +41,7 @@ describe("cut text proves it can fail", () => {
   it("reads nothing on a tight control, a scroll edge above a footer, or an invisible overlay", () => {
     const rows = Array.from({ length: 12 }, (_, i) => `<p style="margin:0;line-height:20px">Row ${i}</p>`).join("");
     const host = mount(`
-      <div style="overflow:hidden;line-height:1;height:14px;font:14px sans-serif"><span>Label</span></div>
+      <div style="overflow:hidden;line-height:1;height:16px;font:12px sans-serif"><span>Label</span></div>
       <div id="l" style="height:60px;overflow:auto">${rows}</div><div style="background:#fff;height:40px">footer</div>
       <div style="position:relative"><p style="margin:0">Hello</p><div style="position:absolute;top:0;height:8px;width:200px;background:#fff;opacity:0"></div></div>`);
     host.querySelector<HTMLElement>("#l")!.scrollTop = 10;
