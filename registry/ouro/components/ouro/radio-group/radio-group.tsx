@@ -269,8 +269,8 @@ function Choices(props: {
       aria-describedby={field.describedBy}
       className={choicesClass[orientation]}
       // A key checks a radio at once; only a pointer animates the dot.
-      onKeyDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", true)}
-      onPointerDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", false)}
+      onKeyDownCapture={(event) => quietForKeys(event.currentTarget, true)}
+      onPointerDownCapture={(event) => quietForKeys(event.currentTarget, false)}
     >
       {children}
     </BaseRadioGroup>
@@ -384,4 +384,13 @@ export function RadioGroup(props: RadioGroupProps): JSX.Element {
       </Field>
     </FieldOwnerContext.Provider>
   );
+}
+
+/** Under a key, the parts inside change at once: their transitions read these durations, so zero makes them instant. A pointer brings the motion back. */
+function quietForKeys(element: HTMLElement, keys: boolean): void {
+  element.toggleAttribute("data-ouro-keyboard", keys);
+  for (const name of ["--ouro-duration-fast", "--ouro-duration-draw", "--ouro-duration-press"]) {
+    if (keys) element.style.setProperty(name, "0s");
+    else element.style.removeProperty(name);
+  }
 }

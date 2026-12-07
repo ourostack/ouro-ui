@@ -38,4 +38,4 @@ const dotClass =
   "pointer-events-none block size-ouro-2 [--corner-shape:round] [corner-shape:round] rounded-full bg-primary-foreground sm:pointer-fine:size-ouro-1_5 " +
   "scale-95 opacity-0 data-checked:scale-100 data-checked:opacity-100 " +
   "motion-safe:[transition:scale_var(--ouro-duration-fast)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "motion-reduce:scale-100 motion-reduce:transition-opacity motion-reduce:duration-(--ouro-duration-fast) keyboard-quiet";
+  "motion-reduce:scale-100 motion-reduce:transition-opacity motion-reduce:duration-(--ouro-duration-fast)";

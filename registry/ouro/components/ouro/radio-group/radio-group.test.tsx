@@ -185,12 +185,13 @@ describe("RadioGroup", () => {
 
   it("moves the dot at once for a key and animates it for a pointer", async () => {
     const { radios, root } = await render(<RadioGroup legend="Size" options={sizes} />);
-    const dotDuration = () => getComputedStyle(root.querySelector("[data-ouro-radio-dot]")!).transitionProperty;
+    const dot = () => getComputedStyle(root.querySelector("[data-ouro-radio-dot]")!);
     radios[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
-    await expect.poll(() => dotDuration()).toBe("none");
+    await expect.poll(() => dot().transitionDuration).toBe("0s, 0s");
     expect(root.querySelector("[data-ouro-keyboard]")).not.toBeNull();
     radios[2]!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    await expect.poll(() => dotDuration()).toBe("scale, opacity");
+    await expect.poll(() => dot().transitionDuration).not.toBe("0s, 0s");
+    expect(dot().transitionProperty).toBe("scale, opacity");
     expect(root.querySelector("[data-ouro-keyboard]")).toBeNull();
   });
 

@@ -108,8 +108,8 @@ export function ChecklistRootUnchecked({ label, hideLabel, description, actions,
         aria-describedby={description !== undefined ? `${id}-description` : undefined}
         className={cn(rootClass, className)}
         // A key checks a row at once; only a pointer animates the tick and the strike.
-        onKeyDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", true)}
-        onPointerDownCapture={(event) => event.currentTarget.toggleAttribute("data-ouro-keyboard", false)}
+        onKeyDownCapture={(event) => quietForKeys(event.currentTarget, true)}
+        onPointerDownCapture={(event) => quietForKeys(event.currentTarget, false)}
       >
         {header ? (
           <div className={headerClass}>
@@ -290,4 +290,13 @@ export function ChecklistRow({
       </div>
     </div>
   );
+}
+
+/** Under a key, the parts inside change at once: their transitions read these durations, so zero makes them instant. A pointer brings the motion back. */
+function quietForKeys(element: HTMLElement, keys: boolean): void {
+  element.toggleAttribute("data-ouro-keyboard", keys);
+  for (const name of ["--ouro-duration-fast", "--ouro-duration-draw", "--ouro-duration-press"]) {
+    if (keys) element.style.setProperty(name, "0s");
+    else element.style.removeProperty(name);
+  }
 }
