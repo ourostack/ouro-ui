@@ -217,8 +217,9 @@
   --ouro-duration-draw: 240ms; /* a stroke drawn along its path: the checkbox tick, a checklist strike */
   --ouro-duration-slow: 300ms; /* dialogs, backdrops */
   --ouro-duration-sheet: 500ms; /* sheets only */
+  --ouro-duration-reading: 1000ms; /* a mark that fades while the eye finds it: a message's arrival tint */
   --ouro-duration-column: 200ms; /* a column sliding in from an edge: a left or right sheet, a pane, a drawer */
-  --ouro-ease-column: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ouro-ease-column: cubic-bezier(0.25, 1, 0.5, 1); /* under half the travel in the first 60 Hz frame of 200 ms */
   /* A dialog's enter and exit, popup and backdrop (also Command and Lightbox): an app sets these on :root. */
   --ouro-dialog-duration: var(--ouro-duration-slow);
   --ouro-dialog-ease: var(--ouro-ease-out);
@@ -395,14 +396,55 @@
   }
 }
 
-/* Keyboard-only focus rings. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. It never reaches a ring that a keyboard drew. */
+/* A message's arrival mark: the message an app brings the reader to (a jump, a search, an opened item) takes data-arrived="on", then data-arrived="off" or no mark. Only its bubble is tinted, the brand's tint or the warning's when it @mentions the reader, then fades. The tint alone, never an outline or edge: a mark that fades is still no ring. It is a layer over the bubble, so its colour changes and nothing moves. A message with no bubble (pictures or files alone) tints its body instead. */
+@layer base {
+  [data-arrived] {
+    --arrived-tint: color-mix(in oklab, var(--primary) 14%, transparent);
+  }
+  [data-arrived]:has([data-mention][data-self="true"]) {
+    --arrived-tint: color-mix(in oklab, var(--warning) 20%, transparent);
+  }
+  [data-arrived] [data-ouro-arrival-target] {
+    position: relative;
+  }
+  [data-arrived] [data-ouro-arrival-target]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    pointer-events: none;
+    background-color: transparent;
+    transition: background-color var(--ouro-duration-reading) var(--ouro-ease-out);
+  }
+  [data-arrived="on"] [data-ouro-arrival-target]::after {
+    background-color: var(--arrived-tint);
+    transition: none;
+  }
+  @media (forced-colors: active) {
+    [data-arrived="on"] [data-ouro-arrival-target]::after {
+      background-color: Mark;
+    }
+  }
+}
+
+/* Keyboard-only focus rings. Before the first input the root's missing data-ouro-input-seen hides the ring without writing into unhydrated markup. The tracker writes that attribute once, at the first press or key, and never changes it again, so no later switch between keyboard and pointer restyles the page (#2524); a rule that read data-ouro-modality, which switches, would. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. Plain buttons have no field cue and follow the other buttons. It never reaches a ring that a keyboard drew. */
 @supports selector(:focus-visible) {
+  :root:not([data-ouro-input-seen]) [data-ouro="button"][data-variant="plain"]:focus-visible,
+  [data-ouro="button"][data-variant="plain"][data-ouro-pressed-focus]:focus-visible,
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):focus-visible,
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> :is(input, textarea):focus-visible),
+  :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> * > :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-focus]:focus-visible,
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
   [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
     outline-style: none;
   }
+  :root:not([data-ouro-input-seen]) [data-ouro-carousel-viewport]:focus-visible [data-ouro-lightbox-image] {
+    outline-style: none;
+  }
+  :root:not([data-ouro-input-seen]) .ouro-field-cue:has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
   .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
     --ouro-bd: var(--ring);
     border-color: var(--ring);
@@ -570,7 +612,8 @@
   background-clip: padding-box, border-box;
   --sq-bc: var(--sq-w, var(--ouro-bd));
 }
-/* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
+/* Composer's expand and collapse: a clip over the frame (set inline while it moves) opens or closes by --ouro-composer-gap, a ring layer
+   draws the frame's border and focus ring along the clip's edge on the same keyframes, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;
    a clip-path animation is composited, and Chromium leaves a clip like that unpainted for a while there. The toolbar's exit
    plays its entrance backwards (animation-direction: reverse) rather than a mirrored keyframes block; the frame's own grow
@@ -581,11 +624,6 @@
   syntax: "<length>";
   inherits: false;
   initial-value: 0;
-}
-/* An arbitrary-value Tailwind class repeats this clip-path as its own escaped selector on
-   every page that links it; a shared utility writes it once (ouro-fade-end's comment above). */
-@utility ouro-composer-clip {
-  clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
 }
 /* Inline context actions share one selector instead of repeating it for each spacing utility. */
 @utility ouro-inline-context {

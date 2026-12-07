@@ -674,7 +674,8 @@ describe("Card with href", () => {
     );
     host.style.setProperty("--ring", "rgb(255 0 0)");
     expect(getComputedStyle(card, "::after").outlineStyle).toBe("none");
-    card.querySelector<HTMLElement>("[data-card-link]")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await pressTab();
+    expect(document.activeElement).toBe(card.querySelector("[data-card-link]"));
     expect(getComputedStyle(card, "::after").outlineStyle).toBe("solid");
     expect(getComputedStyle(card, "::after").outlineWidth).toBe("2px");
     const image = new Image();
