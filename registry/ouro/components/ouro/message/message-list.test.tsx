@@ -156,6 +156,19 @@ afterEach(async () => {
 });
 
 describe("MessageList", () => {
+  it("draws the elements and attributes of its frame, its floor, end mark and scroller included, in the first frame as once settled", async () => {
+    const shape = (scroller: HTMLElement) =>
+      [scroller, ...scroller.querySelectorAll("[data-ouro-message-list-floor], [data-ouro-message-list-end-mark], [data-ouro-message-list-content]")]
+        .map((el) => `${el.tagName} ${[...el.attributes].map((attribute) => attribute.name).sort().join(",")} ${el.getBoundingClientRect().width > 0 ? "drawn" : "not drawn"}`)
+        .join("\n");
+    const { scroller } = await render(<Chat items={history(40, 10)} />);
+    const first = shape(scroller);
+    await settle(scroller);
+    scroller.scrollTop = 0;
+    await settle(scroller);
+    expect(shape(scroller)).toBe(first);
+  });
+
   it("sits a short conversation at its bottom, by the composer under it, with the room above it empty", async () => {
     const { scroller } = await render(<Chat items={history(2)} />);
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
@@ -1411,9 +1424,9 @@ describe("MessageList", () => {
     const { host, scroller, rerender } = await render(<Wrap items={items} hidden={false} />);
     await settle(scroller);
     const floorMark = host.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
-    expect(floorMark.style.display).toBe("block");
+    expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
     await rerender(<Wrap items={items} hidden={true} />);
-    expect(floorMark.style.display).toBe("block");
+    expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
   });
 
   it("reaches the true end, with no Jump to latest, once an app shows the list again after a message arrived while it was display: none", async () => {
