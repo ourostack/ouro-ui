@@ -283,6 +283,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         const shownCount = remembered.get(reaction.key);
         const count = shownCount !== undefined && (
           <span
+            data-slot="reaction-bar-count"
             data-ouro-part="count"
             aria-hidden={!counted || undefined}
             style={{ "--ouro-count-digits": String(shownCount).length } as CSSProperties}
