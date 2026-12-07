@@ -1573,6 +1573,8 @@ describe("Resizable slide", () => {
     const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);
     const screen = await render(tree(false));
+    // Shown from the start, nothing fades in.
+    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
     await settle();
     await screen.rerender(tree(true));
     expect(query).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
@@ -1586,6 +1588,12 @@ describe("Resizable slide", () => {
     const back = screen.panels[1]!.getAnimations();
     expect(back).toHaveLength(1);
     expect((back[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["0", "1"]);
+    // Hidden again while it fades in, the fade in stops and the fade out is the only one.
+    await screen.rerender(tree(true));
+    const again = screen.panels[1]!.getAnimations();
+    expect(again).toHaveLength(1);
+    expect((again[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["1", "0"]);
+    expect(back[0]!.playState).toBe("idle");
     await screen.unmount();
   });
 

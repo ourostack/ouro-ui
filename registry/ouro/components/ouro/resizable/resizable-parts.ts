@@ -108,7 +108,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   });
   if (seen !== hidden) {
     setSeen(hidden);
-    setLeaving(hidden && box !== null && !!panel.current?.getClientRects().length);
+    setLeaving(hidden && box !== null && !!panel.current!.getClientRects().length);
   }
 
   // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
@@ -124,19 +124,16 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
       const ms = timingOf(element, timing).duration;
       if (leaving) {
         const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "linear", fill: "forwards" });
-        let live = true;
+        // A fade cancelled before it ends rejects its finished promise, so only a fade that ran to its end lays the others out.
         void fade.finished.then(
           () => {
-            if (!live) return;
             setLeaving(false);
+            // Stryker disable next-line OptionalChaining: the group always passes onLeft; the guard serves a caller that has none.
             left.current?.();
           },
           () => undefined,
         );
-        return () => {
-          live = false;
-          fade.cancel();
-        };
+        return () => fade.cancel();
       }
       if (!hidden && wasHidden.current) {
         const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: "linear" });
