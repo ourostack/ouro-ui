@@ -1,5 +1,6 @@
 "use client";
 
+import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import {
   isValidElement,
   memo,
@@ -1577,7 +1578,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
             const key = `section:${section.id}`;
             const open = isOpen(section);
             const groupId = `${baseId}-section-${index}`;
-            const shownRows = open ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
+            const shownRows = open || !windowed ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
             if (windowed && !rendered(key) && shownRows.length === 0) return null;
             const withMore = hasMenu(section);
             const reorderable = section.reorderable === true;
@@ -1681,16 +1682,25 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 className={windowed ? "m-0 p-0" : "m-0 p-0 not-first:mt-2"}
               >
                 {!windowed ? header : rendered(key) && <div {...slot(key)}>{header}</div>}
-                {open &&
+                {windowed ? (
+                  open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--ouro-gap-min)")}>
+                    <ul id={groupId} aria-label={section.title} className="m-0 list-none p-0">
                       {shownRows}
                     </ul>
                   ) : (
                     // The section's rows are all outside the window: no list, so none reads as empty, but the header's aria-controls still finds this.
                     <div id={groupId} />
-                  ))}
+                  ))
+                ) : (
+                  // The rows stay mounted so the section's height eases to and from its rows instead of snapping the whole list.
+                  <CssPanel open={open} onFound={() => toggle(section, true)}>
+                    <ul id={groupId} data-slot="conversation-list-section-rows" aria-label={section.title} className={cn(listClass, "mt-(--ouro-gap-min)")}>
+                      {shownRows}
+                    </ul>
+                  </CssPanel>
+                )}
               </li>
             );
           })}
