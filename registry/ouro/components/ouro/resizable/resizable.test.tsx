@@ -1581,7 +1581,7 @@ describe("Resizable slide", () => {
     expect((fades[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["1", "0"]);
     expect((fades[0]!.effect as KeyframeEffect).getKeyframes().some((k) => "transform" in k)).toBe(false);
     expect(screen.group.style.overflow).toBe("");
-    await vi.waitFor(() => expect(getComputedStyle(screen.panels[1]!).display).toBe("none"), { timeout: 3000 });
+    await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
     await screen.rerender(tree(false));
     const back = screen.panels[1]!.getAnimations();
     expect(back).toHaveLength(1);
