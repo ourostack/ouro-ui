@@ -19,7 +19,7 @@ export const Playground: Story = { args: { trailing: "3", selected: false } };
 
 /** A team and its channels: your own face before the name, a count at the end, the rows inside indented under it. */
 export const Tree: Story = {
-  render: () => {
+  render: function Render() {
     const [open, setOpen] = useState(true);
     const [chosen, setChosen] = useState("general");
     const face = <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 4, background: "var(--accent)" }} />;

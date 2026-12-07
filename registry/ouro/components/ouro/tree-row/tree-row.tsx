@@ -55,11 +55,14 @@ export interface TreeRowProps {
  * </TreeRow>
  */
 export function TreeRow(props: TreeRowProps): JSX.Element {
-  const { label, face, depth = 0, expanded, onToggle, toggleLabel, selected = false, onSelect, trailing, children, className, ref, active: _active, open: _open } = props;
+  const { label, face, depth = 0, expanded, onToggle, toggleLabel, selected = false, onSelect, trailing, children, className, ref } = props;
   useAppearanceClassNameCheck(
     "TreeRow",
     className,
-    process.env.NODE_ENV !== "production" ? ownLook("TreeRow") : /* istanbul ignore next @preserve -- production only */ "",
+    process.env.NODE_ENV !== "production"
+      ? ownLook("TreeRow")
+      : // Stryker disable next-line StringLiteral: production only; the check never runs there.
+        /* istanbul ignore next @preserve -- production only */ "",
   );
   const branch = expanded !== undefined;
   const toggle = () => onToggle?.(!expanded);
@@ -81,7 +84,7 @@ export function TreeRow(props: TreeRowProps): JSX.Element {
             </svg>
           </button>
         ) : (
-          <span aria-hidden="true" className="size-8 shrink-0 pointer-coarse:size-ouro-11" />
+          <span aria-hidden="true" className="size-8 min-w-ouro-6 shrink-0 pointer-coarse:size-ouro-11" />
         )}
         <button
           type="button"
