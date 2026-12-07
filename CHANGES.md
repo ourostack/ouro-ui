@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Fixed: [An emoticon such as `:)` or `:D` no longer opens an emoji list, and a list with nothing to show can close instead of saying No matches](registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx "verify:testExists(registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx::Autocomplete > opens no emoji list for an emoticon: a query pattern asks for a letter first, and a null emptyLabel closes the list when nothing matches)"). A trigger takes `queryPattern`, `emptyLabel` takes `null`, and the list stays inside the width of a Composer around the text and opens above it when it sits at the foot of the window.
