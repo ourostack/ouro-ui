@@ -491,6 +491,15 @@ describe("Composer", () => {
     expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
   });
 
+  it("draws Send and Stop plain, and Send solid when it carries its label", async () => {
+    const { rerender } = await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.getAttribute("data-variant")).toBe("plain");
+    await rerender(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.getAttribute("data-variant")).toBe("solid");
+    await rerender(<Composer label="Message" showSendLabel onSend={() => {}} onStop={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="stop"]')?.getAttribute("data-variant")).toBe("plain");
+  });
+
   it("says why an empty box's Send waits, through the button itself rather than a second tooltip over it", async () => {
     const { send, textarea } = await render(<Composer label="Message" onSend={() => {}} />);
     expect(send.getAttribute("aria-disabled") === "true" || send.disabled).toBe(true);
