@@ -136,6 +136,10 @@ describe("drawScrollThumbs", () => {
     } finally {
       document.removeEventListener("scrollend", hold, true);
     }
+    // When the scroll ends, the thumb takes the place it was drawn at and lets go of the translation.
+    element.dispatchEvent(new Event("scrollend"));
+    await expect.poll(() => y.style.translate).toBe("");
+    expect(parseFloat(y.style.top)).toBeCloseTo(top + 60, 1);
   });
 
   it("writes nothing in a scroll listener, so a surface's own listener after it reads the scroll position with no style to recompute", async () => {
@@ -215,13 +219,6 @@ describe("drawScrollThumbs", () => {
     // The thumbs are beside the scroller, not in it, and say nothing to a screen reader.
     expect(element.contains(y)).toBe(false);
     expect(y.previousElementSibling).toBe(element);
-    // A scroll just before it stops leaves the thumb's move waiting for the frame's callbacks, and a child that comes
-    // then leaves a look at the new children waiting too.
-    const scrolled = new Promise((resolve) => element.addEventListener("scroll", resolve, { once: true }));
-    element.scrollTop = 50;
-    await scrolled;
-    element.append(Object.assign(document.createElement("div"), { style: "height: 200px" }));
-    await Promise.resolve();
     stops.pop()!();
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
     const drawn = y.style.cssText;
@@ -232,6 +229,23 @@ describe("drawScrollThumbs", () => {
     await frame();
     await frame();
     expect(element.scrollTop).toBe(100);
+    expect(y.style.cssText).toBe(drawn);
+    expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+  });
+
+  it("drops the frames it was waiting for when it is stopped", async () => {
+    const { host, element, y } = await scroller({ width: 100, height: 400 });
+    // A scroll just before it stops leaves the thumb's move waiting for the frame's callbacks, and a child that comes
+    // then leaves a look at the new children waiting too.
+    const scrolled = new Promise((resolve) => element.addEventListener("scroll", resolve, { once: true }));
+    element.scrollTop = 50;
+    await scrolled;
+    element.append(Object.assign(document.createElement("div"), { style: "height: 400px" }));
+    await Promise.resolve();
+    stops.pop()!();
+    const drawn = y.style.cssText;
+    await frame();
+    await frame();
     expect(y.style.cssText).toBe(drawn);
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
   });

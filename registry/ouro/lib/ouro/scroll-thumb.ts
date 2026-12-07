@@ -41,6 +41,9 @@ const shortest = 24;
  * @claim "a macOS, iOS or Android overlay scrollbar takes no room" https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter verify:urlOk(https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter)
  */
 function drawScrollThumbs(scroller: HTMLElement): () => void {
+  // The thumbs' frames are their own drawing, apart from the surface's: they take the frame functions as they are drawn,
+  // so a test that wraps them afterwards to count a surface's frames (MessageList's) counts only the surface's.
+  const { requestAnimationFrame: nextFrame, cancelAnimationFrame: dropFrame } = window;
   const axes = ["y", "x"] as const;
   const thumbs = {} as Record<(typeof axes)[number], HTMLElement>;
   for (const axis of axes) {
@@ -65,7 +68,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   let ended = false;
   const draw = (end: boolean) => () => {
     ended ||= end;
-    drawing ||= requestAnimationFrame(() => {
+    drawing ||= nextFrame(() => {
       drawing = 0;
       if (ended) rest();
       else move();
@@ -74,6 +77,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   };
   const move = () => {
     for (const axis of axes) {
+      // Stryker disable next-line ConditionalExpression: a hidden thumb draws nothing, whatever its translation.
       if (thumbs[axis].hidden) continue;
       const by = along(axis) - travel[axis][4];
       thumbs[axis].style.translate = axis === "y" ? `0 ${by}px` : `${by}px 0`;
@@ -141,13 +145,13 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
     for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box);
   };
   const children = new MutationObserver(() => {
-    frame ||= requestAnimationFrame(observe);
+    frame ||= nextFrame(observe);
   });
   observe();
   children.observe(scroller, { childList: true });
-  // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only tells the browser the listener never cancels the scroll, which none does.
   const scrolled = draw(false);
   const stopped = draw(true);
+  // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only tells the browser the listener never cancels the scroll, which none does.
   scroller.addEventListener("scroll", scrolled, { passive: true });
   scroller.addEventListener("scrollend", stopped);
   return () => {
@@ -155,8 +159,8 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
     children.disconnect();
     scroller.removeEventListener("scroll", scrolled);
     scroller.removeEventListener("scrollend", stopped);
-    cancelAnimationFrame(frame);
-    cancelAnimationFrame(drawing);
+    dropFrame(frame);
+    dropFrame(drawing);
     thumbs.y.remove();
     thumbs.x.remove();
   };
