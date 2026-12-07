@@ -2651,6 +2651,36 @@ describe("TimeGrid", () => {
     expect(await opensAt({ now: at(12, "10:41"), opensAtNow: true, view: "day", events: [] })).toBeCloseTo(9 + 41 / 60 - 8 / 48, 1);
   });
 
+  it("opens a now line past the first screen a little below the middle, and one inside the first screen at the working day's opening", async () => {
+    // One pixel is one minute at a hour height of 60, so the viewport's height is the minutes it shows.
+    const opensAt = async (props: Partial<TimeGridProps>) => {
+      const { grid } = await render({ view: "day", hourHeight: 60, events: [], ...props });
+      const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      return { top: scroller.scrollTop, shown: scroller.clientHeight };
+    };
+    const { shown } = await opensAt({ now: at(12, "20:00") });
+    const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+    const clock = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    // The opening is 7:30 less half an hour, and a line past that screen opens at 60% of the way down.
+    const edge = 390 + shown;
+    expect((await opensAt({ now: at(12, "20:00") })).top).toBeCloseTo(minutes("20:00") - shown * 0.6 - 8, 0);
+    expect((await opensAt({ now: at(12, clock(edge + 10)) })).top).toBeCloseTo(edge + 10 - shown * 0.6 - 8, 0);
+    // A line on the screen's last minute, or inside it, leaves the opening where it was.
+    expect((await opensAt({ now: at(12, clock(edge)) })).top).toBeCloseTo(420 - 8, 0);
+    expect((await opensAt({ now: at(12, clock(edge - 10)) })).top).toBeCloseTo(420 - 8, 0);
+  });
+
+  it("opens at the working day's opening when the viewport has no height to place a now line in", async () => {
+    const { top } = await (async () => {
+      const { grid } = await render({ view: "day", hourHeight: 60, events: [], now: at(12, "20:00"), className: "h-0 overflow-hidden" });
+      const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      return { top: scroller.scrollTop };
+    })();
+    expect(top).toBeCloseTo(420 - 8, 0);
+  });
+
   it("scrollTimeGrid moves an opened grid for the page's own layout, and the grid still opens again where an earlier event arrives", async () => {
     const { grid, rerender } = await render({ now: at(12, "10:41"), events: [] });
     const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
