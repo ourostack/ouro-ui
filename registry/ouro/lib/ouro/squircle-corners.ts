@@ -513,7 +513,7 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner.
-    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), ${zero(shift) ? "var(--sq-m, 50%)" : `var(--sq-m, 50%) - ${shift}`})`;
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;

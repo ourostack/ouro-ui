@@ -5,6 +5,11 @@ import { checkTheme, devWarn } from "@/registry/ouro/lib/ouro/dev";
 // Every component that checks its props also starts keyboard-only focus tracking, even in production.
 import "@/registry/ouro/lib/ouro/last-input";
 
+// An engine without corner-shape draws corners with clip-path shape(), which needs each host's size; engines with it load nothing.
+if (typeof CSS !== "undefined" && !CSS.supports("corner-shape", "squircle")) {
+  void import("@/registry/ouro/lib/ouro/squircle-size").then((module) => module.watchSquircleHosts());
+}
+
 /** A dev message as `[problem, fix]`, or a falsy value when that check passes. */
 export type DevWarning = readonly [problem: string, fix: string] | false | undefined;
 
