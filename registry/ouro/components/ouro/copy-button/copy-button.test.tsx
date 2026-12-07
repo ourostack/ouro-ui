@@ -127,6 +127,13 @@ describe("CopyButton", () => {
     expect(onCopy).toHaveBeenCalledOnce();
   });
 
+  it("calls a function value with the click", async () => {
+    const { wrapper, button } = await render(<CopyButton value={(event) => event.type} />);
+    await userEvent.click(button);
+    await until(() => wrapper.getAttribute("data-status"), "copied");
+    expect(clipboard).toEqual(["click"]);
+  });
+
   it("says Copied again on a second click while it still shows the first", async () => {
     const announced = watchAnnouncements();
     try {
