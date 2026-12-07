@@ -67,7 +67,7 @@ export const InstalledSettings: Story = {
   render: () => <Surface><UpdateSurface {...shared} state="installed" version="1.4.0" whatsNew={notes} /></Surface>,
 };
 
-/** A compact utility window, about 420px wide with its height fitting the content: where a desktop shell shows an update. */
+/** A compact utility window, with its height fitting the content: where a desktop shell shows an update. */
 export const Window: Story = {
   render: () => <div style={{ background: "var(--background)", color: "var(--foreground)", width: "100%", maxWidth: 420 }}><UpdateSurface {...shared} state="updateAvailable" version="1.4.0" presentation="window" /></div>,
 };

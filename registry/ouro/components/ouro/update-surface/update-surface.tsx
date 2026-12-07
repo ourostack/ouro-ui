@@ -80,7 +80,7 @@ export interface UpdateSurfaceProps {
   back?: { version: string } | undefined;
   /**
    * `inline` is an About or settings row; `prominent` is a non-modal banner; `window` fills a compact
-   * utility window about 420px wide whose height fits the content, for a shell that opens updates in a window of its own.
+   * utility window whose height fits the content, for a shell that opens updates in a window of its own.
    * `installed` renders inline even when prominent is requested; use `announceUpdated` after restart.
    * @default "inline"
    */
@@ -165,8 +165,8 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try Again checks again. |
  *
  * An update opens in a compact window of its own (a desktop shell; `presentation="window"` fills it),
- * a compact popover from `UpdateChit` (web) or an About or settings row. It never takes a Sheet or a bar, and
- * is never blurred, covered, modal or acknowledged. Use `UpdateChit` for an update that's ready. After restart, call
+ * a compact popover from `UpdateChit` (web) or an About or settings row. Keep it out of a Sheet, a bar and a modal, and don't blur or cover the app or ask
+ * for acknowledgement. Use `UpdateChit` for an update that's ready. After restart, call
  * `announceUpdated({ appName, version, onOpenRelease })` from `lib/ouro/toast`, with `Toaster` at the
  * app root, for a small toast; keep `installed` inline in About or settings.
  * Development messages name the fix for a modal, a Sheet, a container much taller than the update, or a prominent installed surface.
@@ -390,7 +390,7 @@ export interface UpdateChitProps {
   state: UpdateSurfaceProps["state"];
   /** The version on offer, written into the chit: "Update 1.4 ready". */
   version?: string | undefined;
-  /** Opens the `UpdateSurface` in its own compact window, a compact popover anchored to the chit, or an About or settings row; never a Sheet or a bar. Restarting is the person's, in the surface. */
+  /** Opens the `UpdateSurface` in its own compact window, a compact popover anchored to the chit, or an About or settings row, not a Sheet or a bar. Restarting is the person's, in the surface. */
   onOpen: () => void;
   /** Whether the surface it opens is showing, for a chit that opens a popover. */
   expanded?: boolean | undefined;
