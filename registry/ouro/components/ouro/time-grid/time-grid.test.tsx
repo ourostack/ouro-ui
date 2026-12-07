@@ -2652,33 +2652,33 @@ describe("TimeGrid", () => {
   });
 
   it("opens a now line past the first screen a little below the middle, and one inside the first screen at the working day's opening", async () => {
-    // One pixel is one minute at a hour height of 60, so the viewport's height is the minutes it shows.
+    // Where the grid opens, in minutes from midnight, and how many minutes its viewport shows.
     const opensAt = async (props: Partial<TimeGridProps>) => {
-      const { grid } = await render({ view: "day", hourHeight: 60, events: [], ...props });
+      const { grid } = await render({ view: "day", events: [], ...props });
       const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+      const perMinute = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 1440;
       await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
-      return { top: scroller.scrollTop, shown: scroller.clientHeight };
+      return { top: (scroller.scrollTop + 8) / perMinute, shown: scroller.clientHeight / perMinute };
     };
-    const { shown } = await opensAt({ now: at(12, "20:00") });
-    const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
-    const clock = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-    // The opening is 7:30 less half an hour, and a line past that screen opens at 60% of the way down.
-    const edge = 390 + shown;
-    expect((await opensAt({ now: at(12, "20:00") })).top).toBeCloseTo(minutes("20:00") - shown * 0.6 - 8, 0);
-    expect((await opensAt({ now: at(12, clock(edge + 10)) })).top).toBeCloseTo(edge + 10 - shown * 0.6 - 8, 0);
-    // A line on the screen's last minute, or inside it, leaves the opening where it was.
-    expect((await opensAt({ now: at(12, clock(edge)) })).top).toBeCloseTo(420 - 8, 0);
-    expect((await opensAt({ now: at(12, clock(edge - 10)) })).top).toBeCloseTo(420 - 8, 0);
+    const clock = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(Math.round(total % 60)).padStart(2, "0")}`;
+    const first = await opensAt({ now: at(12, "20:00") });
+    const shown = first.shown;
+    expect(first.top).toBeCloseTo(1200 - shown * 0.6, 0);
+    // The opening is 7:30 less half an hour; a line past that screen's last half hour moves it.
+    const edge = 450 + shown - 30;
+    expect((await opensAt({ now: at(12, clock(edge + 20)) })).top).toBeCloseTo(edge + 20 - shown * 0.6, 0);
+    expect((await opensAt({ now: at(12, clock(edge - 20)) })).top).toBeCloseTo(450, 0);
+    // A line on the very minute the screen's last half hour begins is still inside it.
+    expect(shown).toBeCloseTo(600, 0);
+    expect((await opensAt({ now: at(12, clock(edge)) })).top).toBeCloseTo(450, 0);
   });
 
   it("opens at the working day's opening when the viewport has no height to place a now line in", async () => {
-    const { top } = await (async () => {
-      const { grid } = await render({ view: "day", hourHeight: 60, events: [], now: at(12, "20:00"), className: "h-0 overflow-hidden" });
-      const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
-      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
-      return { top: scroller.scrollTop };
-    })();
-    expect(top).toBeCloseTo(420 - 8, 0);
+    const { grid } = await render({ view: "day", events: [], now: at(12, "20:00"), className: "h-0 overflow-hidden" });
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const perMinute = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 1440;
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    expect((scroller.scrollTop + 8) / perMinute).toBeCloseTo(450, 0);
   });
 
   it("scrollTimeGrid moves an opened grid for the page's own layout, and the grid still opens again where an earlier event arrives", async () => {
