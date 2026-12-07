@@ -104,6 +104,8 @@ export interface ConversationListItemFields {
    * A small status mark beside the time, in the muted color, such as a pin or a muted bell. It sits in the row's trailing
    * column, never before the title, so every row's title starts at the same left edge. Give it a name (`role="img"` and
    * `aria-label`) when it means something.
+   *
+   * @claim "It sits in the row's trailing" registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList > shows a status mark beside the time in the muted color, so every title starts at the same left edge)
    */
   status?: ReactNode;
   /** Small marks after the title, such as a `<Badge>`. */
