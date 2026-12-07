@@ -62,6 +62,19 @@ describe("findTextIssues: machine-id", () => {
     expect(of("machine-id").map((issue) => issue.detail)).toEqual([`shows a hex id in its alt: "${H}"`, `shows a GUID in its title: "3f2504e0-4f89-11d3-9a0c-0305e82c3301"`]);
   });
 
+  it("finds a token with a slash beside a plus or an equals sign, or cut by underscores into parts that are no words, and names an input by its placeholder", () => {
+    expect(details("machine-id", ["Key aB3/dE5+fG7hJ9kL1mN3pQ", "Ref aB3_dE5_fG7_hJ9_kL1_mN3"])).toEqual([`shows a token: "aB3/dE5+fG7hJ9kL1mN3pQ"`, `shows a token: "aB3_dE5_fG7_hJ9_kL1_mN3"`]);
+    host.remove();
+    render(`<input placeholder="Paste aB3dE5fG7hJ9kL1mN3pQ5rS7tU">`);
+    const [issue] = of("machine-id");
+    expect(issue!.detail).toBe(`shows a token in its placeholder: "aB3dE5fG7hJ9kL1mN3pQ5rS7tU"`);
+    expect(issue!.element).toContain('"Paste aB3dE5fG7hJ9kL1mN3pQ5rS7tU"');
+  });
+
+  it("passes a path with capitals and digits, a hyphenated name with a word in it, and a long run that seldom switches between letters and digits", () => {
+    expect(details("machine-id", ["src/Components/Button2/Group", "Ouro-Release-2026-Final", "Abcdefghijklmnop12345XYZ"])).toEqual([]);
+  });
+
   it("passes words, dates, versions, colours, names, slugs, code and an allow with its reason", () => {
     render(`
       <p>Decade, defaced, facade, effaced, beaded, cafe 2024, 4815162342 and ABCDEF are not ids.</p>
