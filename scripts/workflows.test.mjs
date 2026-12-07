@@ -1872,6 +1872,15 @@ const designRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && n
 /** The mutation shards': they also skip when the plan counts none (no changed path is runtime source). */
 const mutationRuns = "${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.mutation-plan.outputs.count != '0' }}";
 
+test("the yield job's timeout is above the hard cap it waits to, so a starved merge group delays a pull request and never cancels it", () => {
+  const ci = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const job = ci.slice(ci.indexOf("\n  yield:"), ci.indexOf("\n  plan:"));
+  const cap = Number(job.match(/YIELD_HARD_CAP_MINUTES: (\d+)/)?.[1]);
+  const timeout = Number(job.match(/timeout-minutes: (\d+)/)?.[1]);
+  assert.ok(cap > 0, "the yield step sets its hard cap");
+  assert.ok(timeout > cap, `the yield job's timeout (${timeout}) must exceed YIELD_HARD_CAP_MINUTES (${cap})`);
+});
+
 /** The screen-reader lane (sr-yield and screen-reader): a pull request from this repository whose change reaches a spec, which the plan's screen_reader names. */
 const laneRuns = "${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.plan.outputs.screen_reader != 'none' }}";
 
@@ -3299,9 +3308,9 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
-  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 116\n *else\n +node scripts\/design-pages\.mjs --full 6/);
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 116/);
-  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 116/);
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 58\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 58/);
+  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 58/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {

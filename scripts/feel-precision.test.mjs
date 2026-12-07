@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { test } from "node:test";
 import { chromium, webkit } from "playwright";
-import ts from "typescript";
 import { feelProbeScript } from "./registry.mts";
+import ts from "typescript";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const clean = readFileSync(new URL("../feel/fixture/stability-precision-clean.html", import.meta.url), "utf8");
@@ -331,6 +331,9 @@ test("resting off-pixel counts only a visible edge off the grid: a border, ring,
     assert.deepEqual(await edges({ style: "border:1px solid transparent" }), [], "a transparent border draws nothing");
     assert.deepEqual(await edges({ style: "background:#ccc" }), [], "a fill's edge is not a hairline");
     assert.deepEqual(await edges({ style: "box-shadow:0 8px 16px #0006" }), [], "a blurred shadow is not a hairline");
+    const screenReaderOnly = "width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap";
+    assert.deepEqual(await edges({ style: screenReaderOnly, text: "<span>Hello</span>" }), [], "text inside a screen-reader-only clip is not seen");
+    assert.ok((await edges({ style: "", text: "<span>Hello</span>" })).some((m) => m.startsWith("text-baseline")), "the same text, shown, is");
     assert.ok((await edges({ style: "border:1px solid #000" })).includes("top-border-off-physical-pixel"));
     assert.ok((await edges({ style: "box-shadow:0 0 0 1px #000" })).includes("top-ring-off-physical-pixel"));
     assert.ok((await edges({ style: "outline:2px solid #00f" })).includes("top-outline-off-physical-pixel"));
@@ -670,6 +673,81 @@ test("focus ring drops: a ring that vanishes while focus stays is a drop, unless
     } finally {
       await browser.close();
     }
+  }
+});
+
+test("scroll affordance: an Ouro element that scrolls with no scrollbar taking room and no drawn affordance is a finding, in Chromium and WebKit", async () => {
+  // Playwright's headless Chromium hides scrollbars unless asked not to; the last case below is the sweep's default launch.
+  for (const [engine, options, hiddenBars] of [[chromium, { ignoreDefaultArgs: ["--hide-scrollbars"] }, false], [webkit, {}, false], [chromium, {}, true]]) {
+    const browser = await engine.launch(options);
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      // A styled ::-webkit-scrollbar takes room in both engines, so the classic case does not depend on the host's overlay setting.
+      const surface = (scroller, beside = "", inside = "") => `<style>body { margin:0 } .classic::-webkit-scrollbar { width:8px; height:8px } .classic::-webkit-scrollbar-thumb { background:#888 }</style>
+        <div data-ouro="list" style="position:relative; margin:40px; width:200px"><div id="target" style="height:60px; ${scroller}">${inside}<div style="width:120px; height:240px">Rows</div></div>${beside}</div>`;
+      const thumb = (attributes, style = "") => `<span ${attributes} style="position:absolute; top:4px; right:2px; width:3px; height:20px; background:#888; ${style}"></span>`;
+      for (const [label, html, expected] of [
+        ["no scrollbar at all", surface("overflow-y:auto; scrollbar-width:none"), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a scrollbar the page hides as overlay scrollbars hide at rest", surface("overflow-y:scroll; scrollbar-width:none"), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["sideways", surface("overflow-x:auto; overflow-y:hidden; scrollbar-width:none", "", '<div style="width:600px; height:1px"></div>'), { measurement: "x-scroll-without-affordance", valuePx: 400 }],
+        ["a classic scrollbar that takes room", `${surface("overflow-y:auto").replace('id="target"', 'id="target" class="classic"')}`, hiddenBars ? { measurement: "y-scroll-without-affordance", valuePx: 180 } : undefined],
+        ["an Ouro thumb beside it", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance")), undefined],
+        ["an Ouro thumb inside it", surface("overflow-y:auto; scrollbar-width:none", "", thumb("data-ouro-scroll-affordance")), undefined],
+        ["Composer's thumb", surface("overflow-y:auto; scrollbar-width:none", thumb('data-slot="composer-scroll-thumb"')), undefined],
+        ["a hidden thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance hidden")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a transparent thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance", "opacity:0")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["an unmarked thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+      ]) {
+        await page.setContent(html);
+        await page.addScriptTag({ content: feelProbeScript(root) });
+        const result = await page.evaluate(async () => {
+          const watch = window.ouroFeel.layoutStability();
+          await watch.ready();
+          for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+          return watch.stop();
+        });
+        const name = `${engine.name()}${hiddenBars ? " with scrollbars hidden" : ""} ${label}`;
+        assert.equal(result.unmeasured?.scrollAffordanceMissing, undefined, name);
+        assert.equal(result.measures.scrollAffordanceMissing, expected ? 1 : 0, name);
+        if (expected) {
+          const [detail] = result.details.filter((d) => d.measure === "scrollAffordanceMissing");
+          assert.match(detail.element, /div#target:0$/, name);
+          assert.equal(detail.measurement, expected.measurement, name);
+          assert.equal(detail.valuePx, expected.valuePx, name);
+        }
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("scroll affordance: content clipped without scrolling, a scroller outside Ouro's components, or one that only overflows mid-animation is unmeasured", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    for (const [label, html, script] of [
+      ["clipped, not scrolled", `<div data-ouro="card"><div style="height:60px; overflow:hidden"><div style="height:240px"></div></div></div>`, ""],
+      ["outside any Ouro component", `<div style="height:60px; overflow:auto; scrollbar-width:none"><div style="height:240px"></div></div>`, ""],
+      ["overflowing only while it grows", `<div data-ouro="list"><div id="grow" style="height:60px; overflow:auto; scrollbar-width:none"><div style="height:30px"></div></div></div>`,
+        'document.querySelector("#grow > div").animate([{ height: "30px" }, { height: "240px" }, { height: "30px" }], { duration: 2000 });'],
+    ]) {
+      await page.setContent(html);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async (script) => {
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        new Function(script)();
+        for (let i = 0; i < 6; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      }, script);
+      assert.equal(result.measures.scrollAffordanceMissing, undefined, label);
+      assert.match(result.unmeasured.scrollAffordanceMissing, /scrolls/, label);
+    }
+    await page.close();
+  } finally {
+    await browser.close();
   }
 });
 
