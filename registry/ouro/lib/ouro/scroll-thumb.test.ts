@@ -73,6 +73,9 @@ describe("drawScrollThumbs", () => {
     const hidden = element.scrollHeight - element.clientHeight;
     const travel = 96 - y.getBoundingClientRect().height;
     const base = parseFloat(y.style.top);
+    // In the scroll event itself, after the thumbs' own listener, the thumb has already moved.
+    const inScroll: string[] = [];
+    element.addEventListener("scroll", () => inScroll.push(y.style.translate));
     for (const at of [hidden / 3, hidden]) {
       const reads = watchLayoutReads();
       element.scrollTop = at;
@@ -90,6 +93,8 @@ describe("drawScrollThumbs", () => {
       expect(reads.names().filter((name) => name !== "scrollTop")).toEqual([]);
     }
     expect(y.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 2, 0);
+    expect(inScroll.length).toBeGreaterThan(0);
+    for (const seen of inScroll) expect(seen).toMatch(/^0px [\d.]+px$/);
   });
 
   it("keeps its track clear of the rounded corners of the nearest box around the scroller that has them", async () => {
@@ -175,7 +180,8 @@ describe("drawScrollThumbs", () => {
     const spacer = document.createElement("div");
     spacer.style.height = "80px";
     const element = document.createElement("div");
-    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    // A border of its own: the thumb sits inside it, 2px from the scroller's padding edge.
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto; border: 3px solid";
     element.innerHTML = "<div style='height: 400px'></div>";
     const after = document.createElement("div");
     after.style.height = "200px";
@@ -186,8 +192,8 @@ describe("drawScrollThumbs", () => {
     stops.push(drawScrollThumbs(element));
     await frame();
     const y = outer.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
-    expect(box(y).top).toBeCloseTo(box(element).top + 2, 0);
-    expect(box(y).right).toBeCloseTo(box(element).right - 2, 0);
+    expect(box(y).top).toBeCloseTo(box(element).top + 3 + 2, 0);
+    expect(box(y).right).toBeCloseTo(box(element).right - 3 - 2, 0);
     // With no positioned ancestor, the thumb is placed against the page, scrolled or not.
     const page = document.createElement("div");
     const free = document.createElement("div");
