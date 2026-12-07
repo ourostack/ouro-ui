@@ -723,10 +723,12 @@ describe("MessageList", () => {
     const items = history(20, 10);
     // The writer joins an element's scroll listeners ahead of the first one the list adds, as an app's ref callback would.
     const add = HTMLElement.prototype.addEventListener;
-    const seen = new WeakSet<Element>();
+    const seen = new WeakMap<Element, number>();
+    const target = Number(import.meta.env.VITE_PROBE_N ?? 1);
     HTMLElement.prototype.addEventListener = function (this: HTMLElement, ...args: Parameters<typeof add>) {
-      if (args[0] === "scroll" && !seen.has(this)) {
-        seen.add(this);
+      if (args[0] === "scroll" && (seen.get(this) ?? 0) < target) {
+        seen.set(this, (seen.get(this) ?? 0) + 1);
+        if (seen.get(this) !== target) return add.apply(this, args);
         let writes = 0;
         add.call(this, "scroll", () => void (this.style.translate = `0 ${++writes % 7}px`));
       }

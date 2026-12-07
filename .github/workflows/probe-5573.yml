@@ -28,17 +28,21 @@ jobs:
       - name: With the fix
         continue-on-error: true
         run: |
-          pass=0; fail=0
-          for n in 1 2 3 4 5 6 7 8; do
-            if CI=true pnpm exec vitest run --project ouro-webkit --retry=0 registry/ouro/components/ouro/message/message-list.test.tsx -t "scroll listener registered before|nested scroller" > /tmp/w.txt 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); tail -30 /tmp/w.txt; fi
+          for pos in 1 2 3 4 5; do
+            pass=0; fail=0
+            for n in 1 2 3; do
+              if VITE_PROBE_N=$pos CI=true pnpm exec vitest run --project ouro-webkit --retry=0 registry/ouro/components/ouro/message/message-list.test.tsx -t "scroll listener registered before" > /tmp/w.txt 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); fi
+            done
+            echo "WITH FIX (webkit) writer before scroll listener $pos: pass $pass, fail $fail" | tee -a "$GITHUB_STEP_SUMMARY"
           done
-          echo "WITH FIX (webkit): pass $pass, fail $fail" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Without the fix
         continue-on-error: true
         run: |
           git checkout origin/main -- registry/ouro/components/ouro/message/message-list.tsx
-          pass=0; fail=0
-          for n in 1 2 3 4 5 6 7 8; do
-            if CI=true pnpm exec vitest run --project ouro-webkit --retry=0 registry/ouro/components/ouro/message/message-list.test.tsx -t "scroll listener registered before|nested scroller" > /tmp/w.txt 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); tail -30 /tmp/w.txt; fi
+          for pos in 1 2 3 4 5; do
+            pass=0; fail=0
+            for n in 1 2 3; do
+              if VITE_PROBE_N=$pos CI=true pnpm exec vitest run --project ouro-webkit --retry=0 registry/ouro/components/ouro/message/message-list.test.tsx -t "scroll listener registered before" > /tmp/w.txt 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); fi
+            done
+            echo "WITHOUT FIX (webkit) writer before scroll listener $pos: pass $pass, fail $fail" | tee -a "$GITHUB_STEP_SUMMARY"
           done
-          echo "WITHOUT FIX (webkit): pass $pass, fail $fail" | tee -a "$GITHUB_STEP_SUMMARY"
