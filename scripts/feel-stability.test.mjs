@@ -68,8 +68,10 @@ test("layout stability shards the selected stories and rejects malformed shard s
     assert.notEqual(invalid.status, 0);
     assert.match(invalid.output, /--shard takes/);
     const run = await sweep(["--all", "--fixtures", "--engine", "chromium", "--shard", "2/2", "--out", out], work);
-    assert.equal(run.status, 0, run.output);
+    // RingCut, the cut focus ring's fixture, falls in this shard, and an ungated sweep fails on its findings.
+    assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
+    assert.deepEqual(report.errors, []);
     assert.equal(report.selected, 4);
     assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut"]);
   } finally {
