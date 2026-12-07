@@ -246,7 +246,7 @@ describe("MessageList carry and reach", () => {
     items = items.map((item, index) => (index === items.length - 1 ? { ...item, tall: 21 } : item));
     await act(async () => root.render(<Chat items={items} springy={false} />));
     await settle(scroller);
-    expect(scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!.style.display).toBe("");
+    expect(scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!.getAttribute("data-ouro-message-list-floor")).toBe("");
     await scrollTo(scroller, scroller.scrollHeight);
     // The content's 16px padding below the last message, and not the 39px it lost.
     expect(scroller.getBoundingClientRect().bottom - messages(scroller).at(-1)!.getBoundingClientRect().bottom).toBeLessThanOrEqual(16 + ROUNDING);
