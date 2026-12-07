@@ -585,7 +585,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
         )}
       </span>
       {item.description && (
-        <span className="ms-2 min-w-0 shrink-[6] truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
+        <span className="ms-2 min-w-0 shrink-[20] truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
       )}
     </>
   );

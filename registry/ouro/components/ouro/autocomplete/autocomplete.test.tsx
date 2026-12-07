@@ -999,6 +999,8 @@ describe("Autocomplete text helpers", () => {
   it("finds the nearest trigger before the caret, with its query", () => {
     expect(findMatch("hi @av", 6, triggers)).toEqual({ trigger: 0, start: 3, query: "av" });
     expect(findMatch("@", 1, triggers)).toEqual({ trigger: 0, start: 0, query: "" });
+    // A query pattern tests the text once there is some, so the trigger alone still opens its list.
+    expect(findMatch("@", 1, [{ char: "@", queryPattern: /^\p{L}/u }])).toEqual({ trigger: 0, start: 0, query: "" });
     expect(findMatch("(@x", 3, triggers)).toEqual({ trigger: 0, start: 1, query: "x" });
     expect(findMatch("“@x", 3, triggers)).toEqual({ trigger: 0, start: 1, query: "x" });
     expect(findMatch("a :tad", 6, triggers)).toEqual({ trigger: 1, start: 2, query: "tad" });
