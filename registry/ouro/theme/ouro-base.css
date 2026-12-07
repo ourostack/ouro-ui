@@ -568,13 +568,17 @@
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
     mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
   }
-  /* Before script has measured the row (data-measured), its own scroll timeline draws the same masks past the same
-     1px; a row that fits has no timeline and no mask. A browser without scroll timelines drops the auto duration,
-     and the whole declaration with it: shadcn's format cannot carry an @supports in a utility. */
+  /* Before script has measured the row (data-measured), its own scroll timeline sets the colours of each end, the left
+     and the right, at the row's very ends rather than 1px in. Until it does, as in a row that fits, which has no
+     timeline, or in a browser without scroll timelines, where the animation runs for no time and has no fill, the
+     colours are unset and the mask is none: an @supports would do the same, but shadcn's format cannot carry one in a
+     utility. */
   &:not([data-measured]) {
-    animation: ouro-fade-scroll auto both;
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. Prefixed, which every
+       engine reads: the build copies an unprefixed value with var() into three prefixed ones. */
+    -webkit-mask-image: linear-gradient(90deg, var(--ouro-fade-l), #000 3rem calc(100% - 3rem), var(--ouro-fade-r));
+    animation: ouro-fade-scroll;
     animation-timeline: scroll(self inline);
-    animation-range: 1px calc(100% - 1px);
   }
   &:dir(rtl) {
     animation-direction: reverse;
@@ -582,16 +586,16 @@
 }
 @keyframes ouro-fade-scroll {
   from {
-    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
-    mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+    --ouro-fade-l: #000;
+    --ouro-fade-r: #0000;
   }
   0.01%, 99.99% {
-    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
-    mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+    --ouro-fade-l: #0000;
+    --ouro-fade-r: #0000;
   }
   to {
-    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
-    mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+    --ouro-fade-l: #0000;
+    --ouro-fade-r: #000;
   }
 }
 

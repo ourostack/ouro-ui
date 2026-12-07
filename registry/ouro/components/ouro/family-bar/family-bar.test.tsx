@@ -70,7 +70,8 @@ function clearOfEdge(row: HTMLElement, link: HTMLElement): boolean {
 
 /** The row's edges its mask fades out, "left", "right", both or neither, read from the computed gradient. */
 function fadedEdges(row: HTMLElement): string {
-  const mask = getComputedStyle(row).maskImage;
+  const style = getComputedStyle(row);
+  const mask = style.maskImage === "none" ? style.webkitMaskImage || "none" : style.maskImage;
   if (mask === "none") return "none";
   const [to, ...stops] = mask.slice(mask.indexOf("(") + 1, -1).split(/,(?![^(]*\))/).map((part) => part.trim());
   const clear = (stop: string) => /rgba\(0, 0, 0, 0\)|transparent/.test(stop);
@@ -284,7 +285,8 @@ describe("FamilyBar", () => {
       return;
     }
     const [start, end] = dir === "rtl" ? ["right", "left"] : ["left", "right"];
-    for (const offset of [0, 1, 2, Math.round(max / 2), max - 2, max - 1, max]) {
+    // The script allows 1px at each end for rounding; the scroll timeline needs none, so they agree from 2px in.
+    for (const offset of [0, 2, Math.round(max / 2), max - 2, max]) {
       for (const each of [row, scripted.row]) each.scrollLeft = (dir === "rtl" ? -1 : 1) * offset;
       const expected = [offset > 1 && start, max - offset > 1 && end].filter(Boolean).sort().join(" and ") || "none";
       await expect.poll(() => fadedEdges(scripted.row), { message: `scripted at ${offset}` }).toBe(expected);
@@ -295,7 +297,7 @@ describe("FamilyBar", () => {
     host.innerHTML = renderToString(<FamilyBar links={sites.slice(0, 1)} />);
     const fits = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
     expect(fits.scrollWidth).toBeLessThanOrEqual(fits.clientWidth);
-    expect(getComputedStyle(fits).maskImage).toBe("none");
+    expect(fadedEdges(fits)).toBe("none");
   });
 
   it("brings each link the keyboard focuses clear of the row's edge, outline and all", async () => {
