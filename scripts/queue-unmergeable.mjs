@@ -15,9 +15,15 @@ import { fileURLToPath } from "node:url";
 /** The issue each action is logged on. */
 export const LOG_ISSUE = 2469;
 
-/** The first queue entry whose state is UNMERGEABLE, or undefined. `entries` come in queue order. */
-export function pickUnmergeable(entries) {
-  return entries.find((entry) => entry.state === "UNMERGEABLE");
+/**
+ * How many entries at the front of the queue have a merge group building (the ruleset's max_entries_to_build, 3 or
+ * more here, so the window errs toward leaving an entry alone). Removing one of them cancels every group built on it.
+ */
+export const BUILD_WINDOW = 3;
+
+/** The first queue entry behind the building window whose state is UNMERGEABLE, or undefined. `entries` come in queue order. */
+export function pickUnmergeable(entries, window = BUILD_WINDOW) {
+  return entries.find((entry) => entry.state === "UNMERGEABLE" && entry.position > window);
 }
 
 /** What a `git merge-tree --write-tree` exit code means: 0 merges cleanly, 1 has conflicts, anything else is unknown. */
@@ -134,9 +140,10 @@ function waitMergeable(id, attempts = 12) {
 
 export function run(repo) {
   const seen = pickUnmergeable(readQueue(repo));
-  if (!seen) return console.log("No UNMERGEABLE entry in the queue.");
+  if (!seen) return console.log("No UNMERGEABLE entry behind the building window.");
   execFileSync("sleep", [process.env.QUEUE_UNMERGEABLE_SETTLE_SECONDS ?? "180"]);
-  const entry = settledUnmergeable(seen, readQueue(repo).find((node) => node.pullRequest.id === seen.pullRequest.id));
+  const second = readQueue(repo).find((node) => node.pullRequest.id === seen.pullRequest.id);
+  const entry = second && second.position > BUILD_WINDOW ? settledUnmergeable(seen, second) : undefined;
   if (!entry) return console.log(`#${seen.pullRequest.number} was UNMERGEABLE only briefly: left in the queue.`);
   const { number, id, author } = entry.pullRequest;
   gh(["api", "graphql", "-f", `query=mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}`, "-F", `id=${id}`]);
