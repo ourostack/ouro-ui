@@ -222,8 +222,8 @@ describe("gestures prove they can fail", () => {
     }
   });
 
-  it("reads a flick's speed up to the lift, as useDrag does: a 60ms pause between the last move and the lift slows the finger a component saw, and the settle it owes", async () => {
-    // The runner pauses 60ms after the flick's last move, before the lift: in the check's own first read after it.
+  it("reads a flick's speed up to the lift, as useDrag does: an 80ms pause between the last move and the lift slows the finger a component saw, and the settle it owes", async () => {
+    // The runner pauses 80ms after the flick's last move, before the lift: in the check's own first read after it.
     const getAnimations = document.getAnimations;
     let down = 0;
     let was = 0;
@@ -240,7 +240,7 @@ describe("gestures prove they can fail", () => {
     document.getAnimations = () => {
       if (armed) {
         armed = false;
-        const until = performance.now() + 60;
+        const until = performance.now() + 80;
         while (performance.now() < until);
       }
       return getAnimations.call(document);

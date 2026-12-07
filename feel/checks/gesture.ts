@@ -432,7 +432,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
         // A finger lifts and lands in separate tasks: what the page does on the lift runs before the next press.
         await Promise.resolve();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
-        // Caught cleanly, it settles on from where it is: a flick that comes next catches it again where it shows.
+        // Caught cleanly, it settles on from where it is.
         else return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: false };
       }
     }
@@ -553,6 +553,9 @@ async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[], carrier
         if (!stroke.settled) await rest(stroke.carrier);
         continue;
       }
+      // The flick lets go from its own travel out of rest, however slow the runner's finger: from further out, a spring that kept
+      // a slow finger's speed turns back at once, and a settle that stood still for a frame could not be told from it.
+      if (!stroke.settled) await rest(stroke.carrier);
       const flick = await flickOnce(surface, axis, sign, inputs[0]!, { carrier: stroke.carrier, home: stroke.home });
       if (flick) findings.push(flick);
     }
