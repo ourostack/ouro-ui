@@ -45,8 +45,7 @@ jobs:
         run: |
           mkdir -p probe-out
           for n in 1 2 3; do
-            timeout -k 10 600 pnpm exec vitest run --project ouro-chromium --project ouro-touch registry/ouro/probe-hammer > "probe-out/run-$n.log" 2>&1
-            code=$?
+            timeout -k 10 600 pnpm exec vitest run --project ouro-chromium --project ouro-touch registry/ouro/probe-hammer > "probe-out/run-$n.log" 2>&1 && code=0 || code=$?
             hung=$(grep -c "did not answer in 2 s" "probe-out/run-$n.log" || true)
             tests=$(grep -c "switches forced colours" "probe-out/run-$n.log" || true)
             echo "round ${{ matrix.round }} run $n: exit $code, hung page lines $hung, test lines $tests" | tee -a probe-out/verdict.txt >> "$GITHUB_STEP_SUMMARY"

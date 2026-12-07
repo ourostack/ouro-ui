@@ -7,8 +7,8 @@ import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const sites = [
-  { label: "Docs", href: "/docs" },
-  { label: "Guides", href: "/guides" },
+  { id: "docs", label: "Docs", href: "/docs" },
+  { id: "guides", label: "Guides", href: "/guides" },
 ];
 
 export function hammer(name: string, withSheet: boolean) {
@@ -30,7 +30,7 @@ export function hammer(name: string, withSheet: boolean) {
           </>,
         ),
       );
-      for (let n = 0; n < 400; n += 1) {
+      for (let n = 0; n < 1500; n += 1) {
         await commands.emulateMedia({ forcedColors: "active" });
         expect(getComputedStyle(document.querySelector("nav a")!).textDecorationLine).toBeTypeOf("string");
         await commands.emulateMedia({ forcedColors: "none" });
