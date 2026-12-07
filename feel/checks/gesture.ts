@@ -470,17 +470,19 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const furthest = Math.max(...moved);
   const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
   const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
-  // The speed a component reads at the lift, from where the finger was over the last 100ms: a slow runner's frames between the
-  // moves slow the finger it saw, and the settle it owes.
-  const last = path.at(-1)!;
-  const first = path.find((point) => last.t - point.t <= 100)!;
-  const speed = last.t > first.t ? (last.at - first.at) / (last.t - first.t) : 0;
   if (carrier === null) {
     press.up();
     await rest(surface);
     return null;
   }
   const earlier = new Set(document.getAnimations());
+  // The speed a component reads at the lift (useDrag's): from where the finger was over the last 100ms up to the lift itself, so
+  // a slow runner's frames between the moves, and its time between the last move and the lift, slow the finger it saw and the
+  // settle it owes. A finger that rested 100ms reads 0.
+  const liftAt = performance.now();
+  const last = path.at(-1)!;
+  const first = path.find((point) => liftAt - point.t <= 100);
+  const speed = first && liftAt > first.t ? (last.at - first.at) / (liftAt - first.t) : 0;
   const clock = holdClock();
   let back: number;
   try {
