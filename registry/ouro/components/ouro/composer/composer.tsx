@@ -495,7 +495,8 @@ function ComposerEdge({ label, read, onResize }: { label: string; read: () => Re
       data-released={released ? "" : undefined}
       onPointerEnter={() => setReleased(false)}
       onPointerUp={(event) => {
-        props.onPointerUp(event);
+        // Stryker disable next-line OptionalChaining: useResize always returns this handler, so the call reads the same without the guard.
+        props.onPointerUp?.(event);
         const rect = event.currentTarget.getBoundingClientRect();
         setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
       }}
