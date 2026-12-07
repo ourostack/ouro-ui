@@ -240,7 +240,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   }
   if (inspectedText) unknown("clippedTextLines", "text range boxes are not glyph ink; clipping candidates and a clean result require visual verification");
 
-  const separators = [...document.querySelectorAll('[role="separator"]')].filter(onScreen);
+  const separators = [...document.querySelectorAll('[role="separator"]')].filter((element) => onScreen(element));
   count("invisibleSeparators");
   let unknownPaint = false;
   separators.forEach((element, index) => {
@@ -302,7 +302,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   separatorSnapshots.set(result, currentSeparators);
 
   const primary = [...document.querySelectorAll("[data-ouro-feel-primary]")];
-  for (const [index, element] of primary.filter(onScreen).entries()) {
+  for (const [index, element] of primary.filter((element) => onScreen(element)).entries()) {
     if (!primaryIds.has(element)) primaryIds.set(element, nextPrimaryId++);
     const id = primaryIds.get(element)!;
     primaryElements.set(id, new WeakRef(element));
