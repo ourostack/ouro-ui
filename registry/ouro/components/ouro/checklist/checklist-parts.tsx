@@ -292,7 +292,7 @@ export function ChecklistRow({
   );
 }
 
-/** Under a key, the parts inside change at once: their transitions read these durations, so zero makes them instant. A pointer brings the motion back. */
+/** Under a key, the parts inside change at once: their transitions read these durations, which a key sets to 0s. A pointer brings the motion back. */
 function quietForKeys(element: HTMLElement, keys: boolean): void {
   element.toggleAttribute("data-ouro-keyboard", keys);
   for (const name of ["--ouro-duration-fast", "--ouro-duration-draw"]) {

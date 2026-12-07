@@ -386,7 +386,7 @@ export function RadioGroup(props: RadioGroupProps): JSX.Element {
   );
 }
 
-/** Under a key, the dot changes at once: its transition reads `--ouro-duration-fast`, so zero makes it instant. A pointer brings the motion back. */
+/** Under a key, the dot changes at once: its transition reads `--ouro-duration-fast`, which a key sets to 0s. A pointer brings the motion back. */
 function quietForKeys(element: HTMLElement, keys: boolean): void {
   element.toggleAttribute("data-ouro-keyboard", keys);
   if (keys) element.style.setProperty("--ouro-duration-fast", "0s");
