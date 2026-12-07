@@ -482,9 +482,9 @@ test("squircle-paint fails by name, and quickly, in a tab that never runs an ani
     const found: string[][] = [];
     for (const frames of [true, false]) {
       const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
-      await tab.addInitScript(`if (!${frames}) window.requestAnimationFrame = () => 0;`);
       await bindCapture(tab);
       await tab.setContent(readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8"));
+      if (!frames) await tab.evaluate(() => { window.requestAnimationFrame = () => 0; });
       const started = Date.now();
       if (frames) found.push((await tab.evaluate(findSquirclePaint)).map((issue) => issue.element));
       else {

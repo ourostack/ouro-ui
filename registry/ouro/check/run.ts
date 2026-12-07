@@ -1780,7 +1780,7 @@ const NOT_DOWNLOADED = /Executable doesn't exist/;
 async function launch(chromium: BrowserType, executablePath: string | undefined, install: (() => Promise<void>) | undefined): Promise<Browser> {
   // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
   const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
-  const options = { headless: true, args: keepAwake, ...(executablePath ? { executablePath } : {}) };
+  const options = { headless: true, ...(chromium.name() === "chromium" ? { args: keepAwake } : {}), ...(executablePath ? { executablePath } : {}) };
   try {
     return await chromium.launch(options);
   } catch (problem) {
