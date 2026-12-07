@@ -1116,12 +1116,12 @@ describe("TimeGrid", () => {
       return { text: text.getBoundingClientRect(), title: text.firstElementChild as HTMLElement, time: text.querySelector<HTMLElement>("[data-slot='time-grid-event-time']")!.getBoundingClientRect() };
     };
     const long = parts("Architecture retrospective");
-    // A title two words long in a day too narrow for them on one line: both lines, whole, and the time beside the event
-    // rather than cut under it.
+    // A title two words long in a day too narrow for them on one line: both lines, whole, and the time left out below
+    // the box where it ends, rather than cut through its edge.
     expect(long.title.getBoundingClientRect().height).toBeGreaterThan(20);
     expect(long.title.scrollHeight).toBeLessThanOrEqual(long.title.clientHeight);
     expect(long.title.getBoundingClientRect().bottom).toBeLessThanOrEqual(long.text.bottom + 1);
-    expect(long.time.left).toBeGreaterThanOrEqual(long.text.right);
+    expect(long.time.top).toBeGreaterThanOrEqual(long.text.bottom);
     for (const title of ["Sync", "Check-in"]) {
       const short = parts(title);
       expect(short.time.left).toBeLessThan(short.text.right);
@@ -1640,17 +1640,17 @@ describe("TimeGrid", () => {
 
   it("takes a piece shorter than a line up so its text is centred on it, and leaves a tall one's text at its top", async () => {
     await render({ view: "day", events: [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...forum, start: at(12, "11:00"), end: at(12, "13:00") }] });
-    const lift = (title: string) => parseFloat(getComputedStyle(titled(title).querySelector<HTMLElement>("span.flex-wrap")!).marginTop);
+    const lift = (title: string) => parseFloat(getComputedStyle(titled(title).querySelector<HTMLElement>("span.flex-none")!).marginTop);
     expect(lift("Standup")).toBeLessThan(0);
     expect(lift(forum.title)).toBe(0);
-    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-wrap > span.flex-wrap")!.getBoundingClientRect().height;
+    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-none > span.flex-wrap")!.getBoundingClientRect().height;
     expect(line("Standup")).toBeLessThanOrEqual(titled("Standup").getBoundingClientRect().height);
     expect(line(forum.title)).toBe(16);
   });
 
   it("sets a one-line piece that fits its line at the full line, and only a shorter one smaller", async () => {
     await render({ view: "day", events: [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...focus, start: at(12, "11:00"), end: at(12, "11:30") }] });
-    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-wrap > span.flex-wrap")!.getBoundingClientRect().height;
+    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-none > span.flex-wrap")!.getBoundingClientRect().height;
     expect(line("Standup")).toBe(10);
     expect(line("Focus time")).toBe(16);
   });
