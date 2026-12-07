@@ -209,7 +209,7 @@ function measurePin(ctx, surface, pin, latest, published = null) {
       if (!entry) throw new Error(`${file} has no source ${pin.source}`);
       const date = ctx.api(`repos/${entry.repository}/commits/${entry.commit}`).commit.committer.date;
       const releases = ctx.releases(target.repo);
-      return { ...base, source, tag: `commit ${short(entry.commit)}`, behind: releasesAfter(releases, date), late: lateAfter(ctx, releases, date), note: `Vendored copy of ${entry.repository} at ${short(entry.commit)}, committed ${date.slice(0, 10)}.` };
+      return { ...base, source, tag: `copy of ${date.slice(0, 10)}`, behind: releasesAfter(releases, date), late: lateAfter(ctx, releases, date), note: `Vendored copy of ${entry.repository}, committed ${date.slice(0, 10)}.` };
     }
     const tag = pin.from === "published" ? published.pins?.[pin.label] : pin.from === "json" ? JSON.parse(raw)[pin.key] : (new RegExp(pin.regex).exec(raw) ?? [])[1];
     if (!tag) throw new Error(`no version found in ${file}`);

@@ -256,10 +256,10 @@ test("the results table lists every run, the median, the agent and each arm's pi
   assert.ok(lines.includes("| Pinned | shadcn/ui | Ouro HX |"), table);
   assert.ok(lines.includes("| shadcn CLI | 4.21.1 | 4.21.1 |"), table);
   assert.ok(lines.includes("| Ouro HX release | none | v0.6.0 |"), table);
-  assert.ok(lines.includes("| llms.txt (sha256) | abcdef012345 | abcdef012345 |"), table);
+  assert.ok(lines.includes("| llms.txt version | A | A |"), table);
   assert.ok(lines.includes("| react | 19.3.0 | 19.3.0 |"), table);
   assert.ok(lines.includes("| Type errors before the agent ran | 1 | 0 |"), table);
-  assert.match(table, /Scored by harness commit 0123456789ab, axe-core 4\.12\.0, Chromium 150\.0\.1, formula 4 /);
+  assert.match(table, /Scored by axe-core 4\.12\.0, Chromium 150\.0\.1, formula 4 /);
 
   // With three runs of every screen for every arm, the means appear.
   for (const arm of arms) for (const screen of screens) for (const run of [1, 2, 3]) write(arm, screen, run, 60 + run * 10);

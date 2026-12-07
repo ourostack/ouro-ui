@@ -4,17 +4,22 @@ import { BuildChip } from "@/registry/ouro/components/ouro/build-chip/build-chip
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
-const builds = [
-  { id: "official", label: "Official 1.4.0" },
-  { id: "w1", label: "feature/build-chip · a1b2c3d", dirty: true },
-  { id: "w2", label: "fix/skew · 9e8d7c6" },
-];
+// Stamped when a story draws, not when this file loads, so the picker says "built 12 min. ago" however long the page has been open.
+const stamped = () => {
+  const now = Date.now();
+  return [
+    { id: "official", label: "Official 1.4.0" },
+    { id: "w1", label: "feature/build-chip", builtAt: now - 12 * 60_000, info: "feature/build-chip at the commit that added the chip", dirty: true },
+    { id: "w2", label: "fix/skew", builtAt: now - 3 * 3_600_000 },
+  ];
+};
 
 const meta = {
   title: "Feedback/BuildChip",
   component: BuildChip,
   parameters: { layout: "padded" },
-  args: { builds, current: "w1" },
+  args: { builds: stamped(), current: "w1" },
+  render: (args) => <BuildChip {...args} builds={stamped()} />,
 } satisfies Meta<typeof BuildChip>;
 export default meta;
 
@@ -38,6 +43,7 @@ export const Skew: Story = {
 export const InContext: Story = { render: () => <InContextDemo /> };
 
 function InContextDemo() {
+  const [builds] = useState(stamped);
   const [current, setCurrent] = useState("w1");
   return (
     <div style={{ display: "grid", gap: 8, color: "var(--foreground)", justifyItems: "start" }}>

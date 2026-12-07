@@ -29,8 +29,8 @@ export function GatefoldFlip(): JSX.Element {
       <SegmentedControl
         label="Gatefold build"
         items={[
-          { value: "before", label: `Build 19 · ${gatefold.before.commit}` },
-          { value: "after", label: `The fix · ${gatefold.after.commit}` },
+          { value: "before", label: `Build ${gatefold.build}` },
+          { value: "after", label: "The fix" },
         ]}
         value={side}
         onValueChange={(value) => setSide(value as Side)}
@@ -68,7 +68,7 @@ export function GatefoldFlip(): JSX.Element {
                   { fileLine: "site/src/apple/evidence/gatefold-bd9356e-pass.txt", pattern: "w12-gatefold-ipad, iOS 27\\.2" },
                 ],
               })}{" "}
-              <span className="apple-loop-source">Gatefold at {report.commit}; the book behind the panel is blurred.</span>
+              <span className="apple-loop-source">Gatefold {side === "before" ? `build ${gatefold.build}` : "with the fix"}; the book behind the panel is blurred.</span>
             </span>
           </figcaption>
         </figure>

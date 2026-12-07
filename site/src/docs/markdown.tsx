@@ -101,7 +101,7 @@ export function sourceLabel(source: string): string {
   return `The source file ${source.replace(/[#@].*$/, "").split("/").pop()}`;
 }
 
-/** A check as words, for a reader; the raw `verify:` form stays in the link's title for machines. */
+/** A check as words, for a reader; the raw `verify:` form stays in `data-ouro-check` for machines, never a tooltip a person reads. */
 export function checkLabel(check: string): string {
   const call = /^(\w+)\(([\s\S]*)\)$/.exec(check);
   if (!call) return check;
@@ -121,7 +121,7 @@ function sourceBody(text: string): ReactNode[] {
   sources.forEach((source, index) => {
     if (index > 0) out.push("; ");
     out.push(
-      <a key={`source-${index}`} data-test-harness="" href={sourceHref(source)} title={source} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a source names its test or file as written" className="font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]">
+      <a key={`source-${index}`} data-test-harness="" href={sourceHref(source)} data-ouro-source={source} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a source names its test or file as written" className="font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]">
         {sourceLabel(source)}
       </a>,
     );
@@ -134,7 +134,7 @@ function sourceBody(text: string): ReactNode[] {
         <ul className="mt-1 space-y-1">
           {checks.map((check, index) => (
             <li key={index}>
-              <span title={`verify:${check}`} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a check names its test, file or pattern as written" className="[overflow-wrap:anywhere]">{checkLabel(check)}</span>
+              <span data-ouro-check={`verify:${check}`} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a check names its test, file or pattern as written" className="[overflow-wrap:anywhere]">{checkLabel(check)}</span>
             </li>
           ))}
         </ul>

@@ -163,5 +163,9 @@
   {
     "rule": "panel-clip",
     "summary": "In a panel a press opens, words cut off by the box around them that hides its overflow; an ellipsis, a line clamp and a folded box pass."
+  },
+  {
+    "rule": "machine-id",
+    "summary": "A GUID, a hex id (a commit hash, a record id) or a base64-like token shown to a person, with no exemption for monospace or a label; show a name, a title, a time or plain words."
   }
 ]
