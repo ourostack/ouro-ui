@@ -507,8 +507,8 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   const zero = (v: string) => v === "0px";
   const at = (offset: string, far: boolean) => {
     const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [offset] : [])];
-    // The stroke's far edges land on whole device pixels, where the engine puts the host's own border, so a fractional box has no seam.
-    if (far) return `calc(${snap ? "round(100%, 1px)" : "100%"} - ${terms.join(" - ") || "0px"})`;
+    // The stroke's far edges land on whole device pixels (--sq-snap is one device pixel), where the engine puts the host's own border, so a fractional box has no seam.
+    if (far) return `calc(${snap ? "round(100%, var(--sq-snap, 1px))" : "100%"} - ${terms.join(" - ") || "0px"})`;
     return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
