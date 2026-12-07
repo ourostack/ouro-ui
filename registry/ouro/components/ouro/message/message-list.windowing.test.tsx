@@ -2504,8 +2504,11 @@ describe("MessageList windowing", () => {
       await landInATask(() => flushSync(() => root.render(list(-200, 400))), () => {});
       await act(async () => {});
       // Isolate the child-list observers from the scroll and resize notifications the chunk also triggers.
-      const stopScroll = (event: Event) => event.stopImmediatePropagation();
-      scroller.addEventListener("scroll", stopScroll, true);
+      // Stopped on the way down, at the window: the list hears its scroller's scroll in the capture phase, ahead of any listener added on the scroller after it.
+      const stopScroll = (event: Event) => {
+        if (event.target === scroller) event.stopPropagation();
+      };
+      window.addEventListener("scroll", stopScroll, true);
       holdResize = true;
       const tasks: Array<() => void> = [];
       const timeout = globalThis.setTimeout.bind(globalThis);
@@ -2544,7 +2547,7 @@ describe("MessageList windowing", () => {
         handles.forEach((handle) => clearTimeout(handle));
         holdResize = false;
         holdObservers = false;
-        scroller.removeEventListener("scroll", stopScroll, true);
+        window.removeEventListener("scroll", stopScroll, true);
         frames.release();
       }
     } finally {
