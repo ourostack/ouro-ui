@@ -643,11 +643,33 @@ describe("EmojiPicker content", () => {
   it("rests its category bar at --ouro-emoji-bar-rest and shows it in full with focus inside", async () => {
     await open({ frequent, categories });
     const bar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
-    expect(getComputedStyle(bar).opacity).toBe("1");
+    const opacity = () => getComputedStyle(bar).opacity;
+    expect(opacity()).toBe("1");
     bar.style.setProperty("--ouro-emoji-bar-rest", "0.5");
-    expect(getComputedStyle(bar).opacity).toBe("0.5");
-    categoryButtons()[0]!.focus();
-    expect(getComputedStyle(bar).opacity).toBe("1");
+    expect(opacity()).toBe("0.5");
+    await act(async () => categoryButtons()[0]!.focus());
+    expect(opacity()).toBe("1");
+    // Focus moving between its buttons keeps it in full; focus leaving it rests it again.
+    await act(async () => categoryButtons()[1]!.focus());
+    expect(opacity()).toBe("1");
+    await act(async () => categoryButtons()[1]!.blur());
+    expect(opacity()).toBe("0.5");
+  });
+
+  it("shows its resting category bar in full under a mouse, and not for a finger", async () => {
+    await open({ frequent, categories });
+    const bar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
+    bar.style.setProperty("--ouro-emoji-bar-rest", "0.5");
+    const opacity = () => getComputedStyle(bar).opacity;
+    const pointer = (type: "pointerover" | "pointerout", pointerType: string) =>
+      act(async () => void bar.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, relatedTarget: document.body })));
+    await pointer("pointerover", "touch");
+    expect(opacity()).toBe("0.5");
+    await pointer("pointerout", "touch");
+    await pointer("pointerover", "mouse");
+    expect(opacity()).toBe("1");
+    await pointer("pointerout", "mouse");
+    expect(opacity()).toBe("0.5");
   });
 
   it("chooses a quick reaction with a press", async () => {
