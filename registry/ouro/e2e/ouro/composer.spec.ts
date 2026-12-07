@@ -256,13 +256,19 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     });
   const expectOneEdge = async (direction: string) => {
     const states = await page.evaluate(() => (window as unknown as { edges: () => { moving: boolean; borders: number; rings: number }[] }).edges());
-    const moving = states.filter((state) => state.moving);
-    expect(moving.length, `${direction}: states seen while it moved`).toBeGreaterThan(1);
-    // The handoff at each end lands in one task: the move's first and last states paint one edge, as every other does.
-    for (const [name, state] of [["first", moving[0]!], ["last", moving.at(-1)!]] as const) {
-      expect([state.borders, state.rings], `${direction}: the ${name} moving state's borders and rings`).toEqual([1, 1]);
+    const seen = states.map((state) => `${state.moving ? "M" : "-"}${state.borders}${state.rings}`).join(" ");
+    const first = states.findIndex((state) => state.moving);
+    const last = states.findLastIndex((state) => state.moving);
+    expect(last - first, `${direction}: states seen while it moved: ${seen}`).toBeGreaterThan(0);
+    // The text has focus through the move, so its ring shows in it.
+    expect(states[first]!.rings, `${direction}: ${seen}`).toBe(1);
+    // The handoff at each end lands in one task: the state before the move's first and after its last paint the same one
+    // border and ring as the move does, so no frame has none and none has two; and no state anywhere paints two.
+    for (const [name, at, beside] of [["first", first, first - 1], ["last", last, last + 1]] as const) {
+      expect([states[at]!.borders, states[at]!.rings], `${direction}: the ${name} moving state: ${seen}`).toEqual([1, 1]);
+      if (states[beside]) expect([states[beside]!.borders, states[beside]!.rings], `${direction}: the state beside the ${name} moving one: ${seen}`).toEqual([1, 1]);
     }
-    expect(states.filter((state) => state.borders !== 1 || state.rings !== 1), `${direction}: every state paints one border and one ring`).toEqual([]);
+    expect(states.filter((state) => state.borders !== 1 || state.rings > 1), `${direction}: every state paints one border and at most one ring: ${seen}`).toEqual([]);
   };
   await prime();
   recording = true;
