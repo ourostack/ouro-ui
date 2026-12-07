@@ -55,3 +55,25 @@ export const InContext: Story = {
     </Surface>
   ),
 };
+
+/** `fill` stretches the title button across the row, so a trailing time lines up in every row and the chevron sits at the end. */
+export const Fill: Story = {
+  render: () => (
+    <Surface>
+      {["Short", "A much longer title that takes more of the row"].map((t) => (
+        <Collapsible
+          key={t}
+          fill
+          title={
+            <span style={{ display: "flex", flex: 1, minWidth: 0, justifyContent: "space-between", gap: 8 }}>
+              <Text as="span" truncate>{t}</Text>
+              <Text as="span" tone="muted" size="sm">10:22 PM</Text>
+            </span>
+          }
+        >
+          <Text>Details.</Text>
+        </Collapsible>
+      ))}
+    </Surface>
+  ),
+};

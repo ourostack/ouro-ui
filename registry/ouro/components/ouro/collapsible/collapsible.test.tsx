@@ -103,6 +103,22 @@ describe("Collapsible", () => {
     expect(panel.getBoundingClientRect().height).toBe(0);
   });
 
+  it("stretches the title button across the row with `fill`, so every row's trailing edge lines up", async () => {
+    const row = (name: string, fill: boolean) => (
+      <Collapsible fill={fill} title={<span style={{ display: "flex", flex: 1, justifyContent: "space-between" }}><span>{name}</span><span data-end="">time</span></span>}>
+        <p>Body</p>
+      </Collapsible>
+    );
+    const { host } = await render(<>{row("a", true)}{row("a much longer name", true)}</>);
+    const ends = [...host.querySelectorAll("[data-end]")].map((e) => Math.round(e.getBoundingClientRect().right));
+    expect(ends[0]).toBe(ends[1]);
+    const buttons = host.querySelectorAll("button");
+    expect(buttons[0]!.getBoundingClientRect().width).toBeGreaterThan(host.getBoundingClientRect().width - 60);
+    const plain = await render(<>{row("a", false)}{row("a much longer name", false)}</>);
+    const widths = [...plain.host.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().width));
+    expect(widths[0]).not.toBe(widths[1]);
+  });
+
   it("opens and closes on press, and calls onOpenChange", async () => {
     const onOpenChange = vi.fn();
     const { trigger } = await render(

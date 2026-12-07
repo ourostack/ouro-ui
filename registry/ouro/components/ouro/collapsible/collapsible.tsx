@@ -21,6 +21,8 @@ export interface CollapsibleProps {
   onOpenChange?: ((open: boolean) => void) | undefined;
   /** Keeps it from opening or closing. */
   disabled?: boolean | undefined;
+  /** Stretches the title button across the row, so a title that fills it (`flex-1`) keeps a trailing time or count at the same edge in every row, and the chevron at the end. Off: the button is as wide as its title. */
+  fill?: boolean | undefined;
   /** Layout only: margins, width, grid placement (`mt-4`). Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLDivElement> | undefined;
@@ -64,6 +66,7 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
     defaultOpen,
     onOpenChange,
     disabled,
+    fill,
     className,
     ref,
     // Guard props (hint types), dropped here so they never reach the DOM.
@@ -100,7 +103,7 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
     onOpenChange?.(next);
   };
   return (
-    <div ref={ref} data-ouro="collapsible" className={cn(rootClass, className)}>
+    <div ref={ref} data-ouro="collapsible" className={cn(rootClass, fill && "justify-items-stretch", className)}>
       <button
         type="button"
         disabled={disabled}
@@ -112,7 +115,7 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
         data-panel-open={expanded ? "" : undefined}
         data-ouro-control="collapsible"
         data-ouro-part="trigger"
-        className={triggerClass}
+        className={cn(triggerClass, fill && "w-full")}
         onClick={() => change(!expanded)}
       >
         {title}
