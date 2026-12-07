@@ -3849,7 +3849,7 @@ jobs:
     needs: [install-prep, install-shard, install-checks]
     if: ${{ always() && github.event_name == 'merge_group' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
