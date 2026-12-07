@@ -1042,6 +1042,7 @@ async function measureParts(root: Element, items: Measured[], verdicts: Map<Meas
     if (!next) return;
     const { item, index } = next;
     const seen = tried.get(item)!;
+    ((globalThis as any).__shots ??= []).push(`PART idx=${index} of=${textBoxes(item.element).length} el=${item.element.tagName}.${String(item.element.className).slice(0, 40)} held=${viewportHeld()}`);
     seen.add(index);
     scrollLineToCentre(item.element, () => textBoxes(item.element)[index]!);
     // The scroll lands within two frames, and only then is the line checked.
