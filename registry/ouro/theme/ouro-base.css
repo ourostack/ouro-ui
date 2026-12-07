@@ -568,30 +568,31 @@
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
     mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
   }
-}
-/* With no script to set data-before and data-more, the row's own scroll timeline fades the same edges past the same
-   1px. A row that fits has no timeline, so the colours stay unset and it draws no mask. Outside the utility, which
-   shadcn's format cannot carry an @supports in. */
-@supports (animation-timeline: scroll()) {
-  .ouro-fade-scroll:not([data-before], [data-more]) {
-    --ouro-fade-to: to right;
-    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
-    mask-image: linear-gradient(var(--ouro-fade-to), var(--ouro-fade-s), #000 3rem, #000 calc(100% - 3rem), var(--ouro-fade-e));
-    animation: ouro-fade-s linear both, ouro-fade-e linear both;
+  /* Before script has measured the row (data-measured), its own scroll timeline draws the same masks past the same
+     1px; a row that fits has no timeline and no mask. A browser without scroll timelines drops the auto duration,
+     and the whole declaration with it: shadcn's format cannot carry an @supports in a utility. */
+  &:not([data-measured]) {
+    animation: ouro-fade-scroll auto both;
     animation-timeline: scroll(self inline);
-    animation-range: 1px 3px, calc(100% - 2px) 100%;
+    animation-range: 1px calc(100% - 1px);
   }
-  .ouro-fade-scroll:dir(rtl) {
-    --ouro-fade-to: to left;
+  &:dir(rtl) {
+    animation-direction: reverse;
   }
 }
-@keyframes ouro-fade-s {
-  from { --ouro-fade-s: #000; }
-  to { --ouro-fade-s: transparent; }
-}
-@keyframes ouro-fade-e {
-  from { --ouro-fade-e: transparent; }
-  to { --ouro-fade-e: #000; }
+@keyframes ouro-fade-scroll {
+  from {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+  }
+  0.01%, 99.99% {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
+    mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  }
+  to {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
+    mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+  }
 }
 
 @utility ouro-theme-picker-spacing {

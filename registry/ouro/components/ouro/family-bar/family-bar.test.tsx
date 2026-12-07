@@ -275,6 +275,9 @@ describe("FamilyBar", () => {
     const max = row.scrollWidth - row.clientWidth;
     expect(max).toBeGreaterThan(4);
     expect(max).toBe(scripted.row.scrollWidth - scripted.row.clientWidth);
+    // Once script has measured the row, its attributes draw the fade, and nothing runs that waits on the page settling.
+    expect(scripted.row.hasAttribute("data-measured")).toBe(true);
+    expect(scripted.row.getAnimations()).toHaveLength(0);
     // Without scroll timelines the row draws no fade until script runs, never one over an edge that hides nothing.
     if (!CSS.supports("animation-timeline", "scroll()")) {
       expect(fadedEdges(row)).toBe("none");

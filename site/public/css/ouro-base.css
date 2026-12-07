@@ -316,21 +316,15 @@
   initial-value: 0;
 }
 
-@keyframes ouro-fade-s {
+@keyframes ouro-fade-scroll {
   from {
-    --ouro-fade-s: #000;
+    mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+  }
+  0.01%, 99.99% {
+    mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
   }
   to {
-    --ouro-fade-s: transparent;
-  }
-}
-
-@keyframes ouro-fade-e {
-  from {
-    --ouro-fade-e: transparent;
-  }
-  to {
-    --ouro-fade-e: #000;
+    mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
   }
 }
 
