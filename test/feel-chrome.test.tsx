@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { TextField } from "../registry/ouro/components/ouro/text-field/text-field";
 import { tokenPx } from "../feel/probe/chrome/common";
@@ -7,8 +7,141 @@ import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
 import { chromeChecks, measureChrome } from "../feel/probe/chrome/index.ts";
 import { trimTakesEffect } from "../feel/probe/chrome/text-off-center.ts";
 import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-grouping.ts";
+import { chromeFindings } from "../feel/probe/probe.ts";
 import { act } from "../registry/ouro/lib/ouro/testing/act";
-import { cleanupStories, renderStory, selectedStories, settle } from "./stories";
+import { sliced } from "./slice.ts";
+import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
+
+const waitOptions = { timeout: 10_000, interval: 20 };
+
+function readingPanes(scope: ParentNode, pagePanes: ReadonlySet<HTMLElement> = new Set()): HTMLElement[] {
+  const elements = [...(scope instanceof HTMLElement ? [scope] : []), ...scope.querySelectorAll<HTMLElement>("*")];
+  if (scope instanceof HTMLElement) {
+    for (let parent = scope.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (!pagePanes.has(parent)) elements.push(parent);
+    }
+  }
+  return elements.filter((element) =>
+    /^(auto|scroll|overlay)$/.test(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight,
+  );
+}
+
+// A scroll starts no stories' own animations, so only its own frame has to land; the full settle() ran three times per pane.
+async function scrollSettled(): Promise<void> {
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  // A scroll can start finite transitions (a sticky header's colours); the check reads their final colours, so they end now
+  // instead of in real time, as an opened popup's do.
+  for (const animation of document.getAnimations()) {
+    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+  }
+  await vi.waitFor(() => {
+    const running = document.getAnimations().some((animation) =>
+      Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
+    );
+    if (running) throw new Error("an animation is still running after the scroll");
+  }, waitOptions);
+}
+
+async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number) => void, pagePanes?: ReadonlySet<HTMLElement>): Promise<void> {
+  const panes = readingPanes(scope, pagePanes);
+  const positions = panes.map((pane) => pane.scrollTop);
+  try {
+    for (const fraction of panes.length > 0 ? [0, 0.5, 1] : [0]) {
+      for (const pane of panes) pane.scrollTop = fraction * (pane.scrollHeight - pane.clientHeight);
+      if (panes.length > 0) await scrollSettled();
+      capture(fraction);
+    }
+  } finally {
+    panes.forEach((pane, index) => { pane.scrollTop = positions[index]!; });
+  }
+}
+
+async function closeReadingOverlay(popup: HTMLElement): Promise<void> {
+  await userEvent.keyboard("{Escape}");
+  // Closed is the state the library exposes (no data-open on the popup), not unmounting: a Select keeps its portal mounted.
+  await vi.waitFor(() => {
+    if (openPopup() || popup.hasAttribute("data-open")) throw new Error("the overlay has not finished closing");
+  }, waitOptions);
+  finishPortalTransitions(popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup);
+  await vi.waitFor(() => {
+    const exiting = popup.isConnected && popup.getAnimations({ subtree: true }).some((animation) =>
+      Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
+    );
+    if (exiting) throw new Error("the overlay is still animating out");
+  }, waitOptions);
+}
+
+async function finishOverlayTransitions(popup: HTMLElement): Promise<void> {
+  const portal = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
+  await vi.waitFor(() => {
+    if (portal.matches("[data-starting-style]") || portal.querySelector("[data-starting-style]")) {
+      throw new Error("the overlay still has its starting style");
+    }
+  }, waitOptions);
+  // getAnimations() flushes style, so the transitions the cleared starting style began exist now: finishing them here takes
+  // no frames, which a large painted popup (Lightbox's images) stretched to 0.1-0.9 s each on a CI runner.
+  // This check reads settled geometry, not animation frames. Finish only the popup's CSS transitions;
+  // A popup with reading panes still waits for other animations before the snapshot.
+  finishPortalTransitions(portal);
+}
+
+function finishPortalTransitions(portal: HTMLElement): void {
+  for (const animation of portal.getAnimations({ subtree: true })) {
+    if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+  }
+}
+
+async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
+  await opener.open();
+  await vi.waitFor(() => {
+    if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
+  }, waitOptions);
+  const popup = openPopup()!;
+  await finishOverlayTransitions(popup);
+  const portal = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
+  // The chrome is read at the popup's final geometry, so its finite animations end now instead of in real time; what an
+  // animation's end adds (a reading pane) lands within two frames.
+  finishPortalTransitions(portal);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  return popup;
+}
+
+// Snapshot the same reading-pane geometry as stop(), including sibling and portal chrome.
+describe.each([390, 1280])("Ouro Feel reading panes at %i px", (width) => {
+  afterEach(cleanupStories);
+
+  it.each(sliced(selectedStories, "feel: chrome"))("$id keeps chrome within budget and clear of readable content", async ({ id, Story, parameters }) => {
+    await page.viewport(width, 800);
+    const host = await renderStory(Story);
+    await settle();
+    const findings: string[] = [];
+    const pagePanes = new Set(readingPanes(document));
+    async function check(state: string, scope: ParentNode): Promise<void> {
+      await sweepReadingChrome(scope, (fraction) => {
+        for (const finding of chromeFindings(scope === document ? undefined : readingPanes(scope, pagePanes))) findings.push(`${state} scroll=${fraction}: ${JSON.stringify(finding)}`);
+      }, pagePanes);
+    }
+    await check("closed", document);
+    // A trigger a component repeats, one per row or event (its own part, not a control the app passed), opens the same overlay,
+    // with the same chrome, as the first of its kind, as the gesture and origin sweeps take it.
+    const kinds = new Set<string>();
+    const openers = overlayOpeners(id, host, parameters).filter(({ trigger }) => {
+      const part = trigger?.hasAttribute("data-ouro") === false && trigger.getAttribute("data-ouro-part");
+      if (!part) return true;
+      const kind = `${trigger!.closest("[data-ouro]")?.getAttribute("data-ouro")}|${trigger!.getAttribute("aria-haspopup")}|${trigger!.getAttribute("data-ouro-control")}|${part}`;
+      if (kinds.has(kind)) return false;
+      kinds.add(kind);
+      return true;
+    });
+    for (const [index, opener] of openers.entries()) {
+      const popup = await openReadingOverlay(opener);
+      await check(`open ${opener.name}`, popup);
+      // The final popup is unmounted by cleanupStories; only another opener needs it closed first.
+      if (index < openers.length - 1) await closeReadingOverlay(popup);
+    }
+    expect(findings.join("\n")).toBe("");
+  });
+});
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
@@ -34,6 +167,177 @@ afterEach(async () => {
 });
 
 describe("chrome check fixtures", () => {
+  it("opens and closes the same Select twice after its portal is retained", async () => {
+    const host = await renderStory(story("Select/Groups"));
+    await settle();
+    const opener = overlayOpeners("Select/Groups", host)[0]!;
+    let portal: HTMLElement | null = null;
+    for (let index = 0; index < 2; index++) {
+      const popup = await openReadingOverlay(opener);
+      portal = popup.closest<HTMLElement>('[data-ouro="select-portal"]');
+      expect(portal).not.toBeNull();
+      await closeReadingOverlay(popup);
+      expect(openPopup()).toBeNull();
+      expect(opener.trigger?.getAttribute("aria-expanded")).toBe("false");
+      expect(popup.querySelector("[data-open]")).toBeNull();
+    }
+    expect(portal!.isConnected).toBe(true);
+  });
+
+  it("reads a scroll's own colour transitions at their final colours instead of waiting them out", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div id="pane" style="height:60px;overflow-y:auto"><div id="bar" style="position:sticky;top:0;height:10px;background:rgb(255,0,0);transition:background-color 60s linear"></div><div style="height:400px"></div></div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const pane = host.querySelector<HTMLElement>("#pane")!;
+    const bar = host.querySelector<HTMLElement>("#bar")!;
+    pane.addEventListener("scroll", () => { bar.style.backgroundColor = pane.scrollTop > 0 ? "rgb(0,0,255)" : "rgb(255,0,0)"; });
+    const seen: string[] = [];
+    const started = performance.now();
+    await sweepReadingChrome(host, () => seen.push(getComputedStyle(bar).backgroundColor));
+    expect(seen).toEqual(["rgb(255, 0, 0)", "rgb(0, 0, 255)", "rgb(0, 0, 255)"]);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("finishes the popup's transitions at their final geometry without changing the page's", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div data-ouro="fixture-portal"><div role="dialog" style="width:100px;height:40px;transform:translateX(0px);transition:transform 60s linear"></div></div>
+      <div id="outside" style="width:100px;height:40px;transform:translateX(0px);transition:transform 60s linear"></div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const popup = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    const outside = host.querySelector<HTMLElement>("#outside")!;
+    const original = popup.getBoundingClientRect().left;
+    void popup.offsetWidth;
+    popup.style.transform = "translateX(80px)";
+    outside.style.transform = "translateX(80px)";
+    await finishOverlayTransitions(popup);
+    expect(popup.getBoundingClientRect().left).toBeCloseTo(original + 80, 1);
+    expect(popup.getAnimations().filter((animation) => animation.playState === "running")).toHaveLength(0);
+    expect(outside.getAnimations().some((animation) => animation.playState === "running")).toBe(true);
+    outside.getAnimations().forEach((animation) => animation.cancel());
+  });
+
+  it("waits for a popup animation that adds a reading pane", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const opener: Opener = {
+      name: "animated popup",
+      open: async () => {
+        host.innerHTML = '<div role="menu" data-open></div>';
+        const popup = host.firstElementChild as HTMLElement;
+        const animation = popup.animate([{ opacity: 0 }, { opacity: 1 }], 300);
+        animation.onfinish = () => {
+          popup.innerHTML = '<div style="height:100px;overflow:auto"><div style="height:300px"></div></div>';
+        };
+      },
+    };
+    const popup = await openReadingOverlay(opener);
+    expect(readingPanes(popup)).toHaveLength(1);
+  });
+
+  it("gives the Reorderable story one menu opener per row, each a menu the story test checks", async () => {
+    await page.viewport(390, 800);
+    const host = await renderStory(story("Reorderable/ScrollsInPlace"));
+    await settle();
+    const openers = overlayOpeners("Reorderable/ScrollsInPlace", host);
+    expect(openers).toHaveLength(10);
+    const popup = await openReadingOverlay(openers[0]!);
+    expect(popup.matches('[role="menu"][data-open]')).toBe(true);
+  });
+
+  it("sweeps the page and only the open popup's panes at every position, restoring their scroll", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div id="page-pane" style="height:100px;overflow:auto"><div style="height:300px"></div></div>
+      <div id="popup" role="dialog" style="height:100px;overflow:auto"><div style="height:300px"></div></div>
+      <div id="empty-popup" role="menu"></div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const pagePane = host.querySelector<HTMLElement>("#page-pane")!;
+    const popup = host.querySelector<HTMLElement>("#popup")!;
+    const empty = host.querySelector<HTMLElement>("#empty-popup")!;
+    pagePane.scrollTop = 30;
+    popup.scrollTop = 40;
+    const positions: number[][] = [];
+    await sweepReadingChrome(host, (fraction) => positions.push([fraction, pagePane.scrollTop, popup.scrollTop]));
+    expect(positions).toEqual([[0, 0, 0], [0.5, 100, 100], [1, 200, 200]]);
+    expect([pagePane.scrollTop, popup.scrollTop]).toEqual([30, 40]);
+    positions.length = 0;
+    await sweepReadingChrome(popup, (fraction) => positions.push([fraction, pagePane.scrollTop, popup.scrollTop]));
+    expect(positions).toEqual([[0, 30, 0], [0.5, 30, 100], [1, 30, 200]]);
+    expect([pagePane.scrollTop, popup.scrollTop]).toEqual([30, 40]);
+    positions.length = 0;
+    await sweepReadingChrome(empty, (fraction) => positions.push([fraction, pagePane.scrollTop, popup.scrollTop]));
+    expect(positions).toEqual([[0, 30, 40]]);
+  });
+
+  it("matches the reading snapshot in a full probe report with sibling chrome", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div style="position:relative">
+      <div id="reading-pane" style="width:300px;height:200px;overflow:auto"><p style="height:400px;margin:0">Readable text</p></div>
+      <div style="position:absolute;top:0;width:180px;height:20px;background:white">Toolbar</div>
+      </div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const snapshot = chromeFindings();
+    expect(snapshot.some((finding) => finding.measure === "chromeOcclusion")).toBe(true);
+    const feel = window.ouroFeel!;
+    feel.watch({ case: "snapshot", scroller: host.querySelector("#reading-pane")!, rows: "p" });
+    const report = feel.stop(true);
+    expect(report.chrome).toEqual(snapshot);
+    expect(report.measures.chromeOcclusion).toBe(snapshot.filter((finding) => finding.measure === "chromeOcclusion").length);
+    expect(report.evidence).toBeDefined();
+    expect(report.measures.agentPresence).toBeTypeOf("number");
+  });
+
+  it("measures only selected popup panes while retaining chrome outside them", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div style="position:relative">
+      <div id="page-pane" style="width:300px;height:200px;overflow:auto"><p style="height:400px;margin:0">Page</p></div>
+      <div style="position:absolute;top:0;width:180px;height:20px;background:white">Page toolbar</div>
+      </div>
+      <div style="position:relative">
+      <div id="popup-pane" role="dialog" style="width:300px;height:200px;overflow:auto"><p style="height:400px;margin:0">Popup</p></div>
+      <div style="position:absolute;top:0;width:180px;height:20px;background:white">Popup toolbar</div>
+      </div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const popup = host.querySelector<HTMLElement>("#popup-pane")!;
+    const all = chromeFindings();
+    const scoped = chromeFindings([popup]);
+    expect(scoped.length).toBeGreaterThan(0);
+    expect(all.length).toBeGreaterThan(scoped.length);
+    expect(all).toEqual(expect.arrayContaining(scoped));
+    expect(chromeFindings([])).toEqual([]);
+  });
+
+  it("finds popup wrapper panes and panes added after the sweep starts", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div id="wrapper" style="height:100px;overflow:auto"><div id="popup" role="dialog">
+      <div id="initial" style="height:100px;overflow:auto"><div style="height:300px"></div></div>
+      <div style="height:300px"></div></div></div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const wrapper = host.querySelector<HTMLElement>("#wrapper")!;
+    const popup = host.querySelector<HTMLElement>("#popup")!;
+    const initial = host.querySelector<HTMLElement>("#initial")!;
+    const observed: HTMLElement[][] = [];
+    await sweepReadingChrome(popup, () => {
+      observed.push(readingPanes(popup));
+      if (observed.length === 1) {
+        const added = document.createElement("div");
+        added.style.cssText = "height:100px;overflow:auto";
+        added.innerHTML = '<div style="height:300px"></div>';
+        popup.append(added);
+      }
+    });
+    expect(observed[0]).toEqual(expect.arrayContaining([wrapper, initial]));
+    expect(observed[0]).toHaveLength(2);
+    expect(observed[1]).toHaveLength(3);
+    expect(readingPanes(popup, new Set([wrapper]))).not.toContain(wrapper);
+  });
+
   it.each([
     ["paneEdgeMismatch", "pane-edge-high"],
     ["paneEdgeMismatch", "pane-corner-square"],
@@ -174,7 +478,7 @@ describe("chrome check fixtures", () => {
 });
 
 describe("chrome checks on Ouro stories", () => {
-  it.each(selectedStories)("$id has no chrome craft findings", async (entry) => {
+  it.each(sliced(selectedStories, "feel: chrome craft findings"))("$id has no chrome craft findings", async (entry) => {
     await renderStory(entry.Story);
     await settle();
     const report = measureChrome();

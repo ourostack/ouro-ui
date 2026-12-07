@@ -181,6 +181,87 @@ export function spanningMutants(text, path, range, parts) {
   return spanning.length === 0 ? null : spanning.filter((node) => node.counts).length;
 }
 
+/** Whether source position `a` comes strictly before `b`. */
+const comparePositions = (a, b) => a.line - b.line || a.column - b.column;
+
+/**
+ * The connected components of `nodes`' locations under containment: two locations are in the same
+ * component when one wholly contains the other. Two distinct AST node ranges are always either
+ * disjoint or nested one inside the other — never partially overlapping — so a standard sweep that
+ * merges a location into the running component whenever it starts before the component's reach
+ * (sorted by start, ties broken by the larger range first so an ancestor opens its component before
+ * its descendants) correctly separates independent ancestor/descendant chains (from different
+ * `splitRange` cut points) while keeping one chain whole.
+ *
+ * Grouping at this level, not a single node's, matters because excluding one node from a unit
+ * (`OURO_MUTATION_EXCLUDED_NODES`) also excludes everything nested inside it: Stryker's ignorer
+ * (`IgnorerBookkeeper` in `@stryker-mutator/instrumenter`) marks a node ignored on enter and clears
+ * it only on that same node's leave, so an excluded ancestor silently ignores its whole subtree too.
+ * Splitting an ancestor from its own descendant across two units would make the shard that owns the
+ * descendant run nothing for it, once the other shard's ancestor exclusion took effect — confirmed
+ * by instrumenting a fixture with the real `@stryker-mutator/instrumenter` and ouro's own ignorer
+ * (`scripts/mutation.test.mjs`): without this fix, 56 of a 12-level nested-if's 62 mutants ran in no
+ * unit at all.
+ */
+function nodeComponents(nodes) {
+  const sorted = [...nodes].sort(
+    (a, b) => comparePositions(a.location.start, b.location.start) || comparePositions(b.location.end, a.location.end),
+  );
+  const components = [];
+  let current = null;
+  for (const node of sorted) {
+    if (current && comparePositions(node.location.start, current.reach) < 0) {
+      current.nodes.push(node);
+      if (comparePositions(node.location.end, current.reach) > 0) current.reach = node.location.end;
+    } else {
+      current = { nodes: [node], reach: node.location.end };
+      components.push(current);
+    }
+  }
+  return components.map((component) => component.nodes);
+}
+
+/**
+ * Locations grouped into units of about `most` mutants each, in encounter order (`nodeUnits`,
+ * `spanningNodeUnits`), never splitting one ancestor/descendant chain (`nodeComponents`) across two
+ * units: a chain's own mutants may push one unit past `most` when no cut inside it is safe.
+ */
+function chunkNodes(nodes, most) {
+  const parts = [];
+  let part = [];
+  let mutants = 0;
+  for (const component of nodeComponents(nodes)) {
+    const componentMutants = component.reduce((sum, node) => sum + node.mutants, 0);
+    part.push(...component);
+    mutants += componentMutants;
+    if (mutants >= most) {
+      parts.push({ nodes: part.map(({ location }) => location), mutants });
+      part = [];
+      mutants = 0;
+    }
+  }
+  if (part.length > 0) parts.push({ nodes: part.map(({ location }) => location), mutants });
+  return parts;
+}
+
+/**
+ * A range's spanning mutants (`spanningMutants`), as individual node locations chunked into units
+ * of about `most` each, so one node too large for any part (a long function body a heavy file's
+ * cuts land inside, message-list.tsx's hold()) still spreads its own mutants across more than one
+ * unit instead of collecting them all into a single, uncapped spanning unit.
+ */
+export function spanningNodeUnits(text, path, range, parts, most) {
+  const grouped = new Map();
+  for (const node of nodesIn(text, path, range)) {
+    if (!node.counts || withinOne(node, parts)) continue;
+    const location = { start: { line: node.start, column: node.startColumn }, end: { line: node.end, column: node.endColumn } };
+    const key = JSON.stringify(location);
+    if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
+    grouped.get(key).mutants += 1;
+  }
+  return chunkNodes([...grouped.values()], most);
+}
+
 /** A slow test's partition with the smallest largest unit, including the spanning unit. */
 function splitSlowRange(text, path, range) {
   let best;
@@ -233,7 +314,15 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
       }
       for (const part of parts) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants: estimateMutants(text, path, [part]), ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
-      if (spanning !== null) units[`${path}:${range[0]}-${range[1]}`] = { path, range, parts, mutants: spanning, ...tests };
+      if (spanning !== null && heavy && spanning > HANG_UNIT_MUTANTS) {
+        const nodeParts = spanningNodeUnits(text, path, range, parts, HANG_UNIT_MUTANTS);
+        for (const [index, nodePart] of nodeParts.entries()) {
+          const id = `${path}:${range[0]}-${range[1]}@${index}`;
+          units[id] = { path, range, parts, nodes: nodePart.nodes, nodeParts, mutants: nodePart.mutants, ...tests };
+        }
+      } else if (spanning !== null) {
+        units[`${path}:${range[0]}-${range[1]}`] = { path, range, parts, mutants: spanning, ...tests };
+      }
     }
   }
   return units;
@@ -249,21 +338,7 @@ export function nodeUnits(text, path, range, most = 1) {
     if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
     grouped.get(key).mutants += 1;
   }
-  const nodes = [...grouped.values()];
-  const parts = [];
-  let part = [];
-  let mutants = 0;
-  for (const node of nodes) {
-    part.push(node);
-    mutants += node.mutants;
-    if (mutants >= most) {
-      parts.push({ nodes: part.map(({ location }) => location), mutants });
-      part = [];
-      mutants = 0;
-    }
-  }
-  if (part.length > 0) parts.push({ nodes: part.map(({ location }) => location), mutants });
-  return parts;
+  return chunkNodes([...grouped.values()], most);
 }
 
 /** The changed lines of some units, by file, as `changedLines` gives them. */
