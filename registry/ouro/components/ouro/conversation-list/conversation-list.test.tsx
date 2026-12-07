@@ -583,6 +583,8 @@ describe("ConversationList", () => {
     expect(where.textContent?.trim()).toBe("Launch team");
     // The dot is drawn, so a screen reader's pause between the title and the where is the spacer's one space.
     expect(where.querySelector("[data-slot='conversation-list-where-space']")!.textContent).toBe(" ");
+    // And drawn, so it still shows between the title and the where.
+    expect(getComputedStyle(where.querySelector("[data-slot='conversation-list-where-space']")!.parentElement!, "::before").content).toMatch(/^"·"/);
     expect(Math.round(where.getBoundingClientRect().top)).toBeLessThan(Math.round(title.getBoundingClientRect().bottom));
     expect(where.getBoundingClientRect().left).toBeGreaterThanOrEqual(title.getBoundingClientRect().right);
     expect(getComputedStyle(where).color).not.toBe(getComputedStyle(title).color);
