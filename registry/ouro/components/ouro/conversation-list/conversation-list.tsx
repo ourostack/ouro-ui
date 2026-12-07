@@ -588,8 +588,8 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                 // One line tall: the where wraps past the empty first item when it does not fit, and the wrapped line is clipped.
                 <span data-ouro-conversation-where="" className={cn("flex h-lh min-w-0 max-w-max flex-[1_1_0%] flex-wrap overflow-hidden text-sm pointer-fine:text-xs", quiet)}>
                   <span className="h-lh w-0" />
-                  {/* The dot is drawn, not text, so the row's visible text is its name's: axe's label-content-name-mismatch reads a text dot as a label the name lacks. */}
-                  <span className="whitespace-nowrap before:me-[0.3em] before:content-['·'_/_'']">
+                  {/* The dot is a drawn circle, not a glyph, so the row's visible text is its name's: axe's label-content-name-mismatch reads a text dot as a label the name lacks. */}
+                  <span className="whitespace-nowrap before:me-[0.3em] before:inline-block before:size-0.5 before:rounded-full before:bg-current before:align-middle before:content-['']">
                     <span data-slot="conversation-list-where-space" className="sr-only">{" "}</span>
                     {item.where}
                   </span>
