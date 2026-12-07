@@ -2736,6 +2736,11 @@ describe("TimeGrid", () => {
     grid.parentElement!.style.paddingTop = "";
   });
 
+  it("keeps the browser from moving the scroll when the header above the hours changes height, so the row it rests on stays under the header", async () => {
+    const { grid } = await render({ now: at(12, "10:41"), events: [] });
+    expect(getComputedStyle(grid.querySelector<HTMLElement>("[data-scroll-viewport]")!).overflowAnchor).toBe("none");
+  });
+
   it("stacks a day's number over its weekday name before the name is cut, in a seven-day grid 580px wide", async () => {
     const { grid } = await render({ view: "week" }, (inner) => <div style={{ width: "580px" }}>{inner}</div>);
     const heads = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-head] > [data-ouro-time-grid-marked], [data-ouro-time-grid-head] > .group\\/day")];
