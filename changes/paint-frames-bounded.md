@@ -1,2 +1,2 @@
-- Fixed: Ouro check's painted-corner scan fails by name after half a second without an animation frame, so an unpainted tab is reported as unscanned instead of holding the page until its deadline.
+- Fixed: Ouro check's painted-corner scan fails by name after five seconds without an animation frame, so an unpainted tab is reported as unscanned instead of holding the page until its deadline.
 - Fixed: Ouro check's Chromium keeps hidden pages' animation frames and timers running while several pages are checked at once.

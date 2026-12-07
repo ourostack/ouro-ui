@@ -18,14 +18,14 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   // A tab the browser never paints (hidden, occluded) never runs animation frames, so a bare wait for one never ends; the
   // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("squircle-paint: no frame painted in 500 ms")), 500);
     let left = count;
+    let timer = setTimeout(() => reject(new Error("squircle-paint: no frame painted in 5 s")), 5000);
     const step = () => {
-      if (--left > 0) requestAnimationFrame(step);
-      else {
-        clearTimeout(timer);
-        resolve();
-      }
+      clearTimeout(timer);
+      if (--left > 0) {
+        timer = setTimeout(() => reject(new Error("squircle-paint: no frame painted in 5 s")), 5000);
+        requestAnimationFrame(step);
+      } else resolve();
     };
     requestAnimationFrame(step);
   });
