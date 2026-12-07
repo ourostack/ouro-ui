@@ -331,6 +331,8 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
+/** How long one try of a press waits for its opener before it checks the opener is still on the page. */
+const PRESS_TRY = 1000;
 /**
  * Clicks this element and no other. Clicking the element itself has vitest name it by a selector it makes up, which can match
  * a hidden copy too (a menu button named "Menu" and the Navbar's sheet, built hidden ahead of the press and named "Menu" by
@@ -374,7 +376,19 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const style = getComputedStyle(element);
       position = { x: target.x - Number.parseFloat(style.borderLeftWidth), y: target.y - Number.parseFloat(style.borderTopWidth) };
     }
-    await userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    // The press is a round trip to Playwright. A re-render that replaces the node meanwhile (the sheet's code arriving swaps a
+    // phone Combobox's input) leaves the click's id on no element, and one press would wait out its whole timeout (#5579):
+    // press in short tries instead, and name the opener as gone as soon as a try finds it left the page.
+    const deadline = performance.now() + waitOptions.timeout;
+    for (;;) {
+      try {
+        await userEvent.click(page.getByTestId(id), { ...(position === undefined ? {} : { position }), timeout: PRESS_TRY });
+        return;
+      } catch (error) {
+        if (!element.isConnected) throw new OpenerGoneError("the opener left the page while it was pressed", { cause: error });
+        if (performance.now() >= deadline) throw error;
+      }
+    }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
     else element.setAttribute("data-testid", own);
