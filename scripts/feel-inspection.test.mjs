@@ -133,7 +133,7 @@ for (const fixture of [
   { title: "revealable partial line at a vertical scroll edge", html: '<div style="height:30px;overflow:auto;line-height:20px"><div style="height:25px"></div>secret<div style="height:50px"></div></div>', candidates: 0 },
   { title: "non-revealable partial line in a scroll container", html: '<div style="position:relative;height:30px;overflow:auto;line-height:20px"><div style="position:absolute;top:-8px">secret</div><div style="height:100px"></div></div>', candidates: 1 },
   { title: "plain text without clipping", html: '<div>secret</div>', candidates: 0 },
-  { title: "text an inner scroller reveals under a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="position:fixed;inset:0;display:flex"><div style="flex:1;overflow-y:auto;line-height:20px"><div style="height:280px"></div>secret<div style="height:200px"></div></div></div>', candidates: 0 },
+  { title: "text an inner scroller reveals under a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="position:fixed;inset:0;display:flex"><div style="flex:1;overflow-y:auto;line-height:20px"><div style="height:290px"></div>secret<div style="height:200px"></div></div></div>', candidates: 0 },
   { title: "text a scroll-locked root clips with no inner scroller", html: '<style>html{overflow:hidden}</style><div style="position:fixed;top:290px;left:0;line-height:20px">secret</div>', candidates: 1 },
   { title: "text a plain clip loses beside a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 1 },
 ]) {
