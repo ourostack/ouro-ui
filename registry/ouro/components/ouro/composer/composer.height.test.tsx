@@ -123,7 +123,8 @@ describe("Composer height", () => {
     const oneLine = frame.getBoundingClientRect().height;
     await userEvent.click(textarea);
     await userEvent.keyboard("One");
-    for (const [change, grows] of [[() => userEvent.keyboard("{Shift>}{Enter}{/Shift}Two{Shift>}{Enter}{/Shift}Three"), true], [() => userEvent.click(send), false]] as const) {
+    // The two new lines come in one input, so one easing runs: a line that comes while one eases starts another, which the interruption test covers.
+    for (const [change, grows] of [[() => userEvent.fill(textarea, "One\nTwo\nThree"), true], [() => userEvent.click(send), false]] as const) {
       const heights = await sampled(frame, async () => void (await change()));
       const first = heights[0]!;
       const last = heights.at(-1)!;
@@ -167,10 +168,13 @@ describe("Composer height", () => {
     const next = await following;
     next.currentTime = 0;
     expect(frame.getBoundingClientRect().height).toBeCloseTo(midway, 0);
+    // It eases to the height the three lines take, not to where the first easing had it.
+    const target = parseFloat(frame.style.height);
     next.finish();
     await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
     expect(frame.style.height).toBe("");
     expect(frame.getBoundingClientRect().height).toBeGreaterThan(midway + 20);
+    expect(frame.getBoundingClientRect().height).toBeCloseTo(target, 0);
   });
 
   it("says which way it eases: grow for a line that comes, shrink for one that goes", async () => {
