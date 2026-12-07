@@ -226,6 +226,7 @@
           "file": "upstream-sources.lock.json",
           "follows": "web",
           "current": "commit 0810717",
+          "label": "the 23 Nov build",
           "latest": "v1.3.499",
           "behind": true
         },
@@ -316,6 +317,7 @@
           "file": "upstream-sources.lock.json",
           "follows": "web",
           "current": "commit 0810717",
+          "label": "the 23 Nov build",
           "latest": "v1.3.499",
           "behind": true
         }

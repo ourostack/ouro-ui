@@ -1,1 +1,1 @@
-- Fixed: Ouro Current's page and its pull requests name a vendor lock's commit "an earlier build" instead of showing its hash.
+- Fixed: Ouro Current's page and its pull requests name a vendor lock's commit by the day it was built ("the 4 Dec build") instead of showing its hash.
