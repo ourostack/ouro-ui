@@ -72,6 +72,7 @@ describe("Composer scroll thumb", () => {
     const at = thumb.getBoundingClientRect();
     expect(at.right).toBeLessThanOrEqual(box.right);
     expect(box.right - at.right).toBeLessThan(6);
+    expect(at.width).toBeCloseTo(4, 1);
     await act(async () => root.render(<Composer label="Reply" format={format} maxRows={3} value={lines(1)} onSend={() => {}} />));
     await expect.poll(() => thumb.hidden).toBe(true);
   });

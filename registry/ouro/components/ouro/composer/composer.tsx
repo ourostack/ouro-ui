@@ -449,9 +449,10 @@ const frameClass =
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
-// a hair in from the text's inline end, and solid in forced colors.
+// a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
+// with a class the page already has.
 const scrollThumbClass =
-  "pointer-events-none absolute w-1 rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
+  "pointer-events-none absolute px-0.5 rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
 
 // The text's scroll stays inside the box, and its own scrollbar is hidden, since the thumb shows where the words are. Inline,
 // so the page's stylesheet carries nothing more for it.
