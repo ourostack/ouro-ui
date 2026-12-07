@@ -70,8 +70,8 @@ export function TreeRow(props: TreeRowProps): JSX.Element {
   const branch = expanded !== undefined;
   const toggle = () => onToggle?.(!expanded);
   return (
-    <div ref={ref} data-ouro="tree-row" className={cn(rootClass, className)}>
-      <div className={rowClass} style={{ paddingInlineStart: depth * 24 }}>
+    <div ref={ref} data-slot="tree-row" data-ouro="tree-row" className={cn(rootClass, className)}>
+      <div data-slot="tree-row-header" className={rowClass} style={{ paddingInlineStart: depth * 24 }}>
         {branch ? (
           <button
             type="button"
@@ -79,26 +79,28 @@ export function TreeRow(props: TreeRowProps): JSX.Element {
             aria-expanded={expanded}
             data-ouro-control="tree-row"
             data-ouro-part="chevron"
+            data-slot="tree-row-chevron"
             className={chevronClass}
             onClick={toggle}
           >
-            <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ rotate: expanded ? "90deg" : "0deg" }} className="transition-[rotate] duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:transition-none">
+            <svg data-slot="tree-row-chevron-icon" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ rotate: expanded ? "90deg" : "0deg" }} className="transition-[rotate] duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:transition-none">
               <path d="m6 4 4 4-4 4" />
             </svg>
           </button>
         ) : (
-          <span aria-hidden="true" className="size-8 shrink-0 pointer-coarse:size-ouro-11" />
+          <span data-slot="tree-row-spacer" aria-hidden="true" className="size-ouro-8 shrink-0 pointer-coarse:size-ouro-11" />
         )}
         <button
           type="button"
           aria-current={selected ? "true" : undefined}
           data-ouro-control="tree-row"
           data-ouro-part="main"
+          data-slot="tree-row-main"
           className={mainClass}
           onClick={onSelect ?? (branch ? toggle : undefined)}
         >
           {face}
-          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <span data-slot="tree-row-label" className="min-w-0 flex-1 truncate">{label}</span>
           {trailing}
         </button>
       </div>

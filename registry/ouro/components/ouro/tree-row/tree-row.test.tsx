@@ -100,7 +100,7 @@ describe("TreeRow", () => {
     await act(async () => root.render(tree(true)));
     expect(mainOf(host, "Nightly").checkVisibility()).toBe(true);
     await act(async () => root.render(tree(false)));
-    await vi.waitFor(() => expect(mainOf(host, "Nightly").checkVisibility()).toBe(false));
+    await expect.poll(() => mainOf(host, "Nightly").checkVisibility()).toBe(false);
   });
 
   it("indents the rows inside a row by one level", async () => {
