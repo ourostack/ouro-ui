@@ -87,7 +87,8 @@ export function splitBase(css: string): { inline: string; utilities: string[]; p
     const name = /@property\s+(--[\w-]+)/.exec(match[0])![1]!;
     return rule(`@property ${name}`, declarations(match[0].slice(match[0].indexOf("{") + 1, -1)), "");
   });
-  const keyframes = [...source.matchAll(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g)].map((match) => match[0]);
+  // Keyframes named after a utility the plain base leaves out are that utility's own, and go with it.
+  const keyframes = [...source.matchAll(/@keyframes\s+([\w-]+)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g)].filter((match) => !utilities.includes(match[1]!)).map((match) => match[0]);
   const fontFacePattern = /@font-face\s*\{[^{}]*\}/g;
   const fontFaces = [...source.matchAll(fontFacePattern)].map((match) => rule("@font-face", declarations(match[0].slice(match[0].indexOf("{") + 1, -1)), ""));
   const supportsPattern = /@(?:supports|container)[^{]*\{(?:\s*[^{}]*\{[^{}]*\})*\s*\}/g;
