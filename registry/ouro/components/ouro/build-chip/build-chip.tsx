@@ -89,7 +89,6 @@ function startClock(): () => void {
   return () => {};
 }
 const readClock = () => clockNow;
-const serverClock = () => 0;
 
 /**
  * A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the
@@ -130,7 +129,7 @@ export function BuildChip(props: BuildChipProps): JSX.Element {
   const dirtyWord = labels?.dirty ?? words.dirty;
   const active = builds.find((build) => build.id === current);
   // The clock is read after hydration, so the server's and the browser's first render agree.
-  const clock = useSyncExternalStore(startClock, readClock, serverClock);
+  const clock = useSyncExternalStore(startClock, readClock, readClock);
   const now = clock === 0 ? undefined : clock;
   const builtWords = labels?.built ?? ((when: string) => `built ${when}`);
   const pickerLabel = (build: BuildChipBuild) => {
