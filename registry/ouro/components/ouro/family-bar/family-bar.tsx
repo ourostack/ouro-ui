@@ -146,7 +146,7 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
     };
     // From here data-before and data-more draw the fade, so the scroll-timeline fade a row with no script draws stands
     // down, before the first paint. Not React state: nothing renders from it.
-    row.setAttribute("data-measured", "");
+    row.toggleAttribute("data-measured", true);
     row.addEventListener("scroll", measure);
     const observer = new ResizeObserver(measure);
     observer.observe(row);
