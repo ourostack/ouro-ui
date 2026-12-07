@@ -264,6 +264,14 @@ export interface ConversationListOwnProps {
    * <ConversationList sections={[{ id: "projects", title: "Projects", acceptsItems: true }]} onItemMove={(id, section) => file(id, section)} />
    */
   onItemMove?: ((id: string, sectionId: string) => void) | undefined;
+  /**
+   * Whether a row dragged with a mouse can also be dropped on elements outside the list that carry `data-ouro-drop="<id>"`,
+   * such as the folders of a sidebar. The row then follows the pointer on both axes, the element under the pointer is marked
+   * `data-drop="into"` for you to light, and `onItemMove` is called with the row's `id` and that element's. Name the element
+   * for screen readers with `data-ouro-drop-label`; it is spoken as the section's title is.
+   * @default false
+   */
+  outsideDrops?: boolean | undefined;
   /** The `id` of the open conversation. Its row is highlighted and marked `aria-current`. */
   selectedId?: string | null | undefined;
   /** Whether a changed selection brings its row into view. Disable for an automatic restore that must retain the viewport. @default true */
@@ -724,6 +732,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSectionOpenChange,
     onSectionsReorder,
     onItemMove,
+    outsideDrops = false,
     reorderLabel = "Move section",
     reorderMessages,
     itemMovedMessage = "{label} moved to {section}.",
@@ -1409,12 +1418,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Dragging a row with a mouse onto a section that takes rows: the row follows the pointer, and the section it would land
   // in lights, its header and its rows, since the row it carries may cover the header. A finger or pen scrolls and
   // long-presses the row as before.
-  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number };
+  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number; left: number; right: number };
   const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
   const rowGesture = useDrag({
     // Stryker disable next-line StringLiteral: any axis but "x" is the vertical one.
     axis: "y",
-    crossAxis: "ignore",
+    crossAxis: outsideDrops ? "follow" : "ignore",
     onPress: (event) => {
       const key = rowAt(event.target!)!;
       carry.current = { item: itemOf(key)!, mouse: event.pointerType === "mouse", own: controls.current.get(key)!.parentElement!, spots: [], to: undefined, cancelled: false };
@@ -1433,18 +1442,28 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         const boxes = parts.map((part) => part.getBoundingClientRect());
         const top = Math.min(...boxes.map((box) => box.top));
         const bottom = Math.max(...boxes.map((box) => box.bottom));
-        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom });
+        const left = listRef.current!.getBoundingClientRect().left;
+        const right = listRef.current!.getBoundingClientRect().right;
+        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom, left: outsideDrops ? left : -Infinity, right: outsideDrops ? right : Infinity });
+      }
+      if (outsideDrops) {
+        for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-drop]")) {
+          if (listRef.current!.contains(el)) continue;
+          const box = el.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          held.spots.push({ id: el.dataset.ouroDrop!, title: el.dataset.ouroDropLabel ?? el.textContent ?? "", el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
+        }
       }
       if (held.spots.length === 0) return false;
       lift(held);
       return undefined;
     },
-    onMove: ({ delta, event }) => {
+    onMove: ({ delta, crossDelta, event }) => {
       const held = carry.current!;
       if (held.cancelled) return;
-      held.own.style.transform = `translateY(${delta}px)`;
+      held.own.style.transform = outsideDrops ? `translate(${crossDelta}px, ${delta}px)` : `translateY(${delta}px)`;
       // Stryker disable next-line EqualityOperator: a pointer exactly on a section's top or bottom edge may land in it or not.
-      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom);
+      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom && event.clientX >= spot.left && event.clientX <= spot.right);
       for (const spot of held.spots) {
         if (spot.id === held.to?.id) spot.el.setAttribute("data-drop", "into");
         else spot.el.removeAttribute("data-drop");

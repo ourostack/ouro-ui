@@ -61,12 +61,13 @@ async function pointer(target: EventTarget, type: string, x: number, y: number, 
 }
 
 /** Presses `from` and moves it, in steps, to `y` (the middle of `to` when it is an element), then releases there. */
-async function dragTo(from: Element, to: Element | number, { release = true, pointerType = "mouse", drift = 0 } = {}) {
+async function dragTo(from: Element, to: Element | number, { release = true, pointerType = "mouse", drift = 0, across = false } = {}) {
   const [x, y] = middle(from);
   const endY = typeof to === "number" ? to : middle(to)[1];
+  const endX = across && typeof to !== "number" ? middle(to)[0] : x + drift;
   await pointer(from, "pointerdown", x, y, { pointerType });
-  for (let step = 1; step <= 6; step++) await pointer(window, "pointermove", x + drift, y + ((endY - y) * step) / 6, { pointerType });
-  if (release) await pointer(window, "pointerup", x + drift, endY, { pointerType });
+  for (let step = 1; step <= 6; step++) await pointer(window, "pointermove", x + ((endX - x) * step) / 6, y + ((endY - y) * step) / 6, { pointerType });
+  if (release) await pointer(window, "pointerup", endX, endY, { pointerType });
 }
 
 /** Dispatches a key on the element, and whether the list took it from the page (default prevented) and kept it from the page above. */
@@ -234,5 +235,50 @@ describe("ConversationList row move", () => {
     expect(lit(host)).toEqual(["Favorites"]);
     await pointer(window, "pointerup", ...middle(header(host, "Favorites")));
     expect(onItemMove).toHaveBeenCalledWith("r2", "favorites");
+  });
+  it("with outsideDrops, follows the pointer out of the list onto an element that takes drops, lights it, and reports the row and its id once on release", async () => {
+    const onItemMove = vi.fn();
+    const { host } = await render(
+      <div style={{ display: "flex" }}>
+        <nav style={{ width: 120 }}>
+          <div data-ouro-drop="inbox" data-ouro-drop-label="Inbox" style={{ height: 30 }}>Inbox</div>
+          <div data-ouro-drop="archive" data-ouro-drop-label="Archive" style={{ height: 30 }}>Archive</div>
+        </nav>
+        {list({ onItemMove, outsideDrops: true })}
+      </div>,
+      "width: 480px",
+    );
+    const target = (id: string) => host.querySelector<HTMLElement>(`[data-ouro-drop="${id}"]`)!;
+    const standup = row(host, "Standup");
+    await dragTo(standup, target("archive"), { release: false, across: true });
+    const slot = standup.closest("li")!;
+    expect(slot.style.transform).toMatch(/^translate\(-\d/);
+    expect(target("archive").getAttribute("data-drop")).toBe("into");
+    expect(target("inbox").hasAttribute("data-drop")).toBe(false);
+    await pointer(window, "pointermove", ...middle(target("inbox")));
+    expect(target("inbox").getAttribute("data-drop")).toBe("into");
+    expect(target("archive").hasAttribute("data-drop")).toBe(false);
+    await pointer(window, "pointerup", ...middle(target("inbox")));
+    expect(onItemMove).toHaveBeenCalledTimes(1);
+    expect(onItemMove).toHaveBeenCalledWith("work", "inbox");
+    await expect.poll(said).toBe("Standup moved to Inbox.");
+    expect(target("inbox").hasAttribute("data-drop")).toBe(false);
+    expect(slot.style.transform).toBe("");
+    // Released over nothing that takes it, it reports nothing; and without outsideDrops the element is no target.
+    await dragTo(row(host, "Standup"), 0);
+    expect(onItemMove).toHaveBeenCalledTimes(1);
+  });
+
+  it("without outsideDrops, an element outside the list that carries data-ouro-drop takes nothing", async () => {
+    const onItemMove = vi.fn();
+    const { host } = await render(
+      <div style={{ display: "flex" }}>
+        <div data-ouro-drop="inbox" style={{ width: 120, height: 30 }}>Inbox</div>
+        {list({ onItemMove })}
+      </div>,
+      "width: 480px",
+    );
+    await dragTo(row(host, "Standup"), host.querySelector<HTMLElement>("[data-ouro-drop]")!, { across: true });
+    expect(onItemMove).not.toHaveBeenCalled();
   });
 });
