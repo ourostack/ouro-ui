@@ -2699,7 +2699,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // own box stays whole for the scroll range to round.
     let topped: HTMLElement | null = null;
     const keepWhole = () => {
-      if (!pinned.current) return;
+      if (!pinned.current) {
+        if (topped) topped.style.marginTop = "";
+        topped = null;
+        return;
+      }
       const first = content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
       const was = topped === first ? parseFloat(first?.style.marginTop ?? "") || 0 : 0;
       const height = parseFloat(getComputedStyle(content).height) - was;
