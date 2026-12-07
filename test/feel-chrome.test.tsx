@@ -34,7 +34,6 @@ async function scrollSettled(): Promise<void> {
   for (const animation of document.getAnimations()) {
     if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
   }
-  await new Promise((resolve) => requestAnimationFrame(resolve));
   await vi.waitFor(() => {
     const running = document.getAnimations().some((animation) =>
       Number.isFinite(animation.effect?.getComputedTiming().endTime) && (animation.playState === "running" || animation.pending),
