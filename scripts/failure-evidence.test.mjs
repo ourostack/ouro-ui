@@ -1,6 +1,7 @@
 // A failed browser test leaves its screenshot, its trace and its performance timeline, where CI's
 // failure upload reads them.
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
