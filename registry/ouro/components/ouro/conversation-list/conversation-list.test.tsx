@@ -824,6 +824,13 @@ describe("ConversationList sections", () => {
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
   });
 
+  it("keeps a closed section's rows mounted and hidden, so its height can ease and find-in-page can reach them", async () => {
+    const { host } = await render(<ConversationList label="Chats" items={grouped} sections={[sections[0]!, { ...sections[1]!, defaultOpen: false }]} onSelect={() => {}} />);
+    const recent = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;
+    expect(recent.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(2);
+    expect(recent.closest("[hidden]")).not.toBeNull();
+  });
+
   it("opens a closed section when the page's find reaches one of its rows", async () => {
     const onSectionOpenChange = vi.fn();
     const { host } = await render(<ConversationList label="Chats" items={grouped} sections={[sections[0]!, { ...sections[1]!, defaultOpen: false }]} onSectionOpenChange={onSectionOpenChange} onSelect={() => {}} />);

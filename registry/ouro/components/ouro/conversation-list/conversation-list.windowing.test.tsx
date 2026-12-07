@@ -334,6 +334,16 @@ describe("ConversationList windowing", () => {
       .toBe(true);
   });
 
+  it("draws nothing for a closed section out of the window, even when it holds the open conversation", async () => {
+    // The open conversation's row is kept drawn wherever it is, but a closed section shows none of its rows, so with its
+    // header outside the window the section draws nothing at all, not an empty item.
+    const sections: ConversationListSection[] = [{ id: "late", title: "Late", defaultOpen: false }];
+    const items = many(300, (index) => (index === 299 ? { section: "late" } : {}));
+    const view = await render(<ConversationList label="Chats" items={items} sections={sections} selectedId="c299" onSelect={() => {}} />);
+    expect(view.rows().length).toBeGreaterThan(0);
+    expect(view.pane.querySelector('[data-ouro-conversation-section="late"]')).toBeNull();
+  });
+
   it("never shows a list with no items for an open section whose rows are all outside the window", async () => {
     const sections: ConversationListSection[] = [{ id: "a", title: "First" }];
     const view = await render(<ConversationList label="Chats" items={many(300, () => ({ section: "a" }))} sections={sections} onSelect={() => {}} />);
