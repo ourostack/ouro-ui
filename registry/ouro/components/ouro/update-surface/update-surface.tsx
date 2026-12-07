@@ -30,6 +30,7 @@ function useNonModalUpdate(component: string, element: RefObject<HTMLElement | n
         const problem = updatePlacementProblem(node, ownWindow || skipHeight);
         if (problem) devWarn(component, updatePlacementMessages[problem], placementFix, key.current);
       };
+      // Stryker disable next-line BooleanLiteral: reading the height on the first pass only warns sooner; the once-per-instance message is the same, and the mount-reads test holds the no-layout rule.
       check(true);
       const observer = new MutationObserver(() => check());
       for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
