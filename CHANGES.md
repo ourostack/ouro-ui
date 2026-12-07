@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Changed: [the test kit's per-test Playwright trace keeps DOM snapshots only when CI runs a job again or the run sets `OURO_TRACE_SNAPSHOTS=1`](scripts/failure-evidence.test.mjs "verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when CI runs its job again) verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when the run sets OURO_TRACE_SNAPSHOTS=1) verify:fileLine(scripts/failure-evidence.test.mjs, /a first attempt's trace has no DOM snapshots/)"): a snapshot on every action cost every browser test a fifth to a quarter of its time, passing or not.
