@@ -2414,6 +2414,12 @@ describe("TimeGrid", () => {
     expect(tenLabel.style.top).toBe("round(calc(var(--ouro-time-grid-hour) * 10), 1px)");
   });
 
+  it("draws the now line over the selected event, so the line stays readable across it", async () => {
+    const { grid } = await render({ view: "day", now: at(12, "10:20"), events: [forum], selectedId: "forum" });
+    const line = grid.querySelector<HTMLElement>('[data-ouro-time-grid-now="today"]')!;
+    expect(Number(getComputedStyle(line).zIndex)).toBeGreaterThan(Number(getComputedStyle(titled("Architecture forum")).zIndex));
+  });
+
   it("hides the hour the now line is within 20 minutes of, in a day too", async () => {
     const { grid } = await render({ view: "day", now: at(12, "10:40") });
     expect(grid.querySelector('[data-ouro-time-grid-now="today"]')).not.toBeNull();

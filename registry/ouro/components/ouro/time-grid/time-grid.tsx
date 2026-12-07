@@ -1525,7 +1525,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     aria-hidden="true"
                     data-ouro-time-grid-now={index === todayIndex ? "today" : ""}
                     className={cn(
-                      "pointer-events-none absolute inset-x-0 z-5 -translate-y-px border-0 border-t border-solid",
+                      "pointer-events-none absolute inset-x-0 z-5 -translate-y-px border-0 border-t border-solid has-[~ul_[aria-current=true],~ul_[aria-expanded=true]]:z-25",
                       index === todayIndex ? "border-t-2 border-destructive" : "border-destructive/35",
                     )}
                     style={{ top: nowTop }}
