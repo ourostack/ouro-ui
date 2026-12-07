@@ -2337,7 +2337,12 @@ describe("keyboard focus under the stack", () => {
     caseOf("before").focus();
     await pressTab();
     await pressTab();
-    await until(moved, "top");
+    // It never moved in a WebKit run (ourostack/ouro-ui#5543), so a failure says where the move stopped.
+    await until(moved, "top").catch((error: Error) => {
+      const bar = viewport()!;
+      const animations = bar.getAnimations({ subtree: true }).map((animation) => `${(animation as CSSTransition).transitionProperty ?? (animation as CSSAnimation).animationName} ${animation.playState}`);
+      throw new Error(`${error.message}. Focus on ${focused()} (focus-visible ${document.activeElement?.matches(":focus-visible")}), fading ${bar.hasAttribute("data-ouro-toaster-fading")}, edge ${bar.getAttribute("data-edge")}, scrolled ${Math.round(scrollY)}, fake timers pending ${vi.getTimerCount()}, animations ${animations.join("; ") || "none"}`, { cause: error });
+    });
     await advance(600);
     await frames();
     expect(moved()).toBe("top");
