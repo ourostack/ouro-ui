@@ -1251,7 +1251,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       ring.style.outline = `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`;
       ring.style.outlineOffset = style.outlineOffset;
       // Only the ring draws the edge while the move runs. The frame's own border and focus ring would paint under it where
-      // the clip shows them, and their antialiased corners, drawn twice, read as a heavier outline than the box has at rest.
+      // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
       frame.style.borderColor = "transparent";
       frame.style.outlineColor = "transparent";
     }
