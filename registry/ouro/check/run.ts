@@ -35,6 +35,9 @@ import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
 
+// A capture that has not returned by then fails by name, so one surface cannot hold a page.
+const PAINT_CAPTURE_MS = 10_000;
+
 // Ouro check: every page at every screen size from a 320px phone to a 3840px screen, plus the short landscape screens of
 // a dual-screen phone unfolded sideways, light and dark, at density 2 up to 3072px wide and 1 above. Pass and fail come from measurement, never from
 // looking at pictures; the pictures are for the person who fixes what it finds.
@@ -240,6 +243,8 @@ interface CheckOptions {
   /** Downloads the browser when Playwright lacks it; without it, a missing browser stops the check. */
   install?: () => Promise<void>;
   readyTimeout?: number;
+  /** The time in milliseconds a page may take at a size and theme before it fails by name. */
+  pageDeadline?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
   fetch?: typeof fetch;
@@ -482,6 +487,9 @@ const INP_SIZE = "1440x900";
 const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
+// One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
+// Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
+const PAGE_DEADLINE_MS = 280_000;
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
 // browser refuses.
@@ -752,7 +760,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, log = console.log, fetch: ask = fetch } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, log = console.log, fetch: ask = fetch } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -1195,16 +1203,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
+        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       try {
         if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
-      /* node:coverage disable */
-      } catch {
-        // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
+      } catch (error) {
+        // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
+        const reason = (error as Error).message.split("\n")[0]!;
+        shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` });
       }
-      /* node:coverage enable */
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
@@ -1303,9 +1311,34 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await Promise.all(
           Array.from({ length: Math.min(TABS, active.length) }, async () => {
             for (let target = queue.shift(); target; target = queue.shift()) {
+              log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
               const context = await contextFor(width, height, theme);
-              await checkPage(await context.newPage(), target, width, height, theme);
-              await context.close();
+              let timer: NodeJS.Timeout | undefined;
+              const hung = Symbol("hung");
+              const deadline = new Promise<typeof hung>((resolve) => {
+                timer = setTimeout(() => resolve(hung), pageDeadline);
+              });
+              try {
+                const tab = await context.newPage();
+                // What the page was last asked to do, so a page that hangs is named with the rule it hung in.
+                let doing = "opening the page";
+                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+                (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
+                  doing = typeof fn === "function" ? `${fn.name}` : "a script";
+                  return evaluate(fn, arg);
+                };
+                const work = checkPage(tab, target, width, height, theme);
+                void Promise.allSettled([work]);
+                if ((await Promise.race([work, deadline])) === hung) {
+                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`;
+                  log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
+                  findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
+                }
+              } finally {
+                clearTimeout(timer);
+                // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
+                await Promise.allSettled([context.close()]);
+              }
             }
           }),
         );
