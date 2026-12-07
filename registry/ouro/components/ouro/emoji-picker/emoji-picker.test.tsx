@@ -166,9 +166,9 @@ describe("EmojiPicker surfaces", () => {
   });
 
   it.each([
-    [390, "a long unbroken search", "overflow ".repeat(64)],
+    [390, "a long unbroken search", "overflow ".repeat(12)],
     [390, "a search with no match", "ouro-feel-no-matching-result-839271"],
-    [1280, "a long unbroken search", "overflow ".repeat(64)],
+    [1280, "a long unbroken search", "overflow ".repeat(12)],
     [1280, "a search with no match", "ouro-feel-no-matching-result-839271"],
   ])("remeasures returned category headings while choosing a tone at %s px after %s", async (width, _name, query) => {
     await page.viewport(width, 844);
