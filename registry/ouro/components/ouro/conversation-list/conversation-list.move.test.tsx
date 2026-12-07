@@ -292,7 +292,7 @@ describe("ConversationList row move", () => {
     const { host } = await render(
       <div style={{ display: "flex" }}>
         <div data-drop-id="inbox" style={{ width: 120, height: 30 }}>Inbox</div>
-        {list({ outsideDrops: true })}
+        {list({ onItemMove: () => {}, outsideDrops: true })}
       </div>,
       "width: 480px",
     );
@@ -301,7 +301,7 @@ describe("ConversationList row move", () => {
     await pointer(window, "pointermove", x - 15, y);
     expect(lifted(host)).toEqual(["Standup"]);
     await pointer(window, "pointerup", x - 15, y);
-    const { host: plain } = await render(list());
+    const { host: plain } = await render(list({ onItemMove: () => {} }));
     const [px, py] = middle(row(plain, "Standup"));
     await pointer(row(plain, "Standup"), "pointerdown", px, py);
     await pointer(window, "pointermove", px + 20, py - 12);
