@@ -1,6 +1,6 @@
 import axe from "axe-core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listPersonSignals, listenForReady, outline, resetScrollers, runAxe } from "@/registry/ouro/check/in-page";
+import { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listPersonSignals, listenForReady, outline, readWaits, resetScrollers, runAxe, traceWaits } from "@/registry/ouro/check/in-page";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findSizeIssues } from "@/registry/ouro/check/size-check";
@@ -50,6 +50,48 @@ async function picture(width: number, height: number): Promise<string> {
 
 const rules = (issues: { rule: string }[]) => issues.map((issue) => issue.rule);
 const LONG = "Prose that runs the whole width of a wide screen is hard to read, because the eye loses its place on the way back to the start of the next line.";
+
+describe("traceWaits and readWaits", () => {
+  type Traced = { __ouroWaits?: unknown; __ouroPaintCapture?: (clip: unknown) => Promise<string> };
+  const traced = window as unknown as Traced;
+  const frame = window.requestAnimationFrame;
+  const decode = window.createImageBitmap;
+  afterEach(() => {
+    window.requestAnimationFrame = frame;
+    window.createImageBitmap = decode;
+    delete traced.__ouroWaits;
+    delete traced.__ouroPaintCapture;
+  });
+
+  it("reads no waits on a page that counts none, and whether it runs frames", async () => {
+    expect(await readWaits()).toMatchObject({ waits: null, frame: true, visibility: expect.any(String) });
+  });
+
+  it("counts each frame, decode and capture as it begins and ends, without changing what each returns", async () => {
+    traced.__ouroPaintCapture = async () => "captured";
+    traceWaits();
+    await new Promise((done) => requestAnimationFrame(done));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2;
+    const bitmap = await createImageBitmap(canvas);
+    expect(bitmap.width).toBe(2);
+    bitmap.close();
+    expect(await traced.__ouroPaintCapture({ x: 0, y: 0, width: 1, height: 1 })).toBe("captured");
+    const state = await readWaits();
+    expect(state.frame).toBe(true);
+    expect(state.waits).toMatchObject({ decode: { began: 1, ended: 1 }, capture: { began: 1, ended: 1 } });
+    expect(state.waits!.frame.began).toBeGreaterThanOrEqual(2);
+    expect(state.waits!.capture.lastEnded).toBeGreaterThanOrEqual(state.waits!.capture.lastBegan);
+  });
+
+  it("counts frames and decodes on a page with no capture to count", async () => {
+    traceWaits();
+    const pending = createImageBitmap(document.createElement("canvas")).catch(() => undefined);
+    expect(traced.__ouroPaintCapture).toBeUndefined();
+    await pending;
+    expect((await readWaits()).waits).toMatchObject({ decode: { began: 1, ended: 1 }, capture: { began: 0, ended: 0 } });
+  });
+});
 
 describe("resetScrollers", () => {
   it("scrolls every scroller back to its start and leaves a scroller already at its start alone", () => {

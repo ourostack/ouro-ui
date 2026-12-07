@@ -462,6 +462,54 @@ test("a page whose paint capture fails fails the run, naming the rule, the surfa
   assert.match(found[0]!.detail, /could not run at 390×844 light: .*squircle-paint could not capture \S+: Timeout 10000ms exceeded/);
 });
 
+// A Chromium whose painted-corner captures never answer: each capture runs `onCapture` with the page's own evaluate, then
+// waits for ever, as a capture whose answer is lost would.
+function unanswered(onCapture: (evaluate: Page["evaluate"]) => Promise<unknown>): typeof chromium {
+  return {
+    ...chromium,
+    name: () => "chromium",
+    launch: async (launchOptions?: Parameters<typeof chromium.launch>[0]) => {
+      const browser = await chromium.launch(launchOptions);
+      const newContext = browser.newContext.bind(browser);
+      browser.newContext = async (...args: Parameters<typeof newContext>) => {
+        const context = await newContext(...args);
+        const newPage = context.newPage.bind(context);
+        context.newPage = async () => {
+          const tab = await newPage();
+          const screenshot = tab.screenshot.bind(tab);
+          const evaluate = tab.evaluate.bind(tab) as Page["evaluate"];
+          tab.screenshot = ((shot?: { animations?: string }) => shot?.animations === "disabled"
+            ? onCapture(evaluate).then(() => new Promise<never>(() => {}))
+            : screenshot(shot as never)) as typeof tab.screenshot;
+          return tab;
+        };
+        return context;
+      };
+      return browser;
+    },
+  } as unknown as typeof chromium;
+}
+
+test("a page held past its deadline on a capture says so: the wait it is in, for how long, and what the host took and answered", async () => {
+  const folder = site("corner-capture-held", { "paint.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
+  const result = await check({ targets: [folder], sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, pageDeadline: 8000, chromium: unanswered(async () => undefined), log: quiet, out: dir("corner-capture-held") });
+  const held = result.findings.filter((finding) => finding.page === "/paint.html" && finding.rule === "not-ready");
+  assert.equal(held.length, 1);
+  assert.match(held[0]!.detail, /^did not finish its checks in 8 s, in findSquirclePaint; waiting on a capture for \d+ s(, a frame for \d+ s)?; captures 1 begun, 0 ended; decodes 0 begun, 0 ended; frames \d+ begun, \d+ ended; the host took 1 captures and answered 0; it still runs frames, visible$/);
+});
+
+test("a page held past its deadline by its own script says it did not answer, and the run goes on", async () => {
+  const folder = site("corner-script-held", { "paint.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8"), "next.html": page("<h1>Next</h1>") });
+  // The page's main thread never comes back once the scan asks for its first capture.
+  const spin = unanswered(async (evaluate) => void evaluate(() => {
+    for (;;);
+  }).catch(() => undefined));
+  const result = await check({ targets: [folder], sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, pageDeadline: 8000, chromium: spin, log: quiet, out: dir("corner-script-held") });
+  const held = result.findings.filter((finding) => finding.rule === "not-ready");
+  assert.deepEqual(held.map((finding) => [finding.page, finding.detail]), [["/paint.html", "did not finish its checks in 8 s, in findSquirclePaint; the page did not answer in 5 s"]]);
+  assert.ok(result.shots.some((shot) => shot.page === "/next.html"), "the next page was checked");
+});
+
 test("squircle-paint fails by name, fast, when a capture cannot be taken", async () => {
   const browser = await chromium.launch({ headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });

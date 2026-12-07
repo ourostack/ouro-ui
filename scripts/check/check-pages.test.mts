@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, group, imagesReport, merge, placeOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, group, imagesReport, merge, placeOf, stalled, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -67,7 +67,7 @@ describe("Ouro check", () => {
     try {
       const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 1500, chromium, log: (line) => lines.push(line) });
       const hung = result.findings.filter((f) => f.page === "/hang");
-      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 1.5 s, in opening the page"]]);
+      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 1.5 s, in opening the page; it still runs frames, visible"]]);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
@@ -77,6 +77,20 @@ describe("Ouro check", () => {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  test("names what a page past its deadline was waiting on, from the waits it counted and the captures its host took", () => {
+    const wait = (began: number, ended: number, lastBegan = 0) => ({ began, ended, lastBegan, lastEnded: 0 });
+    assert.equal(stalled(undefined), "; the page did not answer in 5 s");
+    assert.equal(stalled({ now: 9000, waits: null, frame: false, visibility: "hidden" }), "; it runs no frames, hidden");
+    assert.equal(
+      stalled({ now: 9000, waits: { frame: wait(4, 4), decode: wait(2, 2), capture: wait(1, 1) }, frame: true, visibility: "visible" }, { took: 1, answered: 1 }),
+      "; waiting on no capture, decode or frame; captures 1 begun, 1 ended; decodes 2 begun, 2 ended; frames 4 begun, 4 ended; the host took 1 captures and answered 1; it still runs frames, visible",
+    );
+    assert.equal(
+      stalled({ now: 9000, waits: { frame: wait(5, 4, 8500), decode: wait(3, 2, 2000), capture: wait(1, 1) }, frame: false, visibility: "visible" }),
+      "; waiting on a decode for 7 s, a frame for 1 s; captures 1 begun, 1 ended; decodes 3 begun, 2 ended; frames 5 begun, 4 ended; it runs no frames, visible",
+    );
   });
 
   test("draws a screen wider than 3072px at density 1, holds its pictures to that, and records the density of each finding", async () => {
