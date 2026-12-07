@@ -326,15 +326,15 @@ const SLOP = 12;
 const FRAME_MS = 1000 / 60;
 /**
  * How far back a settle that kept the finger's speed `v` (px/ms) can have turned in a first frame `dt` ms long: the stiffest
- * settle Ouro ships, from TRAVEL px away, read from the one constant Sheet's carried settle uses too, so the limit moves with it.
- * Below zero, it must have gone on the finger's way by at least that much.
+ * settle Ouro ships, let go `distance` px from rest, read from the one constant Sheet's carried settle uses too, so the limit
+ * moves with it. Below zero, it must have gone on the finger's way by at least that much.
  */
-export function turnBack(v: number, dt: number): number {
-  return TRAVEL - springAt(TRAVEL, 0, v, dt, { response: STIFFEST_RESPONSE }).value;
+export function turnBack(v: number, dt: number, distance = TRAVEL): number {
+  return distance - springAt(distance, 0, v, dt, { response: STIFFEST_RESPONSE }).value;
 }
 
 /** Drags one surface one way and reads the four measures. Returns null when nothing moved under the finger. */
-async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<{ ratio: number; carrier: Element; findings: GestureFinding[]; settled: boolean } | null> {
+async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<{ ratio: number; carrier: Element; home: number; findings: GestureFinding[]; settled: boolean } | null> {
   const direction = `${sign > 0 ? "+" : "-"}${axis}`;
   const name = describe(surface);
   const findings: GestureFinding[] = [];
@@ -433,11 +433,11 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
         await Promise.resolve();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
         // Caught cleanly, it settles on from where it is: a flick that comes next catches it again where it shows.
-        else return { ratio, carrier: carried, findings, settled: false };
+        else return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: false };
       }
     }
     await rest(carried);
-    return { ratio, carrier: carried, findings, settled: true };
+    return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: true };
   } finally {
     // A drag that threw stops here, with the finger lifted.
     if (carrier === null) {
@@ -453,7 +453,7 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
  * A quick flick one way from rest, let go mid-move: its first frame must go on the finger's way at least half as far as the
  * stiffest settle Ouro ships that kept the finger's speed would, or turn back no further than that one would.
  */
-async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input): Promise<GestureFinding | null> {
+async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input, atRest: { carrier: Element; home: number }): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
   const press = finger(start.x, start.y, input);
@@ -473,6 +473,10 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const furthest = Math.max(...moved);
   const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
   const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
+  // How far from rest it lets go: where the slow drag found it at rest. A flick that caught the slow drag's settle lets go
+  // further out than its own travel, and a settle from further out turns back sooner.
+  const fromRest = carrier === atRest.carrier ? (released - atRest.home) * sign : TRAVEL;
+  const distance = fromRest > 0 ? fromRest : TRAVEL;
   if (carrier === null) {
     press.up();
     await rest(surface);
@@ -510,7 +514,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const last = path.at(-1)!;
   const first = path.find((point) => liftAt - point.t <= 100);
   const speed = first && liftAt > first.t ? (last.at - first.at) / (liftAt - first.t) : 0;
-  const kept = turnBack(speed, FRAME_MS);
+  const kept = turnBack(speed, FRAME_MS, distance);
   const limit = (kept < 0 ? kept / 2 : kept) + 0.5;
   if (back <= limit) return null;
   return { measure: "dropsVelocity", surface: describe(surface), direction: `${sign > 0 ? "+" : "-"}${axis}`, measurements: { turnedBackPx: Math.round(back * 10) / 10, limitPx: Math.round(limit * 10) / 10 } };
@@ -549,7 +553,7 @@ async function measureGesture(surface: HTMLElement, axes: ("x" | "y")[], carrier
         if (!stroke.settled) await rest(stroke.carrier);
         continue;
       }
-      const flick = await flickOnce(surface, axis, sign, inputs[0]!);
+      const flick = await flickOnce(surface, axis, sign, inputs[0]!, { carrier: stroke.carrier, home: stroke.home });
       if (flick) findings.push(flick);
     }
     if (best > -Infinity && best < 0.9) findings.push({ measure: "notOneToOne", surface: name, direction: axis, measurements: { bestRatio: Math.round(best * 100) / 100, limit: 0.9 } });
