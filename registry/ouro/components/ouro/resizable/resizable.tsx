@@ -33,7 +33,6 @@ import {
   gripClass,
   groupClass,
   handleClass,
-  hitAreaClass,
   initialSizes,
   KEY_STEP,
   limits,
@@ -61,6 +60,10 @@ interface GroupState {
   ids: string[];
   /** Which panels are giving way because the group is narrower than their `yieldBelow`. */
   yielded: boolean[];
+  /** Which panels are hidden but still laid out, sliding out. */
+  kept: boolean[];
+  /** A hidden panel's slide out has ended: the group lays it out of the row. */
+  release: (index: number) => void;
   /** Shows sizes during a drag, without reporting or saving them. */
   preview: (sizes: number[]) => void;
   /** Sets sizes the user settled on: reports them with `onLayout` and saves them with `autoSaveId`. */
@@ -155,9 +158,23 @@ export function ResizableGroupFrame({
   const orientation = orientations.includes(orientationProp as ResizableOrientation) ? (orientationProp as ResizableOrientation) : "horizontal";
   const items = Children.toArray(children);
   const panelElements = items.filter(isPanel);
+  // A panel that hides keeps its room until its slide out ends, so the others reflow once, after it has left (it calls `release`).
+  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
+  const [kept, setKept] = useState<boolean[]>([]);
+  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
+  const [asked, setAsked] = useState<boolean[]>([]);
+  const askedNow = panelElements.map(({ props }) => props.hidden === true);
+  // Stryker disable next-line ConditionalExpression: a list that changes length also changes a value or drops a panel nothing reads, so the length test only skips the value test
+  if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
+    setAsked(askedNow);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: a panel kept when it need not be is released by its own effect as soon as no slide runs, so only the panel that hides while motion is allowed is held, and the slide tests prove that one
+    setKept(askedNow.map((h, i) => h && asked[i] === false && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)));
+  }
+  // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference
+  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
-  const panels: PanelLimits[] = panelElements.map(({ props }) => {
+  const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
     const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
     return {
       defaultSize: props.defaultSize,
@@ -165,7 +182,7 @@ export function ResizableGroupFrame({
       maxSize: Math.max(props.maxSize ?? 100, minSize),
       collapsible: props.collapsible === true,
       yieldBelow: props.yieldBelow,
-      hidden: props.hidden === true,
+      hidden: props.hidden === true && kept[index] !== true,
     };
   });
   const defaults = initialSizes(panels);
@@ -311,11 +328,13 @@ export function ResizableGroupFrame({
       labels: stableLabels,
       ids: stableIds,
       yielded,
+      kept,
+      release,
       preview: setOwn,
       commit,
       setResizing,
     }),
-    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, commit],
+    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, kept, release, commit],
   );
 
   let panelIndex = -1;
@@ -414,6 +433,12 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /**
+   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
+   */
+  slideDuration?: string | undefined;
+  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
+  slideEase?: string | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -469,7 +494,12 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const yielded = group.yielded[index] === true;
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
-  const slide = useSlide(panel, hidden);
+  const { release } = group;
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, () => release(index));
+  const kept = group.kept[index] === true;
+  useEffect(() => {
+    if (kept && !slide.leaving) release(index);
+  }, [kept, slide.leaving, release, index]);
   const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.
@@ -673,8 +703,12 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = release(event);
+    const handle = event.currentTarget;
     // A pointer press leaves no focus ring behind: the purple line clears on release (the keyboard keeps its own).
-    event.currentTarget.blur();
+    if (document.activeElement === handle) handle.blur();
+    // The press itself takes no focus (its pointerdown is cancelled), so when nothing in the page has focus the handle
+    // takes it, with no ring, rather than leave it on <body>.
+    else if (document.activeElement === document.body) handle.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     // A press that ends where it started is not a new layout.
     if (current && current.latest[index] !== current.sizes[index]) commit(current.latest);
   };
@@ -711,7 +745,6 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
       ref={hold}
     >
       <TouchTarget />
-      <span aria-hidden="true" className={hitAreaClass[orientation]} />
       <span aria-hidden="true" data-ouro-resizable-grip="" className={gripClass[orientation]} />
     </div>
   );

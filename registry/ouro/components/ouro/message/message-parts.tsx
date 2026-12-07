@@ -35,12 +35,12 @@ const buttons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("[da
 // Stryker disable next-line StringLiteral: any key no action uses works the same.
 const MENU_KEY = " menu";
 
-type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu");
+type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu-lazy");
 
 // Menu's code, loaded once, as the first bar with a menu mounts, so a press opens the menu at once.
 let menuModule: Promise<MenuModule> | undefined;
 let menuLoaded: MenuModule | undefined;
-const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu").then((module) => (menuLoaded = module)));
+const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu-lazy").then((module) => (menuLoaded = module)));
 
 /**
  * What a message in a `MessageList` gives the list's one action bar and menu, in place of drawing its own.
@@ -669,6 +669,20 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       base = offset;
       return true;
     };
+    // A finger that comes down on the slide as it springs back holds it where it shows (MC-06); one that lifts without
+    // dragging lets it spring back from there.
+    let caught = false;
+    const catchIt = () => {
+      if (!running) return;
+      offset = running.stop().value;
+      running = null;
+      caught = true;
+    };
+    const letGo = () => {
+      if (!caught) return;
+      caught = false;
+      release(0);
+    };
     // Unmounted mid-slide: nothing is left to run against a list that is gone.
     const stop = () => {
       running?.stop();
@@ -676,7 +690,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     };
     // A mouse's drag selects no text while it slides.
     const grab = () => void (list().style.userSelect = "none");
-    return { open, stop, grab, draw, shape, show, release, begin, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
+    return { open, stop, grab, draw, shape, show, release, begin, catchIt, letGo, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
       const scale = event.deltaMode === 1 ? WHEEL_LINE : 1;
       if (!wheelTimer) {
         // Stryker disable next-line ConditionalExpression: sign only ever comes from direction(), so reading it again while the slide is open gives the same value.
@@ -699,6 +713,8 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
   });
   const drag = useDrag({
     axis: "x",
+    onPress: slide.catchIt,
+    onPressEnd: slide.letGo,
     onStart: ({ delta, event }) => {
       if (!slide.begin(delta)) return false;
       if (event.pointerType === "mouse") {

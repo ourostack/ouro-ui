@@ -133,6 +133,8 @@ describe("Composer rich mode, before its editor has loaded", () => {
     host.innerHTML = renderToString(node);
     const plain = host.querySelector("textarea")!;
     plain.focus();
+    expect(plain.hasAttribute("data-ouro-pressed-focus")).toBe(false);
+    expect(host.querySelector("[data-ouro-pressed-within]")).toBeNull();
     // A person's edit marks the box's value as theirs, so hydration's write of defaultValue leaves the caret alone; an
     // untouched textarea's caret goes back to the start, wherever the person put it, in any app React hydrates.
     plain.value = "abcdef";
