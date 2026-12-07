@@ -1,0 +1,1 @@
+- Fixed: [An outline Button's stroke ends on the same whole device pixel as its border](registry/ouro/lib/ouro/squircle-corners.ts "verify:fileLine(registry/ouro/lib/ouro/squircle-corners.ts, /round\(100%, var\(--sq-snap, 1px\)\)/)"), so a fractional width leaves no seam along the right and bottom in the fallback.
