@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [A hidden or shown Resizable panel fades under reduced motion](registry/ouro/components/ouro/resizable/resizable.test.tsx "verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable slide > fades, and slides nothing, under reduced motion: the others reflow once, after the panel has faded out)"), instead of appearing and vanishing at once; the others reflow once, after it has gone.
+- Fixed: [A panel that shows under reduced motion fades in instead of appearing at once, with no travel](registry/ouro/components/ouro/resizable/resizable.test.tsx "verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable slide > fades, and slides nothing, under reduced motion: the others reflow once, after the panel has faded out)").
