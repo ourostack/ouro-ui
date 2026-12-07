@@ -640,6 +640,7 @@ Components:
 `tool-call-group`,
 `toolbar`,
 `tooltip`,
+`tree-row`,
 `typing-indicator`,
 `unread-dot`,
 `update-surface`.
@@ -952,6 +953,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Reorderable** — A list the user puts in order: recipe steps, a queue, favorites. [Docs](docs/Reorderable.md)
 - **ShowMore** — "Show more" for a long list or a long text. [Docs](docs/ShowMore.md)
 - **SwipeActions** — A list row with actions beside it that a horizontal swipe reveals: swipe toward the start for the `trailing` actions (Delete, Archive), toward the end for the `leading` ones (Pin). [Docs](docs/SwipeActions.md)
+- **TreeRow** — One row of a tree, as in a sidebar of teams and their channels or of folders and their subfolders: a chevron gutter, an indent per level, a soft fill while selected, and a count or mark at the end. [Docs](docs/TreeRow.md)
 
 ### Layout
 
