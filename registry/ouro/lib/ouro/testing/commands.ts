@@ -184,8 +184,8 @@ const traced = new WeakSet<object>();
  * names the file after the title, and a long title then fails with ENAMETOOLONG. The trace leaves
  * out screencast frames, which slow WebKit tests down a great deal, and keeps DOM snapshots only when
  * CI runs a job again (`GITHUB_RUN_ATTEMPT` past 1), the run that looks into a failure, or when the run
- * sets `OURO_TRACE_SNAPSHOTS=1`: a snapshot on every action costs every test a fifth to a quarter of its
- * time, passing or not.
+ * sets `OURO_TRACE_SNAPSHOTS=1`, since a snapshot around each action slows a test down, passing or not.
+ * @claim "keeps DOM snapshots only when" scripts/failure-evidence.test.mjs verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when CI runs its job again) verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when the run sets OURO_TRACE_SNAPSHOTS=1) verify:fileLine(scripts/failure-evidence.test.mjs, /a first attempt's trace has no DOM snapshots/)
  */
 async function startTrace(ctx: Parameters<BrowserCommand<[]>>[0]): Promise<void> {
   const tracing = (ctx as unknown as { context?: BrowserContext }).context?.tracing;

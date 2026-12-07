@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 import { join } from "node:path";
 import { test } from "node:test";
 // The empty import binds nothing: it spawns Vitest's own Chromium, but it routes the file to CI's
@@ -27,8 +28,25 @@ function failOnPurpose(attempt, env = {}) {
   return outputs.map(names);
 }
 
+/** One file's text from a zip archive, by the central directory, with Node alone: CI's browser image has no `unzip`. */
+function zipEntry(zip, name) {
+  const data = readFileSync(zip);
+  const end = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  let at = data.readUInt32LE(end + 16);
+  for (let entry = 0; entry < data.readUInt16LE(end + 10); entry++) {
+    const [method, size, nameLength, extraLength, commentLength, offset] = [data.readUInt16LE(at + 10), data.readUInt32LE(at + 20), data.readUInt16LE(at + 28), data.readUInt16LE(at + 30), data.readUInt16LE(at + 32), data.readUInt32LE(at + 42)];
+    if (data.toString("utf8", at + 46, at + 46 + nameLength) === name) {
+      const start = offset + 30 + data.readUInt16LE(offset + 26) + data.readUInt16LE(offset + 28);
+      const body = data.subarray(start, start + size);
+      return (method === 8 ? inflateRawSync(body) : body).toString("utf8");
+    }
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  throw new Error(`${zip} has no ${name}`);
+}
+
 /** Whether a kept trace holds DOM snapshots: Playwright's `frame-snapshot` events in its trace.trace. */
-const hasSnapshots = (zip) => spawnSync("unzip", ["-p", zip, "trace.trace"], { encoding: "utf8", maxBuffer: 1 << 28 }).stdout.includes('"type":"frame-snapshot"');
+const hasSnapshots = (zip) => zipEntry(zip, "trace.trace").includes('"type":"frame-snapshot"');
 
 /** Removes what a run left that was not there before it. */
 function clean(before) {

@@ -17,7 +17,7 @@ The tests do not run in jsdom or happy-dom. They drag, flick and measure, so the
 
 The kit's traces of a slow mouse drag and a slow touch print only when the test run sets `OURO_TOUCH_TRACE=1`, and then as information, so a slow test that still passes does not fail a run that fails on warnings.[^kit-trace]
 
-A failed browser test keeps its Playwright trace in `.vitest/traces/`, its screenshot and its performance timeline. The trace holds DOM snapshots only when CI runs a job again (`GITHUB_RUN_ATTEMPT` past 1) or when the run sets `OURO_TRACE_SNAPSHOTS=1`, as a probe or a local run that needs the page as it was can.[^kit-snapshots] A snapshot on every action costs every test a fifth to a quarter of its time, passing or not.[^kit-snapshot-cost]
+A failed browser test keeps its Playwright trace in `.vitest/traces/`, its screenshot and its performance timeline. The trace holds DOM snapshots only when CI runs a job again (`GITHUB_RUN_ATTEMPT` past 1) or when the run sets `OURO_TRACE_SNAPSHOTS=1`, as a probe or a local run that needs the page as it was can.[^kit-snapshots]
 
 ## Install and run
 
@@ -249,5 +249,4 @@ Ouro's own test measures a real click the same way, in Vitest's browser mode.[^i
 [^layout-reads-rail]: registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx verify:testExists(registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx::NavigationRail fit > lays nothing out when it renders again with only a new count, or with the same items)
 [^forced-layout]: registry/ouro/lib/ouro/testing/layout-reads.test.ts verify:testExists(registry/ouro/lib/ouro/testing/layout-reads.test.ts::watchLayoutReads > reads a size changed a moment ago at once, which the browser can answer only by laying the page out first)
 [^kit-snapshots]: registry/ouro/lib/ouro/testing/commands.ts verify:fileLine(registry/ouro/lib/ouro/testing/commands.ts, /process\.env\.OURO_TRACE_SNAPSHOTS === "1"/) verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when CI runs its job again) verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when the run sets OURO_TRACE_SNAPSHOTS=1)
-[^kit-snapshot-cost]: https://github.com/ourostack/ouro-ui/actions/runs/47782556264 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/47782556264)
 [^kit-trace]: registry/ouro/lib/ouro/testing/commands.ts verify:fileLine(registry/ouro/lib/ouro/testing/commands.ts, /process\.env\.OURO_TOUCH_TRACE === "1"\) console\.info\(message\)/) verify:testExists(scripts/touch-kit-frames.test.mjs::without OURO_TOUCH_TRACE, a slow mouse drag that finishes prints nothing)
