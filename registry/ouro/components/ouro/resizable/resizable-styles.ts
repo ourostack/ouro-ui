@@ -3,7 +3,6 @@ export {
   gripClass,
   groupClass,
   handleClass,
-  hitAreaClass,
   initialSizes,
   KEY_STEP,
   limits,
@@ -54,32 +53,33 @@ const panelClass =
  * that starts on the handle's 44px touch target still scrolls (`touch-pan-y` on a handle
  * between side-by-side panels, `touch-pan-x` on one between stacked panels).
  *
+ * The line is the handle's content box; padding as wide as the grip on each side, given back
+ * by an equal negative margin, leaves the handle 1px of the group. That padding is the hit
+ * area with a fine pointer, and the focus ring is drawn inside it (an inset outline), clear of
+ * the grip: along the line it ends at the group's edges, so a container that clips the group
+ * never cuts it.
+ *
  * @internal
  * @claim "A touch drag across it resizes" registry/ouro/components/ouro/resizable/resizable.touch.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.touch.test.tsx::resizes with a touch drag instead of scrolling the page)
  * @claim "A touch drag across it resizes" registry/ouro/components/ouro/resizable/resizable.touch.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.touch.test.tsx::lets a vertical swipe that starts on the handle scroll the page, and leaves the sizes alone)
  * @claim "The handle: a 1px line in" registry/ouro/components/ouro/resizable/resizable-styles.ts verify:fileLine(registry/ouro/components/ouro/resizable/resizable-styles.ts, /bg-border\stouch-pan-y\sselect-none\s/)
  * @claim "The handle: a 1px line in" registry/ouro/components/ouro/resizable/resizable-styles.ts verify:fileLine(registry/ouro/components/ouro/resizable/resizable-styles.ts, / pointer-fine:hover:bg-ring active:bg-ring /)
+ * @claim "The line is the handle's content" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > gives the handle a hit area wider than its line)
+ * @claim "That padding is the hit area" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > gives the handle a hit area wider than its line)
+ * @claim "That padding is the hit area" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > draws the focused %s handle's ring inside the group, so a container that clips the group leaves it whole)
+ * @claim "That padding is the hit area" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > keeps the grip clear of the focused %s handle's ring)
  */
 const handleClass = {
   horizontal:
-    "relative z-1 flex w-px shrink-0 cursor-col-resize items-center justify-center bg-border touch-pan-y select-none " +
+    "relative z-1 box-content flex w-px shrink-0 cursor-col-resize items-center justify-center " +
+    "-mx-ouro-1_5 px-ouro-1_5 bg-clip-content bg-border touch-pan-y select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring outline-offset-[calc(var(--ouro-size-1_5)*0.5)] focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
+    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
   vertical:
-    "relative z-1 flex h-px w-full shrink-0 cursor-row-resize items-center justify-center bg-border touch-pan-x select-none " +
+    "relative z-1 box-content flex h-px w-full shrink-0 cursor-row-resize items-center justify-center " +
+    "-my-ouro-1_5 py-ouro-1_5 bg-clip-content bg-border touch-pan-x select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring outline-offset-[calc(var(--ouro-size-1_5)*0.5)] focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
-} as const;
-
-/**
- * The handle's hit area with a fine pointer: 4px each side of the line. A coarse pointer gets 44px from `TouchTarget`. @internal
- *
- * @claim "The handle's hit area with a" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > gives the handle a hit area wider than its line)
- * @claim "A coarse pointer gets 44px from" registry/ouro/components/ouro/resizable/resizable.tsx verify:fileLine(registry/ouro/components/ouro/resizable/resizable.tsx, /<TouchTarget/)
- */
-const hitAreaClass = {
-  horizontal: "absolute inset-y-0 -inset-x-1",
-  vertical: "absolute inset-x-0 -inset-y-1",
+    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
 } as const;
 
 /** The grip on the handle, so it reads as something to drag. @internal */
