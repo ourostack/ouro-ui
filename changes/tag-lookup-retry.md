@@ -1,1 +1,1 @@
-- Fixed: the install test's tag lookup is tried again, and logged, when GitHub answers it with a 422 or a 5xx.
+- Fixed: the install test's tag lookup is tried again, and logged, when GitHub answers it with an error.
