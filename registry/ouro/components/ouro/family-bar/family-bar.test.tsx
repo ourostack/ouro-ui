@@ -76,7 +76,7 @@ function fadedEdges(row: HTMLElement): string {
   const [to, ...stops] = mask.slice(mask.indexOf("(") + 1, -1).split(/,(?![^(]*\))/).map((part) => part.trim());
   const clear = (stop: string) => /rgba\(0, 0, 0, 0\)|transparent/.test(stop);
   const [first, last] = [clear(stops[0]!), clear(stops.at(-1)!)];
-  const [left, right] = to === "to left" ? [last, first] : [first, last];
+  const [left, right] = to === "to left" || to === "270deg" ? [last, first] : [first, last];
   return [left && "left", right && "right"].filter(Boolean).join(" and ") || "none";
 }
 
@@ -229,11 +229,11 @@ describe("FamilyBar", () => {
     row.scrollLeft = (dir === "rtl" ? -1 : 1) * max / 2;
     await expect.poll(() => row.hasAttribute("data-before")).toBe(true);
     expect(row.hasAttribute("data-more")).toBe(true);
-    expect(getComputedStyle(row).maskImage.match(/rgba\(0, 0, 0, 0\)|transparent/g)).toHaveLength(2);
+    expect(fadedEdges(row)).toBe("left and right");
     row.scrollLeft = (dir === "rtl" ? -1 : 1) * max;
     await expect.poll(() => row.hasAttribute("data-more")).toBe(false);
     expect(row.hasAttribute("data-before")).toBe(true);
-    expect(getComputedStyle(row).maskImage).toContain(dir === "rtl" ? "to right" : "to left");
+    expect(fadedEdges(row)).toBe(dir === "rtl" ? "right" : "left");
   });
 
   it("fades the row's end edge only while more of it is cut off there, in either direction", async () => {
@@ -241,13 +241,13 @@ describe("FamilyBar", () => {
     for (const dir of [undefined, "rtl"] as const) {
       const { row } = await render(<FamilyBar links={sites} />, dir);
       const mask = () => getComputedStyle(row).maskImage;
-      await expect.poll(mask).toContain(dir === "rtl" ? "to left" : "to right");
+      await expect.poll(() => fadedEdges(row)).toBe(dir === "rtl" ? "left" : "right");
       expect(mask()).toContain("linear-gradient");
       row.scrollLeft = (dir === "rtl" ? -1 : 1) * (row.scrollWidth - row.clientWidth);
-      await expect.poll(mask).toContain(dir === "rtl" ? "to right" : "to left");
+      await expect.poll(() => fadedEdges(row)).toBe(dir === "rtl" ? "right" : "left");
       expect(row.hasAttribute("data-more")).toBe(false);
       row.scrollLeft = 0;
-      await expect.poll(mask).not.toBe("none");
+      await expect.poll(() => fadedEdges(row)).toBe(dir === "rtl" ? "left" : "right");
     }
     await page.viewport(1024, 768);
     const fits = await render(<FamilyBar links={sites} />);
@@ -285,15 +285,14 @@ describe("FamilyBar", () => {
       return;
     }
     const [start, end] = dir === "rtl" ? ["right", "left"] : ["left", "right"];
-    // The script allows 1px at each end for rounding; the scroll timeline needs none, so they agree from 2px in.
-    for (const offset of [0, 2, Math.round(max / 2), max - 2, max]) {
+    for (const offset of [0, 1, 2, Math.round(max / 2), max - 2, max - 1, max]) {
       for (const each of [row, scripted.row]) each.scrollLeft = (dir === "rtl" ? -1 : 1) * offset;
       const expected = [offset > 1 && start, max - offset > 1 && end].filter(Boolean).sort().join(" and ") || "none";
       await expect.poll(() => fadedEdges(scripted.row), { message: `scripted at ${offset}` }).toBe(expected);
       await expect.poll(() => fadedEdges(row), { message: `no script at ${offset}` }).toBe(expected);
       expect(row.hasAttribute("data-before") || row.hasAttribute("data-more")).toBe(false);
     }
-    // A row that fits has no scroll timeline, and no mask.
+    // A row that fits has no scroll timeline, and fades neither end.
     host.innerHTML = renderToString(<FamilyBar links={sites.slice(0, 1)} />);
     const fits = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
     expect(fits.scrollWidth).toBeLessThanOrEqual(fits.clientWidth);
