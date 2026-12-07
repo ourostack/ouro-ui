@@ -228,7 +228,7 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
       const frame = document.querySelector<HTMLElement>('[data-ouro-part="frame"]')!;
       const ring = document.querySelector<HTMLElement>('[data-ouro-part="ring"]')!;
       const drawn = (color: string) => !/^rgba\(.*,\s*0\)$|^transparent$/.test(color);
-      const states: { moving: boolean; borders: number; rings: number }[] = [];
+      const states: { moving: boolean; focused: boolean; borders: number; rings: number }[] = [];
       const read = () => {
         const own = getComputedStyle(frame);
         const layer = getComputedStyle(ring);
@@ -236,6 +236,7 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
         const outline = (style: CSSStyleDeclaration) => style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && drawn(style.outlineColor);
         states.push({
           moving: frame.hasAttribute("data-ouro-moving"),
+          focused: frame.contains(document.activeElement),
           borders: Number(drawn(own.borderTopColor)) + Number(shown && drawn(layer.borderTopColor)),
           rings: Number(outline(own)) + Number(shown && outline(layer)),
         });
@@ -255,20 +256,24 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
       };
     });
   const expectOneEdge = async (direction: string) => {
-    const states = await page.evaluate(() => (window as unknown as { edges: () => { moving: boolean; borders: number; rings: number }[] }).edges());
-    const seen = states.map((state) => `${state.moving ? "M" : "-"}${state.borders}${state.rings}`).join(" ");
+    const states = await page.evaluate(() => (window as unknown as { edges: () => { moving: boolean; focused: boolean; borders: number; rings: number }[] }).edges());
+    const seen = states.map((state) => `${state.moving ? "M" : "-"}${state.focused ? "f" : ""}${state.borders}${state.rings}`).join(" ");
+    // One border always, and one ring whenever the text has focus (the press on Expand gives it focus as the move starts).
+    const one = (state: (typeof states)[number]) => [state.borders, state.rings, state.focused ? 1 : 0];
     const first = states.findIndex((state) => state.moving);
     const last = states.findLastIndex((state) => state.moving);
     expect(last - first, `${direction}: states seen while it moved: ${seen}`).toBeGreaterThan(0);
     // The text has focus through the move, so its ring shows in it.
-    expect(states[first]!.rings, `${direction}: ${seen}`).toBe(1);
-    // The handoff at each end lands in one task: the state before the move's first and after its last paint the same one
-    // border and ring as the move does, so no frame has none and none has two; and no state anywhere paints two.
+    expect(one(states[first]!), `${direction}: ${seen}`).toEqual([1, 1, 1]);
+    // The handoff at each end lands in one task: the move's first and last states, and the states either side of them,
+    // paint one border and, with focus in the box, one ring, so no frame has none and none has two; nor does any other state.
     for (const [name, at, beside] of [["first", first, first - 1], ["last", last, last + 1]] as const) {
-      expect([states[at]!.borders, states[at]!.rings], `${direction}: the ${name} moving state: ${seen}`).toEqual([1, 1]);
-      if (states[beside]) expect([states[beside]!.borders, states[beside]!.rings], `${direction}: the state beside the ${name} moving one: ${seen}`).toEqual([1, 1]);
+      for (const index of [at, beside].filter((index) => states[index])) {
+        const [borders, rings, focused] = one(states[index]!);
+        expect([borders, rings], `${direction}: ${index === at ? `the ${name} moving state` : `the state beside the ${name} moving one`}: ${seen}`).toEqual([1, focused]);
+      }
     }
-    expect(states.filter((state) => state.borders !== 1 || state.rings > 1), `${direction}: every state paints one border and at most one ring: ${seen}`).toEqual([]);
+    expect(states.filter((state) => state.borders !== 1 || state.rings !== (state.focused ? 1 : 0)), `${direction}: every state paints one border, and one ring with focus in the box: ${seen}`).toEqual([]);
   };
   await prime();
   recording = true;
