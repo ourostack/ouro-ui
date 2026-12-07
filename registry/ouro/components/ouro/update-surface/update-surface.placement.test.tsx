@@ -6,6 +6,7 @@ import { AlertDialogRoot, DialogPopup, DialogPortal, DialogTitle, DialogViewport
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { UpdateChit, UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { updatePlacementProblem } from "@/registry/ouro/lib/ouro/update-placement";
 
 let root: Root;
 let host: HTMLElement;
@@ -25,6 +26,8 @@ async function render(node: ReactNode) {
   await act(async () => root.render(node));
 }
 const none = () => {};
+// A ResizeObserver reports in the frame after it observes, so two frames cover its first report.
+const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 const wrappers: Record<string, (children: ReactNode) => ReactNode> = {
   "aria-modal": (children) => <div role="dialog" aria-modal="true">{children}</div>,
   "native modal dialog": (children) => <dialog ref={(node) => { node?.showModal(); }}>{children}</dialog>,
@@ -103,6 +106,7 @@ describe("Update placement", () => {
 
   it("detects an ancestor that becomes modal after rendering", async () => {
     await render(<div role="dialog" aria-modal="false">{controls.UpdateSurface}</div>);
+    await frames();
     expect(warn).not.toHaveBeenCalled();
     await act(async () => host.firstElementChild!.setAttribute("aria-modal", "true"));
     expect(warn).toHaveBeenCalledOnce();
@@ -116,5 +120,32 @@ describe("Update placement", () => {
     expect(disconnect).toHaveBeenCalled();
     await act(async () => dialog.setAttribute("aria-modal", "true"));
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stays silent for a window in a tall container, even after the container resizes", async () => {
+    await render(<div id="box" style={{ height: 800 }}><UpdateSurface state="current" appName="Tandem" presentation="window" /></div>);
+    await frames();
+    await act(async () => { host.querySelector<HTMLElement>("#box")!.style.height = "900px"; });
+    await frames();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("warns when a chit sits alone in a tall container", async () => {
+    await render(<div style={{ height: 800 }}><UpdateChit state="readyToRelaunch" onOpen={none} /></div>);
+    await expect.poll(() => warn.mock.calls.flat().join("\n")).toContain("UpdateChit: an update is in a container much taller than itself");
+  });
+
+  it("stops watching the container when the update unmounts", async () => {
+    await render(<div>{controls.UpdateSurface}</div>);
+    const disconnect = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    await act(async () => root.render(<div />));
+    expect(disconnect).toHaveBeenCalled();
+  });
+
+  it("judges height unless told the node is in a window of its own", async () => {
+    await render(<div style={{ height: 800 }}><p style={{ height: 20 }}>Update</p></div>);
+    const node = host.querySelector("p")!;
+    expect(updatePlacementProblem(node)).toBe("tall");
+    expect(updatePlacementProblem(node, true)).toBeNull();
   });
 });

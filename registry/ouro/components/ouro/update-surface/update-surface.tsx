@@ -36,6 +36,7 @@ function useNonModalUpdate(component: string, element: RefObject<HTMLElement | n
         observer.observe(ancestor, { attributes: true, attributeFilter: ["aria-modal", "open"] });
       }
       const resize = new ResizeObserver(() => check());
+      // Stryker disable next-line ConditionalExpression: a rendered update always has a parent; the guard only satisfies the type.
       if (node.parentElement) resize.observe(node.parentElement);
       return () => {
         observer.disconnect();
