@@ -148,7 +148,7 @@ describe("Resizable layout", () => {
     await screen.unmount();
   });
 
-  it("hides a panel with no slide when the change is `instant`", async () => {
+  it("hides a panel with no slide when the change is instant", async () => {
     const tree = (hidden: boolean) => (
       <Resizable>
         <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={hidden}>
