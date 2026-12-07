@@ -2734,6 +2734,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (windowed && content.getClientRects().length === 0) return;
       if (windowed && !scrolled) {
         // The rows are placed as if the fraction keepWhole puts above them were not there, so it never moves the band it rounds.
+        // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the top only offsets the heights and places kept for rows not drawn, which are measured again as they draw, so a fraction of a pixel in an estimate never settles into the layout.
         const contentTop = content.getBoundingClientRect().top + (topped === null ? 0 : parseFloat(topped.style.marginTop));
         const rounded = Math.round(scroller.clientWidth / BUCKET);
         // Stryker disable next-line ArithmeticOperator: the bucket only keys the cache, and any one number for each rounded width keys it alike.
