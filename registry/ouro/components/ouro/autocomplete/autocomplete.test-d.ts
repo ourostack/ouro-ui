@@ -1,4 +1,4 @@
-import { createElement, type ComponentProps } from "react";
+import { createElement, type ComponentProps, type RefObject } from "react";
 import { expectTypeOf } from "vitest";
 import { Autocomplete, type AutocompleteItem, type AutocompleteProps, type AutocompleteTrigger } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
 
@@ -6,6 +6,7 @@ import { Autocomplete, type AutocompleteItem, type AutocompleteProps, type Autoc
 // fails the check if the line below it stops being an error.
 
 const field = createElement("textarea");
+type Anchor = RefObject<HTMLDivElement | null>;
 const people: AutocompleteItem[] = [{ value: "avery", label: "Avery Kim", description: "Design", avatar: { src: "/avery.png", initials: "AK" }, insert: "@Avery " }];
 const trigger: AutocompleteTrigger = {
   char: "@",
@@ -18,6 +19,8 @@ const trigger: AutocompleteTrigger = {
 
 expectTypeOf<{ triggers: [typeof trigger]; children: typeof field }>().toExtend<AutocompleteProps>();
 expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; resultsLabel: (count: number, trigger: AutocompleteTrigger) => string }>().toExtend<AutocompleteProps>();
+expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; anchor: "field"; side: "top" }>().toExtend<AutocompleteProps>();
+expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; anchor: Anchor; side: "bottom" }>().toExtend<AutocompleteProps>();
 expectTypeOf<ComponentProps<typeof Autocomplete>>().toEqualTypeOf<AutocompleteProps>();
 
 // items is a list or a function of the query.
@@ -34,6 +37,8 @@ expectTypeOf<{ triggers: [typeof trigger] }>().not.toExtend<AutocompleteProps>()
 expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; trigger: "@" }>().not.toExtend<AutocompleteProps>();
 expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; suggestions: typeof people }>().not.toExtend<AutocompleteProps>();
 expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; onSelect: () => void }>().not.toExtend<AutocompleteProps>();
+expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; side: "above" }>().not.toExtend<AutocompleteProps>();
+expectTypeOf<{ triggers: [typeof trigger]; children: typeof field; anchor: "container" }>().not.toExtend<AutocompleteProps>();
 
 // @ts-expect-error trigger is not a prop: Autocomplete takes a list.
 createElement(Autocomplete, { triggers: [trigger], trigger: "@" }, field);
