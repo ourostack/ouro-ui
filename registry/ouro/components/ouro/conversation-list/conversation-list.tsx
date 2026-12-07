@@ -1342,11 +1342,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (held?.el !== el) return 0;
     return held.handle.stop().value;
   };
-  type Held = { own: HTMLElement; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
+  type Held = { own: HTMLElement; ghost?: HTMLElement | undefined; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
   const clearDrag = (held: Held) => {
     for (const spot of held.spots) spot.el.removeAttribute("data-drop");
     held.own.style.transform = "";
     held.own.removeAttribute("data-dragging");
+    held.own.style.opacity = "";
+    held.ghost?.remove();
   };
   // Escape puts what is dragged back where it began, and its release then moves nothing.
   const lift = (held: Held) => {
@@ -1419,7 +1421,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // in lights, its header and its rows, since the row it carries may cover the header. A finger or pen scrolls and
   // long-presses the row as before.
   type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number; left: number; right: number };
-  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
+  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; ghost?: HTMLElement | undefined; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
   const rowGesture = useDrag({
     // Stryker disable next-line StringLiteral: any axis but "x" is the vertical one.
     axis: "y",
@@ -1456,12 +1458,25 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       }
       if (held.spots.length === 0) return false;
       lift(held);
+      if (outsideDrops) {
+        // The list clips what leaves it, so a copy of the row follows the pointer over the page, and the row itself stays, dimmed, where it is.
+        const box = held.own.getBoundingClientRect();
+        const ghost = held.own.cloneNode(true) as HTMLElement;
+        for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>("[id]")]) el.removeAttribute("id");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.setAttribute("inert", "");
+        ghost.style.cssText = `position:fixed;margin:0;pointer-events:none;z-index:2147483000;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;`;
+        document.body.append(ghost);
+        held.ghost = ghost;
+        held.own.style.opacity = "0.4";
+      }
       return undefined;
     },
     onMove: ({ delta, crossDelta, event }) => {
       const held = carry.current!;
       if (held.cancelled) return;
-      held.own.style.transform = outsideDrops ? `translate(${crossDelta}px, ${delta}px)` : `translateY(${delta}px)`;
+      if (held.ghost) held.ghost.style.transform = `translate(${crossDelta}px, ${delta}px)`;
+      else held.own.style.transform = `translateY(${delta}px)`;
       // Stryker disable next-line EqualityOperator: a pointer exactly on a section's top or bottom edge may land in it or not.
       held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom && event.clientX >= spot.left && event.clientX <= spot.right);
       for (const spot of held.spots) {

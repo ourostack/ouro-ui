@@ -252,7 +252,12 @@ describe("ConversationList row move", () => {
     const standup = row(host, "Standup");
     await dragTo(standup, target("archive"), { release: false, across: true });
     const slot = standup.closest("li")!;
-    expect(slot.style.transform).toMatch(/^translate\(-\d/);
+    const ghost = document.querySelector<HTMLElement>('body > li[aria-hidden="true"]')!;
+    expect(ghost.style.position).toBe("fixed");
+    expect(ghost.style.transform).toMatch(/^translate\(-\d/);
+    expect(ghost.textContent).toContain("Standup");
+    expect(slot.style.transform).toBe("");
+    expect(slot.style.opacity).toBe("0.4");
     expect(target("archive").getAttribute("data-drop")).toBe("into");
     expect(target("inbox").hasAttribute("data-drop")).toBe(false);
     await pointer(window, "pointermove", ...middle(target("inbox")));
@@ -264,6 +269,8 @@ describe("ConversationList row move", () => {
     await expect.poll(said).toBe("Standup moved to Inbox.");
     expect(target("inbox").hasAttribute("data-drop")).toBe(false);
     expect(slot.style.transform).toBe("");
+    expect(slot.style.opacity).toBe("");
+    expect(document.querySelector('body > li[aria-hidden="true"]')).toBeNull();
     // Released over nothing that takes it, it reports nothing; and without outsideDrops the element is no target.
     await dragTo(row(host, "Standup"), 0);
     expect(onItemMove).toHaveBeenCalledTimes(1);
