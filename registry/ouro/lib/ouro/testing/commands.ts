@@ -229,7 +229,8 @@ async function closeFrozenPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: Pa
     (async () => {
       const session = await (ctx.context as BrowserContext).newCDPSession(ctx.page);
       await session.send("Runtime.terminateExecution");
-    })(),
+      console.error("watchdog-diag: terminated");
+    })().catch((e) => console.error("watchdog-diag: terminate failed", String(e))),
   );
   const grace = setTimeout(() => {
     watchdogs.delete(ctx.context);
