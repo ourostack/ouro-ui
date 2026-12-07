@@ -609,7 +609,7 @@
   }
   @media (min-resolution: 3dppx) {
     :root {
-      --sq-snap: 0.3333px;
+      --sq-snap: calc(1px / 3);
     }
   }
 }
