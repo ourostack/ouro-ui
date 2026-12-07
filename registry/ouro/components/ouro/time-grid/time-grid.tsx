@@ -782,8 +782,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // The observer's first callback runs after layout and before the first paint, so the grid opens scrolled and the commit reads nothing.
     const open = () => {
       // Today's events arriving after the grid opened (fetched after mount) move it once more, unless the reader has scrolled since.
-      // Stryker disable next-line EqualityOperator: a scroll of exactly a pixel is a rounding either way.
       const opened = openedAt.get(viewport);
+      // Stryker disable next-line EqualityOperator: a scroll of exactly a pixel is a rounding either way.
       if (opened?.key === scrollKey && Math.abs(placeOf(viewport) - opened.place) > 1) return;
       let line = opensAtNow && nowAt && todayIndex >= 0 ? nowAt.minutes - 60 : Math.min(workingHours.start * 60, firstEvent) - 30;
       // A now line past the first screen would open out of sight: scroll so it sits a little below the middle, as Outlook does.
