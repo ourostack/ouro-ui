@@ -38,6 +38,7 @@ function useNonModalUpdate(component: string, element: RefObject<HTMLElement | n
       }
       const resize = new ResizeObserver(() => check());
       // Stryker disable next-line ConditionalExpression: a rendered update always has a parent; the guard only satisfies the type.
+      /* istanbul ignore else @preserve -- a rendered update always has a parent */
       if (node.parentElement) resize.observe(node.parentElement);
       return () => {
         observer.disconnect();
