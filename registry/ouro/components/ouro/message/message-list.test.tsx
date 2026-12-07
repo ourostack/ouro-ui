@@ -727,7 +727,8 @@ describe("MessageList", () => {
     HTMLElement.prototype.addEventListener = function (this: HTMLElement, ...args: Parameters<typeof add>) {
       if (args[0] === "scroll" && !seen.has(this)) {
         seen.add(this);
-        add.call(this, "scroll", () => void (this.style.translate = "0 0"));
+        let writes = 0;
+        add.call(this, "scroll", () => void (this.style.translate = `0 ${++writes % 7}px`));
       }
       return add.apply(this, args);
     } as typeof add;
