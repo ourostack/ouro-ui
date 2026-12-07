@@ -10,7 +10,7 @@ import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-g
 import { chromeFindings } from "../feel/probe/probe.ts";
 import { act } from "../registry/ouro/lib/ouro/testing/act";
 import { sliced } from "./slice.ts";
-import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
+import { cleanupStories, OpenerGoneError, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
 
 const waitOptions = { timeout: 10_000, interval: 20 };
 
@@ -37,14 +37,14 @@ async function scrollSettled(): Promise<void> {
   }, waitOptions);
 }
 
-async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number) => void, pagePanes?: ReadonlySet<HTMLElement>): Promise<void> {
+async function sweepReadingChrome(scope: ParentNode, capture: (fraction: number, panes: HTMLElement[]) => void, pagePanes?: ReadonlySet<HTMLElement>): Promise<void> {
   const panes = readingPanes(scope, pagePanes);
   const positions = panes.map((pane) => pane.scrollTop);
   try {
     for (const fraction of panes.length > 0 ? [0, 0.5, 1] : [0]) {
       for (const pane of panes) pane.scrollTop = fraction * (pane.scrollHeight - pane.clientHeight);
       if (panes.length > 0) await scrollSettled();
-      capture(fraction);
+      capture(fraction, panes);
     }
   } finally {
     panes.forEach((pane, index) => { pane.scrollTop = positions[index]!; });
@@ -85,8 +85,18 @@ function finishPortalTransitions(portal: HTMLElement): void {
   }
 }
 
-async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
+async function openReadingOverlay(opener: Opener, refind?: () => Opener | undefined): Promise<HTMLElement> {
+  const deadline = Date.now() + 10_000;
+  for (let current = opener; ; ) {
+    try {
+      await current.open();
+      break;
+    } catch (error) {
+      const next = error instanceof OpenerGoneError && Date.now() < deadline ? refind?.() : undefined;
+      if (!next) throw error;
+      current = next;
+    }
+  }
   await vi.waitFor(() => {
     if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
   }, waitOptions);
@@ -111,14 +121,14 @@ describe.each([390, 1280])("Ouro Feel reading panes at %i px", (width) => {
     const findings: string[] = [];
     const pagePanes = new Set(readingPanes(document));
     async function check(state: string, scope: ParentNode): Promise<void> {
-      await sweepReadingChrome(scope, (fraction) => {
-        for (const finding of chromeFindings(scope === document ? undefined : readingPanes(scope, pagePanes))) findings.push(`${state} scroll=${fraction}: ${JSON.stringify(finding)}`);
+      await sweepReadingChrome(scope, (fraction, panes) => {
+        for (const finding of chromeFindings(scope === document ? undefined : panes)) findings.push(`${state} scroll=${fraction}: ${JSON.stringify(finding)}`);
       }, pagePanes);
     }
     await check("closed", document);
     const openers = overlayOpeners(id, host, parameters);
     for (const [index, opener] of openers.entries()) {
-      const popup = await openReadingOverlay(opener);
+      const popup = await openReadingOverlay(opener, () => overlayOpeners(id, host, parameters).find((candidate) => candidate.name === opener.name));
       await check(`open ${opener.name}`, popup);
       // The final popup is unmounted by cleanupStories; only another opener needs it closed first.
       if (index < openers.length - 1) await closeReadingOverlay(popup);
