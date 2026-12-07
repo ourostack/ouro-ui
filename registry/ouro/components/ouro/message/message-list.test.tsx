@@ -721,15 +721,28 @@ describe("MessageList", () => {
 
   it("keeps the reader's row where a scroll listener registered before the list's writes style on every scroll", async () => {
     const items = history(20, 10);
-    const { scroller, rerender } = await render(<Chat items={items} />);
-    scroller.style.overflowAnchor = "auto";
-    scroller.addEventListener("scroll", () => void (scroller.style.translate = "0 0"));
-    await wheel(scroller, -400);
-    const before = firstVisible(scroller);
-    await rerender(<Chat items={[...history(10), ...items]} />);
-    await settle(scroller);
-    expect(before.message.isConnected).toBe(true);
-    expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+    // The writer joins an element's scroll listeners ahead of the first one the list adds, as an app's ref callback would.
+    const add = HTMLElement.prototype.addEventListener;
+    const seen = new WeakSet<Element>();
+    HTMLElement.prototype.addEventListener = function (this: HTMLElement, ...args: Parameters<typeof add>) {
+      if (args[0] === "scroll" && !seen.has(this)) {
+        seen.add(this);
+        add.call(this, "scroll", () => void (this.style.translate = "0 0"));
+      }
+      return add.apply(this, args);
+    } as typeof add;
+    try {
+      const { scroller, rerender } = await render(<Chat items={items} />);
+      scroller.style.overflowAnchor = "auto";
+      await wheel(scroller, -400);
+      const before = firstVisible(scroller);
+      await rerender(<Chat items={[...history(10), ...items]} />);
+      await settle(scroller);
+      expect(before.message.isConnected).toBe(true);
+      expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+    } finally {
+      HTMLElement.prototype.addEventListener = add;
+    }
   });
 
   it("ignores a scroll of a nested scroller, which a capture listener hears", async () => {
