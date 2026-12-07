@@ -432,6 +432,20 @@ test("squircle-paint finds a descendant's square fill beyond a squircle, but pas
   assert.deepEqual(clipped, []);
 });
 
+test("squircle-paint fails by name, fast, when a capture cannot be taken", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
+  try {
+    await tab.exposeFunction("__ouroPaintCapture", () => Promise.reject(new Error("Timeout 10000ms exceeded")));
+    await tab.setContent(readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8"));
+    const started = Date.now();
+    await assert.rejects(tab.evaluate(findSquirclePaint), /squircle-paint could not capture \S+: Timeout 10000ms exceeded/);
+    assert.ok(Date.now() - started < 5000);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("corners-nest reads all four corners, geometric siblings, clipping, and both squircle shapes", async () => {
   const css = await styles(`
     body { margin: 0; background: white; }

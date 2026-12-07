@@ -1,0 +1,1 @@
+- Fixed: Ouro check's painted-corner scan now puts a time limit on a capture and names the surface and the page when one fails, so a stuck capture ends that page's scan with a reason in the log instead of holding the shard.
