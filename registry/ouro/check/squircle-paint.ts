@@ -718,7 +718,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             try {
               return await capture(area);
             } catch (error) {
-              throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+              throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`, { cause: error });
             }
           };
           const captureFrame = async () => {

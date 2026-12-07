@@ -459,7 +459,7 @@ test("a page whose paint capture fails fails the run, naming the rule, the surfa
   const result = await check({ targets: [folder], sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, chromium: failing, log: quiet, out: dir("corner-capture-fails") });
   const found = result.findings.filter((finding) => finding.page === "/paint.html" && finding.rule === "squircle-paint");
   assert.equal(found.length, 1);
-  assert.match(found[0]!.detail, /could not run at 390×844 light: squircle-paint could not capture \S+: Timeout 10000ms exceeded/);
+  assert.match(found[0]!.detail, /could not run at 390×844 light: .*squircle-paint could not capture \S+: Timeout 10000ms exceeded/);
 });
 
 test("squircle-paint fails by name, fast, when a capture cannot be taken", async () => {
