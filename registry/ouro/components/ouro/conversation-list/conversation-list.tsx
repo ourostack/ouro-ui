@@ -590,7 +590,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                   <span className="h-lh w-0" />
                   {/* The dot is a drawn circle, not a glyph, so the row's visible text is its name's: axe's label-content-name-mismatch reads a text dot as a label the name lacks. */}
                   <span className="whitespace-nowrap">
-                    <span aria-hidden="true" data-slot="conversation-list-where-dot" className="me-1 inline-block size-ouro-0_5 rounded-full bg-current align-middle forced-colors:bg-[CanvasText]" />
+                    <span aria-hidden="true" data-slot="conversation-list-where-dot" className="me-1 inline-block h-ouro-0_5 w-ouro-0_5 rounded-full bg-current align-middle forced-colors:bg-[CanvasText]" />
                     <span data-slot="conversation-list-where-space" className="sr-only">{" "}</span>
                     {item.where}
                   </span>
