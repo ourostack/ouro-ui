@@ -170,6 +170,22 @@ it("leaves the element alone when disabled (the app set its own tabIndex)", asyn
   expect(scroller(host).hasAttribute("tabindex")).toBe(false);
 });
 
+it("observes new children in the next frame, once for a burst of mutations, and not after unmount", async () => {
+  const frame = vi.spyOn(window, "requestAnimationFrame");
+  const { host } = await render(<Scroller lines={10} />);
+  await frames();
+  const body = scroller(host);
+  frame.mockClear();
+  for (let index = 0; index < 5; index += 1) body.append(document.createElement("p"));
+  await Promise.resolve();
+  expect(frame).toHaveBeenCalledTimes(1);
+  const cancel = vi.spyOn(window, "cancelAnimationFrame");
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  expect(cancel).toHaveBeenCalled();
+  frame.mockRestore();
+  cancel.mockRestore();
+});
+
 it("raises no ResizeObserver loop error when a child changes inside another observer's callback", async () => {
   const errors: string[] = [];
   const listen = (event: ErrorEvent) => errors.push(event.message);
