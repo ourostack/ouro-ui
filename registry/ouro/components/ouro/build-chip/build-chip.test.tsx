@@ -140,19 +140,19 @@ describe("BuildChip", () => {
   });
 
   it("reads 59 minutes in minutes and 60 in hours", async () => {
-    await expect.element(await builtLine(59)).toHaveTextContent("built 59 min. ago");
+    await expect.element(await builtLine(59)).toHaveTextContent("feature/x · built 59 min. ago");
   });
 
   it("reads an hour", async () => {
-    await expect.element(await builtLine(60)).toHaveTextContent("built 1 hr. ago");
+    await expect.element(await builtLine(60)).toHaveTextContent("feature/x · built 1 hr. ago");
   });
 
   it("reads the last hour of the day in hours", async () => {
-    await expect.element(await builtLine(1439)).toHaveTextContent("built 24 hr. ago");
+    await expect.element(await builtLine(1439)).toHaveTextContent("feature/x · built 24 hr. ago");
   });
 
   it("reads a day", async () => {
-    await expect.element(await builtLine(1440)).toHaveTextContent("built yesterday");
+    await expect.element(await builtLine(1440)).toHaveTextContent("feature/x · built yesterday");
   });
 
   it("words the age in another language", async () => {
