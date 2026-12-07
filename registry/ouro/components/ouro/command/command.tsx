@@ -1336,10 +1336,11 @@ function CommandList({ children, className, holding, snap }: { children: (group:
   const loading = holding;
   // While results are on their way, the list never draws shorter than it did: a key's first frame holds the height the last fit saw until the answer
   // replaces the rows. Nothing is read here (a key's commit reads no layout); the height is the one the fit saw, once the browser had laid it out.
+  // The fit measures the list with this minimum in place, so the height it saw is never less than the one held already.
   useLayoutEffect(() => {
     const node = list.current!;
     if (!loading || node.hidden) node.style.minHeight = "";
-    else node.style.minHeight = `${Math.max(parseFloat(node.style.minHeight) || 0, settled.current)}px`;
+    else node.style.minHeight = `${settled.current}px`;
   });
   // A change in the rows asks for a fit once the browser has laid out what it drew: observing the box afresh delivers its size again.
   // The box is watched, not the list, whose cut the fit changes: a callback that resizes what it watches never settles.
