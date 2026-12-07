@@ -240,7 +240,7 @@ interface CheckOptions {
   /** Downloads the browser when Playwright lacks it; without it, a missing browser stops the check. */
   install?: () => Promise<void>;
   readyTimeout?: number;
-  /** How long one page, at one size and theme, may take in all before it fails by name, in milliseconds; a default applies when left out. */
+  /** The time in milliseconds a page may take at a size and theme before it fails by name. */
   pageDeadline?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
