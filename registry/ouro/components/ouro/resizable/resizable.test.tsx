@@ -1594,7 +1594,10 @@ describe("Resizable slide", () => {
     expect(again).toHaveLength(1);
     expect((again[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["1", "0"]);
     expect(back[0]!.playState).toBe("idle");
+    const root = getComputedStyle(document.documentElement);
+    expect(back[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
     await screen.unmount();
+    expect(fades[0]!.playState).toBe("idle");
   });
 
   it("hides at once a panel that was not measured, was yielded, or started hidden", async () => {

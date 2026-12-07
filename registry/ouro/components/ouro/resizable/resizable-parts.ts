@@ -30,6 +30,10 @@ function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOpti
   const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
   return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
 }
+/** The fade under reduced motion: opacity only, on the fast duration and the ease-out tokens. */
+function reducedFade(element: HTMLElement): KeyframeAnimationOptions {
+  return { ...timingOf(element, { duration: "var(--ouro-duration-fast)", ease: "var(--ouro-ease-out)" }), fill: "none" };
+}
 // Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -121,9 +125,8 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const timing = { duration, ease };
     if (reduced()) {
       // Under reduced motion a panel fades, with no travel; the others reflow once, after a hidden one has faded out.
-      const ms = timingOf(element, timing).duration;
       if (leaving) {
-        const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "linear", fill: "forwards" });
+        const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { ...reducedFade(element), fill: "forwards" });
         // A fade cancelled before it ends rejects its finished promise, so only a fade that ran to its end lays the others out.
         void fade.finished.then(
           () => {
@@ -136,7 +139,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
         return () => fade.cancel();
       }
       if (!hidden && wasHidden.current) {
-        const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: "linear" });
+        const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], reducedFade(element));
         return () => fade.cancel();
       }
       return;
