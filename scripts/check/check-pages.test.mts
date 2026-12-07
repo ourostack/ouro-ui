@@ -67,7 +67,7 @@ describe("Ouro check", () => {
     try {
       const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 1500, chromium, log: (line) => lines.push(line) });
       const hung = result.findings.filter((f) => f.page === "/hang");
-      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 1.5 s"]]);
+      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 1.5 s, in loading the page"]]);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");

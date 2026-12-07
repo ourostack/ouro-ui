@@ -1316,10 +1316,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 timer = setTimeout(() => resolve(hung), pageDeadline);
               });
               try {
-                const work = checkPage(await context.newPage(), target, width, height, theme);
+                const tab = await context.newPage();
+                // What the page was last asked to do, so a page that hangs is named with the rule it hung in.
+                let doing = "opening the page";
+                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+                (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
+                  doing = typeof fn === "function" ? `${fn.name}` : "a script";
+                  return evaluate(fn, arg);
+                };
+                const goto = tab.goto.bind(tab);
+                tab.goto = (...args: Parameters<typeof goto>) => {
+                  doing = "loading the page";
+                  return goto(...args);
+                };
+                const work = checkPage(tab, target, width, height, theme);
                 void Promise.allSettled([work]);
                 if ((await Promise.race([work, deadline])) === hung) {
-                  const detail = `did not finish its checks in ${pageDeadline / 1000} s`;
+                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
                 }
