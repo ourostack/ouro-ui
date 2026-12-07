@@ -180,6 +180,7 @@ function DayLoad({ day, events }: { day: string; events: TimeGridEvent[] }): JSX
  * shows how full the day is.
  */
 export const BackgroundEvents: Story = {
+  args: { events: week.filter((event) => ["offsite", "plan", "interview", "design", "launch", "demo"].includes(event.id)) },
   render: function Render(args): JSX.Element {
     const anchor = useRef<HTMLElement | null>(null);
     const [open, setOpen] = useState<TimeGridEvent | null>(null);
