@@ -650,6 +650,32 @@ describe("ConversationList", () => {
     await expect.element(page.getByRole("button", { name: /^Release notes Harbor Point team 5:54 PM/ })).toBeVisible();
   });
 
+  it("draws a status mark once, beside the time wherever the time goes: the title's line, or an activity row's last line", async () => {
+    const pin = (
+      <svg role="img" aria-label="Pinned" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="4" fill="currentColor" />
+      </svg>
+    );
+    const { rows } = await render(
+      <ConversationList
+        label="Activity"
+        items={[
+          { id: "react", title: "Alex Example", context: "reacted in Launch planning", time: "12:43 PM", status: pin },
+          { id: "chat", title: "Ana Lind", preview: "See you there.", time: "9:41", status: pin },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    for (const row of rows) {
+      const marks = row.querySelectorAll("[data-ouro-conversation-status]");
+      expect(marks).toHaveLength(1);
+      expect(marks[0]!.nextElementSibling).toBe(row.querySelector("[data-ouro-conversation-time]"));
+    }
+    // The activity row's time and mark sit on its last line, under its title.
+    const [activity] = rows;
+    expect(activity!.querySelector("[data-ouro-conversation-status]")!.getBoundingClientRect().top).toBeGreaterThan(activity!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().bottom - 1);
+  });
+
   it("shows a status mark beside the time in the muted color, so every title starts at the same left edge", async () => {
     const pin = (
       <svg role="img" aria-label="Pinned" viewBox="0 0 16 16">
