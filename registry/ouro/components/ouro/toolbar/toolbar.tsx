@@ -727,11 +727,13 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   useLayoutEffect(
     () => {
       const root = rootRef.current!;
-      const observer = new ResizeObserver(() => {
-        // Until the first measure has read the entries there is nothing to fit; it fits them itself.
-        if (pending.current) return;
+      let frame = 0;
+      // The row changes in the animation frame after the report, never inside the observer's callback, where
+      // changing what the page lays out makes the browser report a "ResizeObserver loop" error.
+      const refit = () => {
+        frame = 0;
         const fits = rowFits(root, widths.current!, alwaysMoreRef.current);
-        // A row already drawn as it should be changes nothing, so a resize inside this callback never re-lays the page out.
+        // A row already drawn as it should be changes nothing.
         const drawn = layoutRef.current;
         if (drawn && !drawn.probe) {
           const wanted = fits ? widths.current!.length : moreWidth.current > 0 ? countFits(root, widths.current!, moreWidth.current, { current: false }, alwaysMoreRef.current) : -1;
@@ -739,10 +741,18 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
         }
         // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
         flushSync(() => setLayout((current) => ({ inputs: current!.inputs, size: current!.size, epoch: current!.epoch, shown: widths.current!.length, ...(fits ? {} : { probe: true as const }) })));
+      };
+      const observer = new ResizeObserver(() => {
+        // Until the first measure has read the entries there is nothing to fit; it fits them itself.
+        if (pending.current || frame !== 0) return;
+        frame = requestAnimationFrame(refit);
       });
       observer.observe(root);
       // Stryker disable next-line ArrowFunction: React ignores a state set after unmount, so disconnecting only tidies.
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        cancelAnimationFrame(frame);
+      };
     },
     // The observer reads refs only, so the one set up once stays current.
     // Stryker disable next-line ArrayDeclaration: any list that never changes runs it once, as this one does.
