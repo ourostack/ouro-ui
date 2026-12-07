@@ -102,8 +102,8 @@ it("takes the fraction off a row that stops being the list's first, when older r
   const root = createRoot(host);
   roots.push(root);
   const rows = (from: number) => (
-    <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
-      {Array.from({ length: 30 - from }, (_, index) => (
+    <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 200, width: 360 }}>
+      {Array.from({ length: 11 - from }, (_, index) => (
         <Message key={from + index} id={`m${from + index}`} role="assistant" name="Ouro" style={{ height: 40.37, boxSizing: "border-box" }}>
           {`Message ${from + index}`}
         </Message>
