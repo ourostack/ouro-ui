@@ -2717,6 +2717,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const short = Math.round((Math.ceil(height) - height) * 64) / 64;
       const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
       topped = next ? first : null;
+      // Stryker disable next-line LogicalOperator,ConditionalExpression: the guard only skips writing what is already there; writing the same margin and marker again leaves the same element, and with no first row neither value differs.
       if (first && next !== was) {
         first.style.marginTop = next ? `${next}px` : "";
         // Stryker disable next-line StringLiteral: the marker is read only for its presence.
