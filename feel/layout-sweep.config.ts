@@ -37,7 +37,7 @@ export default defineConfig({
       provider: playwright(process.env.OURO_FEEL_CHROMIUM_PATH
         ? { launchOptions: { executablePath: process.env.OURO_FEEL_CHROMIUM_PATH } }
         : {}),
-      instances: [{ browser: "chromium" }],
+      instances: [{ browser: process.env.OURO_FEEL_BROWSER === "webkit" ? "webkit" : "chromium" }],
       commands: { ...commands, beginFeelLayout: begin, recordFeelLayout: record },
     },
   },
