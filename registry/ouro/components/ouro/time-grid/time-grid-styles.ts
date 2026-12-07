@@ -73,6 +73,8 @@ const dayLength = 1440;
  * @claim "so its text never runs" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > draws an event at least half an hour tall, never past midnight, and spreads it where its neighbours end)
  */
 const minVisibleMinutes = 30;
+/** An event shorter than this is drawn at its true length, its title clipped: its text does not fit a line. */
+const shortMinutes = 20;
 
 /** An instant as a Date, or null when it is not one. */
 function toInstant(value: Date | string | number): Date | null {
@@ -173,6 +175,8 @@ interface DayPlacement<Key> {
   /** The minutes from midnight it is drawn from, and to. */
   top: number;
   bottom: number;
+  /** Where it truly ends, the height it is drawn to: a short event is drawn short, though its column takes `bottom`. */
+  end: number;
   /** Its column in its group of overlapping events, how many columns it spreads over, and how many the group has. */
   column: number;
   span: number;
@@ -228,13 +232,17 @@ function foldsOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>, widthRem: nu
  * Lays out one day's timed events side by side where they overlap. Events that overlap one
  * another, directly or through others, share the day's width in columns: each takes the first
  * column free at its start, then spreads over the columns beside it that nothing it overlaps
- * uses. Events are drawn at least `minVisibleMinutes` tall, and overlap as drawn.
+ * uses. Events take at least `minVisibleMinutes` of the column, and overlap as they take it; one shorter than
+ * `shortMinutes` is drawn to its `end`, short.
  * @claim "Lays out one day's" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > lays overlapping events side by side, spreading each over the columns free beside it)
  * @claim "Events that overlap one" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > lays overlapping events side by side, spreading each over the columns free beside it)
  */
 function layoutDay<Key>(items: ReadonlyArray<{ key: Key; start: number; end: number }>): Array<DayPlacement<Key>> {
   const drawn = items
-    .map(({ key, start, end }) => ({ key, top: start, bottom: Math.min(dayLength, Math.max(end, start + minVisibleMinutes)) }))
+    .map(({ key, start, end }) => {
+      const bottom = Math.min(dayLength, Math.max(end, start + minVisibleMinutes));
+      return { key, top: start, bottom, end: end - start < shortMinutes ? Math.min(dayLength, Math.max(end, start + 1)) : bottom };
+    })
     .sort((a, b) => a.top - b.top || b.bottom - a.bottom);
   const placed: Array<DayPlacement<Key>> = [];
   let group: Array<DayPlacement<Key>> = [];
@@ -549,4 +557,25 @@ type Edges = Pick<DOMRect, "top" | "bottom" | "left" | "right">;
 export function toastClearance(slot: Edges, toast: Edges, viewport: number): number {
   const over = toast.top > viewport / 2 && slot.bottom + 8 > toast.top && slot.top < toast.bottom && toast.left < slot.right && toast.right > slot.left;
   return over ? viewport - toast.top + 8 : 0;
+}
+
+// Where each grid last opened, by its scroll viewport: the hours' place under the viewport's top, so scrollTimeGrid moves it
+// with the scroll, and the browser's own scroll anchoring (a header row that grows a pixel or two above the hours) leaves it be.
+export const openedAt = new WeakMap<HTMLElement, { key: string; place: number }>();
+export const placeOf = (viewport: HTMLElement) =>
+  viewport.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+
+/**
+ * Scrolls a grid's viewport to `top` for the page's own layout (a band above the grid came, went or changed height), not
+ * the reader: the grid still opens again at an earlier event that arrives later. `from` is where the scroll was before
+ * the page's change, when the browser has already clamped it. A grid that has not opened yet is left alone.
+ * @group Data
+ * @example
+ * scrollTimeGrid(viewport, viewport.scrollTop + bandHeight);
+ */
+export function scrollTimeGrid(viewport: HTMLElement, top: number, from = viewport.scrollTop): void {
+  const opened = openedAt.get(viewport);
+  if (!opened) return;
+  viewport.scrollTop = top;
+  opened.place -= viewport.scrollTop - from;
 }
