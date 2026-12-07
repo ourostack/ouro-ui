@@ -64,7 +64,7 @@ const LABEL_LENGTH = 80;
 
 const popupClass =
   floatingMotionClass +
-  " box-border max-w-xs rounded-ouro-md bg-foreground px-2 py-1 has-[kbd]:p-2.5 text-xs leading-4 text-balance text-background [--ouro-floating-duration:var(--ouro-duration-fast)] data-instant:duration-0";
+  " box-border max-w-xs rounded-ouro-md bg-foreground px-2 py-1 has-[kbd]:p-2.5 text-xs leading-4 text-balance text-background [--ouro-floating-duration:var(--ouro-duration-fast)] data-instant:duration-0 data-instant:data-ending-style:duration-0";
 
 // Base UI's delay before a tooltip opens under a resting pointer, and how long after one closes a neighbour inside
 // OuroProvider still opens at once.
@@ -209,13 +209,18 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState<false | "delay" | "focus" | "now">(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // How it last opened, kept while it closes.
+  const [via, setVia] = useState<"delay" | "focus" | "now">("now");
   const hasContent = content != null && content !== "";
   const show = (how: "delay" | "focus" | "now") => {
     // Never after a touch: a tap that focuses the trigger would otherwise show it, and a phone has no way to hover it away.
     // Nor while the trigger's own menu or popover is open: the person is using that, so the tooltip waits until it closes.
     const element = triggerRef.current;
     if (!hasContent) return;
-    if (lastInput() !== "touch" && !popupOpen(element?.getAttribute("aria-expanded"), element?.getAttribute("aria-haspopup"))) setOpen(how);
+    if (lastInput() !== "touch" && !popupOpen(element?.getAttribute("aria-expanded"), element?.getAttribute("aria-haspopup"))) {
+      setVia(how);
+      setOpen(how);
+    }
   };
   const after = (delay: number, act: () => void) => {
     clearTimeout(timer.current);
@@ -345,8 +350,9 @@ export function Tooltip(props: TooltipProps): JSX.Element {
                     }
                   : /* istanbul ignore next @preserve -- production only */ {})}
                 data-ouro="tooltip"
-                // Opened by keyboard focus, or at once beside one already shown: no entrance, as Base UI does.
-                data-instant={open && open !== "now" ? open : undefined}
+                // Opened by keyboard focus, or at once beside one already shown: no entrance, as Base UI does, and no exit, so
+                // the next one never draws over it as it fades.
+                data-instant={(open || via) !== "now" ? open || via : undefined}
                 // The pointer may cross from the trigger onto the tooltip and stay.
                 onPointerEnter={() => clearTimeout(timer.current)}
                 onPointerLeave={() => after(CLOSE_DELAY, () => setOpen(false))}

@@ -314,6 +314,15 @@ describe("Tooltip", () => {
     expect((await shown()).getAttribute("data-instant")).toBe("focus");
   });
 
+  it("leaves at once, with no exit, when it opened at once", async () => {
+    await renderTooltip();
+    await pressTab();
+    await shown();
+    await act(async () => trigger().blur());
+    const leaving = tooltip();
+    if (leaving) expect(leaving.getAttribute("data-instant")).toBe("focus");
+  });
+
   it("keeps the same trigger element, focused, as it first shows", async () => {
     await renderTooltip();
     const before = trigger();
