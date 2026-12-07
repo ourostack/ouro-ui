@@ -631,7 +631,7 @@ test("the page names every change between two reviews besides the models: the su
   const lines = whatChanged(previous, latest, "Ouro UI", [replay]).join("\n");
   assert.match(lines, /^Besides the models, at least these changed between the two reviews, so a change in picks can't be credited to Ouro UI alone:/);
   assert.match(lines, /\*\*The script:\*\* \[its changes between the two reviews\]\(https:\/\/github\.com\/ourostack\/ouro-ui\/commits\/main\/scripts\/model-reviews\?since=2026-11-14&until=2026-11-19T23:59:59Z\)/);
-  assert.match(lines, /\*\*Ouro UI itself:\*\* it was read at \[`11111111`\][^\n]+compare\/1{40}\.\.\.2{40}/);
+  assert.match(lines, /\*\*Ouro UI itself:\*\* it was read \[as its source stood then\]\([^)]+\/tree\/1{40}\) and \[as it stood now\]\([^)]+\/tree\/2{40}\)[^\n]+compare\/1{40}\.\.\.2{40}/);
   assert.match(lines, /\*\*The panel:\*\* C joined; B left\./);
   assert.match(lines, /Of the 1 that didn't name Ouro UI, Copilot returned a page of Ouro UI's for 0, and the earlier answers mentioned Ouro UI in 0 .*; of the 1 that named it, 1 and 1\. 2 came back with no results or failed\./);
   assert.match(lines, /Replaying all 4 of the 2026-11-14 review's searches, including those from attempts that gave no verdict, .+?\)\): 2 came back with results, 2\.5 on average\./);

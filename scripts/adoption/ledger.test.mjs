@@ -333,6 +333,25 @@ test("Gatefold's pin is read from the ouro-ui-apple package in its XcodeGen proj
   assert.equal(cellValue.source, "https://github.com/ourostack/gatefold/blob/HEAD/project.yml");
 });
 
+test("a vendored copy is named by its commit's date, never its hash, and is behind by the releases after that date", () => {
+  const product = { id: "vendor", repo: "ourostack/vendor", pins: [{ label: "vendored AX kit files", latest: "web", from: "lock", file: "upstream-sources.lock.json", source: "ourostack-ouro-ui-ax" }] };
+  const commit = "a91c4881111111111111111111111111111111aa";
+  const lock = { sources: [{ id: "ourostack-ouro-ui-ax", repository: "ourostack/ouro-ui", commit }] };
+  const gh = (args) => {
+    const line = args.join(" ");
+    if (line.includes("contents/upstream-sources.lock.json")) return b64(lock);
+    if (line.includes(`commits/${commit}`)) return JSON.stringify({ commit: { committer: { date: "2026-11-12T12:00:00Z" } } });
+    const release = /repos\/([^/]+\/[^/]+)\/releases/.exec(line);
+    if (release) return releases[release[1]].map((item) => JSON.stringify({ tag: item.tag_name, at: item.published_at, url: item.html_url })).join("\n");
+    throw new Error(`unexpected gh call: ${line}`);
+  };
+  const [pin] = measurePins(createContext({ gh, now: () => NOW, sleep: () => {}, searchGapMs: 0 }), product, { web: { repo: "ourostack/ouro-ui", tag: "v1.3.15" } }).value;
+  assert.equal(pin.tag, "copy of 2026-11-12");
+  assert.equal(pin.behind, 1);
+  assert.equal(pin.note, "Vendored copy of ourostack/ouro-ui, committed 2026-11-12.");
+  assert.doesNotMatch(JSON.stringify(pin), /a91c488/);
+});
+
 test("a library's from: floor with no resolved file lacks no release in its major, and is measured as a pin past it", () => {
   const real = JSON.parse(readFileSync(configPath, "utf8"));
   const shell = real.surfaces.find((surface) => surface.id === "app-shell");
