@@ -16,6 +16,7 @@ import {
   minuteClock,
   stepTo,
   toInstant,
+  scrollTimeGrid,
   toastClearance,
   viewDays,
   weekendDays,
@@ -204,10 +205,10 @@ describe("TimeGrid date and layout math", () => {
         { key: "d", start: 800, end: 860 },
       ]),
     ).toEqual([
-      { key: "a", top: 600, bottom: 660, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 630, bottom: 720, column: 1, span: 1, columns: 2 },
-      { key: "c", top: 660, bottom: 690, column: 0, span: 1, columns: 2 },
-      { key: "d", top: 800, bottom: 860, column: 0, span: 1, columns: 1 },
+      { key: "a", top: 600, bottom: 660, end: 660, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 630, bottom: 720, end: 720, column: 1, span: 1, columns: 2 },
+      { key: "c", top: 660, bottom: 690, end: 690, column: 0, span: 1, columns: 2 },
+      { key: "d", top: 800, bottom: 860, end: 860, column: 0, span: 1, columns: 1 },
     ]);
     // c sits under a in the first column, and b, which a overlaps, keeps the second; e spreads
     // over both columns once nothing overlaps it in the second.
@@ -218,9 +219,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "e", start: 90, end: 110 },
       ]),
     ).toEqual([
-      { key: "a", top: 0, bottom: 120, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 60, bottom: 90, column: 1, span: 1, columns: 2 },
-      { key: "e", top: 90, bottom: 120, column: 1, span: 1, columns: 2 },
+      { key: "a", top: 0, bottom: 120, end: 120, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 60, bottom: 90, end: 90, column: 1, span: 1, columns: 2 },
+      { key: "e", top: 90, bottom: 120, end: 120, column: 1, span: 1, columns: 2 },
     ]);
     expect(
       layoutDay([
@@ -229,9 +230,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "late", start: 600, end: 660 },
       ]),
     ).toEqual([
-      { key: "long", top: 540, bottom: 720, column: 0, span: 1, columns: 2 },
-      { key: "short", top: 540, bottom: 570, column: 1, span: 1, columns: 2 },
-      { key: "late", top: 600, bottom: 660, column: 1, span: 1, columns: 2 },
+      { key: "long", top: 540, bottom: 720, end: 720, column: 0, span: 1, columns: 2 },
+      { key: "short", top: 540, bottom: 570, end: 570, column: 1, span: 1, columns: 2 },
+      { key: "late", top: 600, bottom: 660, end: 660, column: 1, span: 1, columns: 2 },
     ]);
   });
 
@@ -258,9 +259,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "c", start: 60, end: 90 },
       ]),
     ).toEqual([
-      { key: "a", top: 0, bottom: 60, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 0, bottom: 60, column: 1, span: 1, columns: 2 },
-      { key: "c", top: 60, bottom: 90, column: 0, span: 1, columns: 1 },
+      { key: "a", top: 0, bottom: 60, end: 60, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 0, bottom: 60, end: 60, column: 1, span: 1, columns: 2 },
+      { key: "c", top: 60, bottom: 90, end: 90, column: 0, span: 1, columns: 1 },
     ]);
     // x spreads into the third column, whose events end before it starts or start after it ends.
     expect(
@@ -298,6 +299,20 @@ describe("TimeGrid date and layout math", () => {
     ]);
   });
 
+  it("takes half an hour of its column for an event under 20 minutes, and draws it to its true length, a minute at least", () => {
+    expect(
+      layoutDay([
+        { key: "short", start: 600, end: 619 },
+        { key: "point", start: 700, end: 700 },
+        { key: "long", start: 800, end: 820 },
+      ]).map(({ key, top, bottom, end }) => [key, top, bottom, end]),
+    ).toEqual([
+      ["short", 600, 630, 619],
+      ["point", 700, 730, 701],
+      ["long", 800, 830, 830],
+    ]);
+  });
+
   it("draws an event at least half an hour tall, never past midnight, and spreads it where its neighbours end", () => {
     expect(
       layoutDay([
@@ -306,9 +321,9 @@ describe("TimeGrid date and layout math", () => {
         { key: "late", start: 1430, end: 1440 },
       ]),
     ).toEqual([
-      { key: "a", top: 600, bottom: 630, column: 0, span: 1, columns: 2 },
-      { key: "b", top: 615, bottom: 700, column: 1, span: 1, columns: 2 },
-      { key: "late", top: 1430, bottom: 1440, column: 0, span: 1, columns: 1 },
+      { key: "a", top: 600, bottom: 630, end: 610, column: 0, span: 1, columns: 2 },
+      { key: "b", top: 615, bottom: 700, end: 700, column: 1, span: 1, columns: 2 },
+      { key: "late", top: 1430, bottom: 1440, end: 1440, column: 0, span: 1, columns: 1 },
     ]);
     expect(
       layoutDay([
@@ -318,10 +333,10 @@ describe("TimeGrid date and layout math", () => {
         { key: "d", start: 30, end: 60 },
       ]),
     ).toEqual([
-      { key: "a", top: 0, bottom: 60, column: 0, span: 1, columns: 3 },
-      { key: "b", top: 0, bottom: 30, column: 1, span: 1, columns: 3 },
-      { key: "c", top: 0, bottom: 30, column: 2, span: 1, columns: 3 },
-      { key: "d", top: 30, bottom: 60, column: 1, span: 2, columns: 3 },
+      { key: "a", top: 0, bottom: 60, end: 60, column: 0, span: 1, columns: 3 },
+      { key: "b", top: 0, bottom: 30, end: 30, column: 1, span: 1, columns: 3 },
+      { key: "c", top: 0, bottom: 30, end: 30, column: 2, span: 1, columns: 3 },
+      { key: "d", top: 30, bottom: 60, end: 60, column: 1, span: 2, columns: 3 },
     ]);
   });
 
@@ -1385,7 +1400,8 @@ describe("TimeGrid", () => {
     });
     expect(events().map((element) => plain(element.getAttribute("aria-label")))).toEqual(["Deadline, 5:00 PM, Thursday"]);
     expect(warnings().filter((message: string) => message.includes('"point"'))).toEqual([]);
-    expect(hours(named("Thursday"))).toEqual([17, 0.5]);
+    expect(hours(named("Thursday"))[0]).toBe(17);
+    expect(hours(named("Thursday"))[1]).toBeLessThan(0.2);
   });
 
   // The roving Tab stop, in parts: each key goes to the browser and back, about half a second
@@ -1592,6 +1608,23 @@ describe("TimeGrid", () => {
       const missed = [0.5, 6, 12, 18, 23.5].filter((dy) => document.elementFromPoint(box.left + 8, box.top + dy)?.closest("[data-ouro-event-key]") !== event);
       expect(missed).toEqual([]);
     }
+  });
+
+  it("takes a piece shorter than a line up so its text is centred on it, and leaves a tall one's text at its top", async () => {
+    await render({ view: "day", events: [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...forum, start: at(12, "11:00"), end: at(12, "13:00") }] });
+    const lift = (title: string) => parseFloat(getComputedStyle(titled(title).querySelector<HTMLElement>("span.flex-wrap")!).marginTop);
+    expect(lift("Standup")).toBeLessThan(0);
+    expect(lift(forum.title)).toBe(0);
+    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-wrap > span.flex-wrap")!.getBoundingClientRect().height;
+    expect(line("Standup")).toBeLessThanOrEqual(titled("Standup").getBoundingClientRect().height);
+    expect(line(forum.title)).toBe(16);
+  });
+
+  it("sets a one-line piece that fits its line at the full line, and only a shorter one smaller", async () => {
+    await render({ view: "day", events: [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...focus, start: at(12, "11:00"), end: at(12, "11:30") }] });
+    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-wrap > span.flex-wrap")!.getBoundingClientRect().height;
+    expect(line("Standup")).toBe(10);
+    expect(line("Focus time")).toBe(16);
   });
 
   it("puts the Tab stop on the selected event, outlines it and marks it current", async () => {
@@ -2596,6 +2629,105 @@ describe("TimeGrid", () => {
     expect(scroller.scrollTop / hour).toBeCloseTo(12, 1);
   });
 
+  it("opens with today's now line in view when the working day's opening would leave it below the first screen", async () => {
+    const { grid } = await render({ now: at(12, "20:00"), view: "day", events: [] });
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(7.5 * 48);
+    const label = grid.querySelector<HTMLElement>("[data-ouro-time-grid-now-label]")!;
+    expect(label.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
+    expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
+  });
+
+  it("opens an hour above the now line with opensAtNow, only where today is shown", async () => {
+    const opensAt = async (props: Partial<TimeGridProps>) => {
+      const { grid } = await render(props);
+      const hour = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 24;
+      const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      return scroller.scrollTop / hour;
+    };
+    expect(await opensAt({ now: at(12, "10:41"), opensAtNow: true, events: [] })).toBeCloseTo(9 + 41 / 60 - 8 / 48, 1);
+    expect(await opensAt({ now: at(12, "10:41"), opensAtNow: true, date: "2026-03-20", events: [] })).toBeCloseTo(7.5 - 8 / 48, 1);
+    expect(await opensAt({ now: at(12, "10:41"), opensAtNow: true, view: "day", events: [] })).toBeCloseTo(9 + 41 / 60 - 8 / 48, 1);
+  });
+
+  it("opens a now line past the first screen a little below the middle, and one inside the first screen at the working day's opening", async () => {
+    // Where the grid opens, in minutes from midnight, and how many minutes its viewport shows.
+    const opensAt = async (props: Partial<TimeGridProps>) => {
+      const { grid } = await render({ view: "day", events: [], ...props });
+      const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+      const perMinute = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 1440;
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      return { top: (scroller.scrollTop + 8) / perMinute, shown: scroller.clientHeight / perMinute };
+    };
+    const clock = (total: number) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(Math.round(total % 60)).padStart(2, "0")}`;
+    const first = await opensAt({ now: at(12, "20:00") });
+    const shown = first.shown;
+    expect(first.top).toBeCloseTo(1200 - shown * 0.6, 0);
+    // The opening is 7:30 less half an hour; a line past that screen's last half hour moves it.
+    const edge = 450 + shown - 30;
+    expect((await opensAt({ now: at(12, clock(edge + 20)) })).top).toBeCloseTo(edge + 20 - shown * 0.6, 0);
+    expect((await opensAt({ now: at(12, clock(edge - 20)) })).top).toBeCloseTo(450, 0);
+    // A line on the very minute the screen's last half hour begins is still inside it.
+    expect(shown).toBeCloseTo(600, 0);
+    expect((await opensAt({ now: at(12, clock(edge)) })).top).toBeCloseTo(450, 0);
+  });
+
+  it("opens at the working day's opening when the viewport has no height to place a now line in", async () => {
+    const { grid } = await render({ view: "day", events: [], now: at(12, "20:00"), className: "h-0 overflow-hidden" });
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const perMinute = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 1440;
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    expect((scroller.scrollTop + 8) / perMinute).toBeCloseTo(450, 0);
+  });
+
+  it("scrollTimeGrid moves an opened grid for the page's own layout, and the grid still opens again where an earlier event arrives", async () => {
+    const { grid, rerender } = await render({ now: at(12, "10:41"), events: [] });
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const hour = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 24;
+    await expect.poll(() => scroller.scrollTop / hour).toBeCloseTo(7.5 - 8 / 48, 1);
+    scrollTimeGrid(scroller, hour * 12);
+    expect(scroller.scrollTop / hour).toBeCloseTo(12, 1);
+    await rerender({ now: at(12, "10:41"), events: [{ id: "early", title: "Early", start: at(12, "05:00"), end: at(12, "06:00") }] });
+    await expect.poll(() => scroller.scrollTop / hour).toBeCloseTo(4.5 - 8 / 48, 1);
+  });
+
+  it("opens a grid laid out under an inert ancestor as that ancestor stops being inert", async () => {
+    const wrap = (inert: boolean) => (inner: ReactNode) => <div {...(inert ? { inert: true } : {})}>{inner}</div>;
+    const { grid } = await render({ now: at(12, "10:41"), events: [] }, wrap(true));
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(scroller.scrollTop).toBe(0);
+    grid.parentElement!.removeAttribute("inert");
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+  });
+
+  it("keeps a grid inert ancestor's attribute writes from opening it while it is still inert", async () => {
+    const { grid } = await render({ now: at(12, "10:41"), events: [] }, (inner) => <div {...{ inert: true }}>{inner}</div>);
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    grid.parentElement!.setAttribute("inert", "");
+    for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("scrollTimeGrid leaves a viewport that has not opened alone", () => {
+    const viewport = document.createElement("div");
+    expect(() => scrollTimeGrid(viewport, 100)).not.toThrow();
+    expect(viewport.scrollTop).toBe(0);
+  });
+
+  it("opens again at an earlier event after the page moved the whole grid without the reader scrolling", async () => {
+    const { grid, rerender } = await render({ now: at(12, "10:41"), events: [] });
+    const scroller = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    const hour = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!.offsetHeight / 24;
+    await expect.poll(() => scroller.scrollTop / hour).toBeCloseTo(7.5 - 8 / 48, 1);
+    grid.parentElement!.style.paddingTop = "40px";
+    await rerender({ now: at(12, "10:41"), events: [{ id: "early", title: "Early", start: at(12, "05:00"), end: at(12, "06:00") }] });
+    await expect.poll(() => scroller.scrollTop / hour).toBeCloseTo(4.5 - 8 / 48, 1);
+    grid.parentElement!.style.paddingTop = "";
+  });
+
   it("stacks a day's number over its weekday name before the name is cut, in a seven-day grid 580px wide", async () => {
     const { grid } = await render({ view: "week" }, (inner) => <div style={{ width: "580px" }}>{inner}</div>);
     const heads = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-head] > [data-ouro-time-grid-marked], [data-ouro-time-grid-head] > .group\\/day")];
@@ -2782,11 +2914,14 @@ describe("TimeGrid", () => {
     });
     roots.push(root!);
     expect(errors).not.toHaveBeenCalled();
-    // 14:00 UTC is 23:00 in Tokyo. Once the browser knows it is 23:41, the now line is drawn, and the grid still opens at the working day.
+    // 14:00 UTC is 23:00 in Tokyo. Once the browser knows it is 23:41, the now line is drawn, and the grid opens with it in view.
     expect(hours(host.querySelector("[data-ouro-event-key]")!)).toEqual([23, 1]);
     expect(host.querySelector('[data-ouro-time-grid-now="today"]')).not.toBeNull();
     const scroller = host.querySelector<HTMLElement>("[data-scroll-viewport]")!;
-    await expect.poll(() => Math.abs(scroller.scrollTop - (7.5 * 48 - 8))).toBeLessThan(1);
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(7.5 * 48);
+    const label = host.querySelector<HTMLElement>("[data-ouro-time-grid-now-label]")!;
+    expect(label.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
+    expect(label.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().bottom);
   });
 
   it("draws every overlapping event, with no chip, until the browser has measured a day", () => {
@@ -2855,7 +2990,7 @@ describe("TimeGrid", () => {
     expect(document.activeElement).toBe(titled("Backup"));
     await press("{ArrowDown}");
     expect(document.activeElement).toBe(titled("Reminder"));
-    expect(hours(titled("Reminder"))).toEqual([0, 0.5]);
+    expect(hours(titled("Reminder"))[1]).toBeLessThan(0.2);
   });
 
   describe("development messages", () => {
