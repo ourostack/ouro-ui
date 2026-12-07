@@ -333,7 +333,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           if (stable && difference(a.data, stable.data, index) >= 2) continue;
           const px = clip.x + (x + 0.5) * clip.width / a.width;
           const py = clip.y + (y + 0.5) * clip.height / a.height;
-          // A fragment also owns the antialiased pixel straddling its rectangular edge.
+          // A fragment also owns the partly covered pixel straddling its rectangular edge.
           if (otherFragments.some((other) =>
             px >= other.left - clip.width / a.width / 2 && px < other.right + clip.width / a.width / 2 &&
             py >= other.top - clip.height / a.height / 2 && py < other.bottom + clip.height / a.height / 2,
@@ -359,7 +359,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             const radius = Math.min(badge.width, badge.height) / 2;
             const dx = Math.max(0, Math.abs(px - (badge.left + badge.right) / 2) - (badge.width / 2 - radius));
             const dy = Math.max(0, Math.abs(py - (badge.top + badge.bottom) / 2) - (badge.height / 2 - radius));
-            // Fractional badge placement can extend the antialiased edge by another quarter physical pixel.
+            // Fractional badge placement can extend the soft edge by another quarter physical pixel.
             const pixelRadius = Math.hypot(clip.width / a.width, clip.height / a.height) / 2
               + Math.max(clip.width / a.width, clip.height / a.height) / 4;
             return dx * dx + dy * dy <= (radius + pixelRadius) ** 2;
