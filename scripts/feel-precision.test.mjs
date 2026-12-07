@@ -330,6 +330,9 @@ test("resting off-pixel counts only a visible edge off the grid: a border, ring,
     assert.deepEqual(await edges({ style: "border:1px solid transparent" }), [], "a transparent border draws nothing");
     assert.deepEqual(await edges({ style: "background:#ccc" }), [], "a fill's edge is not a hairline");
     assert.deepEqual(await edges({ style: "box-shadow:0 8px 16px #0006" }), [], "a blurred shadow is not a hairline");
+    const screenReaderOnly = "width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap";
+    assert.deepEqual(await edges({ style: screenReaderOnly, text: "<span>Hello</span>" }), [], "text inside a screen-reader-only clip is not seen");
+    assert.ok((await edges({ style: "", text: "<span>Hello</span>" })).some((m) => m.startsWith("text-baseline")), "the same text, shown, is");
     assert.ok((await edges({ style: "border:1px solid #000" })).includes("top-border-off-physical-pixel"));
     assert.ok((await edges({ style: "box-shadow:0 0 0 1px #000" })).includes("top-ring-off-physical-pixel"));
     assert.ok((await edges({ style: "outline:2px solid #00f" })).includes("top-outline-off-physical-pixel"));
