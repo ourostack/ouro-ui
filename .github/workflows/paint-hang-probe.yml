@@ -1,0 +1,53 @@
+name: Paint hang probe
+# Probe: runs Ouro check on the two pages that hung in the design shards, many times, on the tag before the paint fixes and on this branch. Report-only.
+on:
+  push:
+    branches: [probe/paint-hang]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  loop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [v1.3.896, probe/paint-hang]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - run: pnpm site:build
+        continue-on-error: true
+      - name: Loop
+        continue-on-error: true
+        run: |
+          pass=0; hang=0; other=0
+          for i in $(seq 1 15); do
+            for page in /docs/menu-checkbox-item/ /docs/avatar/; do
+              start=$(date +%s)
+              timeout 300 node registry/ouro/check/check.ts site/dist --pages "$page" --sizes 1440x900 --themes dark --out "out-$i" > "run-$i.log" 2>&1
+              code=$?
+              secs=$(( $(date +%s) - start ))
+              if [ $code = 124 ]; then hang=$((hang+1)); kind=HANG
+              elif grep -q "did not finish\|no frame painted" "run-$i.log"; then other=$((other+1)); kind=NAMED
+              else pass=$((pass+1)); kind=OK; fi
+              echo "$page run $i: $kind exit $code in ${secs}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done
+          echo "${{ matrix.ref }}: ok $pass, named failure $other, hung $hang" | tee -a "$GITHUB_STEP_SUMMARY"
