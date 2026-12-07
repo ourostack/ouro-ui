@@ -186,6 +186,8 @@ describe("Resizable layout", () => {
     await screen.rerender(tree(false, true));
     expect(screen.panels.every((panel) => panel.getAnimations().length === 0)).toBe(true);
     expect(widths(screen.panels)).toEqual(shown);
+    // The places the next slide starts from are read in a frame the show's after-paint effect asks for, which can land after two frames of a slow runner.
+    await settle();
     await settle();
     await screen.rerender(tree(true, false));
     expect(screen.panels[1]!.getAnimations().length).toBeGreaterThan(0);
