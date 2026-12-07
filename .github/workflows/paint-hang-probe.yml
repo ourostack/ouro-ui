@@ -40,9 +40,8 @@ jobs:
           pass=0; hang=0; other=0
           for i in $(seq 1 15); do
             for page in /docs/menu-checkbox-item/ /docs/avatar/; do
-              start=$(date +%s)
-              timeout 300 node registry/ouro/check/check.ts site/dist --pages "$page" --sizes 1440x900 --themes dark --out "out-$i" > "run-$i.log" 2>&1
-              code=$?
+              code=0; start=$(date +%s)
+              timeout 300 node registry/ouro/check/check.ts site/dist --pages "$page" --sizes 1440x900 --themes dark --out "out-$i" > "run-$i.log" 2>&1 || code=$?
               secs=$(( $(date +%s) - start ))
               if [ $code = 124 ]; then hang=$((hang+1)); kind=HANG
               elif grep -q "did not finish\|no frame painted" "run-$i.log"; then other=$((other+1)); kind=NAMED
