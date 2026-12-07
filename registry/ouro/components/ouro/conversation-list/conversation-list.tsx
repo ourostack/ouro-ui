@@ -470,8 +470,12 @@ export interface ConversationListSectionHeaderProps {
  * A section header drawn as ConversationList's own, for a section whose content is not rows: the same size, weight,
  * indent and press as the headers inside the list, so one list never shows two look-alikes. It opens and closes what
  * follows it; the app draws that content and keeps the state.
+ *
+ * Use `Collapsible` instead for a section that opens and closes outside a ConversationList.
  * @example
  * <ConversationListSectionHeader title="Skimming" note="3 teams" open={open} onOpenChange={setOpen} />
+ *
+ * @group Chat
  */
 export function ConversationListSectionHeader({ title, note, open, onOpenChange, controls }: ConversationListSectionHeaderProps): JSX.Element {
   return (
