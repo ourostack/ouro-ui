@@ -103,6 +103,7 @@ function useScrollableCode(): RefCallback<HTMLPreElement> {
     return () => {
       observer.disconnect();
       element.removeEventListener("blur", update);
+      // Stryker disable next-line CallExpression: the thumbs sit beside the code in the block's own element, which goes with it.
       stopThumbs();
     };
   }, []);

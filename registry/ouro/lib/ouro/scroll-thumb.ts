@@ -121,6 +121,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   let frame = 0;
   const observe = () => {
     frame = 0;
+    // Stryker disable next-line CallExpression: observing the same boxes again only adds the new children; a child taken away and left observed reports for a box no thumb reads.
     resize.disconnect();
     for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box);
   };
@@ -129,6 +130,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   });
   observe();
   children.observe(scroller, { childList: true });
+  // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only tells the browser the listener never cancels the scroll, which none does.
   scroller.addEventListener("scroll", move, { passive: true });
   scroller.addEventListener("scrollend", rest);
   return () => {
