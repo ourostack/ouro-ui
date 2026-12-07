@@ -1,0 +1,1 @@
+- Fixed: A TimeGrid event now holds its title, time and description in a box exactly as tall as its lines, so a line it leaves out starts where the box ends instead of being cut through its edge.
