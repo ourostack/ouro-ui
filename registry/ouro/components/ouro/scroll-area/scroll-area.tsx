@@ -224,7 +224,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
       {...rest}
       data-ouro="scroll-area"
       className={cn(
-        "group/scroll-area relative flex min-h-0 min-w-0 flex-col overflow-hidden",
+        "group/scroll-area relative flex min-h-0 min-w-0 flex-col",
         className,
       )}
     >
