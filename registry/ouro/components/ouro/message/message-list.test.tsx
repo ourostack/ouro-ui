@@ -730,7 +730,7 @@ describe("MessageList", () => {
         seen.set(this, (seen.get(this) ?? 0) + 1);
         if (seen.get(this) !== target) return add.apply(this, args);
         let writes = 0;
-        add.call(this, "scroll", () => void (this.style.translate = `0 ${++writes % 7}px`));
+        add.call(this, "scroll", () => void (this.style.translate = `0 ${(++writes % 2) * 0.01}px`));
       }
       return add.apply(this, args);
     } as typeof add;
