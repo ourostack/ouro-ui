@@ -824,6 +824,18 @@ describe("ConversationList sections", () => {
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
   });
 
+  it("opens a closed section when the page's find reaches one of its rows", async () => {
+    const onSectionOpenChange = vi.fn();
+    const { host } = await render(<ConversationList label="Chats" items={grouped} sections={[sections[0]!, { ...sections[1]!, defaultOpen: false }]} onSectionOpenChange={onSectionOpenChange} onSelect={() => {}} />);
+    const recent = headers(host)[1]!;
+    expect(recent.getAttribute("aria-expanded")).toBe("false");
+    // The closed section's rows stay mounted (hidden until found), so find-in-page can reach them.
+    const rows = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;
+    await act(async () => rows.dispatchEvent(new Event("beforematch", { bubbles: true })));
+    expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
+    expect(recent.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("starts a section closed with defaultOpen, and follows open when the app keeps the state", async () => {
     const { host, rerender } = await render(<ConversationList label="Chats" items={grouped} sections={[sections[0]!, { ...sections[1]!, defaultOpen: false }]} onSelect={() => {}} />);
     expect(headers(host).map((header) => header.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
