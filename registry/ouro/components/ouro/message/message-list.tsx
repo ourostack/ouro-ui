@@ -2702,6 +2702,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const WHOLE = "data-ouro-whole";
     const release = (except: HTMLElement | null) => {
       for (const row of content.querySelectorAll<HTMLElement>(`:scope > [${WHOLE}]`)) {
+        // Stryker disable next-line ConditionalExpression: clearing the kept row too only makes keepWhole measure it bare and write the same margin back in the same pass, before any paint.
         if (row === except) continue;
         row.style.marginTop = "";
         // Stryker disable next-line CallExpression: a row whose margin is cleared reads as having none whether or not its marker stays, so the marker left behind is never read.
