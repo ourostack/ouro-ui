@@ -70,7 +70,7 @@ test("design-pages: closure follows imports, import() and a literal glob, and sk
 });
 
 test("design-pages: the shards follow the pages, never more than a full run's, and the matrix lists them", () => {
-  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 116]);
+  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 58]);
   assert.deepEqual(outputsFor("", 3), ["pages=", "shards=3", "matrix=[1,2,3]"]);
 });
 
