@@ -103,6 +103,15 @@ describe("TreeRow", () => {
     await vi.waitFor(() => expect(mainOf(host, "Nightly").checkVisibility()).toBe(false));
   });
 
+  it("indents the rows inside a row by one level", async () => {
+    const host = await render(
+      <TreeRow label="Team">
+        <TreeRow label="General" />
+      </TreeRow>,
+    );
+    expect(mainOf(host, "General").getBoundingClientRect().left - mainOf(host, "Team").getBoundingClientRect().left).toBe(24);
+  });
+
   it("draws no chevron for a leaf", async () => {
     const host = await render(<TreeRow label="Inbox" />);
     expect(host.querySelector('[data-ouro-part="chevron"]')).toBeNull();

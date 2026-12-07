@@ -12,11 +12,14 @@ export interface TreeRowProps {
   label: ReactNode;
   /** What draws before the name: an icon, or your own face (a team's picture). */
   face?: ReactNode;
-  /** How many levels in, for a flat list of rows; each is 24px. Rows inside `children` need no depth. */
+  /**
+   * How many levels in, for a flat list of rows; each is 24px. Rows inside `children` are indented by their parent instead.
+   * @claim "each is 24px" registry/ouro/components/ouro/tree-row/tree-row.test.tsx verify:testExists(registry/ouro/components/ouro/tree-row/tree-row.test.tsx::TreeRow > indents each depth by 24px)
+   */
   depth?: number | undefined;
   /** Whether it is open. Leave it out for a leaf, which keeps the chevron's gutter empty so its name lines up with its siblings'. */
   expanded?: boolean | undefined;
-  /** Called with the new state when the person opens or closes it, with the chevron or, when there is no `onSelect`, the row. */
+  /** Called with the new state when the person opens or closes it: from the chevron, and from the whole row unless `onSelect` is set. */
   onToggle?: ((expanded: boolean) => void) | undefined;
   /** Names the chevron's button (`Collapse Builds`). */
   toggleLabel?: string | undefined;
@@ -40,7 +43,7 @@ export interface TreeRowProps {
 
 /**
  * One row of a tree, as in a sidebar of teams and their channels or of folders and their subfolders: a chevron gutter,
- * an indent for each level, a soft fill while selected, and a count or mark at the end. Rows inside `children` open
+ * an indent per level, a soft fill while selected, and a count or mark at the end. Rows inside `children` open
  * and close with the same motion as Collapsible.
  *
  * Use `Collapsible` instead for one section of content under a title. Use `NavigationRail` instead for a few
@@ -84,13 +87,11 @@ export function TreeRow(props: TreeRowProps): JSX.Element {
             </svg>
           </button>
         ) : (
-          <span aria-hidden="true" className="size-8 min-w-ouro-6 shrink-0 pointer-coarse:size-ouro-11" />
+          <span aria-hidden="true" className="size-8 shrink-0 pointer-coarse:size-ouro-11" />
         )}
         <button
           type="button"
           aria-current={selected ? "true" : undefined}
-          // Stryker disable next-line StringLiteral: any value of a presence attribute styles the same.
-          data-selected={selected ? "" : undefined}
           data-ouro-control="tree-row"
           data-ouro-part="main"
           className={mainClass}
@@ -102,7 +103,7 @@ export function TreeRow(props: TreeRowProps): JSX.Element {
         </button>
       </div>
       {children ? (
-        <CssPanel open={branch ? expanded : true} onFound={() => onToggle?.(true)} contentClassName="ps-6">
+        <CssPanel open={branch ? expanded : true} onFound={() => onToggle?.(true)} style={{ paddingInlineStart: 24 }}>
           {children}
         </CssPanel>
       ) : null}
