@@ -468,7 +468,7 @@ export interface ConversationListSectionHeaderProps {
 
 /**
  * A section header drawn as ConversationList's own, for a section whose content is not rows: the same size, weight,
- * indent and press as the headers inside the list, so one list never shows two look-alikes. It opens and closes what
+ * indent and press as the headers inside the list. It opens and closes what
  * follows it; the app draws that content and keeps the state.
  *
  * Use `Collapsible` instead for a section that opens and closes outside a ConversationList.
@@ -481,6 +481,7 @@ export function ConversationListSectionHeader({ title, note, open, onOpenChange,
   return (
     <button
       type="button"
+      data-slot="conversation-list-section-trigger"
       data-ouro-control="conversation-list"
       data-ouro-part="section"
       aria-expanded={open}
@@ -495,11 +496,11 @@ export function ConversationListSectionHeader({ title, note, open, onOpenChange,
       className={cn(controlClass, headerClass)}
     >
       <Chevron open={open} />
-      <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+      <span data-slot="conversation-list-section-title" data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
         {title}
       </span>
       {shown(note) && (
-        <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+        <span data-slot="conversation-list-section-note" data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
           {note}
         </span>
       )}
