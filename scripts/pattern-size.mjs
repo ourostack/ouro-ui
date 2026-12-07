@@ -73,14 +73,16 @@ const prefix = "ourostack/ouro-ui/";
 // settings-page's JavaScript ceiling raised 4 bytes more, to 106,479 (#5312): Select's fade under reduced motion, measured by
 // the merge queue over main (run 47582507813, scripts 2/2).
 // Ouro's scroll thumbs (#5416), drawn beside every Ouro scroll surface where the browser's own scrollbar shows nothing at
-// rest: dashboard-page's and settings-page's JavaScript ceilings set to their measurements, 88,406 and 107,356 bytes,
-// 807 and 893 over their bases, by CI over that pull request's tree (run 47705091942, scripts 2/3). Loading the drawing
+// rest: dashboard-page's and settings-page's JavaScript ceilings set to their measurements, 88,458 and 107,423 bytes,
+// 859 and 960 over their bases, by CI over that pull request's tree (run 47738935903, scripts 2/3; the same bytes
+// measured again in run 47746888566), with a scroll's move written in the frame's callbacks, after every scroll
+// listener, so a surface's own listener reads the scroll position first (#5486). Loading the drawing
 // code on first use cost more in these apps (Vite's preload helper and a chunk of its own: 1,803 and 1,830 over), and a
 // styled ::-webkit-scrollbar alone leaves phones and Firefox with nothing at rest; the pull request compares them.
 export const CEILINGS = {
-  "dashboard-page": { js: 88_406, css: 11_127 + 256 },
+  "dashboard-page": { js: 88_458, css: 11_127 + 256 },
   "list-detail-page": { js: 87_830, css: 10_405 + 512 },
-  "settings-page": { js: 107_356, css: 14_586 + 256 },
+  "settings-page": { js: 107_423, css: 14_586 + 256 },
 };
 
 /**
