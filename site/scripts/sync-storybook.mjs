@@ -23,11 +23,17 @@ const get = async (url, init) => {
   for (let attempt = 0; ; attempt++) {
     try {
       const res = await fetch(url, init);
-      if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+      if (!res.ok) {
+        const error = new Error(`${url} answered ${res.status}`);
+        error.limited = res.status === 429 || res.status === 403;
+        error.retryAfter = Number(res.headers.get("retry-after")) || 0;
+        throw error;
+      }
       return Buffer.from(await res.arrayBuffer());
     } catch (err) {
-      if (attempt >= 3) throw err;
-      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+      if (attempt >= (err.limited ? 5 : 3)) throw err;
+      const wait = err.limited ? Math.min(Math.max(err.retryAfter, 5 * 2 ** attempt), 60) : attempt + 1;
+      await new Promise((r) => setTimeout(r, 1000 * wait));
     }
   }
 };
