@@ -57,6 +57,7 @@
 @source not "../../../registry/ouro/components/ouro/markdown";
 @source not "../../../registry/ouro/components/ouro/mcp-app";
 @source not "../../../registry/ouro/components/ouro/media-tile";
+@source not "../../../registry/ouro/components/ouro/menu/menu-lazy.ts";
 @source not "../../../registry/ouro/components/ouro/message";
 @source not "../../../registry/ouro/components/ouro/moment";
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
