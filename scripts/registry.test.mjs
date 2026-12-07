@@ -426,6 +426,7 @@ test("helpers land in lib/ouro and the test kit in lib/ouro/testing and e2e/ouro
 
 test("every registry file ships in exactly one item, except the repository's own theme test", () => {
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/dialog-parts.tsx"), "dialog");
+  assert.equal(itemForFile("registry/ouro/components/ouro/sheet/sheet-lazy.ts"), "sheet");
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/confirm-dialog.test.tsx"), "confirm-dialog-tests");
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/dialog.stories.tsx"), "dialog-tests");
   assert.equal(itemForFile("registry/ouro/e2e/ouro/sheet.spec.ts"), "sheet-tests");
@@ -994,7 +995,13 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
       await layout.ready();
       await ouroFeel.painted();
       await ouroFeel.painted();
-      return { version: ouroFeel.version, chrome, layout: layout.stop(), leaked: "JUMP_PX" in globalThis };
+      const layoutResult = layout.stop();
+      ouroFeel.watchMotion({ case: "shipped-motion" });
+      globalThis.document.querySelector("#list").animate({ opacity: [1, 0] }, 1000);
+      await ouroFeel.painted();
+      await ouroFeel.painted();
+      const motion = ouroFeel.stopMotion(true);
+      return { version: ouroFeel.version, chrome, layout: layoutResult, motion, leaked: "JUMP_PX" in globalThis };
     });
     assert.equal(result.version, 1);
     assert.ok(result.chrome.measures.frames >= 1);
@@ -1006,6 +1013,8 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     assert.deepEqual(Object.keys(result.chrome.evidence ?? {}), ["paneEdgeMismatch", "nestedSurface", "labelGrouping", "elevationMismatch", "textOffCenter", "agentPresence"]);
     assert.ok(result.layout.measures.bootGeometryJumps >= 0);
     assert.ok(result.layout.unmeasured?.panelToggleGeometryJumps, "a phase never run is unmeasured, not a clean zero");
+    assert.equal(result.motion.case, "shipped-motion");
+    assert.equal(result.motion.measures.motionProperties, 0);
     assert.equal(result.leaked, false, "the probe's names stay out of the page's");
   } finally {
     await browser.close();
