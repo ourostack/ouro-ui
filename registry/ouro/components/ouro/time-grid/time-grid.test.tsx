@@ -2741,6 +2741,24 @@ describe("TimeGrid", () => {
     expect(getComputedStyle(grid.querySelector<HTMLElement>("[data-scroll-viewport]")!).overflowAnchor).toBe("none");
   });
 
+  it("holds the all-day row at allDayLaneLimit lanes with no all-day events, and folds the lanes past it into a menu", async () => {
+    const empty = await render({ view: "week", events: [], allDayLaneLimit: 1 });
+    const band = empty.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!;
+    const held = band.getBoundingClientRect().height;
+    expect(held).toBeGreaterThan(0);
+    const many = await render({
+      view: "week",
+      allDayLaneLimit: 1,
+      events: [
+        { id: "a", title: "Trip", start: "2026-03-12" },
+        { id: "b", title: "Offsite", start: "2026-03-12" },
+      ],
+    });
+    const folded = many.grid.querySelector<HTMLElement>("[data-ouro-part='all-day-more']")!;
+    expect(folded.textContent).toBe("+2 more events");
+    expect(many.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!.getBoundingClientRect().height).toBe(held);
+  });
+
   it("stacks a day's number over its weekday name before the name is cut, in a seven-day grid 580px wide", async () => {
     const { grid } = await render({ view: "week" }, (inner) => <div style={{ width: "580px" }}>{inner}</div>);
     const heads = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-head] > [data-ouro-time-grid-marked], [data-ouro-time-grid-head] > .group\\/day")];
