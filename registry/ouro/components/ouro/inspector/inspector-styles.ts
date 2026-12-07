@@ -24,6 +24,8 @@ const aliases: Readonly<Record<string, string>> = {
   "select-popup": "select",
   "snap-pip-frame": "snap-pip",
   "snap-pip-hint": "snap-pip",
+  "suggested-edits": "suggested-edit",
+  "suggestion-mark": "suggested-edit",
   "time-grid-nav": "time-grid",
   toast: "toaster",
 };
