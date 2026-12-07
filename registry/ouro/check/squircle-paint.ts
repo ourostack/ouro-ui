@@ -714,12 +714,19 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             }
             return true;
           };
+          const shoot = async (area: PaintClip) => {
+            try {
+              return await capture(area);
+            } catch (error) {
+              throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : /* istanbul ignore next @preserve -- the host's exposed function always rejects the page with an Error */ String(error)}`, { cause: error });
+            }
+          };
           const captureFrame = async () => {
-            if (!composited) return capture(clip);
-            let previous = await capture(clip);
+            if (!composited) return shoot(clip);
+            let previous = await shoot(clip);
             for (let frame = 0; frame < 4; frame++) {
               await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-              const current = await capture(clip);
+              const current = await shoot(clip);
               if (current === previous || await sameCorners(previous, current)) return current;
               previous = current;
             }
