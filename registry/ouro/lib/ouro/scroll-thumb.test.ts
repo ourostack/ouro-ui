@@ -112,6 +112,27 @@ describe("drawScrollThumbs", () => {
     await frame();
     expect(box(y).bottom).toBeCloseTo(box(element).bottom - 16, 0);
     expect(box(y).right).toBeCloseTo(box(element).right - 2, 0);
+    // A corner rounder than a quarter of the scroller keeps the track clear by that quarter only, so the thumb still has room.
+    card.style.borderRadius = "40px";
+    inner.style.height = "402px";
+    element.scrollTop = 0;
+    await expect.poll(() => Math.round(box(y).top - box(element).top)).toBe(25);
+  });
+
+  it("moves each thumb in the scroll event itself, down and across, from where it came to rest after the last scroll", async () => {
+    const { element, y, x } = await scroller({ width: 800, height: 400 });
+    // Down: 300px hidden, a 24px thumb on a 96px track. Across: 600px hidden, a 49px thumb on a 196px track.
+    const top = parseFloat(y.style.top);
+    element.scrollTop = 100;
+    await expect.poll(() => parseFloat(y.style.top)).toBeCloseTo(top + 24, 1);
+    await expect.poll(() => y.style.translate).toBe("");
+    const seen = new Promise<[string, string]>((resolve) => element.addEventListener("scroll", () => resolve([y.style.translate, x.style.translate]), { once: true }));
+    element.scrollTop = 250;
+    element.scrollLeft = 300;
+    const [down, across] = await seen;
+    // From the place it rested at: 60px along its track now, 24px of it already in its place.
+    expect(down).toBe("0px 36px");
+    expect(across).toMatch(/^73\.5px( 0px)?$/);
   });
 
   it("keeps a long scroll's thumb at least 24px long", async () => {
@@ -166,11 +187,20 @@ describe("drawScrollThumbs", () => {
     // The thumbs are beside the scroller, not in it, and say nothing to a screen reader.
     expect(element.contains(y)).toBe(false);
     expect(y.previousElementSibling).toBe(element);
+    // A child that comes just before it stops leaves a look at the new children waiting for the next frame.
+    element.append(Object.assign(document.createElement("div"), { style: "height: 200px" }));
+    await Promise.resolve();
     stops.pop()!();
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
-    // Stopped, it no longer reads the scroller, so a change after it schedules nothing.
+    const drawn = y.style.cssText;
+    // Stopped, it no longer reads the scroller: a resize, a new child, a scroll and its end change nothing on the thumb it took away.
     inner.style.height = "600px";
+    element.append(Object.assign(document.createElement("div"), { style: "height: 200px" }));
+    element.scrollTop = 100;
     await frame();
+    await frame();
+    expect(element.scrollTop).toBe(100);
+    expect(y.style.cssText).toBe(drawn);
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
   });
 

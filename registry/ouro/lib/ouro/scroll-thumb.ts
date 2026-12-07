@@ -100,6 +100,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       // A one pixel threshold only absorbs rounding.
       // Stryker disable next-line EqualityOperator: no test content is exactly one pixel longer than its box.
       element.hidden = hidden <= 1 || !/auto|scroll/.test(down ? style.overflowY : style.overflowX) || native;
+      // Stryker disable next-line ConditionalExpression: a hidden thumb's size and travel are never read, since a scroll and its end skip it, and the hidden attribute keeps it out of view whatever its style says.
       if (element.hidden) continue;
       const end = Math.max(inset, Math.min(corner || 0, client / 4));
       const track = client - end * 2;

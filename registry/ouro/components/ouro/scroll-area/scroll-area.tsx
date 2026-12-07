@@ -129,6 +129,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       cancelAnimationFrame(frame);
       // Stryker disable next-line CallExpression,StringLiteral: cleanup only releases a listener on an element that is going away, which nothing can observe
       viewport.removeEventListener("scroll", update);
+      // Stryker disable next-line CallExpression: cleanup only takes away thumbs beside a viewport that is going away with its root, which nothing can observe
       stopThumbs();
     };
   },
