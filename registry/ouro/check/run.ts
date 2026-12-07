@@ -1295,6 +1295,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     lapFrom(lapped, "panels and walk");
     const count = issues.length + pressed + walked;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
+    log(`  steps ${[...spent].map(([step, ms]) => `${step} ${(ms / 1000).toFixed(1)}`).join(" | ")}`);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
   };
 
