@@ -221,8 +221,9 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     await expect.poll(() => shots.length).toBeGreaterThan(0);
     shots.length = 0;
   };
-  // Every state the page could paint while the box moves, both ways: after each task that changes the frame or its ring
-  // layer (a mutation batch), and at each animation frame. In each, one element paints the border and one the focus ring.
+  // Every state the page could paint while the box moves, both ways: what draws the edge changes only with the frame's or
+  // the ring layer's attributes and styles, or with focus coming into the box, so it is read after each task that changes
+  // either (a mutation batch, a focus event). In each, one element paints the border and one the focus ring.
   const watchEdges = () =>
     page.evaluate(() => {
       const frame = document.querySelector<HTMLElement>('[data-ouro-part="frame"]')!;
@@ -243,15 +244,14 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
       };
       const observer = new MutationObserver(read);
       for (const element of [frame, ring]) observer.observe(element, { attributes: true });
-      let on = true;
-      const tick = () => {
-        read();
-        if (on) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
+      const focus = () => queueMicrotask(read);
+      document.addEventListener("focusin", focus);
+      document.addEventListener("focusout", focus);
+      read();
       (window as unknown as { edges: () => typeof states }).edges = () => {
-        on = false;
         observer.disconnect();
+        document.removeEventListener("focusin", focus);
+        document.removeEventListener("focusout", focus);
         return states;
       };
     });
