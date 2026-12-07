@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-07T03:35:48.818Z",
+  "generatedAt": "2026-12-07T03:57:14.481Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -113,14 +113,14 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 672a4f2",
+          "current": "commit ed25910",
           "latest": "v1.3.893",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -130,10 +130,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 586,
-        "url": "https://github.com/ourostack/flow-review/pull/586"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
