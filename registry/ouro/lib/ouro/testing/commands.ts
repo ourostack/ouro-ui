@@ -200,10 +200,10 @@ function disarmWatchdog(ctx: Parameters<BrowserCommand<[]>>[0]): void {
 
 /**
  * Arms a Node-side watchdog for the test that is about to run. Vitest's test timeout runs inside
- * the page, so a page whose main thread is frozen never ends it, and the shard waits out its step
+ * the page, so a page whose main thread is frozen cannot end it, and the shard waits for its step
  * limit. When the test's page has not reached its `afterEach` within the timeout plus a margin, the
- * test's trace is kept, the page is closed, and the run fails naming the test, so the shard goes on
- * and the freeze is one failure, not a lost group of files.
+ * test's trace is kept, the run fails naming the test, and the running script is stopped from Node,
+ * which lets the page's own timeout end the test. A page that still does not answer is closed.
  */
 function watchPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch): void {
   disarmWatchdog(ctx);
