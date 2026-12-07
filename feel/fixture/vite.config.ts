@@ -30,7 +30,7 @@ export default defineConfig({
   build: {
     outDir: resolve(repo, process.env.OURO_FEEL_WORK ?? ".tmp/feel", "page"),
     emptyOutDir: true,
-    rollupOptions: { input: { index: fileURLToPath(new URL("index.html", import.meta.url)), corners: fileURLToPath(new URL("corners.html", import.meta.url)), settled: fileURLToPath(new URL("settled.html", import.meta.url)), stability: fileURLToPath(new URL("stability.html", import.meta.url)), chrome: fileURLToPath(new URL("chrome.html", import.meta.url)) } },
+    rollupOptions: { input: { index: fileURLToPath(new URL("index.html", import.meta.url)), corners: fileURLToPath(new URL("corners.html", import.meta.url)), settled: fileURLToPath(new URL("settled.html", import.meta.url)), stability: fileURLToPath(new URL("stability.html", import.meta.url)), chrome: fileURLToPath(new URL("chrome.html", import.meta.url)), motion: fileURLToPath(new URL("motion.html", import.meta.url)) } },
   },
   logLevel: "warn",
 });
