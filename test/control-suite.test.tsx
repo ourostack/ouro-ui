@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { openReopened, reopener } from "./control-suite.tsx";
-import { cleanupStories, OpenerGoneError, renderStory } from "./stories.tsx";
+import { cleanupStories, OpenerGoneError, overlayOpeners, renderStory } from "./stories.tsx";
 
 // Regression for #2948: a MessageList moves its one shared action bar to whichever row is
 // current, so the trigger a first overlayOpeners() query found can be briefly gone from the page
@@ -74,5 +74,20 @@ describe("openReopened", () => {
     const started = performance.now();
     await expect(opener.open()).rejects.toBeInstanceOf(OpenerGoneError);
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("finds a replaced story opener again when it is pressed", async () => {
+    const host = await renderStory(() => <div />);
+    const first = nativeButton("Story opener");
+    first.setAttribute("aria-haspopup", "dialog");
+    host.append(first);
+    const [opener] = overlayOpeners("control-suite-reopener-spec", host, {}, false);
+    let presses = 0;
+    const replacement = nativeButton("Story opener");
+    replacement.setAttribute("aria-haspopup", "dialog");
+    replacement.addEventListener("click", () => presses++);
+    requestAnimationFrame(() => first.replaceWith(replacement));
+    await opener!.open();
+    expect(presses).toBe(1);
   });
 });

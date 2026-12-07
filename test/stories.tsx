@@ -404,6 +404,29 @@ export function overlayOpeners(
   parameters: OuroStoryParameters = story(id).parameters ?? {},
   top = true,
 ): Opener[] {
+  // A re-render can replace an opener after it was found (#5485, #5499): its press finds the opener again by name.
+  return collectOpeners(id, scope, parameters, top).map((opener) =>
+    opener.element === undefined
+      ? opener
+      : {
+          ...opener,
+          open: async () => {
+            const deadline = Date.now() + 10_000;
+            for (let current = opener; ; ) {
+              try {
+                return await current.open();
+              } catch (error) {
+                const next = error instanceof OpenerGoneError && Date.now() < deadline ? collectOpeners(id, scope, parameters, top).find((candidate) => candidate.name === opener.name && candidate.element !== undefined) : undefined;
+                if (!next) throw error;
+                current = next;
+              }
+            }
+          },
+        },
+  );
+}
+
+function collectOpeners(id: string, scope: HTMLElement | ParentNode[], parameters: OuroStoryParameters, top: boolean): Opener[] {
   const roots = [...(Array.isArray(scope) ? scope : [scope]), ...(top ? [...document.querySelectorAll<HTMLElement>('body > [data-ouro]:not([data-ouro$="-portal"])')] : [])];
   const triggers = [...new Set(roots.flatMap((root) => [...root.querySelectorAll<HTMLElement>(popupTriggerSelector)]))]
     .filter((element) => !element.matches(':disabled, [aria-disabled="true"], [data-disabled]') && isVisible(element))
