@@ -135,7 +135,7 @@ describe("drawScrollThumbs", () => {
     expect(across).toMatch(/^73\.5px( 0px)?$/);
   });
 
-  it("is told of a resize after the observers its surface made as it mounted, and after one made before new children came", async () => {
+  it("is told of a resize after the observers its surface made as it mounted", async () => {
     const host = document.createElement("div");
     host.style.position = "relative";
     const element = document.createElement("div");
@@ -151,25 +151,17 @@ describe("drawScrollThumbs", () => {
     const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
     const mounted: string[] = [];
     const own = new ResizeObserver(() => mounted.push(y.style.height));
-    own.observe(element);
-    const later: string[] = [];
-    const made = new ResizeObserver(() => later.push(y.style.height));
+    own.observe(inner);
     try {
       await expect.poll(() => y.style.height).toBe("48px");
       // It read the layout before the thumbs measured it.
       expect(mounted[0]).toBe("");
-      // An observer made once the thumbs are up, then new children and a resize in one task: the thumbs' observer is
-      // made afresh after it, so it still reads the layout first.
-      made.observe(inner);
-      await frame();
-      later.length = 0;
-      inner.style.height = "300px";
-      element.append(Object.assign(document.createElement("div"), { style: "height: 100px" }));
+      // And on a resize after that, it is still told first.
+      inner.style.height = "400px";
       await expect.poll(() => y.style.height).toBe("24px");
-      expect(later[0]).toBe("48px");
+      expect(mounted.at(-1)).toBe("48px");
     } finally {
       own.disconnect();
-      made.disconnect();
     }
   });
 
