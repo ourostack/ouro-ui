@@ -1789,7 +1789,7 @@ test("a pull request's run reports tree-proof, named for its tree, only when its
   assert.equal(block.match(/^ {4}name: (.+)$/m)?.[1], `${PREFIX}\${{ needs.plan.outputs.tree }}`);
   // It waits on what ci-budget waits on but the jobs that run only off a pull request and fresh-main, which tests a newer main.
   const needsOf = (id) => jobs[id].match(/^ {4}needs: \[([^\]]*)\]$/m)[1].split(",").map((need) => need.trim());
-  assert.deepEqual(needsOf("tree-proof").sort(), needsOf("ci-budget").filter((id) => !["fresh-main", "install-github", "install-latest"].includes(id)).sort());
+  assert.deepEqual(needsOf("tree-proof").sort(), needsOf("ci-budget").filter((id) => !["fresh-main", "install-github", "install-latest", "install-handoff-cleanup"].includes(id)).sort());
   const expression = block.match(/^ {4}if: \$\{\{ (.+) \}\}$/m)[1];
   // Every need is checked by name: a job's if: counts the jobs above its needs in needs.*.result too, so a skipped
   // fallback shard upstream would make !contains(needs.*.result, 'skipped') false on every run.

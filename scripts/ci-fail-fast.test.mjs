@@ -284,6 +284,14 @@ test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull
   for (const id of Object.keys(jobs)) {
     // The one write to Actions: the merge queue's install handoff cleanup deletes its own run's cache entries (#5542).
     if (id !== "install-handoff-cleanup") assert.doesNotMatch(jobs[id], /actions: write/, `${id} has no actions: write`);
+    if (id === "install-handoff-cleanup") {
+      // The exemption is that one job: only a merge group's run, one write step, deleting only this run's own handoff keys.
+      assert.match(jobs[id], /^ {4}if: \$\{\{ always\(\) && github\.event_name == 'merge_group' \}\}$/m);
+      assert.equal(jobs[id].match(/actions: write/g).length, 1);
+      assert.equal(jobs[id].match(/^ {8}run: /gm).length, 1);
+      assert.match(jobs[id], /PREFIX: install-handoff-\$\{\{ github\.run_id \}\}-\n/);
+      assert.match(jobs[id], /^ {8}run: gh api --method DELETE "repos\/\$REPOSITORY\/actions\/caches\?key=\$PREFIX"$/m);
+    }
     // A cancel that reaches a job before it finishes would turn its failure into cancelled.
     assert.doesNotMatch(jobs[id], /gh run cancel|\/cancel\b/, `${id} does not cancel the run`);
   }
