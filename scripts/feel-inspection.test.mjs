@@ -297,8 +297,8 @@ test(`Ouro Feel counts a control a scroller can reveal as reachable, and one a p
       <div id="clip" style="height:40px; overflow:hidden"><div style="height:30px"></div><button id="lost" data-ouro-feel-primary>Lost</button></div>
       <div id="list"><div class="row">row</div></div>`);
     await page.evaluate(() => {
-      document.querySelector("#scroller").style.height = "100px";
-      document.querySelector("#clip").style.height = "100px";
+      globalThis.document.querySelector("#scroller").style.height = "100px";
+      globalThis.document.querySelector("#clip").style.height = "100px";
     });
     await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
     const result = await page.evaluate(async () => {
