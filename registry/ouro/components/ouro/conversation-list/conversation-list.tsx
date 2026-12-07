@@ -433,7 +433,7 @@ const kindOf = (key: string) => (key.startsWith("section:") ? "section" : "row")
 // Where each control's slot starts in a windowed list, and the list's height. A slot not measured yet takes the average
 // height of the measured slots of its kind, leaving out the first slot, which has no gap before it; before any is
 // measured, it takes the estimate.
-function place(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number, headerEstimate = estimate) {
+function place(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number, headerEstimate: number) {
   const known = { row: { sum: 0, count: 0 }, section: { sum: 0, count: 0 } };
   keys.forEach((key, index) => {
     const height = heights.get(key);
