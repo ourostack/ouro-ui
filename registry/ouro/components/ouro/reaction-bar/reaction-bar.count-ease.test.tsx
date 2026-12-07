@@ -7,13 +7,17 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 const roots: Root[] = [];
 const nodes: Element[] = [];
 
+// Un-reacting from the last of a reaction takes it out of the counts; it stays in place as a quick reaction, keyed the same,
+// with a quick reaction after it that should glide left as its count closes.
 function Toggle() {
   const [mine, setMine] = useState(true);
-  const reactions: Reaction[] = [
-    mine ? { key: "like", label: "Like", emoji: "👍", count: 9, mine: true } : { key: "like", label: "Like", emoji: "👍", count: 0 },
-    { key: "heart", label: "Heart", emoji: "❤️", count: 2, mine: false },
+  const reactions: Reaction[] = [{ key: "heart", label: "Heart", emoji: "❤️", count: 2, mine: false }];
+  if (mine) reactions.push({ key: "like", label: "Like", emoji: "👍", count: 9, mine: true });
+  const quick = [
+    { key: "like", label: "Like", emoji: "👍" },
+    { key: "party", label: "Party", emoji: "🎉" },
   ];
-  return <ReactionBar reactions={reactions} onReact={() => setMine(!mine)} />;
+  return <ReactionBar reactions={reactions} quick={quick} onReact={() => setMine(!mine)} />;
 }
 
 function App() {
@@ -22,6 +26,14 @@ function App() {
 }
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** The count's running max-width transition, paused so the test reads it at a chosen time. */
+function widthEase(count: Element): CSSTransition {
+  const eases = count.getAnimations().filter((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "max-width");
+  expect(eases).toHaveLength(1);
+  eases[0]!.pause();
+  return eases[0]!;
+}
 
 afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
@@ -36,19 +48,24 @@ describe("ReactionBar count", () => {
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(<App />));
+    // A person's reaction comes after the bar's first paint, which is when counts start to grow in.
+    await frame();
+    await frame();
     const button = host.querySelector("button")!;
     const before = button.getBoundingClientRect().width;
     await act(async () => button.click());
-    const widths: number[] = [];
-    for (let index = 0; index < 4; index += 1) {
-      widths.push(button.getBoundingClientRect().width);
-      await frame();
-    }
-    await expect.poll(() => button.getBoundingClientRect().width).toBeGreaterThan(before);
+    // Held at its start and its middle rather than sampled by frame, so a slow frame can't skip past the ease.
+    const ease = widthEase(button.querySelector("[data-ouro-part=count]")!);
+    ease.currentTime = 0;
+    const start = button.getBoundingClientRect().width;
+    ease.currentTime = Number(ease.effect!.getTiming().duration) / 2;
+    const middle = button.getBoundingClientRect().width;
+    ease.finish();
     const settled = button.getBoundingClientRect().width;
-    expect(widths[0]).toBeLessThan(settled - 1);
-    expect(widths.some((width) => width > before && width < settled)).toBe(true);
-    expect(getComputedStyle(button.querySelector("[data-ouro-part=count]")!).transitionProperty).toContain("max-width");
+    expect(start).toBeLessThan(settled - 1);
+    expect(middle).toBeGreaterThan(start);
+    expect(middle).toBeLessThan(settled);
+    expect(settled).toBeGreaterThan(before);
   });
 
   it("draws the counts it starts with at full width, with no growth on the first paint", async () => {
@@ -91,18 +108,24 @@ describe("ReactionBar count", () => {
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(<Toggle />));
-    const [like, heart] = [...host.querySelectorAll("button")];
-    const open = heart!.getBoundingClientRect().left;
+    await frame();
+    await frame();
+    const [, like, party] = [...host.querySelectorAll("button")];
+    expect(like!.querySelector("[data-ouro-part=count]")?.textContent).toBe("9");
+    const open = party!.getBoundingClientRect().left;
     await act(async () => like!.click());
-    const lefts: number[] = [];
-    for (let index = 0; index < 4; index += 1) {
-      lefts.push(heart!.getBoundingClientRect().left);
-      await frame();
-    }
-    await expect.poll(() => heart!.getBoundingClientRect().left).toBeLessThan(open - 1);
-    const closed = heart!.getBoundingClientRect().left;
-    expect(lefts[0]).toBeGreaterThan(closed + 1);
-    expect(lefts.some((left) => left < open && left > closed)).toBe(true);
+    expect([...host.querySelectorAll("button")]).toEqual([expect.anything(), like, party]);
+    const ease = widthEase(like!.querySelector("[data-ouro-part=count]")!);
+    ease.currentTime = 0;
+    const start = party!.getBoundingClientRect().left;
+    ease.currentTime = Number(ease.effect!.getTiming().duration) / 2;
+    const middle = party!.getBoundingClientRect().left;
+    ease.finish();
+    const closed = party!.getBoundingClientRect().left;
+    expect(closed).toBeLessThan(open - 1);
+    expect(start).toBeGreaterThan(closed + 1);
+    expect(middle).toBeLessThan(start);
+    expect(middle).toBeGreaterThan(closed);
     expect(like!.querySelector("[data-ouro-part=count]")?.getAttribute("aria-hidden")).toBe("true");
   });
 });
