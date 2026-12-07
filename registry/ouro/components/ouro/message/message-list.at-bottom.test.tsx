@@ -94,3 +94,34 @@ it("makes the content of a list that follows its end whole pixels tall, by a fra
   await frames();
   expect((content.firstElementChild as HTMLElement).style.marginTop).toBe("");
 });
+
+it("takes the fraction off a row that stops being the list's first, when older rows come in above it", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const rows = (from: number) => (
+    <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+      {Array.from({ length: 30 - from }, (_, index) => (
+        <Message key={from + index} id={`m${from + index}`} role="assistant" name="Ouro" style={{ height: 40.37, boxSizing: "border-box" }}>
+          {`Message ${from + index}`}
+        </Message>
+      ))}
+    </MessageList>
+  );
+  await act(async () => root.render(rows(1)));
+  const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+  const old = host.querySelector<HTMLElement>("#m1")!;
+  await expect.poll(async () => {
+    await frames();
+    return old.style.marginTop !== "";
+  }).toBe(true);
+  await act(async () => root.render(rows(0)));
+  await expect.poll(async () => {
+    await frames();
+    return content.firstElementChild?.id === "m0" || content.firstElementChild?.querySelector("#m0") !== null;
+  }).toBe(true);
+  await frames();
+  expect(old.style.marginTop).toBe("");
+});
