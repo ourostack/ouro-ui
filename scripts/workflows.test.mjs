@@ -3211,7 +3211,10 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     if (file === "ci.yml" || !/^concurrency:$/m.test(text)) continue;
     const block = text.split(/^concurrency:\n/m)[1].split(/\n(?=\S)/)[0];
     assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
-    if (!events.includes("pull_request")) {
+    if (file === "headroom-report.yml") {
+      // The report is rebuilt from main's latest run, so a newer run replaces one still queued or running instead of waiting behind it.
+      assert.equal(block, "  group: headroom-report\n  cancel-in-progress: true");
+    } else if (!events.includes("pull_request")) {
       assert.match(block, /^ {2}cancel-in-progress: false$/m, `${file} runs on no pull request, so it cancels nothing`);
     } else if (events.length > 1) {
       // A third run in a group replaces the one waiting there, cancel or not, so every run but a pull request's has its own group.
