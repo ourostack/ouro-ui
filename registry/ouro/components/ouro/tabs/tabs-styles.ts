@@ -105,9 +105,8 @@ const tabClass =
   "forced-colors:data-active:bg-[Highlight] forced-colors:data-active:text-[HighlightText] " +
   "outline-ring outline-offset-[calc(-4px_-_var(--spacing)*0.5)] focus-visible:outline-2 focus-visible:outline-solid " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50 " +
-  "after:pointer-events-none after:absolute after:z-1 after:hidden after:bg-primary after:content-[''] not-supports-[anchor-scope:--a]:data-active:after:block " +
-  "data-[orientation=horizontal]:after:inset-x-0 data-[orientation=horizontal]:after:bottom-0 data-[orientation=horizontal]:after:h-ouro-0_5 " +
-  "data-[orientation=vertical]:after:inset-y-0 data-[orientation=vertical]:after:end-0 data-[orientation=vertical]:after:w-ouro-0_5";
+  "not-supports-[anchor-scope:--a]:data-active:data-[orientation=horizontal]:[background:linear-gradient(var(--primary),var(--primary))_bottom/100%_var(--ouro-size-0_5)_no-repeat] " +
+  "not-supports-[anchor-scope:--a]:data-active:data-[orientation=vertical]:[background:linear-gradient(var(--primary),var(--primary))_right/var(--ouro-size-0_5)_100%_no-repeat]";
 
 /**
  * The label and icon inside a tab, which take the press scale. The tab itself never
@@ -161,7 +160,7 @@ const linkItemClass = "m-0 flex p-0";
  *
  * @internal
  */
-const tabLinkClass = "flex-1 no-underline not-supports-[anchor-scope:--a]:data-active:after:hidden";
+const tabLinkClass = "flex-1 no-underline not-supports-[anchor-scope:--a]:data-active:bg-none!";
 
 /**
  * The line under the current link (beside it, in a column). It is drawn inside the current

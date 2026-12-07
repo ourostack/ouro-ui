@@ -366,7 +366,7 @@ describe("Tabs", () => {
     await expect.poll(() => r.indicator).not.toBeNull();
     const indicator = r.indicator!;
     const style = getComputedStyle(indicator);
-    expect(style.positionAnchor).toBe("--ouro-tab-active");
+    expect(style.getPropertyValue("position-anchor")).toBe("--ouro-tab-active");
     expect(indicator.hasAttribute("style")).toBe(false);
     const tab = r.tabs.find((candidate) => candidate.getAttribute("aria-selected") === "true")!;
     await settled(indicator);
