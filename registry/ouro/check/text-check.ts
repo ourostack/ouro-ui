@@ -115,7 +115,7 @@ function findTextIssues(): PageIssue[] {
       if (/[-_]/.test(t) && t.split(/[-_]/).some((part) => /^[A-Za-z]{4,}$/.test(part))) continue;
       const kind = (c: string) => (/\d/.test(c) ? 0 : /[a-z]/.test(c) ? 1 : /[A-Z]/.test(c) ? 2 : 3);
       let switches = 0;
-      for (let i = 1; i < t.length; i++) if (kind(t[i]) !== kind(t[i - 1])) switches++;
+      for (let i = 1; i < t.length; i++) if (kind(t.charAt(i)) !== kind(t.charAt(i - 1))) switches++;
       if (switches >= 6 && switches / t.length >= 0.3) return ["a token", t];
     }
     return null;

@@ -163,7 +163,7 @@ describe("BuildChip", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: NOW });
     await render(<BuildChip builds={builds} current="official" />);
     await userEvent.click(page.getByRole("button", { name: "Official 1.2.3" }));
-    await expect.element(page.getByRole("menuitemradio", { name: "feature/x + edits" })).toHaveTextContent(/^feature\/x \+ edits$/);
+    expect(page.getByRole("menuitemradio", { name: "feature/x + edits" }).element().textContent).toBe("feature/x + edits");
   });
 
   it("copies the current build's info from the picker and says Copied once", async () => {
