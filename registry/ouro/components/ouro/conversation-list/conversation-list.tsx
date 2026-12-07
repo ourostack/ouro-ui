@@ -831,10 +831,11 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     ...rest
   } = props;
   const density: ConversationListDensity = (densities as readonly string[]).includes(densityProp) ? (densityProp as ConversationListDensity) : "comfortable";
-  // Stryker disable next-line ConditionalExpression: an absent estimate fails the >= 1 test too; the check only narrows the type
   const tight = spacing === "tight";
   const rowHeights = tight ? CONVERSATION_ROW_HEIGHT_TIGHT : CONVERSATION_ROW_HEIGHT;
-  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : lines && density === "comfortable" ? rowHeights[lines] + (tight ? 2 : 0) : estimates[density];
+  // A height under one pixel, or none, is no estimate.
+  const givenEstimate = estimatedRowHeight ?? 0;
+  const rowEstimate = givenEstimate >= 1 ? givenEstimate : lines && density === "comfortable" ? rowHeights[lines] + (tight ? 2 : 0) : estimates[density];
   const listRef = useRef<HTMLUListElement>(null);
   const baseId = useId();
   // The control that has focus, while focus is in the list: it keeps the list's one Tab stop.

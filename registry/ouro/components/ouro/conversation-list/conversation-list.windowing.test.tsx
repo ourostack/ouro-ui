@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { ConversationList, type ConversationListItem, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -1220,6 +1220,23 @@ describe("ConversationList windowing with sections", () => {
     expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 64));
     expect(count({ estimatedRowHeight: 1 })).toBe(200);
   });
+  it("mounts the rows of the lines' height on the first frame, a small gap taller when tight, and the compact density's rows over the lines'", () => {
+    const count = (props: Partial<ConversationListProps>) => {
+      const pane = document.createElement("div");
+      pane.style.cssText = "width: 360px; height: 400px; overflow-y: auto";
+      document.body.append(pane);
+      const root = createRoot(pane);
+      flushSync(() => root.render(<ConversationList label="Chats" items={many(200)} firstViewHeight={780} onSelect={() => {}} {...props} />));
+      const rows = pane.querySelectorAll('[data-ouro-part="row"]').length;
+      flushSync(() => root.unmount());
+      pane.remove();
+      return rows;
+    };
+    expect(count({ lines: "three-line" })).toBe(Math.ceil(780 / CONVERSATION_ROW_HEIGHT["three-line"]));
+    expect(count({ lines: "three-line", spacing: "tight" })).toBe(Math.ceil(780 / (CONVERSATION_ROW_HEIGHT_TIGHT["three-line"] + 2)));
+    expect(count({ lines: "three-line", density: "compact" })).toBe(Math.ceil(780 / 40));
+  });
+
   it("renders exactly the rows that start inside the first view on a short list's first commit", () => {
     const count = (density: "comfortable" | "compact") =>
       renderToString(<ConversationList label="Chats" items={many(50)} density={density} onSelect={() => {}} />).split('data-ouro-part="row"').length - 1;
