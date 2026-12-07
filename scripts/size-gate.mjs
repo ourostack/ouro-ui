@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { badRaise } from "./ceiling-fold.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Where the size checks write their reports, and where CI puts the base's. */
@@ -50,8 +51,11 @@ export function readRaises(dir = join(repo, "ceiling-raises")) {
   if (!existsSync(dir)) return raises;
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
     for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
-      const m = /^ceiling-raise: (.+?) \+(\d+) \S.*$/.exec(line);
-      if (m) raises[m[1]] = (raises[m[1]] ?? 0) + Number(m[2]);
+      if (!line.startsWith("ceiling-raise:")) continue;
+      const bad = badRaise(line);
+      if (bad) throw new Error(`ceiling-raises/${file}: "${line}": ${bad}`);
+      const m = /^ceiling-raise: (.+?) \+(\d+) /.exec(line);
+      raises[m[1]] = (raises[m[1]] ?? 0) + Number(m[2]);
     }
   }
   return raises;
