@@ -493,11 +493,14 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       return length(x!, width) >= radius && length(y!, height) >= radius;
     });
   };
+  const prof: Record<string, unknown>[] = [];
+  let cur = "other";
   const issues: PageIssue[] = [];
   const targets = [document.documentElement, document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
     .filter((el) => !el.closest("svg, script, style, template") && !optedOut(el) && visible(el));
   const svgLayers = [...document.querySelectorAll<SVGSVGElement>("svg")].filter((svg) => visible(svg) && !optedOut(svg));
   for (const el of targets) {
+    prof.push({ m: el.tagName + "." + String(el.className).slice(0, 60), t: performance.now() });
     const initial = geometry(el);
     if (!initial || inverseCutout(el, initial)) continue;
     const bounds = el.getBoundingClientRect();
@@ -716,12 +719,16 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           };
           const shoot = async (area: PaintClip) => {
             try {
-              return await capture(area);
+              const t0 = performance.now();
+              const got = await capture(area);
+              prof.push({ l: cur, ms: performance.now() - t0, w: area.width, h: area.height });
+              return got;
             } catch (error) {
               throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : /* istanbul ignore next @preserve -- the host's exposed function always rejects the page with an Error */ String(error)}`, { cause: error });
             }
           };
-          const captureFrame = async () => {
+          const captureFrame = async (name: string) => {
+            cur = name;
             if (!composited) return shoot(clip);
             let previous = await shoot(clip);
             for (let frame = 0; frame < 4; frame++) {
@@ -891,7 +898,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   await new Promise((resolve) => requestAnimationFrame(resolve));
                 }
                 if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
-                const frame = await captureFrame();
+                const frame = await captureFrame("L894");
                 if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
                 return frame;
               } finally {
@@ -925,7 +932,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 for (const layer of active.slice(1)) restore(layer.el, "opacity", layer.saved.get("opacity")!);
               }
             };
-            const actual = await captureFrame();
+            const actual = await captureFrame("L928");
             // A mask can change how a browser composites the restored shadow, so take this reference first.
             let solo = ownEffects ? await captureSolo() : null;
             for (const layer of active) {
@@ -947,9 +954,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               });
               layer.el.style.setProperty("clip-path", clipPath(regions), "important");
             }
-            const masked = await captureFrame();
+            const masked = await captureFrame("L950");
             for (const layer of active) layer.el.style.setProperty("opacity", "0", "important");
-            const hidden = await captureFrame();
+            const hidden = await captureFrame("L952");
             for (const layer of active) {
               restore(layer.el, "opacity", layer.saved.get("opacity")!);
               restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
@@ -1045,7 +1052,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     override.written = save(override.source, "text-decoration-color");
                   }
                   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-                  withoutLines = await captureFrame();
+                  withoutLines = await captureFrame("L1048");
                 } finally {
                   document.adoptedStyleSheets = document.adoptedStyleSheets.filter((current) => current !== sheet);
                   for (const override of overrides) {
@@ -1117,14 +1124,14 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               if (roundedLayers.length) {
                 try {
                   // Repaint the restored surface before removing effects; Chromium can otherwise capture the previous mask.
-                  await captureFrame();
+                  await captureFrame("L1120");
                   for (const layer of roundedLayers) {
                     layer.el.style.setProperty("transition", "none", "important");
                     layer.el.style.setProperty("box-shadow", "none", "important");
                     layer.el.style.setProperty("outline", "none", "important");
                   }
                   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                  withoutEffects = await captureFrame();
+                  withoutEffects = await captureFrame("L1127");
                 } finally {
                   for (const layer of roundedLayers) {
                     restore(layer.el, "box-shadow", layer.saved.get("box-shadow")!);
@@ -1180,7 +1187,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                   // `inherit` can make hiding a fill also hide a descendant or pseudo-element's square paint.
                   if (observed.every((entry, index) => snapshot(entry) === before[index])) {
-                    const isolated = await captureFrame();
+                    const isolated = await captureFrame("L1183");
                     if (observed.every((entry, index) => snapshot(entry) === before[index])) withoutNativePaint = isolated;
                   }
                 } finally {
@@ -1210,7 +1217,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   node.style.setProperty("transition", "none", "important");
                   node.style.setProperty("opacity", "0", "important");
                 }
-                withoutStrokes = await captureFrame();
+                withoutStrokes = await captureFrame("L1213");
               } finally {
                 for (const { node, style, normalized, opacity, transition } of saved) {
                   restore(node, "opacity", opacity);
@@ -1250,7 +1257,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     badge.style.setProperty("transition", "none", "important");
                     badge.style.setProperty("opacity", "0", "important");
                   }
-                  withoutBadges = await captureFrame();
+                  withoutBadges = await captureFrame("L1253");
                 } finally {
                   for (const { badge, style, normalized, opacity, transition } of saved) {
                     restore(badge, "opacity", opacity);
@@ -1297,11 +1304,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (differs) {
-              const restored = await captureFrame();
+              const restored = await captureFrame("L1300");
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
               changed = !differs;
             } else {
-              const restored = await captureFrame();
+              const restored = await captureFrame("L1304");
               if (restored !== actual) {
                 let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
                 if (restoredDifference && !solo) {
@@ -1332,5 +1339,6 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });
     }
   }
+  (window as unknown as { __prof: unknown }).__prof = prof;
   return issues;
 }

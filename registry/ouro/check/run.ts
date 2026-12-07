@@ -1208,6 +1208,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       try {
         if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
+        { const prof = await page.evaluate(() => (window as unknown as { __prof?: unknown }).__prof); (await import("node:fs")).appendFileSync("/tmp/paint-prof.jsonl", JSON.stringify({ page: target.page, width, height, theme, prof }) + "\n"); }
       } catch (error) {
         // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
         const reason = (error as Error).message.split("\n")[0]!;
