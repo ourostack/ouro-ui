@@ -67,7 +67,7 @@ export const Fill: Story = {
           title={
             <span style={{ display: "flex", flex: 1, minWidth: 0, justifyContent: "space-between", gap: 8 }}>
               <Text as="span" truncate>{t}</Text>
-              <Text as="span" tone="muted" size="sm">10:22 PM</Text>
+              <Text as="span" tone="muted">10:22 PM</Text>
             </span>
           }
         >
