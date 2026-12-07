@@ -117,25 +117,25 @@ export function SuggestedEdit(props: SuggestedEditProps): JSX.Element {
       role="group"
       aria-labelledby={titleId}
       aria-describedby={why != null ? reasonId : undefined}
-      className={cn("grid min-w-0 gap-2 rounded-ouro-xl border border-solid border-border bg-card p-3 text-card-foreground", className)}
+      className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-ouro-xl border border-solid border-border bg-card p-2.5 text-card-foreground", className)}
     >
-      <p id={titleId} data-slot="by" className="m-0 text-(length:--text-sm) font-semibold text-foreground">
+      <p id={titleId} data-slot="by" className="order-1 m-0 min-w-32 flex-1 text-(length:--text-sm) font-semibold text-foreground">
         {by} suggests
       </p>
-      <p data-slot="change" className={cn("m-0 leading-normal wrap-break-word", stale && "opacity-90")}>
+      <p data-slot="change" className={cn("order-3 m-0 basis-full leading-normal wrap-break-word", stale && "opacity-90")}>
         <SuggestionMark by={by} old={old} text={text} />
       </p>
       {why != null ? (
-        <p id={reasonId} data-slot="why" className="m-0 text-(length:--text-sm) text-muted-foreground">
+        <p id={reasonId} data-slot="why" className="order-3 m-0 basis-full text-(length:--text-sm) text-muted-foreground">
           {why}
         </p>
       ) : null}
       {stale ? (
-        <p data-slot="stale" className="m-0 text-(length:--text-sm) font-medium text-foreground">
+        <p data-slot="stale" className="order-3 m-0 basis-full text-(length:--text-sm) font-medium text-foreground">
           {staleMessage}
         </p>
       ) : null}
-      <div data-slot="actions" className="flex flex-wrap gap-2">
+      <div data-slot="actions" className="order-2 flex gap-2">
         {stale ? null : (
           <Button type="button" size="sm" data-ouro-control="suggested-edit" data-ouro-part="accept" onClick={onAccept}>
             {acceptLabel}
