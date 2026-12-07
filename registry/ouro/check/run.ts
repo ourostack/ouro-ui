@@ -1,4 +1,4 @@
-export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, SIZES, summary, transportIssues };
+export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, SIZES, stalled, summary, transportIssues };
 export type { Budgets, CheckOptions, CheckResult, Finding, Gate, ImageEntry, MergeOptions, Report };
 
 import { spawn } from "node:child_process";
@@ -13,7 +13,7 @@ import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations } from "./animation-check.ts";
-import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
+import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, readWaits, resetScrollers, runAxe, traceWaits, type Allowance, type Box, type WaitState } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
 import { findPopupJumps, watchPopups } from "./popup-check.ts";
@@ -490,6 +490,25 @@ const TABS = 4;
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
+// How long a page that missed its deadline has to say what it was waiting on, before its context closes.
+const STALL_READ_MS = 5_000;
+
+// What a page that missed its deadline was waiting on, for its finding: the waits traceWaits counted in it (a scan's
+// animation frames, picture decodes and captures), the captures the host took and answered, whether it still runs
+// frames and is shown; or that it did not answer at all, which no wait of its own explains.
+const stalled = (state: WaitState | undefined, host?: { took: number; answered: number }) => {
+  if (!state) return `; the page did not answer in ${STALL_READ_MS / 1000} s`;
+  const parts: string[] = [];
+  if (state.waits) {
+    const kinds = [["capture", state.waits.capture], ["decode", state.waits.decode], ["frame", state.waits.frame]] as const;
+    const open = kinds.filter(([, wait]) => wait.began > wait.ended);
+    parts.push(open.length ? `waiting on ${open.map(([kind, wait]) => `a ${kind} for ${Math.round((state.now - wait.lastBegan) / 1000)} s`).join(", ")}` : "waiting on no capture, decode or frame");
+    parts.push(kinds.map(([kind, wait]) => `${kind}s ${wait.began} begun, ${wait.ended} ended`).join("; "));
+  }
+  if (host) parts.push(`the host took ${host.took} captures and answered ${host.answered}`);
+  parts.push(`${state.frame ? "it still runs frames" : "it runs no frames"}, ${state.visibility}`);
+  return `; ${parts.join("; ")}`;
+};
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
 // browser refuses.
@@ -821,6 +840,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     if (shot) earlier.set(f.closeUp, shot);
   }
 
+  // The painted-corner captures each page's host took and answered, for a page that misses its deadline.
+  const captures = new WeakMap<Page, { took: number; answered: number }>();
   // Pages are checked with reduced motion, so a screenshot holds still; the walk moves as most people see a page.
   const contextFor = async (width: number, height: number, theme: string, motion: "reduce" | "no-preference" = "reduce") => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dprAt(width), colorScheme: theme as "light" | "dark", reducedMotion: motion });
@@ -1202,9 +1223,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
-      await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
-      );
+      const host = { took: 0, answered: 0 };
+      captures.set(page, host);
+      await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) => {
+        host.took++;
+        try {
+          return (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64");
+        } finally {
+          host.answered++;
+        }
+      });
+      // So a scan that does not finish can say which wait held it.
+      await page.evaluate(traceWaits);
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       try {
         if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
@@ -1330,7 +1360,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 const work = checkPage(tab, target, width, height, theme);
                 void Promise.allSettled([work]);
                 if ((await Promise.race([work, deadline])) === hung) {
-                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`;
+                  const at = doing;
+                  // Read before the context closes; a page that does not answer, or has crashed, leaves undefined.
+                  let wait: NodeJS.Timeout | undefined;
+                  const state = await Promise.race([
+                    /* node:coverage ignore next */
+                    (evaluate(readWaits) as Promise<WaitState>).catch(() => undefined),
+                    new Promise<undefined>((done) => {
+                      wait = setTimeout(done, STALL_READ_MS);
+                    }),
+                  ]);
+                  clearTimeout(wait);
+                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${at}${stalled(state, captures.get(tab))}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
                 }

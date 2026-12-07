@@ -1,5 +1,5 @@
-export { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe };
-export type { Allowance, AxeIssue, Box };
+export { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, readWaits, resetScrollers, runAxe, traceWaits };
+export type { Allowance, AxeIssue, Box, Waits, WaitState };
 
 import type { PageIssue } from "./size-check.ts";
 
@@ -201,4 +201,59 @@ function findFragmentFocusIssues(): PageIssue[] {
       ? "fragmentFocusScript ran after the page was parsed, too late to hold it: render it as a plain inline <script>, not one a script adds"
       : "Safari takes focus as stylesheets load, on this page opened at a place on it, without fragmentFocusScript";
   return [{ ref, rule: "fragment-focus", element: "the page", detail }];
+}
+
+// The waits a page's scan can be held on: animation frames, picture decodes and the host's captures. For each, how many
+// began and ended, and when the last began and ended (ms since the page opened).
+interface Wait { began: number; ended: number; lastBegan: number; lastEnded: number }
+interface Waits { frame: Wait; decode: Wait; capture: Wait }
+// What a page that has not finished was doing: its waits, whether it still runs a frame, and whether it is shown.
+interface WaitState { now: number; waits: Waits | null; frame: boolean; visibility: string }
+
+// Counts every wait from here on, so a page that does not finish can say which wait it is in and for how long. Wraps
+// requestAnimationFrame, createImageBitmap and the host's __ouroPaintCapture, when it is there, without changing them.
+function traceWaits(): void {
+  const page = window as unknown as { __ouroWaits?: Waits; __ouroPaintCapture?: (clip: unknown) => Promise<string> };
+  const wait = (): Wait => ({ began: 0, ended: 0, lastBegan: 0, lastEnded: 0 });
+  const waits: Waits = { frame: wait(), decode: wait(), capture: wait() };
+  page.__ouroWaits = waits;
+  const begin = (entry: Wait) => {
+    entry.began++;
+    entry.lastBegan = performance.now();
+  };
+  const end = (entry: Wait) => {
+    entry.ended++;
+    entry.lastEnded = performance.now();
+  };
+  const frame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => {
+    begin(waits.frame);
+    return frame((time) => {
+      end(waits.frame);
+      callback(time);
+    });
+  };
+  const decode = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
+  (window as unknown as { createImageBitmap: unknown }).createImageBitmap = (...args: unknown[]) => {
+    begin(waits.decode);
+    return decode(...args).finally(() => end(waits.decode));
+  };
+  const capture = page.__ouroPaintCapture;
+  if (capture) {
+    page.__ouroPaintCapture = (clip) => {
+      begin(waits.capture);
+      return capture(clip).finally(() => end(waits.capture));
+    };
+  }
+}
+
+// The page's waits as traceWaits counted them, and whether it runs an animation frame within a second. Its own timer
+// ends the second, so a page that answers at all still runs timers.
+async function readWaits(): Promise<WaitState> {
+  let frame = false;
+  requestAnimationFrame(() => {
+    frame = true;
+  });
+  await new Promise((done) => setTimeout(done, 1000));
+  return { now: performance.now(), waits: (window as unknown as { __ouroWaits?: Waits }).__ouroWaits ?? null, frame, visibility: document.visibilityState };
 }
