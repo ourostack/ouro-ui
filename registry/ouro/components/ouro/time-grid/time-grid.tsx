@@ -344,7 +344,7 @@ export interface TimeGridOwnProps {
   /**
    * Holds the all-day row at this many lanes whether or not any all-day event has arrived, so the header is as tall in its
    * first frame as it settles. Events that need more lanes fold into a "+N more events" menu under their days
-   * (`moreLabel`), the last lane's room going to it.
+   * (`moreLabel`), which counts only the events it hides, in one more lane held under the limit's lanes.
    */
   allDayLaneLimit?: number | undefined;
   /** The keyboard's slots' name, heard when focus enters them. Translate it with your app. @default "Time slots" */
@@ -1036,7 +1036,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
   const overflows = allDayLaneLimit !== undefined && lanes > allDayLaneLimit;
   const shownLanes = allDayLaneLimit === undefined ? lanes : Math.max(allDayLaneLimit, 1);
-  const visibleLanes = overflows ? shownLanes - 1 : shownLanes;
+  const visibleLanes = shownLanes;
   const foldedAllDay = (column: number) => allDay.filter((span) => span.lane >= visibleLanes && span.first <= column && span.last >= column);
   const nowTop = nowAt ? minutesTall(nowAt.minutes) : undefined;
   // The now label leaves out AM and PM, which the hours beside it already show, so it fits the gutter.
@@ -1393,7 +1393,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               role="list"
               aria-label={allDayLabel}
               className="m-0 grid list-none auto-rows-[1.5rem] gap-y-0.5 p-0 py-2"
-              style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${shownLanes * 1.5 + 1.25}rem` }}
+              style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${(shownLanes + (allDayLaneLimit === undefined ? 0 : 1)) * 1.5 + 1.25}rem` }}
             >
               {allDay.filter((span) => span.lane < visibleLanes).map((span) => (
                 <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>

@@ -2752,10 +2752,13 @@ describe("TimeGrid", () => {
       events: [
         { id: "a", title: "Trip", start: "2026-03-12" },
         { id: "b", title: "Offsite", start: "2026-03-12" },
+        { id: "c", title: "Retreat", start: "2026-03-12" },
       ],
     });
     const folded = many.grid.querySelector<HTMLElement>("[data-ouro-part='all-day-more']")!;
     expect(folded.textContent).toBe("+2 more events");
+    const shown = many.grid.querySelectorAll("[data-ouro-time-grid-head] ul li:not(:has([data-ouro-part='all-day-more']))").length;
+    expect(shown + 2).toBe(3);
     expect(many.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!.getBoundingClientRect().height).toBe(held);
   });
 
