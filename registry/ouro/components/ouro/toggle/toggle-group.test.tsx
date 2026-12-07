@@ -88,6 +88,14 @@ describe("ToggleGroup", () => {
     else expect(label.className).toContain("text-box:trim-both");
   });
 
+  it("hides the text of an item that hides its label with no icon, and shows the others' text", async () => {
+    const { toggles } = await render(<ToggleGroup label="Alignment" items={[{ ...align[0]!, hideLabel: true }, align[1]!]} />);
+    const text = (toggle: HTMLElement) => [...toggle.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent !== "")!;
+    expect(text(toggles[0]!).getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    expect(toggles[0]!).toHaveAccessibleName("Left");
+    expect(text(toggles[1]!).getBoundingClientRect().width).toBeGreaterThan(1);
+  });
+
   it("passes an item's data attributes to its button and keeps Ouro's own markers", async () => {
     const { toggles } = await render(
       <ToggleGroup
