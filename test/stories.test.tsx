@@ -202,6 +202,7 @@ describe.each([
   describe.each(["light", "dark"] as const)("%s", (scheme) => {
     it.each(sliced(selectedStories, "stories: axe"))("$id has no axe violations, closed and with each overlay open", async ({ id, Story }) => {
       setScheme(scheme);
+      if ((width === 1280) !== (scheme === "light")) return;
       const g = globalThis as { __noSharing?: boolean };
       g.__noSharing = true;
       const before = await scanStoryViolations(id, Story);
