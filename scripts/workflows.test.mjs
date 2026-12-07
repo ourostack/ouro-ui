@@ -4731,3 +4731,14 @@ test("an install job whose artifact download stalls twice restores the prepared 
     assert.match(again, /fail-on-cache-miss: true/, name);
   }
 });
+
+test("the install handoff cache is saved only in the merge queue's runs, and a final job deletes the run's entries", () => {
+  const prep = ciJobs()["install-prep"];
+  assert.match(prep, /- if: github\.event_name == 'merge_group'\n\s+continue-on-error: true\n\s+uses: actions\/cache\/save/);
+  const cleanup = ciJobs()["install-handoff-cleanup"];
+  assert.match(cleanup, /needs: \[install-prep, install-shard, install-checks\]/);
+  assert.match(cleanup, /if: \$\{\{ always\(\) && github\.event_name == 'merge_group' \}\}/);
+  assert.match(cleanup, /permissions:\n\s+actions: write/);
+  assert.match(cleanup, /PREFIX: install-handoff-\$\{\{ github\.run_id \}\}-/);
+  assert.match(cleanup, /gh api --method DELETE "repos\/\$REPOSITORY\/actions\/caches\?key=\$PREFIX"/);
+});

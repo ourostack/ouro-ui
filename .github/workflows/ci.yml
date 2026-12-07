@@ -3555,7 +3555,10 @@ jobs:
           retention-days: 1
       # The same file under this run's own key, for a shard whose artifact download stalls (#5542):
       # a cache entry of this run cannot be stale, and every shard of the run can read it.
-      - continue-on-error: true
+      # Only the merge queue's runs, where a stall drops a group: an entry per run and variant would
+      # otherwise fill the repository's cache and evict main's dependency caches.
+      - if: github.event_name == 'merge_group'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/app.tar.zst
@@ -3840,6 +3843,22 @@ jobs:
           OURO_CHECK_ONLY: "1"
           OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+  install-handoff-cleanup:
+    # Deletes this run's install-handoff-* cache entries once its install jobs have ended (#5542), so
+    # they never wait to be evicted.
+    needs: [install-prep, install-shard, install-checks]
+    if: ${{ always() && github.event_name == 'merge_group' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PREFIX: install-handoff-${{ github.run_id }}-
+        run: gh api --method DELETE "repos/$REPOSITORY/actions/caches?key=$PREFIX"
   install-gate:
     # A variant's install check: passes when each of its shards passed, as their markers show,
     # and every install shard of this attempt passed: a marker can be an earlier attempt's, after
