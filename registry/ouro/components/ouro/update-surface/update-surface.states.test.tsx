@@ -152,7 +152,7 @@ describe("UpdateSurface states", () => {
         <UpdateSurface {...base} {...handlers} state="installed" labels={labels} />
       </>,
     );
-    expect(names(host)).toEqual(["A", "E to 1", "F", "B", "F", "C", "F", "D", "F", "F"]);
+    expect(names(host)).toEqual(["A", "E to 1", "F", "B", "F", "C", "F", "D", "F", "A", "F"]);
     expect(host.querySelector('[data-ouro="update-surface"]')!.getAttribute("data-presentation")).toBe("inline");
   });
 

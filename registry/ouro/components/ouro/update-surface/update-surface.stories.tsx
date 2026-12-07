@@ -69,7 +69,7 @@ export const InstalledSettings: Story = {
 
 /** A compact utility window, about 420px wide with its height fitting the content: where a desktop shell shows an update. */
 export const Window: Story = {
-  render: () => <div style={{ background: "var(--background)", color: "var(--foreground)", width: 420 }}><UpdateSurface {...shared} state="updateAvailable" version="1.4.0" presentation="window" /></div>,
+  render: () => <div style={{ background: "var(--background)", color: "var(--foreground)", width: "100%", maxWidth: 420 }}><UpdateSurface {...shared} state="updateAvailable" version="1.4.0" presentation="window" /></div>,
 };
 
 function Live() {

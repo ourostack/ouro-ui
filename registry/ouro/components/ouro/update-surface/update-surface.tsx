@@ -25,16 +25,17 @@ function useNonModalUpdate(component: string, element: RefObject<HTMLElement | n
       const node = element.current;
       // UpdateChit renders nothing outside its two states.
       if (!node) return;
-      const check = () => {
-        const problem = updatePlacementProblem(node, ownWindow);
+      // The first pass reads no layout; the ResizeObserver's first callback comes after paint and checks the height.
+      const check = (skipHeight = false) => {
+        const problem = updatePlacementProblem(node, ownWindow || skipHeight);
         if (problem) devWarn(component, updatePlacementMessages[problem], placementFix, key.current);
       };
-      check();
-      const observer = new MutationObserver(check);
+      check(true);
+      const observer = new MutationObserver(() => check());
       for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
         observer.observe(ancestor, { attributes: true, attributeFilter: ["aria-modal", "open"] });
       }
-      const resize = new ResizeObserver(check);
+      const resize = new ResizeObserver(() => check());
       if (node.parentElement) resize.observe(node.parentElement);
       return () => {
         observer.disconnect();
