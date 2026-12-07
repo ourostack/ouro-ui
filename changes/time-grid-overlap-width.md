@@ -1,1 +1,3 @@
-- Changed: TimeGrid events that overlap in steps are wider at least, so a title stays readable and the last stepped event ends inside its day. A day folds the rest into the "+N more events" chip when they would be narrower.
+- Changed: TimeGrid events that overlap in steps are wider at least, so a title stays readable and the last stepped event ends inside its day. A day too narrow for every event in a stack keeps its first event, the earliest and then the longest, and folds only the rest into the "+N more events" chip, which now clears the day's edge by the same inset as an event.[^first-event]
+
+[^first-event]: registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid date and layout math > keeps a stack's first event, the earliest and then the longest, in a day at the minimum, folding only the rest)

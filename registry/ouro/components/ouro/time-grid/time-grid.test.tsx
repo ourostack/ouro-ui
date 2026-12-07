@@ -165,7 +165,9 @@ describe("TimeGrid date and layout math", () => {
     expect(split(11.5)).toEqual([[["a", "b"], ["c"], [2, 2]]]);
     expect(split(11.49)).toEqual([[["a"], ["b", "c"], [1]]]);
     expect(split(8.5)).toEqual([[["a"], ["b", "c"], [1]]]);
-    expect(split(8.49)).toEqual([[[], ["a", "b", "c"], []]]);
+    // The first event stays while it keeps a step's width beside the chip's strip; narrower, the whole stack folds into one count.
+    expect(split(5)).toEqual([[["a"], ["b", "c"], [1]]]);
+    expect(split(4.99)).toEqual([[[], ["a", "b", "c"], []]]);
     // A wider chip strip, as a touch screen draws it, leaves a column fewer in the same width.
     expect(foldsOf(three, 11.5, 2.75).map((fold) => fold.shown.map((placed) => placed.key))).toEqual([["a"]]);
     // A lone event is never folded, and an event's span stays inside the columns that show.
@@ -176,6 +178,16 @@ describe("TimeGrid date and layout math", () => {
       { key: "c", start: 60, end: 90 },
     ]);
     expect(foldsOf(spread, 11.5)[0]!.shown.map((placed) => [placed.key, placed.span, placed.columns])).toEqual([["a", 1, 2], ["b", 1, 2]]);
+  });
+
+  it("keeps a stack's first event, the earliest and then the longest, in a day at the minimum, folding only the rest", () => {
+    const stack = layoutDay([
+      { key: "later", start: 570, end: 630 },
+      { key: "short", start: 540, end: 600 },
+      { key: "first", start: 540, end: 660 },
+    ]);
+    const split = foldsOf(stack, 6.5, 2.125).map((fold) => [fold.shown.map((placed) => placed.key), fold.folded.map((placed) => placed.key)]);
+    expect(split).toEqual([[["first"], ["short", "later"]]]);
   });
 
   it("folds a stack of two where it cannot give both their minimum, and clips a span to the columns that show", () => {
@@ -735,19 +747,19 @@ describe("TimeGrid", () => {
       expect(count.height).toBeLessThan(20);
     });
 
-    it.each(["ltr", "rtl"] as const)("keeps the more chip clear of the day edge (%s)", async (direction) => {
+    it.each(["ltr", "rtl"] as const)("keeps the more chip clear of the day edge by the inset of an event block (%s)", async (direction) => {
       await render({ view: "day", events: crowd(5) }, (grid) => <div dir={direction} style={{ width: "260px", height: "600px" }}>{grid}</div>);
       await expect.poll(() => chip()?.getBoundingClientRect().width).toBeGreaterThan(0);
       const day = chip()!.closest<HTMLElement>("[data-ouro-time-grid-day]")!;
-      const probe = document.createElement("div");
-      probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
-      day.append(probe);
-      const minimum = probe.getBoundingClientRect().width;
-      probe.remove();
+      // An event block sits this far inside its place, at its start and at its end.
+      const block = events()[0]!;
+      const place = block.closest("li")!.getBoundingClientRect();
+      const inset = direction === "ltr" ? block.getBoundingClientRect().left - place.left : place.right - block.getBoundingClientRect().right;
+      expect(inset).toBeGreaterThan(0);
       const column = day.getBoundingClientRect();
       const box = chip()!.getBoundingClientRect();
       const gap = direction === "ltr" ? column.right - box.right : box.left - column.left;
-      expect(gap).toBeGreaterThanOrEqual(minimum - 0.02);
+      expect(gap).toBeCloseTo(inset, 1);
     });
 
     it.each([
@@ -865,6 +877,24 @@ describe("TimeGrid", () => {
       expect(page.getByRole("menuitem").elements()).toEqual([]);
     });
 
+    it("keeps the first event of a stack on the grid beside a +N chip in a day about the minimum wide", async () => {
+      const stackAt = [
+        { id: "s2", title: "Weekly sync", start: at(12, "09:30"), end: at(12, "10:15") },
+        { id: "s1", title: "Design review", start: at(12, "09:00"), end: at(12, "10:00") },
+        { id: "s0", title: "Sprint planning", start: at(12, "09:00"), end: at(12, "11:00") },
+      ];
+      await render({ view: "day", events: stackAt }, (grid) => <div style={{ width: "180px", height: "600px" }}>{grid}</div>);
+      await expect.poll(chip).not.toBeNull();
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const day = chip()!.closest<HTMLElement>("[data-ouro-time-grid-day]")!.getBoundingClientRect();
+      expect(day.width).toBeGreaterThanOrEqual(6.5 * rem - 1);
+      expect(day.width).toBeLessThan(8 * rem);
+      expect(shown()).toEqual(["Sprint planning"]);
+      expect(stack()).toBeNull();
+      expect(plain(chip()!.textContent)).toBe("+2");
+      expect(titled("Sprint planning").getBoundingClientRect().width).toBeGreaterThan(0);
+    });
+
     it("folds a whole stack into one count where even the first event would be under its minimum, as in a phone's work week", async () => {
       await render({ view: "day", events: crowd(3) }, (grid) => <div style={{ width: "130px" }}>{grid}</div>);
       await expect.poll(stack).not.toBeNull();
@@ -968,7 +998,7 @@ describe("TimeGrid", () => {
       await expect.poll(() => (slot.getBoundingClientRect().height + 2) / perMinute()).toBeCloseTo(225, 0);
       const day = slot.closest<HTMLElement>("[data-ouro-time-grid-day]")!.getBoundingClientRect();
       const chipBox = slot.getBoundingClientRect();
-      expect(chipBox.width + day.right - chipBox.right).toBeCloseTo(2 * rem, 0);
+      expect(chipBox.width + day.right - chipBox.right).toBeCloseTo(2.125 * rem, 0);
       expect(chip()!.getAttribute("aria-label")).toMatch(/^\+2 more events 9:15\D*1:00/);
       const strip = slot.getBoundingClientRect().left;
       const gap = day.right - chipBox.right;
