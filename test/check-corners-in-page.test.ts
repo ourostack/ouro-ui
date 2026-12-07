@@ -1023,8 +1023,17 @@ it("isolates a surface holding a video, whose sources never take the probe's sty
   // ouroboros-website's workshop clip (ouro-ui#5565): a shadowed squircle around a <video> with <source> children.
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;box-shadow:0 4px 12px #0008;overflow:hidden"><video muted playsinline preload="none" width="160" height="120" style="display:block;width:100%;height:100%"><source src="clip.webm" type="video/x-ouro-none"><source src="clip.mp4" type="video/x-ouro-none"></video></div>');
   const source = root.querySelector("source")!;
-  expect(getComputedStyle(source).opacity).toBe("1");
-  expect(source.getClientRects()).toHaveLength(0);
+  const probe = new CSSStyleSheet();
+  probe.replaceSync("#surface * { opacity: 0 !important; }");
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, probe];
+  try {
+    // Chromium gives a source outside the rendered tree no style from the rule ("" or "1"), and no box.
+    expect(getComputedStyle(root.querySelector("video")!).opacity).toBe("0");
+    expect(getComputedStyle(source).opacity).not.toBe("0");
+    expect(source.getClientRects()).toHaveLength(0);
+  } finally {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== probe);
+  }
   expect(await findSquirclePaint()).toEqual([]);
   // The scan still sees real paint beyond the corner beside the video.
   const surface = root.querySelector<HTMLElement>("#surface")!;
