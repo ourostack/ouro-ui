@@ -199,6 +199,7 @@ describe("Resizable layout", () => {
     function Parent({ hidden }: { hidden: boolean }) {
       const [instant, setInstant] = useState(true);
       useLayoutEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the test is a parent that clears instant in its own layout effect, as an app does
         setInstant(false);
       }, [hidden]);
       return (
