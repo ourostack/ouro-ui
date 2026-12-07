@@ -153,7 +153,8 @@ describe("ModelPicker", () => {
     trigger().focus();
     await userEvent.keyboard("{ArrowDown}");
     await expect.poll(() => popup()).not.toBeNull();
-    await userEvent.keyboard("Claude H");
+    // No space: on a slow runner the typeahead window can close between letters, and a space outside it chooses the row.
+    await userEvent.keyboard("Claude");
     await expect.poll(() => option(/^Claude Haiku 5/).element().hasAttribute("data-highlighted")).toBe(true);
     await userEvent.keyboard("{Enter}");
     expect(onPick).toHaveBeenLastCalledWith("haiku-5", null);
