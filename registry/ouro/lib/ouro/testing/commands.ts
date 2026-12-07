@@ -163,8 +163,9 @@ export interface EnvironmentState {
  * change this kit's cross-file reset (ourostack/ouro-ui#3300, #3319) added. Put both back with
  * `restoreEnvironment`.
  */
-export const snapshotEnvironment: BrowserCommand<[]> = async (ctx) => {
+export const snapshotEnvironment: BrowserCommand<[PageWatch?]> = async (ctx, watch) => {
   await startTrace(ctx);
+  if (watch) watchPage(ctx, watch);
   return { media: currentMedia(ctx.page), viewport: currentViewport(ctx) };
 };
 
@@ -177,6 +178,55 @@ export interface TraceEnd {
 }
 
 const traced = new WeakSet<object>();
+
+/** The test a page is running, and how long its own timeout lets it take (`timeout`, in ms; 0 or less means none). */
+export interface PageWatch extends Omit<TraceEnd, "keep"> {
+  timeout: number;
+}
+
+/** How long past its timeout a test may keep its page before the page is closed. The timeout counts inside the page, so a frozen page never ends it. */
+function watchdogMargin(): number {
+  const set = Number(process.env.OURO_PAGE_WATCHDOG_MARGIN_MS);
+  return set > 0 ? set : 15_000;
+}
+
+const watchdogs = new WeakMap<object, NodeJS.Timeout>();
+
+/** Stops the watchdog a test armed, because its page answered. */
+function disarmWatchdog(ctx: Parameters<BrowserCommand<[]>>[0]): void {
+  clearTimeout(watchdogs.get(ctx.context));
+  watchdogs.delete(ctx.context);
+}
+
+/**
+ * Arms a Node-side watchdog for the test that is about to run. Vitest's test timeout runs inside
+ * the page, so a page whose main thread is frozen never ends it, and the shard waits out its step
+ * limit. When the test's page has not reached its `afterEach` within the timeout plus a margin, the
+ * test's trace is kept, the page is closed, and the run fails naming the test, so the shard goes on
+ * and the freeze is one failure, not a lost group of files.
+ */
+function watchPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch): void {
+  disarmWatchdog(ctx);
+  if (!(watch.timeout > 0)) return;
+  const waited = watch.timeout + watchdogMargin();
+  const timer = setTimeout(() => {
+    watchdogs.delete(ctx.context);
+    void closeFrozenPage(ctx, watch, waited);
+  }, waited);
+  timer.unref();
+  watchdogs.set(ctx.context, timer);
+}
+
+/** Keeps the frozen test's trace, reports the test by name, and closes its page. Each step is bounded, since the page may not answer any of them. */
+async function closeFrozenPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch, waited: number): Promise<void> {
+  const bound = <T>(work: Promise<T>) => Promise.race([work.catch(() => undefined), sleep(5_000).then(() => undefined)]);
+  const error = new Error(
+    `The page stopped answering during "${watch.title}" (${watch.file}). Its ${watch.timeout}ms timeout runs inside the page, which did not end the test within ${waited}ms, so the page was closed and the run went on.`,
+  );
+  ctx.project.vitest.state.catchError(error, "Frozen browser page");
+  await bound(endTrace(ctx, { ...watch, keep: true }));
+  await bound(ctx.page.close({ runBeforeUnload: false }));
+}
 
 /**
  * Starts a Playwright trace chunk for the test that is about to run. The kit traces by itself
@@ -216,6 +266,7 @@ async function endTrace(ctx: Parameters<BrowserCommand<[]>>[0], end: TraceEnd): 
  * changed is touched. Passed the test's `TraceEnd`, it also ends the test's trace chunk first.
  */
 export const restoreEnvironment: BrowserCommand<[EnvironmentState, TraceEnd?]> = async (ctx, state, end) => {
+  disarmWatchdog(ctx);
   if (end) await endTrace(ctx, end);
   await Promise.all([restoreMedia(ctx, state.media), restoreViewport(ctx, state.viewport)]);
 };
@@ -1788,7 +1839,7 @@ declare module "vitest/browser" {
     viewportState: () => Promise<ViewportSize>;
     restoreViewport: (size: ViewportSize) => Promise<void>;
     resetViewport: () => Promise<void>;
-    snapshotEnvironment: () => Promise<EnvironmentState>;
+    snapshotEnvironment: (watch?: PageWatch) => Promise<EnvironmentState>;
     saveTimeline: (name: string, json: string) => Promise<void>;
     restoreEnvironment: (state: EnvironmentState, end?: TraceEnd) => Promise<void>;
     resetEnvironment: () => Promise<void>;
