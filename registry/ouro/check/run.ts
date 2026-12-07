@@ -1316,7 +1316,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               });
               try {
                 const work = checkPage(await context.newPage(), target, width, height, theme);
-                work.catch(() => undefined);
+                void Promise.allSettled([work]);
                 if ((await Promise.race([work, deadline])) === hung) {
                   const detail = `did not finish its checks in ${pageDeadline / 1000} s`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
@@ -1325,7 +1325,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               } finally {
                 clearTimeout(timer);
                 // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
-                await context.close().catch(() => undefined);
+                await Promise.allSettled([context.close()]);
               }
             }
           }),
