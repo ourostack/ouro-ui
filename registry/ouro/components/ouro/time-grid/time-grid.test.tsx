@@ -2478,6 +2478,21 @@ describe("TimeGrid", () => {
     expect(tenLabel.style.top).toBe("round(calc(var(--ouro-time-grid-hour) * 10), 1px)");
   });
 
+  it("draws the now line over the selected event, so the line stays readable across it", async () => {
+    const { grid, rerender } = await render({ view: "day", now: at(12, "10:20"), events: [forum], selectedId: "forum" });
+    const line = () => grid.querySelector<HTMLElement>('[data-ouro-time-grid-now="today"]')!;
+    const above = () => Number(getComputedStyle(line()).zIndex) > Number(getComputedStyle(titled("Architecture forum")).zIndex);
+    const hands: TimeGridEvent = { id: "hands", title: "All hands", start: at(12, "10:00"), end: at(12, "11:00") };
+    const allHands = () => events().find((element) => plain(element.getAttribute("aria-label")).includes("All hands"))!;
+    expect(above()).toBe(true);
+    await rerender({ view: "day", now: at(12, "10:20"), events: [forum], expandedId: "forum" });
+    expect(above()).toBe(true);
+    await rerender({ view: "day", now: at(12, "10:20"), events: [forum], backgroundEvents: [hands], expandedId: "hands" });
+    expect(Number(getComputedStyle(line()).zIndex)).toBeGreaterThan(Number(getComputedStyle(allHands()).zIndex));
+    await rerender({ view: "day", now: at(12, "10:20"), events: [forum] });
+    expect(above()).toBe(false);
+  });
+
   it("hides the hour the now line is within 20 minutes of, in a day too", async () => {
     const { grid } = await render({ view: "day", now: at(12, "10:40") });
     expect(grid.querySelector('[data-ouro-time-grid-now="today"]')).not.toBeNull();

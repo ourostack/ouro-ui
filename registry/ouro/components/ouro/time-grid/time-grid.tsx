@@ -1560,7 +1560,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                       "pointer-events-none absolute inset-x-0 z-5 -translate-y-px border-0 border-t border-solid",
                       index === todayIndex ? "border-t-2 border-destructive" : "border-destructive/35",
                     )}
-                    style={{ top: nowTop }}
+                    // Over a selected or expanded event in its day (theirs is z-20), set inline so no new rule grows the stylesheet.
+                    style={{ top: nowTop, zIndex: [...timed[index]!, ...behind[index]!].some((placed) => [selectedId, expandedId].includes(pieces.find((piece) => piece.key === placed.key)!.event.id)) ? 25 : undefined }}
                   >
                     {index === todayIndex ? <span className="absolute -start-ouro-1_5 -top-ouro-1_5 size-ouro-2_5 rounded-full bg-destructive forced-colors:bg-[CanvasText]" /> : null}
                   </div>
