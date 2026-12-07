@@ -102,4 +102,78 @@ describe("TreeRow", () => {
     await act(async () => root.render(tree(false)));
     await vi.waitFor(() => expect(mainOf(host, "Nightly").checkVisibility()).toBe(false));
   });
+
+  it("draws no chevron for a leaf", async () => {
+    const host = await render(<TreeRow label="Inbox" />);
+    expect(host.querySelector('[data-ouro-part="chevron"]')).toBeNull();
+  });
+
+  it("names the chevron from a text label, and by its action alone for an element label", async () => {
+    const host = await render(
+      <>
+        <TreeRow label="Builds" expanded={false} onToggle={() => {}} />
+        <TreeRow label="Docs" expanded onToggle={() => {}} />
+        <TreeRow label={<i>Logs</i>} expanded={false} onToggle={() => {}} />
+      </>,
+    );
+    expect([...host.querySelectorAll('[data-ouro-part="chevron"]')].map((b) => b.getAttribute("aria-label"))).toEqual(["Expand Builds", "Collapse Docs", "Expand"]);
+  });
+
+  it("turns the chevron a quarter while open", async () => {
+    const host = await render(
+      <>
+        <TreeRow label="Builds" expanded={false} onToggle={() => {}} />
+        <TreeRow label="Docs" expanded onToggle={() => {}} />
+      </>,
+    );
+    const rotations = [...host.querySelectorAll('[data-ouro-part="chevron"] svg')].map((svg) => (svg as SVGElement).style.rotate);
+    expect(rotations).toEqual(["0deg", "90deg"]);
+  });
+
+  it("opens and closes without an onToggle", async () => {
+    const host = await render(<TreeRow label="Builds" expanded={false} toggleLabel="Expand Builds" />);
+    await userEvent.click(host.querySelector<HTMLElement>('button[aria-label="Expand Builds"]')!);
+    await userEvent.click(mainOf(host, "Builds"));
+    const panelHost = await render(
+      <TreeRow label="Builds" expanded={false}>
+        <TreeRow label="Nightly" />
+      </TreeRow>,
+    );
+    const panel = panelHost.querySelector('[data-ouro="tree-row"]')!.lastElementChild!;
+    await act(async () => panel.dispatchEvent(new Event("beforematch")));
+    expect(mainOf(host, "Builds").isConnected).toBe(true);
+  });
+
+  it("always shows the rows inside a row that does not open and close", async () => {
+    const host = await render(
+      <TreeRow label="Team">
+        <TreeRow label="General" />
+      </TreeRow>,
+    );
+    expect(mainOf(host, "General").checkVisibility()).toBe(true);
+  });
+
+  it("opens a closed row when the page search finds a row inside it", async () => {
+    const onToggle = vi.fn();
+    const host = await render(
+      <TreeRow label="Builds" expanded={false} onToggle={onToggle}>
+        <TreeRow label="Nightly" />
+      </TreeRow>,
+    );
+    const panel = host.querySelector('[data-ouro="tree-row"]')!.lastElementChild!;
+    await act(async () => panel.dispatchEvent(new Event("beforematch")));
+    expect(onToggle.mock.calls).toEqual([[true]]);
+  });
+
+  it("checks the className", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await render(<TreeRow label="Builds" className="bg-muted" />);
+      expect(warn).toHaveBeenCalledWith(
+        '[ouro-ui] TreeRow: "bg-muted" sets appearance, and className is for layout only. Fix: remove "bg-muted"; TreeRow sets its own look.',
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
