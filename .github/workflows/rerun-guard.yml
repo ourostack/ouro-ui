@@ -38,7 +38,10 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+          RUN_STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
           RUN_ACTOR: ${{ github.event.workflow_run.triggering_actor.login }}
+          API_RESERVE: 500
         run: |
           curl -fsSL --retry 2 --max-time 20 "https://raw.githubusercontent.com/${{ github.repository }}/main/scripts/rerun-guard.mjs" -o "$RUNNER_TEMP/rerun-guard.mjs" \
             && node "$RUNNER_TEMP/rerun-guard.mjs" || echo "::warning::rerun-guard could not run; passing (report-only)"

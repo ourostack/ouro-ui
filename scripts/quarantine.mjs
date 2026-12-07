@@ -45,12 +45,13 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { jobGraph } from "./ci-budget.mjs";
 import { JOBS_PER_PAGE } from "./run-jobs.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+let apiCommands = 0;
+class ApiReserve extends Error {}
 // OURO_QUARANTINE_FILE lets the tests hand it a list of their own.
 export const quarantineFile = process.env.OURO_QUARANTINE_FILE ?? join(root, ".github/quarantine.json");
 
@@ -355,15 +356,28 @@ export const staleWarning = (entry) => `::warning title=Stale quarantine entry::
 
 /** Each entry's issue state: "OPEN", "CLOSED", or undefined when it cannot be read. Warns of each closed one. */
 function issueStates(entries, log = console.log) {
-  return entries.map((entry) => {
-    const state = gh(["issue", "view", entry.issue, "--json", "state", "--jq", ".state"], { allowFail: true })?.trim() || undefined;
+  const states = new Map();
+  for (const entry of entries) {
+    if (!states.has(entry.issue)) {
+      const state = gh(["issue", "view", entry.issue, "--json", "state", "--jq", ".state"], { allowFail: true })?.trim() || undefined;
+      states.set(entry.issue, state);
+    }
+    const state = states.get(entry.issue);
     if (state === "CLOSED") log(staleWarning(entry));
     else if (state === undefined) log(`::notice::Could not read the state of ${entry.issue}; its quarantine entry does not apply.`);
-    return state;
-  });
+  }
+  return states;
 }
 
 function gh(args, { allowFail = false } = {}) {
+  const reserve = Number(process.env["API_RESERVE"]);
+  if (Number.isFinite(reserve) && reserve > 0) {
+    const limit = spawnSync("gh", ["api", "rate_limit", "--jq", ".resources.core.remaining"], { encoding: "utf8" });
+    const remaining = Number(limit.stdout?.trim());
+    if (limit.status !== 0 || !Number.isFinite(remaining)) throw new ApiReserve("could not read the API reserve");
+    if (remaining <= reserve) throw new ApiReserve(`${remaining} requests remain; ${reserve} are reserved for required checks and Release`);
+  }
+  apiCommands += 1;
   const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (result.status !== 0 && !allowFail) throw new Error(`gh ${args.slice(0, 3).join(" ")} failed: ${result.stderr.trim()}`);
   return result.status === 0 ? result.stdout : undefined;
@@ -391,7 +405,7 @@ function prepareEntries(entries, runs) {
   const listed = entries.filter((entry) => runs.some((run) => run.jobs.some((job) => failedTests(job.log ?? "").tests.some((test) => names(entry, test)))));
   const states = issueStates(listed);
   for (const entry of entries) {
-    entry.open = states[listed.indexOf(entry)] === "OPEN";
+    entry.open = states.get(entry.issue) === "OPEN";
     entry.expired = isExpired(entry);
     if (entry.expired) console.log(expiredWarning(entry));
   }
@@ -450,22 +464,35 @@ async function retry(args, { dryRun = false } = {}) {
       console.log(`::warning title=Image pull retried::${line}`);
       if (summary) appendFileSync(summary, `- ${line}\n`);
     }
+    if (process.env["QUARANTINE_ATTEMPTS_FILE"]) {
+      appendFileSync(process.env["QUARANTINE_ATTEMPTS_FILE"], `${id}\t${before + 1}\n`);
+    }
     for (const retried of ofRun) {
       const line = record(retried, by);
       console.log(`::warning title=Quarantined test retried::${line}`);
       if (summary) appendFileSync(summary, `- ${line}\n`);
-      if (gh(["issue", "comment", retried.entry.issue, "--body", line], { allowFail: true }) === undefined) console.log(`::warning::Could not comment on ${retried.entry.issue}.`);
+      try {
+        if (gh(["issue", "comment", retried.entry.issue, "--body", line], { allowFail: true }) === undefined) console.log(`::warning::Could not comment on ${retried.entry.issue}.`);
+      } catch (error) {
+        if (!(error instanceof ApiReserve)) throw error;
+        console.log(`::notice::Retry accepted for run ${id}; stopped before its issue comment because ${error.message}.`);
+      }
     }
-    // Until the new attempt has started, so scripts/required-ci.sh does not read the old one.
-    for (let tries = 0; ; tries++) {
-      const attempt = Number(gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", ".run_attempt"], { allowFail: true }) ?? 0);
-      if (attempt > before) break;
-      if (tries >= 60) throw new Error(`run ${id} did not start its retry`);
-      await wait(Number(process.env["POLL_SECONDS"] ?? 5) * 1000);
-    }
-    console.log(`Retrying the failed jobs of run ${id} once.`);
+    console.log(`Retrying the failed jobs of run ${id} once; Release will wait for attempt ${before + 1} before checking it.`);
   }
   return 0;
+}
+
+async function retryCommand(args, dryRun) {
+  try {
+    return await retry(args, { dryRun });
+  } catch (error) {
+    if (!(error instanceof ApiReserve)) throw error;
+    console.log(`Not retried: API reserve reached (${error.message}).`);
+    return 0;
+  } finally {
+    if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `Quarantine API command invocations: ${apiCommands} (rate-limit preflight excluded).\n`);
+  }
 }
 
 /**
@@ -547,7 +574,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (command === "rehearsed" && args.length === 1) {
     process.exit(rehearsed(args[0]));
   } else if ((command === "retry" || command === "plan") && args.length > 0) {
-    process.exit(await retry(args, { dryRun: command === "plan" }));
+    process.exit(await retryCommand(args, command === "plan"));
   } else if (command === "judge" && args.length > 1) {
     process.exit(judge(args[0], args.slice(1)));
   } else {

@@ -1091,6 +1091,19 @@ test("scheduled-failure.sh opens the issue once, then comments on it", () => {
   assert.match(calls[5], /^issue create --title Required checks drifted --body The required checks drifted from main's rules: https:\/\/github\.com\/o\/r\/actions\/runs\/2/);
 });
 
+test("scheduled-failure.sh reports its GitHub API command count", () => {
+  const bin = scratchDir("ouro-gh-");
+  const summary = join(scratchDir("ouro-summary-"), "summary");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nif [ "$1 $2" = "issue list" ]; then printf '%s' 7; fi\nif [ "$1 $2" = "issue view" ]; then printf '%s' "$LAST"; fi\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const result = spawnSync("bash", [join(root, "scripts/scheduled-failure.sh"), "https://github.com/o/r/actions/runs/5"], {
+    encoding: "utf8",
+    env: sandboxEnv({ OPEN: "7", LAST: String(Math.floor(Date.now() / 1000)), QUIET_HOURS: "24", API_COUNT_LABEL: "Headroom", GITHUB_STEP_SUMMARY: summary }, [bin]),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(summary, "utf8"), /Headroom GitHub API command invocations: 2/);
+});
+
 // v0.7.0 was out for two hours while the site's llms.txt and main's README still gave install
 // commands for v0.6.0: main named the old release until a person merged the "Prepare main"
 // pull request, and Pages then skipped three deploys in a row because main kept moving.
@@ -1305,10 +1318,13 @@ test("CI cancels only a pull request's superseded run: never a merge-queue, main
 
 test("Release takes main's CI from main's runs on its commit: a push, a dispatch on main, the merge queue's run, and the pull request run that proved its tree", () => {
   const release = workflow("release.yml");
+  assert.match(release, /id: release-app\n[\s\S]*uses: actions\/create-github-app-token@[0-9a-f]{40} # v[\d.]+\n[\s\S]*permission-contents: write/);
+  assert.match(release, /RELEASE_API_TOKEN: \$\{\{ steps\.release-app\.outputs\.token \}\}/);
+  assert.doesNotMatch(release, /^\s+gh release /m, "Release's release lookups and writes use the dedicated-token wrapper");
   const filter = release.match(/ci=\$\(gh run list --workflow "\$workflow" --commit "\$sha" --json databaseId,event,headBranch --jq '([^']+)'\)/)?.[1];
   assert.ok(filter, "release.yml reads the runs on main's commit, on any branch");
   // That run passes when the checks main's rules require passed, whatever ci-budget did.
-  assert.match(release, /\n +scripts\/required-ci\.sh \$runs \|\| \{ echo "::error::CI on main \(\$sha\) did not pass the checks main's rules require[^\n]+exit 1; \}\n/);
+  assert.match(release, /\n +scripts\/required-ci\.sh --attempts "\$QUARANTINE_ATTEMPTS_FILE" \$runs \|\| \{ echo "::error::CI on main \(\$sha\) did not pass the checks main's rules require[^\n]+exit 1; \}\n/);
   // gh run list lists the newest run first; the step passes them all to required-ci.sh.
   const conclusion = (runs) => {
     const result = spawnSync("jq", ["-r", filter], { input: JSON.stringify(runs), encoding: "utf8" });
@@ -1331,7 +1347,7 @@ test("Release takes main's CI from main's runs on its commit: a push, a dispatch
   // Except the pull request run whose tree-proof job passed on the commit's tree, which scripts/ci-proof.mjs finds
   // again, when main's push run skipped what that run had passed.
   assert.match(release, /\n +GITHUB_OUTPUT="\$proof_out" node scripts\/ci-proof\.mjs "\$sha"\n +proof=\$\(sed -n 's\/\^proof-run=\/\/p' "\$proof_out"\)\n +if \[ -n "\$proof" \]; then runs="\$runs \$proof"; fi\n/);
-  assert.ok(release.indexOf("node scripts/ci-proof.mjs") < release.indexOf("scripts/required-ci.sh $runs"));
+  assert.ok(release.indexOf("node scripts/ci-proof.mjs") < release.indexOf("scripts/required-ci.sh --attempts"));
 });
 
 
@@ -1475,6 +1491,52 @@ test("required-ci.sh waits for the runs, then passes them when each check main's
   assert.equal(spawnSync("bash", [join(root, "scripts/required-ci.sh"), "--also"], { encoding: "utf8", env: sandboxEnv() }).status, 2);
 });
 
+test("required-ci.sh waits for the accepted quarantine attempt and verifies it stayed completed before judging checks", () => {
+  const bin = scratchDir("ouro-required-ci-attempt-");
+  const log = join(bin, "calls.log");
+  const polls = join(bin, "polls");
+  const expected = join(bin, "expected.tsv");
+  writeFileSync(expected, "5\t2\n");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "${log}"
+case "$*" in
+  "run view 5 --json status,attempt --jq [.status, .attempt] | @tsv")
+    n=$(( $(cat "${polls}" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "${polls}"
+    if [ "$n" -eq 1 ]; then attempt=$([ -n "$REGRESS" ] && echo 2 || echo 1)
+    elif [ -n "$REGRESS" ]; then attempt=1
+    else attempt=2
+    fi
+    printf 'completed\\t%s\\n' "$attempt"
+    ;;
+  *"/rules/branches/main "*) echo ci ;;
+  *"/actions/runs/5/jobs?per_page=30"*) printf 'ci\\tsuccess\\n' ;;
+  *) exit 99 ;;
+esac
+`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (extra = {}) => {
+    writeFileSync(log, "");
+    writeFileSync(polls, "0");
+    return spawnSync("bash", [join(root, "scripts/required-ci.sh"), "--attempts", expected, "5"], {
+      cwd: root,
+      encoding: "utf8",
+      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", POLL_SECONDS: "0", REGRESS: "", ...extra }, [bin]),
+    });
+  };
+  const waited = run();
+  assert.equal(waited.status, 0, waited.stdout + waited.stderr);
+  const calls = readFileSync(log, "utf8").trim().split("\n");
+  const attemptReads = calls.filter((call) => call.startsWith("run view 5 --json status,attempt"));
+  assert.equal(attemptReads.length, 3, "one stale attempt, the accepted attempt, and the final verification");
+  const attemptReadIndexes = calls.map((call, index) => call.startsWith("run view 5 --json status,attempt") ? index : -1).filter((index) => index >= 0);
+  const jobsIndex = calls.findIndex((call) => call.includes("/runs/5/jobs"));
+  assert.ok(jobsIndex > attemptReadIndexes[1] && jobsIndex < attemptReadIndexes[2]);
+  const regressed = run({ REGRESS: "1" });
+  assert.equal(regressed.status, 1);
+  assert.match(regressed.stdout, /did not remain completed on its expected retry attempt 2/);
+});
+
 test("each check main's rules require comes from a workflow Release can start by dispatch", async () => {
   const { readWorkflows, requiredProducers } = await import("./required-producers.mjs");
   const all = readWorkflows();
@@ -1544,7 +1606,12 @@ function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pages
     *"--branch main"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
   esac
 }
-node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
+node() {
+  printf 'node %s\\n' "$*" >> "$LOG"
+  case "$*" in
+    "scripts/release-api.mjs release view"*) echo "2026-12-02T19:51:18Z" ;;
+  esac
+}`;
   try {
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
@@ -1597,6 +1664,7 @@ test("a release's Pages step does not count an earlier successful Pages run for 
   assert.equal(result.status, 0, result.output);
   assert.match(result.calls, /^gh workflow run pages\.yml --ref main$/m);
   assert.doesNotMatch(result.output, /started after/);
+  assert.match(result.calls, /^node scripts\/release-api\.mjs release view v9\.9\.9 --json publishedAt --jq \.publishedAt$/m);
   assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
 });
 
@@ -2740,7 +2808,8 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   // A failed motion check fails the step, so it fails the ci check: the step has no continue-on-error and the script has no `|| true`.
   assert.notEqual(runStep(check, { ...env, REDUCED: "false" }, { nodeStatus: 1 }).status, 0, "a motion failure fails the ci check");
   const motionStep = coverage.slice(coverage.indexOf("name: Motion coverage"));
-  assert.doesNotMatch(motionStep.slice(0, motionStep.indexOf("\n  themes-shard:") > 0 ? motionStep.indexOf("\n  themes-shard:") : undefined), /continue-on-error|\|\| true/);
+  const nextStep = motionStep.search(/\n {6}- /);
+  assert.doesNotMatch(motionStep.slice(0, nextStep === -1 ? undefined : nextStep), /continue-on-error|\|\| true/);
   assert.match(coverage, /^ {10}REDUCED: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {10}STEMS: \$\{\{ needs\.coverage\.outputs\.stems \}\}$/m);
   assert.match(
     jobs["browser-fallback"],
@@ -3702,6 +3771,7 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   const calls = join(bin, "calls.log");
   const summary = join(bin, "summary.md");
   const attempts = join(bin, "attempts");
+  const expectedAttempts = join(bin, "expected-attempts.tsv");
   writeFileSync(join(bin, "calendar.log"), calendarLog);
   // The Calendar test, quarantined as it was before its fix.
   const list = join(bin, "quarantine.json");
@@ -3713,21 +3783,22 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
     `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
-  const retry = (state, refuse = "", rules = "ci") => {
+  const retry = (state, refuse = "", rules = "ci", extra = {}) => {
     writeFileSync(calls, "");
     writeFileSync(summary, "");
     writeFileSync(attempts, "1");
     return spawnSync(process.execPath, [join(root, "scripts/quarantine.mjs"), "retry", "--also", "install (shadcn@latest, nova)", "5"], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "9", GITHUB_STEP_SUMMARY: summary, POLL_SECONDS: "0", STATE: state, REFUSE: refuse, RULES: rules, OURO_QUARANTINE_FILE: list }, [bin]),
+      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "9", GITHUB_STEP_SUMMARY: summary, QUARANTINE_ATTEMPTS_FILE: expectedAttempts, POLL_SECONDS: "0", STATE: state, REFUSE: refuse, RULES: rules, OURO_QUARANTINE_FILE: list, ...extra }, [bin]),
     });
   };
   const open = retry("OPEN");
   assert.equal(open.status, 0, open.stdout + open.stderr);
   const line = `Retried once, as quarantined: ouro-webkit src/components/ouro/calendar/calendar.test.tsx > ${calendarTitle} failed in install (shadcn@latest, nova) (https://github.com/o/r/actions/runs/5/job/3). Issue https://github.com/ourostack/ouro-ui/issues/351, owner @arimendelow. By https://github.com/o/r/actions/runs/9.`;
   assert.match(open.stdout, new RegExp(`^::warning title=Quarantined test retried::${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
-  assert.equal(readFileSync(summary, "utf8"), `- ${line}\n`);
+  assert.equal(readFileSync(summary, "utf8"), `- ${line}\nQuarantine API command invocations: 7 (rate-limit preflight excluded).\n`);
+  assert.equal(readFileSync(expectedAttempts, "utf8"), "5\t2\n");
   // Checks another workflow reports (main's rules on 2026-11-28) are not CI's run's to judge, so the
   // retry still runs: before, "conformance exemptions is not in the runs" stopped every retry.
   const others = retry("OPEN", "", "ci conformance-exemptions release-note");
@@ -3742,7 +3813,7 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   const refusedRun = retry("OPEN", "yes");
   assert.equal(refusedRun.status, 1);
   const refusal = line.replace("Retried once, as quarantined", "Retry requested but the rerun failed");
-  assert.equal(readFileSync(summary, "utf8"), `- ${refusal}\n`);
+  assert.equal(readFileSync(summary, "utf8"), `- ${refusal}\nQuarantine API command invocations: 6 (rate-limit preflight excluded).\n`);
   assert.ok(refusedRun.stdout.includes(`::error title=Quarantined test not retried::${refusal}`));
   assert.doesNotMatch(refusedRun.stdout, /Retried once/);
   assert.ok(!readFileSync(calls, "utf8").includes("issue comment"));
@@ -3752,8 +3823,15 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   assert.equal(closed.status, 0, closed.stdout + closed.stderr);
   assert.match(closed.stdout, /^Not retried: .*its issue is not open/m);
   assert.ok(closed.stdout.includes(staleWarning(calendarEntry)));
-  assert.equal(readFileSync(summary, "utf8"), "");
+  assert.equal(readFileSync(summary, "utf8"), "Quarantine API command invocations: 5 (rate-limit preflight excluded).\n");
   assert.ok(!readFileSync(calls, "utf8").includes("run rerun"));
+  const ghPath = join(bin, "gh");
+  writeFileSync(ghPath, readFileSync(ghPath, "utf8").replace('case "$*" in\n', `case "$*" in\n  "api rate_limit --jq .resources.core.remaining") printf '%s\\n' "$REMAINING" ;;\n`));
+  const reserved = retry("OPEN", "", "ci", { API_RESERVE: "500", REMAINING: "500" });
+  assert.equal(reserved.status, 0, reserved.stdout + reserved.stderr);
+  assert.match(reserved.stdout, /Not retried: API reserve reached/);
+  assert.equal(readFileSync(calls, "utf8").trim(), "api rate_limit --jq .resources.core.remaining");
+  assert.equal(readFileSync(summary, "utf8"), "Quarantine API command invocations: 0 (rate-limit preflight excluded).\n");
 });
 
 test("Stale pages reports a stale page with its issue and fails only when the check could not run", () => {
@@ -3830,10 +3908,15 @@ test("Release auto releases a commit once main's push CI has ended, naming that 
 });
 
 test("Release auto starts nothing for a commit that only points the docs at a release, and releases any other", () => {
-  const step = stepScript(workflow("release-auto.yml"), "Release the newest commit whose runs passed");
+  const releaseAuto = workflow("release-auto.yml");
+  const step = stepScript(releaseAuto, "Release the newest commit whose runs passed");
+  assert.match(releaseAuto, /name: Sign in as the Ouro Current app for the release lookup, if installed[\s\S]*permission-contents: read/);
+  assert.match(releaseAuto, /RELEASE_API_TOKEN: \$\{\{ steps\.release-app\.outputs\.token \}\}/);
   const pkg = (tag) => `${JSON.stringify({ description: `Install #${tag}`, ouro: { latestRelease: tag } }, null, 2)}\n`;
   const releaseFor = (changes, fragment = "- New: a change\n") => {
     const dir = scratchDir("ouro-release-auto-");
+    const scripts = join(dir, "scripts");
+    const bin = scratchDir("ouro-release-auto-bin-");
     const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
     git(["init", "-q"]);
     git(["config", "user.email", "maintainer@example.com"]);
@@ -3842,10 +3925,9 @@ test("Release auto starts nothing for a commit that only points the docs at a re
     const origin = join(scratchDir("ouro-release-auto-origin-"), "origin.git");
     execFileSync("git", ["init", "-q", "--bare", origin]);
     git(["remote", "add", "origin", pathToFileURL(origin).href]);
-    mkdirSync(join(dir, "scripts"));
+    mkdirSync(scripts);
     mkdirSync(join(dir, "changes"));
-    copyFileSync(join(root, "scripts/pin-only.mjs"), join(dir, "scripts/pin-only.mjs"));
-    copyFileSync(join(root, "scripts/changes.mjs"), join(dir, "scripts/changes.mjs"));
+    for (const script of ["pin-only.mjs", "changes.mjs", "release-api.mjs"]) copyFileSync(join(root, "scripts", script), join(scripts, script));
     const commit = (files) => {
       for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
       git(["add", "-A"]);
@@ -3860,7 +3942,7 @@ test("Release auto starts nothing for a commit that only points the docs at a re
     git(["push", "-q", "origin", "HEAD:refs/heads/main"]);
     const log = join(dir, "gh.log");
     // Stands in for gh: the newest release v1.3.56, and no run in progress.
-    const stub = `gh() {
+    const stub = `#!/usr/bin/env bash
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
     "release view"*) echo v1.3.56 ;;
@@ -3868,11 +3950,13 @@ test("Release auto starts nothing for a commit that only points the docs at a re
     "run list"*) echo 1 ;;
     "api repos/"*"/releases/latest"*) echo v1.3.56 ;;
   esac
-}`;
-    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${step}`], {
+`;
+    writeFileSync(join(bin, "gh"), stub);
+    chmodSync(join(bin, "gh"), 0o755);
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", step], {
       cwd: dir,
       encoding: "utf8",
-      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: "workflow_run", RUN_EVENT: "push", RUN_SHA: sha, AFTER: "", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md") }),
+      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: "workflow_run", RUN_EVENT: "push", RUN_SHA: sha, AFTER: "", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md") }, [bin]),
     });
     const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
     return { status: result.status, output: result.stdout + result.stderr, calls, sha };
@@ -3900,6 +3984,7 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.match(docsPin, /^concurrency:\n {2}group: docs-pin\n {2}cancel-in-progress: false$/m);
   const pin = docsPin.split("\n  pin:\n")[1];
   assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
+  assert.match(pin, /name: Point the docs at the release\n\s+env:\n\s+GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \|\| github\.token \}\}\n\s+RELEASE_API_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
   assert.doesNotMatch(docsPin, /required-producers/);
   const pushToken = "${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}";
   assert.ok(
@@ -4603,13 +4688,50 @@ test("the browser shards hold each test to half its timeout: vitest.config.ts ad
   // The full-suite fallback shards scope the same way: without this, a test over half its timeout
   // in a file the pull request never touched failed the fallback run alone (ourostack/ouro-ui#2928).
   assert.match(ciJobs()["browser-fallback"], /HEADROOM_CHANGED: \$\{\{ needs\.plan\.outputs\.changed \}\}/);
-  // Off a pull request a breach is reported, not failed: the shards upload the list and headroom-report.yml files it in one issue.
+  // Off a pull request a breach is reported, not failed: CI keeps every shard path in one artifact.
   assert.match(ciJobs().browser, /github\.event_name != 'pull_request' \}\}\n\s+uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+name: headroom-browser-\$\{\{ matrix\.shard \}\}\n\s+path: \.tmp\/headroom\//);
+  assert.match(ciJobs().ci, /pattern: headroom-browser-\*\n\s+path: \$\{\{ runner\.temp \}\}\/headroom-shards\n\s+merge-multiple: false/);
+  assert.match(ciJobs().ci, /name: headroom-report\n\s+path: \$\{\{ runner\.temp \}\}\/headroom-shards\//);
   const report = workflow("headroom-report.yml");
   assert.match(report, /workflows: \[CI\]\n\s+types: \[completed\]/);
   assert.match(report, /if: \$\{\{ github\.event\.workflow_run\.event != 'pull_request' \}\}/);
   assert.match(report, /permissions:\n\s+contents: read\n\s+actions: read[^\n]*\n\s+issues: write/);
+  assert.match(report, /remaining=\$\(gh api rate_limit --jq '\.resources\.core\.remaining'\)/);
+  assert.match(report, /\[ "\$remaining" -le 503 \]/);
+  assert.match(report, /gh run download "\$RUN_ID" --name headroom-report/);
+  assert.doesNotMatch(report, /--pattern 'headroom-browser-/);
+  assert.doesNotMatch(report, /QUIET_HOURS/);
   assert.match(report, /scripts\/scheduled-failure\.sh "\$RUN" "Headroom breaches on main"/);
+  const scratch = scratchDir("ouro-headroom-report-");
+  const shardPath = join(scratch, "headroom");
+  mkdirSync(join(shardPath, "headroom-browser-1"), { recursive: true });
+  mkdirSync(join(shardPath, "headroom-browser-2"), { recursive: true });
+  writeFileSync(join(shardPath, "headroom-browser-1", "breaches.txt"), "ouro-chromium a.test > slow\n");
+  writeFileSync(join(shardPath, "headroom-browser-2", "breaches.txt"), "ouro-webkit b.test > slower\nouro-chromium a.test > slow\n");
+  const output = join(scratch, "output");
+  const summary = join(scratch, "summary");
+  const calls = join(scratch, "calls");
+  const read = stepScript(report, "Read the breaches the shards listed").replaceAll(".tmp/headroom", shardPath);
+  const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `gh() { printf '%s\\n' "$*" >> "$CALLS"; if [ "$1 $2" = "api rate_limit" ]; then printf '%s' "$REMAINING"; fi; }\n${read}`], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, RUN_ID: "5", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, CALLS: calls, REMAINING: "1000" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(output, "utf8"), /- ouro-chromium a\.test > slow\n- ouro-webkit b\.test > slower/s);
+  assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["api rate_limit --jq .resources.core.remaining", "run download 5 --name headroom-report --dir " + shardPath]);
+  assert.match(readFileSync(summary, "utf8"), /Headroom artifact-download command invocations: 1/);
+  writeFileSync(calls, "");
+  writeFileSync(output, "");
+  writeFileSync(summary, "");
+  const held = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `gh() { printf '%s\\n' "$*" >> "$CALLS"; if [ "$1 $2" = "api rate_limit" ]; then printf '%s' "$REMAINING"; fi; }\n${read}`], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, RUN_ID: "5", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, CALLS: calls, REMAINING: "503" },
+  });
+  assert.equal(held.status, 0, held.stderr);
+  assert.equal(readFileSync(calls, "utf8").trim(), "api rate_limit --jq .resources.core.remaining");
+  assert.match(readFileSync(summary, "utf8"), /Headroom artifact-download command invocations: 0/);
   // ci.yml itself writes no issues: rerun-guard.yml is the only caller of issues: write (checked on its own, above).
   assert.equal(workflow("ci.yml").match(/issues: write/g)?.length ?? 0, 0);
 });

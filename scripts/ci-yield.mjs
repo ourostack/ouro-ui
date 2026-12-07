@@ -15,7 +15,7 @@
 // clear), so the run starts at once.
 //
 // It fails open: it starts the run once nothing waits, after DEADLINE_MS, when the API rate limits
-// this repository's token or says fewer than RESERVE requests are left, and after ERRORS failed
+// this repository's token or says at most RESERVE requests are left, and after ERRORS failed
 // reads in a row. It never fails the step. macOS jobs draw on another pool, so they do not count,
 // nor does a job queued for less than GRACE_MS, which is a runner being found, not a full pool.
 //
@@ -39,8 +39,8 @@ export const DEADLINE_MS = 10 * 60_000;
 export const SATURATED_MS = 5 * 60_000;
 /** A job queued for less than this is being given a runner, not waiting for one. */
 export const GRACE_MS = 20_000;
-/** It starts the run when the API says fewer requests than this are left this hour, for the required checks. */
-export const RESERVE = 300;
+/** It starts the run when at most half the hourly requests remain for required checks and Release. */
+export const RESERVE = 500;
 /** It starts the run after this many failed reads in a row. */
 export const ERRORS = 3;
 /** Run and job statuses that mean waiting for a runner. */
@@ -74,7 +74,7 @@ export function read(gh, url) {
   const output = gh(["api", "--include", url]);
   const at = output.search(/\r?\n\r?\n/);
   const left = requestsLeft(output.slice(0, at));
-  if (left !== null && left < RESERVE) throw new RateLimit(`${left} requests are left this hour`);
+  if (left !== null && left <= RESERVE) throw new RateLimit(`${left} requests are left this hour`);
   return JSON.parse(output.slice(at).trim());
 }
 
@@ -157,6 +157,21 @@ export async function yieldToQueue({ gh, repo, queuedMs = null, wait = sleep, no
   }
 }
 
+/** Reads this plan's queue wait, then yields; a rate limit on that first read starts the run without another request. */
+export async function yieldPlan({ gh, repo, runId, runner, wait = sleep, now = Date.now, log = console.log }) {
+  let queuedMs = null;
+  try {
+    queuedMs = ownQueueWait(gh, repo, runId, runner);
+  } catch (error) {
+    if (error instanceof RateLimit || rateLimited(said(error))) {
+      log(`::warning::Not yielding to the merge queue: the API is rate limiting this repository's runs (${firstLine(error)}), and the required checks need what is left.`);
+      return "rate-limited";
+    }
+    log(`::warning::Could not tell how long this plan waited for its runner (${firstLine(error)}); yielding as usual.`);
+  }
+  return yieldToQueue({ gh, repo, queuedMs, wait, now, log });
+}
+
 async function main() {
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: runId, RUNNER_NAME: runner } = process.env;
   if (!repo) {
@@ -164,13 +179,7 @@ async function main() {
     return 0;
   }
   const gh = (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  let queuedMs = null;
-  try {
-    queuedMs = ownQueueWait(gh, repo, runId, runner);
-  } catch (error) {
-    console.log(`::warning::Could not tell how long this plan waited for its runner (${firstLine(error)}); yielding as usual.`);
-  }
-  await yieldToQueue({ gh, repo, queuedMs });
+  await yieldPlan({ gh, repo, runId, runner });
   return 0;
 }
 

@@ -11,6 +11,14 @@
 # an hourly check does not comment hourly.
 set -euo pipefail
 
+api_commands=0
+record_api_commands() {
+  if [ -n "${API_COUNT_LABEL:-}" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '%s GitHub API command invocations: %s.\n' "$API_COUNT_LABEL" "$api_commands" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+trap record_api_commands EXIT
+
 url=${1:?usage: scheduled-failure.sh <run-url> [<title> <what failed> [<comment>]]}
 title=${2:-Scheduled install failed}
 if [ -n "${3:-}" ]; then
@@ -22,16 +30,20 @@ else
 
 A dependency release may have changed what an Ouro install gets (item ranges float), or main's newest release no longer matches GitHub's. Open the run, fix the cause on main, and close this issue once a run passes."
 fi
-number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
-if [ -n "$number" ]; then
-  if [ -n "${QUIET_HOURS:-}" ]; then
-    last=$(gh issue view "$number" --json createdAt,comments --jq '[.createdAt] + [.comments[].createdAt] | max | fromdateiso8601')
+  api_commands=$((api_commands + 1))
+  number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+  if [ -n "$number" ]; then
+    if [ -n "${QUIET_HOURS:-}" ]; then
+      api_commands=$((api_commands + 1))
+      last=$(gh issue view "$number" --json createdAt,comments --jq '[.createdAt] + [.comments[].createdAt] | max | fromdateiso8601')
     if [ $(($(date +%s) - last)) -lt $((QUIET_HOURS * 3600)) ]; then
       echo "Issue #$number was opened or commented on within $QUIET_HOURS hours; no comment."
       exit 0
     fi
   fi
+  api_commands=$((api_commands + 1))
   gh issue comment "$number" --body "${4:-Failed again: $url}"
 else
+  api_commands=$((api_commands + 1))
   gh issue create --title "$title" --body "$body"
 fi
