@@ -179,12 +179,12 @@ export interface TraceEnd {
 
 const traced = new WeakSet<object>();
 
-/** The test a page is running, and how long its own timeout lets it take (`timeout`, in ms; 0 or less means none). */
+/** The test a page is running, and its own timeout in milliseconds. A timeout at or below zero leaves the page unwatched. */
 export interface PageWatch extends Omit<TraceEnd, "keep"> {
   timeout: number;
 }
 
-/** How long past its timeout a test may keep its page before the page is closed. The timeout counts inside the page, so a frozen page never ends it. */
+/** How long past its timeout a test may keep its page before the page is closed. The timeout counts inside the page, so a frozen page cannot end it. */
 function watchdogMargin(): number {
   const set = Number(process.env.OURO_PAGE_WATCHDOG_MARGIN_MS);
   return set > 0 ? set : 15_000;
@@ -217,7 +217,7 @@ function watchPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch): vo
   watchdogs.set(ctx.context, timer);
 }
 
-/** Keeps the frozen test's trace, reports the test by name, and closes its page. Each step is bounded, since the page may not answer any of them. */
+/** Keeps the frozen test's trace, reports the test by name, and closes its page. The steps are bounded, since the page may not answer them. */
 async function closeFrozenPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch, waited: number): Promise<void> {
   const bound = <T>(work: Promise<T>) => Promise.race([work.catch(() => undefined), sleep(5_000).then(() => undefined)]);
   const error = new Error(
