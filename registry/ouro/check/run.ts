@@ -1324,11 +1324,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   doing = typeof fn === "function" ? `${fn.name}` : "a script";
                   return evaluate(fn, arg);
                 };
-                const goto = tab.goto.bind(tab);
-                tab.goto = (...args: Parameters<typeof goto>) => {
-                  doing = "loading the page";
-                  return goto(...args);
-                };
                 const work = checkPage(tab, target, width, height, theme);
                 void Promise.allSettled([work]);
                 if ((await Promise.race([work, deadline])) === hung) {
