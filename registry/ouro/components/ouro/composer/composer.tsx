@@ -590,7 +590,7 @@ function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
   );
 }
 
-/** A paper plane. */
+/** A rounded square, for Stop. */
 function StopIcon(): JSX.Element {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="size-ouro-5 shrink-0">
@@ -599,6 +599,7 @@ function StopIcon(): JSX.Element {
   );
 }
 
+/** A paper plane. */
 function SendIcon(): JSX.Element {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" className="size-ouro-5 shrink-0 rtl:-scale-x-100">

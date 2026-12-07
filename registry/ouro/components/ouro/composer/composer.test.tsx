@@ -452,9 +452,29 @@ describe("Composer", () => {
     await expect.element(stop).toBeEnabled();
     expect(stop.element().getAttribute("aria-keyshortcuts")).toBe("Control+Shift+.");
     expect(document.querySelector('[data-ouro-part="stop"]')).not.toBeNull();
+    expect(stop.element().querySelector("svg rect")).not.toBeNull();
     await stop.click();
     expect(onStop).toHaveBeenCalledTimes(1);
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("names no key on Send for stopKeys without onStop", async () => {
+    const { send } = await render(<Composer label="Message" defaultValue="Hi" stopKeys="Escape" onSend={() => {}} />);
+    expect(send.hasAttribute("aria-keyshortcuts")).toBe(false);
+  });
+
+  it("keeps the tooltip off a labelled Send, and gives a labelled box's Stop its tooltip", async () => {
+    const labelled = await render(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} />);
+    labelled.textarea.focus();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Send" })).toHaveFocus();
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
+    await labelled.rerender(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} onStop={() => {}} />);
+    labelled.textarea.focus();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Stop" })).toHaveFocus();
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Stop");
   });
 
   it("names the Stop button with stopLabel", async () => {
@@ -498,6 +518,18 @@ describe("Composer", () => {
     const onControl = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     send.dispatchEvent(onControl);
     expect(document.activeElement).not.toBe(textarea);
+  });
+
+  it("focuses the editor on a press in its padding though a control wraps the whole composer", async () => {
+    const { root, textarea } = await render(
+      <div data-ouro-control="scroll-area">
+        <Composer label="Message" className="p-4" onSend={() => {}} />
+      </div>,
+    );
+    const padding = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    root.dispatchEvent(padding);
+    expect(padding.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea);
   });
 
   it("leaves a press in a portaled popup alone, though React bubbles it through the composer", async () => {
