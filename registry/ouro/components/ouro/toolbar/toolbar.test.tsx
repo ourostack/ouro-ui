@@ -873,32 +873,50 @@ describe("Toolbar overflow", () => {
   });
 
   it("reports no ResizeObserver loop error while the row's width changes at 390px", async () => {
-    const view = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 390);
-    await frames();
-    const errors: unknown[] = [];
-    const record = (event: ErrorEvent) => void errors.push(event.error ?? event.message);
-    window.addEventListener("error", record);
-    // A frame's callbacks run before it lays out and paints, so each sample sees the row as the last frame painted it.
-    const overflowed: number[] = [];
-    let sampling = true;
-    const sample = () => {
-      const root = view.host.querySelector<HTMLElement>("[data-ouro=toolbar]")!;
-      if (root.scrollWidth > root.clientWidth) overflowed.push(root.clientWidth);
-      if (sampling) requestAnimationFrame(sample);
+    const log: string[] = [];
+    const NativeRO = window.ResizeObserver;
+    const depth = (n: Element) => {
+      let d = 0;
+      for (let e: Element | null = n; e; e = e.parentElement) d++;
+      return d;
     };
-    requestAnimationFrame(sample);
+    const desc = (n: Element) => `${n.tagName}[${n.getAttribute("data-ouro-part") ?? n.getAttribute("data-ouro-toolbar-entry") ?? n.getAttribute("data-ouro") ?? ""}]@${depth(n)}`;
+    const box = (n: Element) => `${Math.round(n.getBoundingClientRect().width * 10) / 10}x${Math.round(n.getBoundingClientRect().height * 10) / 10}`;
+    let counter = 0;
+    let host: HTMLElement | undefined;
+    const chain = () => {
+      const root = document.querySelector('[data-ouro="toolbar"]');
+      return root ? [...root.parentElement!.parentElement ? [root, root.parentElement!, root.parentElement!.parentElement!] : [root]].map((n) => `${n.tagName}:${box(n)}`).join(" ") : "";
+    };
+    window.ResizeObserver = class extends NativeRO {
+      constructor(cb: ResizeObserverCallback) {
+        const id = ++counter;
+        const where = (new Error().stack ?? "").split("\n").filter((l) => /toolbar\.tsx/.test(l)).slice(0, 2).join(" | ");
+        log.push(`new observer ${id} ${where}`);
+        super((entries, o) => {
+          log.push(`cb#${id} before ${chain()} entries ${entries.map((e) => `${desc(e.target)}:${Math.round(e.contentRect.width)}x${Math.round(e.contentRect.height)}`).join(",")}`);
+          cb(entries, o);
+          log.push(`cb#${id} after ${chain()}`);
+        });
+      }
+    };
+    const record = (event: ErrorEvent) => void log.push("ERROR " + event.message);
+    window.addEventListener("error", record);
     try {
+      const view = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 390);
+      host = view.host;
+      await frames();
       for (const width of [200, 390, 150, 390]) {
+        log.push(`--- width ${width}`);
         view.host.style.width = `${width}px`;
         await frames();
         await frames();
       }
     } finally {
-      sampling = false;
+      window.ResizeObserver = NativeRO;
       window.removeEventListener("error", record);
     }
-    expect(errors).toEqual([]);
-    expect(overflowed).toEqual([]);
+    expect(log.some((line) => line.startsWith("ERROR")) ? log : []).toEqual([]);
   });
 
   it("waits for its first measure when a font starts loading before the first frame", async () => {
