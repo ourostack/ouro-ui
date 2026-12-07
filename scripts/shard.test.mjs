@@ -214,6 +214,13 @@ test("a sliced check runs each item exactly once across the shards, in each proj
     // The first item, a heavy story or not, starts in more than one shard across the checks and projects.
     if (count > 1) assert.ok(new Set(keys.map((key) => offsetOf(key, count))).size > Math.min(count, keys.length) / 2, `offsets at ${count} shards spread`);
   }
+  // The real stories, weighed by their measured costs, at CI's own count of browser shards.
+  const ci = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
+  const stories = Object.keys(JSON.parse(readFileSync(join(root, "test/story-costs.json"), "utf8"))).map((id) => ({ id }));
+  for (const key of keys) {
+    const ids = Array.from({ length: ci }, (_, index) => sliceOf(stories, index + 1, ci, key)).flat().map((story) => story.id);
+    assert.deepEqual(ids.toSorted(), stories.map((story) => story.id).toSorted(), `${key} at ${ci} shards: each story once`);
+  }
   // The same check in the same project starts at the same shard on every run.
   assert.equal(offsetOf("webkit stories: axe", 16), offsetOf("webkit stories: axe", 16));
 });
