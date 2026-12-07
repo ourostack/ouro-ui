@@ -768,9 +768,10 @@ async function screenshot(element: Element): Promise<CanvasRenderingContext2D> {
   // `caret: "initial"`: hiding the caret, Playwright leaves an empty style attribute on the focused
   // field. The measuring rules hide the caret themselves.
   const t0 = performance.now();
+  const info = (globalThis as any).__info ?? "";
   const data = await page.screenshot({ save: false, element, animations: "disabled", caret: "initial", timeout });
   const st = ((globalThis as any).__shots ??= []) as string[];
-  st.push(`${Math.round(performance.now() - t0)}ms ${element.tagName}.${String(element.className).slice(0, 30)} ${Math.round(element.getBoundingClientRect().width)}x${Math.round(element.getBoundingClientRect().height)}`);
+  st.push(`${info} ${Math.round(performance.now() - t0)}ms ${element.tagName}.${String(element.className).slice(0, 30)} ${Math.round(element.getBoundingClientRect().width)}x${Math.round(element.getBoundingClientRect().height)}`);
   image.src = `data:image/png;base64,${data}`;
   await image.decode();
   const canvas = document.createElement("canvas");
@@ -1316,6 +1317,7 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
   let context: CanvasRenderingContext2D;
   let bare: CanvasRenderingContext2D | null = null;
   try {
+    (globalThis as any).__info = `items=${items.length} layers=${layers.length} root=${root.tagName}[${root.getAttribute("data-base-ui-portal") ?? ""}${root.getAttribute("role") ?? ""}] frame=${!!frame} held=${held}`;
     context = await screenshot(frame ?? root);
     if (layers.length > 0) {
       for (const layer of layers) layer.setAttribute("data-ouro-measure-layer", "");
