@@ -103,7 +103,7 @@ describe("Collapsible", () => {
     expect(panel.getBoundingClientRect().height).toBe(0);
   });
 
-  it("stretches the title button across the row with `fill`, so every row's trailing edge lines up", async () => {
+  it("stretches the title button across the row with fill, so every row's trailing edge lines up", async () => {
     const row = (name: string, fill: boolean) => (
       <Collapsible fill={fill} title={<span style={{ display: "flex", flex: 1, justifyContent: "space-between" }}><span>{name}</span><span data-end="">time</span></span>}>
         <p>Body</p>
