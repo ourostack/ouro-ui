@@ -161,3 +161,29 @@ it("keeps the content whole when a row's own height changes with no render", asy
     return whole() && row.getBoundingClientRect().height === 40.75;
   }).toBe(true);
 });
+
+it("takes the fraction off the first row once the content no longer overflows", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(wholeList(11)));
+  const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+  const first = content.firstElementChild as HTMLElement;
+  await expect.poll(async () => {
+    await frames();
+    return first.style.marginTop;
+  }).not.toBe("");
+  await act(async () => root.render(wholeList(3)));
+  await expect.poll(async () => {
+    await frames();
+    return content.childElementCount;
+  }).toBe(3);
+  expect(first.isConnected).toBe(true);
+  await expect.poll(async () => {
+    await frames();
+    return first.style.marginTop;
+  }).toBe("");
+  expect(first.hasAttribute("data-ouro-whole")).toBe(false);
+});
