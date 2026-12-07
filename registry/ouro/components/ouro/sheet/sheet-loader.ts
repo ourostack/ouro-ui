@@ -44,7 +44,7 @@ export function loadSheet(load: () => Promise<SheetModule> = () => import("@/reg
  * The load `loadSheet` started, while it is on its way or once it brought the code; undefined before any load and after a
  * failed one.
  *
- * Internal: a test that waits for a page to settle waits on it too, so a field never swaps to its sheet form under a press.
+ * Internal: a test that waits for a page to settle waits on it too, so a field has its sheet form before a press.
  */
 export function sheetLoad(): Promise<SheetModule> | undefined {
   return loading;
