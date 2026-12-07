@@ -327,6 +327,9 @@ function clipped(element: HTMLElement): boolean {
   return srOnly(element) || (element.parentElement !== null && srOnly(element.parentElement));
 }
 
+/** The opener a press was aimed at left the page before the press, so the page has built another in its place. */
+export class OpenerGoneError extends Error {}
+
 let clickId = 0;
 /**
  * Clicks this element and no other. Clicking the element itself has vitest name it by a selector it makes up, which can match
@@ -355,6 +358,9 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       last = now;
       if (!held) throw new Error("the opener is still moving");
     }, waitOptions);
+    // A node a re-render replaced would carry the click's test id where no click can find it, and Playwright would wait out
+    // its whole timeout for it (Combobox/PhoneTags, #5485): name it at once, so the caller finds the opener again.
+    if (!element.isConnected) throw new OpenerGoneError("the opener left the page before it was pressed");
     const box = element.getBoundingClientRect();
     const reaches = (point: { x: number; y: number }) => {
       const hit = element.ownerDocument.elementFromPoint(box.left + point.x, box.top + point.y);
