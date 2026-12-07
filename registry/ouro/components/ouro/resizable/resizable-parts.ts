@@ -25,7 +25,7 @@ function resolved(element: HTMLElement, value: string | undefined): string | und
 }
 
 /** The animation options for one slide: the panel's own timing where it gave one that reads, else the group's own. */
-function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions {
+function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions & { duration: number } {
   const time = resolved(element, own.duration)?.match(/^([\d.]+)(ms|s)$/);
   const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
   return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
