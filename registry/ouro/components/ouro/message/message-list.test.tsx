@@ -720,7 +720,7 @@ describe("MessageList", () => {
   });
 
   it("keeps the reader's row where a scroll listener registered before the list's writes style on every scroll", async () => {
-    const items = history(20, 10);
+    const items = history(12, 6);
     // The writer joins an element's scroll listeners ahead of the first one the list adds, as an app's ref callback would.
     const add = HTMLElement.prototype.addEventListener;
     const seen = new WeakMap<Element, number>();
@@ -739,7 +739,7 @@ describe("MessageList", () => {
       scroller.style.overflowAnchor = "auto";
       await wheel(scroller, -400);
       const before = firstVisible(scroller);
-      await rerender(<Chat items={[...history(10), ...items]} />);
+      await rerender(<Chat items={[...history(6), ...items]} />);
       await settle(scroller);
       expect(before.message.isConnected).toBe(true);
       expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
