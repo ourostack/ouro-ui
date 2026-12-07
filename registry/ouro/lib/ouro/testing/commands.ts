@@ -202,8 +202,8 @@ function disarmWatchdog(ctx: Parameters<BrowserCommand<[]>>[0]): void {
  * Arms a Node-side watchdog for the test that is about to run. Vitest's test timeout runs inside
  * the page, so a page whose main thread is frozen cannot end it, and the shard waits for its step
  * limit. When the test's page has not reached its `afterEach` within the timeout plus a margin, the
- * test's trace is kept, the run fails naming the test, and the running script is stopped from Node,
- * which lets the page's own timeout end the test. A page that still does not answer is closed.
+ * running script is stopped from Node so the page can hand over the test's trace, the trace is kept,
+ * the page is closed, and the run fails naming the test, instead of waiting for the step limit.
  */
 function watchPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch): void {
   disarmWatchdog(ctx);
@@ -219,24 +219,16 @@ function watchPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch): vo
   watchdogs.set(ctx.context, timer);
 }
 
-/** Keeps the frozen test's trace, reports the test by name, and stops the page's running script. The steps are bounded, since the page may not answer them. */
+/** Stops the frozen page's script so its trace can be read, keeps the trace, reports the test by name, and closes the page. The steps are bounded, since the page may not answer them. */
 async function closeFrozenPage(ctx: Parameters<BrowserCommand<[]>>[0], watch: PageWatch, waited: number, session: Promise<CDPSession | undefined>): Promise<void> {
   const bound = <T>(work: Promise<T>) => Promise.race([work.catch(() => undefined), sleep(5_000).then(() => undefined)]);
   const error = new Error(
-    `The page stopped answering during "${watch.title}" (${watch.file}). Its ${watch.timeout}ms timeout runs inside the page, which did not end the test within ${waited}ms, so its script was stopped and the run went on.`,
+    `The page stopped answering during "${watch.title}" (${watch.file}). Its ${watch.timeout}ms timeout runs inside the page, which did not end the test within ${waited}ms, so the page was closed.`,
   );
-  // A test that ends after its script stopped reaches `restoreEnvironment`, which clears this.
-  const grace = setTimeout(() => {
-    watchdogs.delete(ctx.context);
-    void bound(ctx.page.close({ runBeforeUnload: false }));
-  }, 15_000);
-  grace.unref();
-  watchdogs.set(ctx.context, grace);
-  await bound(
-    session.then((attached) => attached?.send("Runtime.terminateExecution")),
-  );
+  await bound(session.then((attached) => attached?.send("Runtime.terminateExecution")));
   await bound(endTrace(ctx, { ...watch, keep: true }));
   ctx.project.vitest.state.catchError(error, "Frozen browser page");
+  await bound(ctx.page.close({ runBeforeUnload: false }));
 }
 
 /**
