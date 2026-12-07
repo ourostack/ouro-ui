@@ -11,6 +11,7 @@ import {
   checkFonts,
   cookbookCss,
   cookbookParts,
+  declarations,
   extractSpoonjoy,
   FONT_BUDGET,
   fontFace,
@@ -39,6 +40,32 @@ test("theme files parse into their top-level blocks and refuse anything else", (
   const blocks = parseBlocks("/* note { } */\n:root {\n  --a: 1;\n}\n.dark { --a: 2; }\n");
   assert.deepEqual(blocks.map((block) => block.selector), [":root", ".dark"]);
   assert.throws(() => parseBlocks(":root { --a: 1; }\nstray"), /Unparsed theme CSS/);
+});
+
+test("theme parser reads parenthesized at-rule preludes and nested blocks", () => {
+  const css = `@supports (anchor-name: --a) and (inline-size: anchor-size(inline)) and (animation-timing-function: linear(0, 1)) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-ouro="segmented-control"] [role="radiogroup"]:not([data-ouro-keyboard]) [data-ouro-segment-thumb] {
+      inset-inline-end: auto;
+      inline-size: anchor-size(inline);
+      transition:
+        inset-inline-start var(--ouro-duration-base) var(--ouro-ease-spring),
+        inline-size var(--ouro-duration-base) var(--ouro-ease-spring),
+        opacity var(--ouro-duration-fast) ease;
+    }
+  }
+}`;
+  const [block] = parseBlocks(css);
+  assert.equal(block.selector, '[data-ouro="segmented-control"] [role="radiogroup"]:not([data-ouro-keyboard]) [data-ouro-segment-thumb]');
+  assert.deepEqual(block.atRules, [
+    "@supports (anchor-name: --a) and (inline-size: anchor-size(inline)) and (animation-timing-function: linear(0, 1))",
+    "@media (prefers-reduced-motion: no-preference)",
+  ]);
+  assert.deepEqual(declarations(block.body), [
+    "inset-inline-end: auto",
+    "inline-size: anchor-size(inline)",
+    "transition: inset-inline-start var(--ouro-duration-base) var(--ouro-ease-spring), inline-size var(--ouro-duration-base) var(--ouro-ease-spring), opacity var(--ouro-duration-fast) ease",
+  ]);
 });
 
 test("Copy theme carries @font-face for every face it names, at versioned addresses on Pages; Copy tokens only carries none", () => {

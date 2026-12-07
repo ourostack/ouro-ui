@@ -42,7 +42,13 @@ export function plainBlocks(blocks: readonly Block[]): string {
       }
       const lines = declarations(block.body);
       const written = rule(parts.join(", "), lines);
-      return parts.length === 1 && parts[0] === ".dark" ? [written, systemDark(lines)] : [written];
+      const blocks = parts.length === 1 && parts[0] === ".dark" ? [written, systemDark(lines)] : [written];
+      return blocks.map((text) =>
+        (block.atRules ?? []).reduceRight((inner, atRule) => `${atRule} {\n${inner
+          .split("\n")
+          .map((line) => `  ${line}`)
+          .join("\n")}\n}`, text),
+      );
     })
     .join("\n\n");
 }
@@ -90,17 +96,20 @@ export function splitBase(css: string): { inline: string; utilities: string[]; p
   const keyframes = [...source.matchAll(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g)].map((match) => match[0]);
   const fontFacePattern = /@font-face\s*\{[^{}]*\}/g;
   const fontFaces = [...source.matchAll(fontFacePattern)].map((match) => rule("@font-face", declarations(match[0].slice(match[0].indexOf("{") + 1, -1)), ""));
-  const supportsPattern = /@(?:supports|container)[^{]*\{(?:\s*[^{}]*\{[^{}]*\})*\s*\}/g;
   // The keyboard-only focus rules need Ouro's last-input tracker, which a page without the components never runs.
-  const supports = [...source.matchAll(supportsPattern)].filter((match) => !match[0].includes("data-ouro-pressed-focus")).map((match) => {
-    const query = /(@(?:supports|container)[^{]*?)\s*\{/.exec(match[0])![1]!;
-    const inner = match[0].slice(match[0].indexOf("{") + 1, match[0].lastIndexOf("}"));
-    const rules = [...inner.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((rm) => rule(rm[1]!.trim(), declarations(rm[2]!), "  "));
-    return `${query} {\n${rules.join("\n")}\n}`;
-  });
-  const rest = source
+  const formatAtRule = (node: postcss.AtRule, indent = ""): string => {
+    const children = (node.nodes ?? []).map((child) => {
+      if (child.type === "rule") return rule(child.selector, declarations(child.nodes?.filter((entry) => entry.type === "decl").map((entry) => entry.toString()).join(";") ?? ""), `${indent}  `);
+      if (child.type === "atrule" && child.nodes) return formatAtRule(child, `${indent}  `);
+      return `${indent}  ${child.toString()}`;
+    });
+    return `${indent}@${node.name}${node.params ? ` ${node.params}` : ""} {\n${children.join("\n")}\n${indent}}`;
+  };
+  const supportNodes = parsed.nodes.filter((node): node is postcss.AtRule => node.type === "atrule" && ["supports", "container"].includes(node.name));
+  const supports = supportNodes.filter((node) => !node.toString().includes("data-ouro-pressed-focus")).map((node) => formatAtRule(node));
+  for (const node of supportNodes) node.remove();
+  const rest = parsed.toString()
     .replace(inline[0], "")
-    .replace(supportsPattern, "")
     .replace(propertyPattern, "")
     .replace(fontFacePattern, "")
     .replace(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
