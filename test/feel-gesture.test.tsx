@@ -59,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -74,13 +74,23 @@ function mountSurface(fault: Fault): HTMLElement {
   card.style.cssText = `width:240px;height:120px;background:#ddd;${fault === "chase" ? "transition:transform 120ms ease-out;" : ""}`;
   surface.append(card);
   document.body.append(surface);
-  // What the finger presses inside the card, which its list draws again while the finger holds still, as a windowed row is.
+  // What the finger presses inside the card: drawn again while it is in view, or, in a list the card holds, scrolled out of
+  // the list's view and then dropped, as a windowed list drops a row.
   let inner: HTMLElement | null = null;
-  if (fault === "redrawn") {
+  const list = document.createElement("div");
+  if (fault === "redrawn" || fault === "scrolledAway") {
     inner = document.createElement("div");
     inner.style.cssText = "width:240px;height:120px";
     card.replaceChildren(inner);
   }
+  if (fault === "scrolledAway") {
+    const below = document.createElement("div");
+    below.style.cssText = "width:240px;height:400px";
+    list.style.cssText = "width:240px;height:120px;overflow:auto";
+    list.append(inner!, below);
+    card.replaceChildren(list);
+  }
+  const later = (count: number, then: () => void) => requestAnimationFrame(() => (count > 1 ? later(count - 1, then) : then()));
   let moves = 0;
 
   let offset = 0;
@@ -114,8 +124,12 @@ function mountSurface(fault: Fault): HTMLElement {
     draw();
     // A few frames after the slow drag's last move, while the finger holds still.
     if (inner && ++moves === 6) {
-      const later = (count: number) => requestAnimationFrame(() => (count > 1 ? later(count - 1) : inner!.replaceWith((inner = inner!.cloneNode() as HTMLElement))));
-      later(4);
+      if (fault === "redrawn") later(4, () => inner!.replaceWith((inner = inner!.cloneNode() as HTMLElement)));
+      else
+        later(3, () => {
+          list.scrollTop = 300;
+          later(2, () => (inner!.style.display = "none"));
+        });
     }
   });
   surface.addEventListener("pointerup", (event) => {
@@ -211,8 +225,14 @@ describe("gestures prove they can fail", () => {
     for (const speed of [0.25, 0.5, 1]) expect(turnBack(speed, 1000 / 60)).toBe(24 - springAt(24, 0, speed, 1000 / 60, { response: STIFFEST_RESPONSE }).value);
   });
 
-  it("reads no chase from what the finger pressed when its list draws it again mid-hold: a box the page stopped drawing moved nowhere", async () => {
+  it("finds what the finger pressed vanishing from under it while in view, and reads the drag from the boxes still drawn", async () => {
     mountSurface("redrawn");
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 1, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+    expect(reports[0]!.findings[0]!.measurements).toEqual({ vanishedInView: 1, limit: 0 });
+  });
+
+  it("lets a list drop what the finger pressed once it has scrolled out of the list's view: a box no longer drawn moved nowhere", async () => {
+    mountSurface("scrolledAway");
     expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
     expect(reports.map((report) => report.measured)).toEqual([true]);
   });

@@ -282,6 +282,20 @@ const running = () =>
 /** Whether a read is of a box the page draws: one it does not (left the page, or `display: none`) reads as all zeros. */
 const drawn = (box: DOMRect) => box.width !== 0 || box.height !== 0 || box.x !== 0 || box.y !== 0;
 
+/** Whether two boxes overlap. */
+const overlaps = (a: DOMRect, b: DOMRect) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+
+/**
+ * The view the box at `index` of `chain` shows in, in the read `boxes`: its nearest scroller's box, or the window's.
+ */
+function viewOf(chain: Element[], index: number, boxes: DOMRect[]): DOMRect {
+  for (let outer = index + 1; outer < chain.length; outer++) {
+    const style = getComputedStyle(chain[outer]!);
+    if (/auto|scroll|hidden|clip/.test(`${style.overflowX} ${style.overflowY}`)) return boxes[outer]!;
+  }
+  return new DOMRect(0, 0, innerWidth, innerHeight);
+}
+
 /** Whether two reads of the same boxes are where each other are. */
 const same = (a: DOMRect[], b: DOMRect[]) => a.every((box, index) => box.x === b[index]!.x && box.y === b[index]!.y && box.width === b[index]!.width && box.height === b[index]!.height);
 
@@ -353,13 +367,18 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
       // Still for three frames from the second on, with nothing running: whatever follows the finger has stopped, so it did not chase.
       if (index >= 3 && same(held[index]!, held[index - 1]!) && same(held[index - 1]!, held[index - 2]!) && !running()) break;
     }
-    // The carrier is whatever around the finger moved furthest along the axis; the outermost of equals.
+    // A box the page stopped drawing (left the page, or `display: none`) reads as all zeros at its corner: it moved nowhere.
+    // Scrolled out of its scroller's view first, a windowed list may drop it; gone while still in view, it vanished from under
+    // the finger, which is a jump.
+    const reads = [before, ...moving, ...held];
+    const undrawn = chain.map((_, index) => reads.findIndex((boxes) => !drawn(boxes[index]!)));
+    if (undrawn.some((gone, index) => gone > 0 && overlaps(reads[gone - 1]![index]!, viewOf(chain, index, reads[gone - 1]!))))
+      findings.push({ measure: "chase", surface: name, direction, measurements: { vanishedInView: 1, limit: 0 } });
+    // The carrier is whatever around the finger moved furthest along the axis, of the boxes drawn throughout; the outermost of equals.
     let furthest = 0;
     let at = -1;
     for (const [index] of chain.entries()) {
-      // A box that stopped being drawn (a row its list drew again, or hid) reads as all zeros at the page's corner: it moved
-      // nowhere, and nothing shows it.
-      if (![before, ...moving, ...held].every((boxes) => drawn(boxes[index]!))) continue;
+      if (undrawn[index] !== -1) continue;
       const moved = Math.max(travel(axis, 1, before[index]!, held.at(-1)![index]!), travel(axis, -1, before[index]!, held.at(-1)![index]!));
       if (moved >= furthest && moved >= 2) {
         furthest = moved;
