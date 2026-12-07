@@ -2418,11 +2418,13 @@ describe("TimeGrid", () => {
     const { grid, rerender } = await render({ view: "day", now: at(12, "10:20"), events: [forum], selectedId: "forum" });
     const line = () => grid.querySelector<HTMLElement>('[data-ouro-time-grid-now="today"]')!;
     const above = () => Number(getComputedStyle(line()).zIndex) > Number(getComputedStyle(titled("Architecture forum")).zIndex);
+    const hands: TimeGridEvent = { id: "hands", title: "All hands", start: at(12, "10:00"), end: at(12, "11:00") };
+    const allHands = () => events().find((element) => plain(element.getAttribute("aria-label")).includes("All hands"))!;
     expect(above()).toBe(true);
     await rerender({ view: "day", now: at(12, "10:20"), events: [forum], expandedId: "forum" });
     expect(above()).toBe(true);
     await rerender({ view: "day", now: at(12, "10:20"), events: [forum], backgroundEvents: [hands], expandedId: "hands" });
-    expect(Number(getComputedStyle(line()).zIndex)).toBeGreaterThan(Number(getComputedStyle(spokenAs("All hands")).zIndex));
+    expect(Number(getComputedStyle(line()).zIndex)).toBeGreaterThan(Number(getComputedStyle(allHands()).zIndex));
     await rerender({ view: "day", now: at(12, "10:20"), events: [forum] });
     expect(above()).toBe(false);
   });
