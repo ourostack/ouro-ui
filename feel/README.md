@@ -203,6 +203,8 @@ node feel/stability.mts --story button --engine chromium
 
 The default reports are `.tmp/feel/stability/stability-report.json` and `stability-report.md`; the JSON includes per-run measures, element details, unmeasured reasons, errors and incomplete checkpoints. An app that drives the probe itself uses the same `layoutStability()`/`phase()`/`stop()` API from its case code.[^stability-sweep]
 
+The targeted sweep (`feel/layout-sweep.config.ts`) runs in Chromium unless `OURO_FEEL_BROWSER=webkit` is set.[^layout-sweep-browser]
+
 ## Modal bodies
 
 The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the modals a story offers and reads the body as a person sees it: text or a control with a size, the title and close button left out. It faults a body that is empty, or one that shows a loading word, skeleton, spinner, busy region or alert, unless the story says so in `parameters.conformance.placeholderBody`.[^modal-body] A finding that stays for now goes in [`checks/modal-body-known.ts`](checks/modal-body-known.ts) with its reason and an open issue.
@@ -353,3 +355,4 @@ The chrome measures ([`checks/chrome/`](checks/chrome/index.ts)) read the page's
 The story-wide run (`test/feel-chrome-craft.test.tsx`) runs the measures over the stories and fails on a finding. A finding that stays for now goes in [`checks/chrome/known.ts`](checks/chrome/known.ts) with its reason and an open issue.[^chrome-craft]
 
 [^chrome-craft]: test:test/feel-chrome-craft.test.tsx::chrome measures prove they can fail > faults a title that names a kind of thing and not the thing verify:testExists(test/feel-chrome-craft.test.tsx::chrome measures prove they can fail > faults a title that names a kind of thing and not the thing) verify:testExists(test/feel-chrome-craft.test.tsx::chrome measures prove they can fail > reads every measure as 0 on a clean page)
+[^layout-sweep-browser]: feel/layout-sweep.config.ts verify:fileLine(feel/layout-sweep.config.ts, /OURO_FEEL_BROWSER === "webkit" \? "webkit" : "chromium"/)

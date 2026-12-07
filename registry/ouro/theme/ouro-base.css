@@ -612,7 +612,8 @@
   background-clip: padding-box, border-box;
   --sq-bc: var(--sq-w, var(--ouro-bd));
 }
-/* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
+/* Composer's expand and collapse: a clip over the frame (set inline while it moves) opens or closes by --ouro-composer-gap, a ring layer
+   draws the frame's border and focus ring along the clip's edge on the same keyframes, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;
    a clip-path animation is composited, and Chromium leaves a clip like that unpainted for a while there. The toolbar's exit
    plays its entrance backwards (animation-direction: reverse) rather than a mirrored keyframes block; the frame's own grow
@@ -623,11 +624,6 @@
   syntax: "<length>";
   inherits: false;
   initial-value: 0;
-}
-/* An arbitrary-value Tailwind class repeats this clip-path as its own escaped selector on
-   every page that links it; a shared utility writes it once (ouro-fade-end's comment above). */
-@utility ouro-composer-clip {
-  clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
 }
 /* Inline context actions share one selector instead of repeating it for each spacing utility. */
 @utility ouro-inline-context {
