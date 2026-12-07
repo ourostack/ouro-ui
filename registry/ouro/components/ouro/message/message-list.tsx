@@ -2469,6 +2469,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
     moves.observe(content, { childList: true, subtree: true });
     const onScroll = (event: Event) => {
+      // Captured, like the window's listener below, so a nested scroller's scroll reaches it too, and it is none of the list's.
+      if (event.target !== scroller) return;
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
@@ -2503,7 +2505,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Back at the bottom: no room is owed any more.
       if (pinned.current) setJumpRoom(false);
     };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
+    // Captured, and added before the window's own captured listener, so it still reads the list's own write (ownTop) before the window's clears it,
+    // and both read the scroll before any bubble listener an app registered earlier writes style.
+    scroller.addEventListener("scroll", onScroll, { passive: true, capture: true });
     // Once the pill's held place settles, the raised pill can land over the newest message. Only an overlap the fixed
     // reserve below the list can fully absorb is cleared, once scrolling is fully done: a deeper one means the held
     // place is far from the end for its own reason (a page up, a jump elsewhere), which this leaves alone, since
@@ -2543,7 +2547,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
+    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
   }, [toBottom]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
