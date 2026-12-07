@@ -307,16 +307,21 @@ export function ResizableGroupFrame({
   // A drag writes each size to a custom property on the group (`--ouro-split-<panel>`), which the panels read for their
   // flex-grow, so a move of the drag sets no React state and renders nothing. A size that crosses zero (a panel
   // collapsing) or a cancel goes through state, and a release or any new size clears the properties.
+  // Stryker disable next-line BooleanLiteral: preview reads this only after a setResizing call sets it (a move follows the press's setResizing(true), a cancel follows the release's setResizing(false)), so its first value is never read.
   const dragging = useRef(false);
-  const clearSplit = useCallback((shown: number[]) => {
-    const element = frame.current;
-    if (!element) return;
-    const handles = element.querySelectorAll(":scope > [role=separator]");
-    shown.forEach((size, i) => {
-      element.style.removeProperty(`--ouro-split-${i}`);
-      handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
-    });
-  }, []);
+  const clearSplit = useCallback(
+    (shown: number[]) => {
+      // Called from a layout effect of the group and from a handle's release, both while the frame is mounted.
+      const element = frame.current!;
+      const handles = element.querySelectorAll(":scope > [role=separator]");
+      shown.forEach((size, i) => {
+        element.style.removeProperty(`--ouro-split-${i}`);
+        handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
+      });
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; clearSplit reads only refs, so any constant dependency list keeps the same callback for the group's life.
+    [],
+  );
   const setDragging = useCallback(
     (on: boolean) => {
       dragging.current = on;
