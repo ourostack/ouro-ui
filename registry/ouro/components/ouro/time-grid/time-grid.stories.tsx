@@ -118,7 +118,7 @@ export const Links: Story = {
 // A subset of the week's events: an all-day one for the all-day label, an overlapping pair for the
 // tones, and a couple more spread across the days for the hour formatting. Three calendars of the
 // full week would scan the same locale formatting three times over, at three times the DOM.
-const localeSample: TimeGridEvent[] = week.filter((event) => ["offsite", "plan", "design", "pairing", "demo"].includes(event.id));
+const localeSample: TimeGridEvent[] = week.filter((event) => ["offsite", "plan", "demo"].includes(event.id));
 
 /** The locale sets the day names, the hours and the first day of the week; a right-to-left page mirrors the grid. */
 export const Locales: Story = {
