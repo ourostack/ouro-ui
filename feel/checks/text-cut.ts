@@ -17,6 +17,8 @@ export interface CutText {
 /** The share of a line that shows must sit between these for the line to read as cut, not whole and not gone. */
 const WHOLE = 0.92;
 const GONE = 0.08;
+/** An opaque (see `opaque`) head that also blurs what is behind it at least this many px is glass: it washes the text under it out rather than slicing it. */
+const WASH_BLUR_PX = 48;
 /** A clipping box taller than this many lines is a pane or list whose edge scrolls, not a row that cuts its own text. */
 const ROW_LINES = 4;
 
@@ -61,6 +63,17 @@ function solid(element: Element): boolean {
   return true;
 }
 
+/** The element, or something it sits in, blurs what is behind it by at least `WASH_BLUR_PX`. */
+function washes(element: Element): boolean {
+  for (let el: Element | null = element; el !== null; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    const filter = style.getPropertyValue("backdrop-filter") || style.getPropertyValue("-webkit-backdrop-filter");
+    const blur = /blur\(\s*([\d.]+)px/.exec(filter);
+    if (blur !== null && Number(blur[1]) >= WASH_BLUR_PX) return true;
+  }
+  return false;
+}
+
 function opaque(style: CSSStyleDeclaration): boolean {
   if (/^(color|oklch|oklab|lab|lch|hwb)\(/.test(style.backgroundColor)) return !style.backgroundColor.includes("/");
   const m = /rgba?\(([^)]+)\)/.exec(style.backgroundColor);
@@ -85,6 +98,15 @@ export function cutText(root: ParentNode = document): CutText[] {
       const note = (cutBy: Element, shown: number) => {
         if (shown > GONE && shown < WHOLE && (worst === null || shown < worst.shown)) worst = { text: text.slice(0, 40), cutBy: label(cutBy), shown: Math.round(shown * 100) / 100 };
       };
+      // A line scrolled out of the box that holds it is not on screen, whatever sits at that spot.
+      let scrolledOut = false;
+      for (let el: Element | null = owner; el !== null && !scrolledOut; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        if (style.overflowY === "visible") continue;
+        const box = el.getBoundingClientRect();
+        scrolledOut = line.bottom <= box.top || line.top >= box.bottom;
+      }
+      if (scrolledOut) continue;
       let faded = false;
       for (let el: Element | null = owner; el !== null; el = el.parentElement) {
         const style = getComputedStyle(el);
@@ -105,7 +127,7 @@ export function cutText(root: ParentNode = document): CutText[] {
       const probes = [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => line.top + line.height * f);
       const hits = probes.map((y) => (y >= 0 && y < innerHeight && x >= 0 && x < innerWidth ? document.elementFromPoint(x, y) : null));
       if (hits.every((hit) => hit !== null)) {
-        const over = hits.map((hit) => !owner.contains(hit) && !hit!.contains(owner) && opaque(getComputedStyle(hit!)) && floats(hit!) && solid(hit!));
+        const over = hits.map((hit) => !owner.contains(hit) && !hit!.contains(owner) && opaque(getComputedStyle(hit!)) && floats(hit!) && solid(hit!) && !washes(hit!));
         const covered = over.filter(Boolean).length;
         if (covered > 0 && covered < over.length) note(hits[over.indexOf(true)]!, 1 - covered / over.length);
       }
