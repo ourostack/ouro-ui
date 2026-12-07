@@ -528,6 +528,7 @@
     "ouro-touch (chromium) test/button-contrast.touch.test.tsx": 1428,
     "ouro-touch (chromium) test/combobox-phone-tags.touch.test.tsx": 1380,
     "ouro-touch (chromium) test/controls.touch.test.tsx": 47440,
+    "ouro-touch (chromium) test/settle-sheet-arrival.touch.test.tsx": 771,
     "ouro-touch (chromium) test/text-size.touch.test.tsx": 80705,
     "ouro-webkit (webkit) registry/ouro/components/ouro/a2ui-surface/a2ui-surface.test.tsx": 10482,
     "ouro-webkit (webkit) registry/ouro/components/ouro/accordion/accordion.reason.test.tsx": 1879,
