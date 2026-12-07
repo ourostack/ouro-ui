@@ -181,15 +181,18 @@ const traced = new WeakSet<object>();
 /**
  * Starts a Playwright trace chunk for the test that is about to run. The kit traces by itself
  * and names the file by the test's short id (see `endTrace`), because Vitest's own `trace` option
- * names the file after the title, and a long title then fails with ENAMETOOLONG. The trace keeps
- * DOM snapshots and leaves out screencast frames, which slow WebKit tests down a great deal.
+ * names the file after the title, and a long title then fails with ENAMETOOLONG. The trace leaves
+ * out screencast frames, which slow WebKit tests down a great deal, and keeps DOM snapshots only when
+ * CI runs a job again (`GITHUB_RUN_ATTEMPT` past 1), the run that looks into a failure, or when the run
+ * sets `OURO_TRACE_SNAPSHOTS=1`, since a snapshot around each action slows a test down, passing or not.
+ * @claim "keeps DOM snapshots only when" scripts/failure-evidence.test.mjs verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when CI runs its job again) verify:testExists(scripts/failure-evidence.test.mjs::a failing browser test's trace keeps DOM snapshots when the run sets OURO_TRACE_SNAPSHOTS=1) verify:fileLine(scripts/failure-evidence.test.mjs, /a first attempt's trace has no DOM snapshots/)
  */
 async function startTrace(ctx: Parameters<BrowserCommand<[]>>[0]): Promise<void> {
   const tracing = (ctx as unknown as { context?: BrowserContext }).context?.tracing;
   if (!tracing) return;
   if (!traced.has(ctx.context)) {
     traced.add(ctx.context);
-    await tracing.start({ screenshots: false, snapshots: true });
+    await tracing.start({ screenshots: false, snapshots: Number(process.env.GITHUB_RUN_ATTEMPT ?? 1) > 1 || process.env.OURO_TRACE_SNAPSHOTS === "1" });
   }
   await tracing.startChunk();
 }
