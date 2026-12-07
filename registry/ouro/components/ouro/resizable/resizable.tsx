@@ -325,24 +325,31 @@ export function ResizableGroupFrame({
   const setDragging = useCallback(
     (on: boolean) => {
       dragging.current = on;
-      if (!on) clearSplit(held.current.sizes);
+      // A press finds no property left from the last drag, which its release cleared, so clearing on both is the same.
+      clearSplit(held.current.sizes);
       setResizing(on);
     },
+    // Stryker disable next-line ArrayDeclaration: equivalent; clearSplit keeps one identity for the group's life, so [] and [clearSplit] keep the same callback.
     [clearSplit],
   );
-  const preview = useCallback((latest: number[]) => {
-    const element = frame.current;
-    const shown = held.current.sizes;
-    if (!element || !dragging.current || latest.length !== shown.length || latest.some((size, i) => (size === 0) !== (shown[i] === 0))) {
-      setOwn(latest);
-      return;
-    }
-    const handles = element.querySelectorAll(":scope > [role=separator]");
-    latest.forEach((size, i) => {
-      element.style.setProperty(`--ouro-split-${i}`, String(size));
-      handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
-    });
-  }, []);
+  const preview = useCallback(
+    (latest: number[]) => {
+      // Called from a handle's pointer events, which fire only while the frame is mounted.
+      const element = frame.current!;
+      const shown = held.current.sizes;
+      if (!dragging.current || latest.length !== shown.length || latest.some((size, i) => (size === 0) !== (shown[i] === 0))) {
+        setOwn(latest);
+        return;
+      }
+      const handles = element.querySelectorAll(":scope > [role=separator]");
+      latest.forEach((size, i) => {
+        element.style.setProperty(`--ouro-split-${i}`, String(size));
+        handles[i]?.setAttribute("aria-valuenow", String(Math.round(size)));
+      });
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; preview reads only refs and a state setter, so any constant dependency list keeps the same callback for the group's life.
+    [],
+  );
   useLayoutEffect(() => clearSplit(stableSizes), [stableSizes, clearSplit]);
   const commit = useCallback(
     (next: number[]) => {
