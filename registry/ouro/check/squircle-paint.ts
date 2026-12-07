@@ -944,18 +944,25 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
-                const isolated = () => [...el.querySelectorAll("*")].every((node) => getComputedStyle(node).opacity === "0") &&
+                // A descendant without a box paints nothing, and some never take the probe's style: Chromium keeps a
+                // video's <source> and <track> out of its rendered tree, so their opacity stays 1 (ouro-ui#5565).
+                const painting = () => [...el.querySelectorAll("*")].find((node) => getComputedStyle(node).opacity !== "0" && node.getClientRects().length > 0);
+                const isolated = () => !painting() &&
                   (["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).every((pseudo) => {
                     const computed = getComputedStyle(el, `::${pseudo}`);
                     return computed.content === "none" || computed.content === "normal" || computed.opacity === "0";
                   });
+                const unisolated = () => {
+                  const node = painting();
+                  return new Error(`squircle-paint could not isolate a surface's descendant paint: ${node ? `${describe(node)} in ${describe(el)}` : `${describe(el)}::before or ::after`}`);
+                };
                 // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
                 for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
                   await nextFrame(1);
                 }
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 const frame = await captureFrame();
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 return frame;
               } finally {
                 // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.
