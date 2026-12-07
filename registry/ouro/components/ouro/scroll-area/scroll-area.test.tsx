@@ -259,6 +259,8 @@ describe("ScrollArea", () => {
     await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
     expect(viewport.style.getPropertyValue("--scroll-area-fade-right")).toBe("0px");
     expect(viewport.style.getPropertyValue("--scroll-area-fade-left")).toBe("32px");
+    // Scrolled to the end, only the start hides content, and its edge still fades.
+    expect(getComputedStyle(viewport).maskImage).not.toBe("none");
     // Nothing lies over the content, and the keyboard still scrolls it.
     expect(getComputedStyle(area.querySelector("[data-scroll-focus-ring]")!).outlineStyle).toBe("none");
     viewport.scrollLeft = 0;
@@ -270,6 +272,14 @@ describe("ScrollArea", () => {
     const { viewport: fits } = await render(<ScrollArea orientation="horizontal"><div style={{ width: 20 }} /></ScrollArea>);
     await act(async () => new Promise(requestAnimationFrame));
     expect(getComputedStyle(fits).maskImage).toBe("none");
+  });
+
+  it("drops the fade once content that ran past the edge fits again", async () => {
+    const { viewport } = await render(<ScrollArea orientation="horizontal" className="w-60"><div data-probe style={{ width: 600, height: 40, flex: "none" }} /></ScrollArea>);
+    await expect.poll(() => getComputedStyle(viewport).maskImage).not.toBe("none");
+    viewport.querySelector<HTMLElement>("[data-probe]")!.style.width = "20px";
+    await expect.poll(() => viewport.hasAttribute("data-overflow-x-end")).toBe(false);
+    expect(getComputedStyle(viewport).maskImage).toBe("none");
   });
 
   it("treats a single pixel of sideways overflow as a fit: no fade, no marks", async () => {
