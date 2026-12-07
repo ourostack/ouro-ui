@@ -15,6 +15,20 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   type InlineElement = Element & { style: CSSStyleDeclaration };
   const capture = (window as unknown as { __ouroPaintCapture?: PaintCapture }).__ouroPaintCapture;
   if (!capture) throw new Error("squircle-paint needs a screenshot capture supplied by its host");
+  // A tab the browser never paints (hidden, occluded) never runs animation frames, so a bare wait for one never ends; the
+  // timer lets the next capture go ahead, and the capture's own bound names a page that still cannot be shot.
+  const nextFrame = (count: number) => new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, 500);
+    let left = count;
+    const step = () => {
+      if (--left > 0) requestAnimationFrame(step);
+      else {
+        clearTimeout(timer);
+        resolve();
+      }
+    };
+    requestAnimationFrame(step);
+  });
   const names = [
     { key: "tl", property: "TopLeft", shape: "top-left" },
     { key: "tr", property: "TopRight", shape: "top-right" },
@@ -668,7 +682,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       for (const block of blocks) {
         for (const inline of inlines) {
           el.scrollIntoView({ block, inline, behavior: "instant" });
-          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          await nextFrame(2);
           const r = el.getBoundingClientRect();
           const margin = 32;
           // Screenshots round fractional clips; integral bounds keep their pixels aligned to the viewport.
@@ -725,7 +739,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (!composited) return shoot(clip);
             let previous = await shoot(clip);
             for (let frame = 0; frame < 4; frame++) {
-              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              await nextFrame(2);
               const current = await shoot(clip);
               if (current === previous || await sameCorners(previous, current)) return current;
               previous = current;
@@ -888,7 +902,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   });
                 // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
                 for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
-                  await new Promise((resolve) => requestAnimationFrame(resolve));
+                  await nextFrame(1);
                 }
                 if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
                 const frame = await captureFrame();
@@ -1123,7 +1137,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     layer.el.style.setProperty("box-shadow", "none", "important");
                     layer.el.style.setProperty("outline", "none", "important");
                   }
-                  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  await nextFrame(2);
                   withoutEffects = await captureFrame();
                 } finally {
                   for (const layer of roundedLayers) {
@@ -1177,7 +1191,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   for (const { source } of saved) {
                     for (const property of properties) source.style.setProperty(property, replacement(property), "important");
                   }
-                  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  await nextFrame(2);
                   // `inherit` can make hiding a fill also hide a descendant or pseudo-element's square paint.
                   if (observed.every((entry, index) => snapshot(entry) === before[index])) {
                     const isolated = await captureFrame();
@@ -1295,7 +1309,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             }
             let changed = false;
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            await nextFrame(2);
             if (differs) {
               const restored = await captureFrame();
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
@@ -1324,7 +1338,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       for (const layer of layers) for (const [property, value] of layer.saved) restore(layer.el, property, value);
       for (const position of scroll) position.node.scrollTo({ left: position.left, top: position.top, behavior: "instant" });
       window.scrollTo({ left: windowScroll.x, top: windowScroll.y, behavior: "instant" });
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await nextFrame(2);
       for (const layer of layers) restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
     }
     if (found) {

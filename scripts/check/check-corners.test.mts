@@ -476,6 +476,27 @@ test("squircle-paint fails by name, fast, when a capture cannot be taken", async
   }
 });
 
+test("squircle-paint finishes in a tab that never runs an animation frame, with the findings it gives in a painted one", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const found: string[][] = [];
+    for (const frames of [true, false]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
+      await tab.addInitScript(`if (!${frames}) window.requestAnimationFrame = () => 0;`);
+      await bindCapture(tab);
+      await tab.setContent(readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8"));
+      const started = Date.now();
+      found.push((await tab.evaluate(findSquirclePaint)).map((issue) => issue.element));
+      if (!frames) assert.ok(Date.now() - started < 20_000);
+      await tab.close();
+    }
+    assert.ok(found[0]!.length > 0);
+    assert.deepEqual(found[1], found[0]);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("corners-nest reads all four corners, geometric siblings, clipping, and both squircle shapes", async () => {
   const css = await styles(`
     body { margin: 0; background: white; }
