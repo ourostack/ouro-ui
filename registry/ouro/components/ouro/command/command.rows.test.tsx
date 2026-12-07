@@ -119,9 +119,51 @@ describe("Command rows", () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     await act(async () => root.render(draw(3, true)));
     expect(box.offsetHeight, "held before the loading line shows").toBeGreaterThanOrEqual(before);
+    expect(document.querySelector("[data-ouro-command-loading]"), "no loading line before loadingDelay").toBeNull();
     expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
     await expect.poll(() => document.querySelector("[data-ouro-command-loading]")).not.toBeNull();
     expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+  });
+
+  it("waits out loadingDelay afresh each time loading starts, however long it was off before", async () => {
+    await page.viewport(1280, 900);
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const draw = (loading: boolean) => <Command title="Go to" open onOpenChange={() => {}} items={rows(3)} loading={loading} loadingDelay={100} />;
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const line = () => document.querySelector("[data-ouro-command-loading]");
+    // Whether the loading line was drawn at all while loading started, even for a commit React then replaced.
+    const drawnWhile = async (start: () => Promise<void>) => {
+      let drawn = false;
+      // The records, not the page: by the time the observer is called React may have taken the line away again.
+      const watch = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && (node.matches("[data-ouro-command-loading]") || node.querySelector("[data-ouro-command-loading]"))) drawn = true;
+          }
+        }
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+      await start();
+      watch.disconnect();
+      return drawn || line() !== null;
+    };
+    await act(async () => root.render(draw(false)));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a long while not loading").toBe(false);
+    await expect.poll(line).not.toBeNull();
+    await act(async () => root.render(draw(false)));
+    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once when loading starts again").toBe(false);
+    await expect.poll(line).not.toBeNull();
+    // A loading that ends before its delay leaves no timer behind to draw the line the next one starts with.
+    await act(async () => root.render(draw(false)));
+    await act(async () => root.render(draw(true)));
+    await act(async () => root.render(draw(false)));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a loading cut short").toBe(false);
   });
 
   it("leaves the list to overflow, uncut, when the window is too short for even one whole row", async () => {

@@ -565,7 +565,9 @@ export function Command(props: CommandProps): JSX.Element {
   const searchLabel = givenSearchLabel ?? "Search commands";
   const [late, setLate] = useState(false);
   useEffect(() => {
-    if (!searching || loadingDelay <= 0) return;
+    if (!searching) return;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: with no delay `loading` is `searching` already, so a 0 ms timer that sets `late` changes nothing but a render.
+    if (loadingDelay <= 0) return;
     const timer = setTimeout(() => setLate(true), loadingDelay);
     return () => {
       clearTimeout(timer);
@@ -756,6 +758,7 @@ export function Command(props: CommandProps): JSX.Element {
   }, [isOpenNow, sheet]);
   // Adjusted while rendering, as React suggests for state that follows props.
   if (searching && isOpenNow && announcement === "idle") setAnnouncement("on");
+  // Stryker disable next-line StringLiteral: only "idle" and "on" are ever read, so any other value after a search is the same.
   if (!searching && announcement === "on") setAnnouncement("done");
   if (!isOpenNow && announcement !== "idle") setAnnouncement("idle");
 
