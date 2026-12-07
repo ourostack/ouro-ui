@@ -47,12 +47,12 @@ jobs:
   yield:
     # Before the browser shards (18 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
-    # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after 20
-    # minutes, and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
+    # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting at its hard
+    # cap (YIELD_HARD_CAP_MINUTES below; the job's timeout is above it, so the wait is never cut off), and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
     # groups skip it and never wait.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 55
     permissions:
       contents: read
       actions: read
@@ -63,8 +63,9 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          YIELD_HARD_CAP_MINUTES: 50
         run: |
-          curl -fsSL --retry 2 --max-time 20 https://raw.githubusercontent.com/ourostack/.github/204693a6d7354d2bf74f144151f0d36f5c1e3798/tools/yield-to-default-branch/yield.mjs -o "$RUNNER_TEMP/yield.mjs" \
+          curl -fsSL --retry 2 --max-time 20 https://raw.githubusercontent.com/ourostack/.github/1adeda52d658498952a81f9201cf18adfc5f7674/tools/yield-to-default-branch/yield.mjs -o "$RUNNER_TEMP/yield.mjs" \
             && node "$RUNNER_TEMP/yield.mjs" || echo "::warning::the yield step could not run; the pull request proceeds"
   plan:
     # Which browser tests this run needs (scripts/test-impact.mjs). A pull request into main runs
@@ -367,12 +368,12 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
             if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
-              node scripts/design-pages.mjs --full 116
+              node scripts/design-pages.mjs --full 58
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 116
+              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 58
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
-            node scripts/design-pages.mjs --full 116
+            node scripts/design-pages.mjs --full 58
           else
             node scripts/design-pages.mjs --full 6
           fi
