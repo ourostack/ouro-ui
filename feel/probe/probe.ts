@@ -5,6 +5,7 @@
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
 import type { ChromeFinding } from "./chrome/common.ts";
+import { createMotionProbe, type MotionDetail, type MotionOptions } from "./motion.ts";
 
 import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
@@ -61,6 +62,8 @@ export interface RunResult {
    * read as 0. Left out when every source saw something.
    */
   unmeasured?: Record<string, string>;
+  /** Individual motion findings, with element selectors and measurements. */
+  motionDetails?: MotionDetail[];
   /** Privacy-safe findings from the final scene. */
   details?: InspectionDetail[];
   /** The engine's own name for itself. */
@@ -70,7 +73,7 @@ export interface RunResult {
 export type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 export interface LayoutStabilityDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts";
+  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -111,6 +114,10 @@ export interface OuroFeel {
   inspect(options?: InspectionOptions): FeelInspection;
   /** Starts measuring. */
   watch(options: WatchOptions): void;
+  /** Watches animations and an optional gesture target until stopMotion. */
+  watchMotion(options: MotionOptions): void;
+  /** Stops the motion watch and returns its counts and findings. */
+  stopMotion(settled: boolean): RunResult;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
@@ -481,6 +488,8 @@ function p95(values: number[]): number {
 }
 
 function install(): OuroFeel {
+  let motionWatch: ReturnType<typeof createMotionProbe> | undefined;
+  let motionCase = "";
   prepareChromeTokens();
   /** True while the probe itself reads layout, so its own reads count for nothing. */
   let own = false;
@@ -915,6 +924,17 @@ function install(): OuroFeel {
   let inspectionOptions: InspectionOptions | undefined;
   const feel: OuroFeel = {
     version: 1,
+    watchMotion(options) {
+      motionWatch?.stop();
+      motionWatch = createMotionProbe(options);
+      motionCase = options.case;
+    },
+    stopMotion(settled) {
+      if (!motionWatch) throw new Error("Ouro Feel: call watchMotion before stopMotion.");
+      const observed = motionWatch.stop();
+      motionWatch = undefined;
+      return { case: motionCase, settled, userAgent: navigator.userAgent, ...observed };
+    },
     inspect(options) {
       inspectionOptions = options;
       return quietly(() => inspect(options));

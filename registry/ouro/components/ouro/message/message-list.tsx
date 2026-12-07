@@ -2011,8 +2011,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: only spares writing the values the mark already holds.
       if (px === floor) return;
       floor = px;
-      // Out of the layout when it holds nothing, so moving it never stops the browser's own scroll anchoring.
-      floorMark.style.display = px > 0 ? "block" : "";
+      // Always drawn, so the first frame holds the elements the settled one does; it takes no part in scroll anchoring.
+      floorMark.setAttribute("data-ouro-message-list-floor", px > 0 ? "held" : "");
       placeFloor();
     };
     // The mark sits at the content's height below the content's top, which the space kept above the first message moves down.
@@ -2373,6 +2373,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,StringLiteral: Chrome gives up its own anchoring once the list scrolls in that frame, so whether a second correction lands depends on timing a test cannot hold.
       const native = getComputedStyle(scroller).overflowAnchor === "auto";
       if (pinned.current) {
+        // Whole first: followed to a fractional end, the list would move by the fraction for a frame until the window rounds it.
+        // Stryker disable next-line CallExpression: the render's own windowSync pass makes the content whole again right after, and the end the list follows is read from the settled content, so what this call changes is only the frame order inside one layout phase, never a painted state.
+        keepWholeRef.current!();
         owed = 0;
         followEnd();
       } else if (!turning()) setFloor(0);
@@ -2547,6 +2550,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // keeps the reader's place as their heights replace the estimates, brings a message asked for into view, and draws the
   // children the view and OVERSCAN reach.
   const windowSync = useRef<(scrolled: boolean, moved?: boolean) => void>(undefined);
+  // Makes the content of a list that follows its end whole pixels tall (see the window's effect).
+  const keepWholeRef = useRef<() => void>(undefined);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
@@ -2689,12 +2694,49 @@ export function MessageList(props: MessageListProps): JSX.Element {
       springsRef.current?.moved(readTop(scroller) - before);
       setJumpRoom(true);
     };
+    // While the list follows its end and overflows, its content is whole pixels tall, by a fraction of a pixel above its first
+    // child: the scroll range is whole pixels, so as the rows drawn change (a band widening over older history that came in),
+    // the fraction of their heights would move every row by it, though nothing below them changed. Inside the content, so its
+    // own box stays whole for the scroll range to round.
+    let topped: HTMLElement | null = null;
+    const WHOLE = "data-ouro-whole";
+    const release = (except: HTMLElement | null) => {
+      for (const row of content.querySelectorAll<HTMLElement>(`:scope > [${WHOLE}]`)) {
+        // Stryker disable next-line ConditionalExpression: clearing the kept row too only makes keepWhole measure it bare and write the same margin back in the same pass, before any paint.
+        if (row === except) continue;
+        row.style.marginTop = "";
+        // Stryker disable next-line CallExpression: a row whose margin is cleared reads as having none whether or not its marker stays, so the marker left behind is never read.
+        row.removeAttribute(WHOLE);
+      }
+    };
+    const keepWhole = () => {
+      const first = pinned.current && content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
+      release(first);
+      const was = first?.hasAttribute(WHOLE) ? parseFloat(first.style.marginTop) : 0;
+      const height = parseFloat(getComputedStyle(content).height) - was;
+      const short = Math.round((Math.ceil(height) - height) * 64) / 64;
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: layout heights are whole 1/64ths, so the gap to the next pixel is at most 63/64 and never reaches 1.
+      const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
+      topped = next ? first : null;
+      // Stryker disable next-line LogicalOperator,ConditionalExpression: the guard only skips writing what is already there; writing the same margin and marker again leaves the same element, and with no first row neither value differs.
+      if (first && next !== was) {
+        first.style.marginTop = next ? `${next}px` : "";
+        // Stryker disable next-line StringLiteral: the marker is read only for its presence.
+        if (next) first.setAttribute(WHOLE, "");
+        else first.removeAttribute(WHOLE);
+      }
+    };
+    keepWholeRef.current = keepWhole;
     windowSync.current = (scrolled, moved) => {
+      // Stryker disable next-line CallExpression: every pass that changes what this reads also renders, and the pinned layout effect makes the content whole in that render, so either call alone gives the same settled content.
+      keepWhole();
       const { windowed, keys, indexes, measured, band, reach, sizeOf } = viewRef.current;
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
       if (windowed && content.getClientRects().length === 0) return;
       if (windowed && !scrolled) {
-        const contentTop = content.getBoundingClientRect().top;
+        // The rows are placed as if the fraction keepWhole puts above them were not there, so it never moves the band it rounds.
+        // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the top only offsets the heights and places kept for rows not drawn, which are measured again as they draw, so a fraction of a pixel in an estimate never settles into the layout.
+        const contentTop = content.getBoundingClientRect().top + (topped === null ? 0 : parseFloat(topped.style.marginTop));
         const rounded = Math.round(scroller.clientWidth / BUCKET);
         // Stryker disable next-line ArithmeticOperator: the bucket only keys the cache, and any one number for each rounded width keys it alike.
         const bucket = rounded * BUCKET;
@@ -3668,6 +3710,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           ref={setScroller}
           role="region"
           aria-label={label}
+          data-ouro-message-list-jump-guard=""
           data-ouro-message-list-scroller=""
           data-ouro-control="message-list"
           data-ouro-part="scroller"
@@ -3704,7 +3747,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           {Layer && !hydrating && <Layer scroller={scrollerRef} layer={layer} />}
           {/* The slide draws nothing until a press, so it can hydrate with the list: server HTML has nothing of it either. */}
           {Slide && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
-          <span ref={floorRef} aria-hidden="true" data-ouro-message-list-floor="" className="pointer-events-none absolute start-0 top-0 hidden size-px" />
+          <span
+            ref={floorRef}
+            aria-hidden="true"
+            data-ouro-message-list-floor=""
+            // Stryker disable next-line ObjectLiteral: the inline offset only keeps the attribute names steady; the class places the mark alike.
+            style={{ top: 0 }}
+            className="pointer-events-none absolute start-0 top-0 size-px [overflow-anchor:none]"
+          />
           <span ref={endMarkRef} aria-hidden="true" data-ouro-message-list-end-mark="" data-slot="message-list-end-mark" className="pointer-events-none absolute start-0 top-0 hidden size-px [overflow-anchor:none]" />
         </div>
         {/* There only while the scroller has focus: at rest nothing lies over the content, so a contrast check sees the text's own background. */}
@@ -3725,7 +3775,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         <div aria-live="polite">
           {loadingOlder && (
             <span className={cn(olderClass, mounted && olderFadeClass)}>
-              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]">
+              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
