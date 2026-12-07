@@ -99,7 +99,7 @@ const iconCountClass =
   "pointer-events-none absolute -top-1.5 -end-2 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-foreground px-1 text-[10px] leading-none text-background tabular-nums";
 
 /** A live dot on a segment's icon. @internal */
-const liveClass = "pointer-events-none absolute -top-0.5 -end-0.5 size-2 rounded-full bg-destructive";
+const liveClass = "pointer-events-none absolute -top-0.5 -end-0.5 size-ouro-2 rounded-full bg-destructive";
 
 /** A count pill inside the segment, after its label. @internal */
 const countClass =

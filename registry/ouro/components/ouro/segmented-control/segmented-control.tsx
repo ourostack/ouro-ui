@@ -37,6 +37,7 @@ export interface SegmentedControlItem {
   /**
    * A count drawn as a badge on the icon, for a segment that shows only its icon (an unchecked `glass` segment). It is
    * decoration: give screen readers the number through the item's own wording. Zero or `undefined` draws nothing.
+   * @claim "Zero or `undefined` draws nothing." registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl revealOnHover > reports a right-click, the context-menu key and ⇧F10 on a segment, and a double-click, and draws its icon count and live dot)
    */
   iconCount?: number | undefined;
   /** Marks the segment as having something happening now (a call in progress): a dot on the icon, drawn for decoration only. */

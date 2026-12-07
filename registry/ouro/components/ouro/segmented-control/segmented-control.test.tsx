@@ -907,14 +907,17 @@ describe("SegmentedControl revealOnHover", () => {
         glass
         defaultValue="a"
         items={[
-          { value: "a", label: "A", icon },
+          { value: "a", label: "A", icon, iconCount: 0 },
           { value: "b", label: "B", icon, iconCount: 7, live: true, onContextMenu: menu, onDoubleClick: twice },
+          { value: "c", label: "C", icon },
         ]}
       />,
     );
-    const [a, b] = screen.segments;
-    expect(a!.querySelector('[data-slot="segmented-control-icon-count"]')).toBeNull();
-    expect(a!.querySelector('[data-slot="segmented-control-live"]')).toBeNull();
+    const [a, b, c] = screen.segments;
+    for (const plain of [a, c]) {
+      expect(plain!.querySelector('[data-slot="segmented-control-icon-count"]')).toBeNull();
+      expect(plain!.querySelector('[data-slot="segmented-control-live"]')).toBeNull();
+    }
     expect(b!.querySelector('[data-slot="segmented-control-icon-count"]')?.textContent).toBe("7");
     expect(b!.querySelector('[data-slot="segmented-control-live"]')).not.toBeNull();
     const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 11, clientY: 12 });
