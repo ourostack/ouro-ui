@@ -378,6 +378,14 @@ describe("Composer", () => {
     expect(getComputedStyle(textarea).borderTopWidth).toBe("0px");
   });
 
+  it("keeps an app's --ouro-composer-lift under the focus ring", async () => {
+    const { frame, textarea } = await render(<Composer label="Message" onSend={() => {}} />);
+    frame.style.setProperty("--ouro-composer-lift", "0 4px 0 0 rgb(1, 2, 3)");
+    await userEvent.click(textarea);
+    expect(getComputedStyle(frame).boxShadow).toContain("rgb(1, 2, 3) 0px 4px 0px 0px");
+    expect(getComputedStyle(frame).boxShadow).toContain("inset");
+  });
+
   it("does not outline the frame while a button inside it has focus", async () => {
     const { frame, send } = await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     send.focus();
