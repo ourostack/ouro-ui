@@ -1808,7 +1808,9 @@ const NOT_DOWNLOADED = /Executable doesn't exist/;
 // Chromium for the sweep. On a first run Playwright has none yet, so it is downloaded once and the check goes on,
 // rather than stopping and costing the person (or agent) a turn to run the download themselves.
 async function launch(chromium: BrowserType, executablePath: string | undefined, install: (() => Promise<void>) | undefined): Promise<Browser> {
-  const options = { headless: true, ...(executablePath ? { executablePath } : {}) };
+  // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
+  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
+  const options = { headless: true, args: keepAwake, ...(executablePath ? { executablePath } : {}) };
   try {
     return await chromium.launch(options);
   } catch (problem) {
