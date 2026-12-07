@@ -59,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -138,9 +138,11 @@ function mountSurface(fault: Fault): HTMLElement {
     const recent = samples.filter((sample) => event.timeStamp - sample.t <= 100);
     const first = recent[0];
     const last = recent.at(-1);
-    const velocity = fault !== "settleFromRest" && first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+    // useDrag's speed: up to the lift itself, from where the finger is as it lifts (its last move).
+    const atLift = fault === "liftSpeed" && first ? (samples.at(-1)!.x - first.x) / (event.timeStamp - first.t) : 0;
+    const velocity = fault === "liftSpeed" ? atLift : fault !== "settleFromRest" && first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
     const go = () =>
-      (settling = spring({ from: offset, to: 0, velocity, response: 0.4, reduced: false, onUpdate: (value) => {
+      (settling = spring({ from: offset, to: 0, velocity, response: fault === "liftSpeed" ? STIFFEST_RESPONSE : 0.4, reduced: false, onUpdate: (value) => {
         offset = value;
         draw();
       } }));
@@ -217,6 +219,39 @@ describe("gestures prove they can fail", () => {
       expect(measures((reports = await measureGestures())).dropsVelocity, found(reports)).toBe(2);
     } finally {
       removeEventListener("pointerup", stall, true);
+    }
+  });
+
+  it("reads a flick's speed up to the lift, as useDrag does: a 60ms pause between the last move and the lift slows the finger a component saw, and the settle it owes", async () => {
+    // The runner pauses 60ms after the flick's last move, before the lift: in the check's own first read after it.
+    const getAnimations = document.getAnimations;
+    let down = 0;
+    let was = 0;
+    let armed = false;
+    const pressed = (event: PointerEvent) => void ((down = event.clientX), (was = 0));
+    const moved = (event: PointerEvent) => {
+      const now = Math.abs(event.clientX - down);
+      // A flick's third 8px move; the slow drag reaches 24px from 20.
+      armed = now === 24 && was === 16;
+      was = now;
+    };
+    addEventListener("pointerdown", pressed, true);
+    addEventListener("pointermove", moved, true);
+    document.getAnimations = () => {
+      if (armed) {
+        armed = false;
+        const until = performance.now() + 60;
+        while (performance.now() < until);
+      }
+      return getAnimations.call(document);
+    };
+    try {
+      mountSurface("liftSpeed");
+      expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
+    } finally {
+      document.getAnimations = getAnimations;
+      removeEventListener("pointerdown", pressed, true);
+      removeEventListener("pointermove", moved, true);
     }
   });
 
