@@ -295,7 +295,7 @@ export function ChecklistRow({
 /** Under a key, the parts inside change at once: their transitions read these durations, so zero makes them instant. A pointer brings the motion back. */
 function quietForKeys(element: HTMLElement, keys: boolean): void {
   element.toggleAttribute("data-ouro-keyboard", keys);
-  for (const name of ["--ouro-duration-fast", "--ouro-duration-draw", "--ouro-duration-press"]) {
+  for (const name of ["--ouro-duration-fast", "--ouro-duration-draw"]) {
     if (keys) element.style.setProperty(name, "0s");
     else element.style.removeProperty(name);
   }
