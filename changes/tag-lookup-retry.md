@@ -1,0 +1,1 @@
+- Fixed: the install test's tag lookup is tried again, with a logged warning each time, when GitHub answers it with a 422 or a 5xx.
