@@ -1112,10 +1112,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         ) : (
           // The title takes the lines it needs first; the time and the description wrap out of the event where no line is
           // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the gap
-          // it is drawn short or a free or unanswered event's border, so the lines reach 4px into its foot: a line the
-          // count promised still shows, at most its foot's leading clipped, rather than stepping out. A piece shorter than a line
+          // it is drawn short or a free or unanswered event's border. The box is exactly the lines the count promised, so
+          // a line it leaves out starts where the box ends and no line is ever cut through. A piece shorter than a line
           // takes the text up so its line is centred on the piece, not hanging from its top.
-          <span className="@container/text -mb-[4px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` }}>{content}</span>
+          <span className="@container/text flex h-[calc(var(--ouro-lines)*1rem)] min-w-0 flex-none flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ "--ouro-lines": lines, marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` } as CSSProperties}>{content}</span>
         )}
       </>
     );

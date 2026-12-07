@@ -1168,6 +1168,34 @@ describe("TimeGrid", () => {
     expect(drawnText(titled(long))).not.toContain("team");
   });
 
+  it("ends the box that holds an event's lines on its last line, so no line the box leaves out is cut through its edge", async () => {
+    await render(
+      {
+        view: "week",
+        events: [
+          { id: "two", title: "Design review", start: at(12, "09:00"), end: at(12, "09:45"), status: "unanswered" },
+          { id: "three", title: "Architecture retrospective", description: "147 people · required", start: at(12, "11:00"), end: at(12, "12:00") },
+          { id: "long", title: "Quarterly planning review with the whole leadership team", start: at(13, "09:00"), end: at(13, "10:00") },
+        ],
+      },
+      (grid) => <div style={{ width: "700px" }}>{grid}</div>,
+    );
+    await expect.poll(() => events().length).toBe(3);
+    for (const event of events()) {
+      const box = event.querySelector<HTMLElement>(":scope > span:not([data-ouro-touch-target])")!.getBoundingClientRect();
+      expect(box.height % 16).toBe(0);
+      const walker = document.createTreeWalker(event, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+          if (line.width === 0 || line.height === 0) continue;
+          expect(line.top < box.bottom && line.bottom > box.bottom).toBe(false);
+        }
+      }
+    }
+  });
+
   it("lets Ouro check's clipped-text and lone-word rules be where an event leaves a line out on purpose", async () => {
     // Four background events at once in a day's narrow lane are one stack.
     const crowd = ["One", "Two", "Three", "Four"].map((title, index) => ({ id: `crowd-${index}`, title, start: at(12, `09:${String(index * 10).padStart(2, "0")}`), end: at(12, "10:00") }));
