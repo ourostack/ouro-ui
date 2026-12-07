@@ -186,8 +186,9 @@ describe("Toaster", () => {
 
   it("reads no layout in the commit that brings a toast or changes its classes, only on the next frame", async () => {
     await render(<Toaster />);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const reads = watchLayoutReads();
-    await act(async () => {
+    flushSync(() => {
       toast("Sync", { duration: 0 });
     });
     reads.stop();
