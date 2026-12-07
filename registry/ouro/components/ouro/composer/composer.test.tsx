@@ -342,7 +342,8 @@ describe("Composer", () => {
   it("is a message box named by its label, one line tall with the placeholder on it, and a send button", async () => {
     const { root, frame, textarea, send } = await render(<Composer label="Message Mia" placeholder="Write a message" onSend={() => {}} />);
     expect(root.getAttribute("data-ouro")).toBe("composer");
-    expect([...root.children]).toEqual([frame]);
+    // The frame, and the ring layer that draws its edge while it expands or collapses, hidden at rest.
+    expect([...root.children].filter((child) => getComputedStyle(child).display !== "none")).toEqual([frame]);
     expect(root.hasAttribute("data-sending")).toBe(false);
     expect(root.hasAttribute("data-send-disabled")).toBe(false);
     await expect.element(page.getByRole("textbox", { name: "Message Mia" })).toBeVisible();
@@ -1473,7 +1474,8 @@ describe("Composer expanded motion", () => {
   const token = (name: string) => parseDuration(getComputedStyle(document.documentElement).getPropertyValue(name));
   const frameOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
   /** The top of the frame's clip, in pixels: how much of its height the clip still hides. */
-  const clipTop = (frame: HTMLElement) => Number(/inset\(([\d.]+)px/.exec(getComputedStyle(frame).clipPath)?.[1] ?? 0);
+  const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset")) || 0;
+  const ringOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-ouro-composer-ring]")!;
   const rects = (...elements: Element[]) => elements.map((element) => JSON.stringify(element.getBoundingClientRect().toJSON()));
   /** The share of a cubic-bezier(0.32, 0.72, 0, 1) change made between two moments, as fractions of its duration. */
   const curve = (t: number) => {
@@ -1559,6 +1561,82 @@ describe("Composer expanded motion", () => {
       }
     }
     expect(heights[0]!).toBeGreaterThan(heights[1]!);
+  });
+
+  it("keeps its border and focus ring whole along the clip's edge in every frame of the move, both ways", async () => {
+    const { root, textarea } = await render(<Composer label="Reply" defaultExpanded={false} description="Ctrl+Enter to send" toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const ring = ringOf(root);
+    await userEvent.click(textarea);
+    for (const open of [true, false]) {
+      const seen: Array<{ inset: number; topGap: number; bottomGap: number; sides: number; border: string; outline: string; corners: string; shape: string }> = [];
+      let sampling = true;
+      const loop = () => {
+        if (frame.hasAttribute("data-ouro-moving")) {
+          const box = frame.getBoundingClientRect();
+          const edge = ring.getBoundingClientRect();
+          const inset = clipTop(frame);
+          const style = getComputedStyle(ring);
+          seen.push({
+            inset,
+            topGap: edge.top - (box.top + inset),
+            bottomGap: edge.bottom - box.bottom,
+            sides: Math.abs(edge.left - box.left) + Math.abs(edge.right - box.right),
+            border: `${style.borderTopStyle} ${style.borderTopWidth} ${style.borderTopColor}`,
+            outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`,
+            corners: `${style.borderTopLeftRadius} ${style.getPropertyValue("corner-shape")}`,
+            shape: getComputedStyle(frame).clipPath,
+          });
+        }
+        if (sampling) requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+      const focused = getComputedStyle(frame);
+      const border = `${focused.borderTopStyle} ${focused.borderTopWidth} ${focused.borderTopColor}`;
+      const outline = `${focused.outlineStyle} ${focused.outlineWidth} ${focused.outlineColor} ${focused.outlineOffset}`;
+      const corners = `${focused.borderTopLeftRadius} ${focused.getPropertyValue("corner-shape")}`;
+      await userEvent.click(expandButton()!);
+      await expect.poll(() => seen.length).toBeGreaterThan(2);
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      sampling = false;
+      expect(document.activeElement).toBe(textarea);
+      // The clip moved, and in every frame of it the ring sat exactly on the clip's edge and the frame's foot, drawn as the focused frame is.
+      expect(new Set(seen.map((sample) => Math.round(sample.inset))).size).toBeGreaterThan(2);
+      for (const sample of seen) {
+        expect(Math.abs(sample.topGap)).toBeLessThan(0.75);
+        expect(Math.abs(sample.bottomGap)).toBeLessThan(0.75);
+        expect(sample.sides).toBeLessThan(0.75);
+        expect(sample.border).toBe(border);
+        expect(sample.outline).toBe(outline);
+        expect(sample.corners).toBe(corners);
+        expect(sample.shape).toMatch(/^polygon\(/);
+      }
+      expect(open ? seen[0]!.inset : seen.at(-1)!.inset).toBeGreaterThan(20);
+      expect(getComputedStyle(ring).display).toBe("none");
+    }
+  });
+
+  it("draws the clip's top corners in the frame's own corner shape, so the ring meets the box", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const radius = parseFloat(getComputedStyle(frame).borderTopLeftRadius);
+    expect(radius).toBeGreaterThan(4);
+    for (const [shape, middle] of [["round", 1 - Math.SQRT1_2], ["squircle", 1 - 2 ** -0.25], ["bevel", 0.5], ["square", 0], ["notch", 1]] as const) {
+      frame.style.setProperty("corner-shape", shape);
+      await act(async () => expandButton()!.click());
+      // The point halfway round the top-left corner, as the clip's seventh of its thirteen corner points.
+      const points = getComputedStyle(frame).clipPath.slice(8, -1).split(/,\s*(?![^(]*\))/);
+      const [x] = points[2 + 6]!.trim().split(/\s+(?![^(]*\))/);
+      const supported = CSS.supports("corner-shape", shape);
+      expect(parseFloat(x!)).toBeCloseTo(radius * (supported ? middle : 1 - Math.SQRT1_2), 1);
+      // The top-right corner mirrors it: its first point, at the top edge, is as far in from the right as the left's last.
+      const [lastLeft] = points[2 + 12]!.trim().split(/\s+(?![^(]*\))/);
+      const [firstRight] = points[2 + 13]!.trim().split(/\s+(?![^(]*\))/);
+      expect(firstRight).toBe(lastLeft === "0px" ? "100%" : `calc(100% - ${lastLeft})`);
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      await act(async () => expandButton()!.click());
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+    }
   });
 
   it("tells the surroundings the heights it moves between, and when it has stopped", async () => {
@@ -1824,11 +1902,14 @@ describe("Composer expanded motion", () => {
     await act(async () => expandButton()!.click());
     expect(frame.style.minHeight).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-radius")).not.toBe("");
+    expect(frame.style.clipPath).not.toBe("");
+    expect(ringOf(root).hasAttribute("style")).toBe(true);
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-radius")).toBe("");
+    expect(frame.style.clipPath).toBe("");
+    expect(ringOf(root).hasAttribute("style")).toBe(false);
+    expect(getComputedStyle(ringOf(root)).display).toBe("none");
     await act(async () => expandButton()!.click());
     expect(frame.style.minHeight).toBe("");
     await moves[1]!.playing;
@@ -1858,11 +1939,13 @@ describe("Composer expanded motion", () => {
           expect(getComputedStyle(frameOf(root)).clipPath).toBe("none");
           await Promise.all([
             expectNoMotion(frameOf(root), { stem: "composer", state: "data-expanded", reduced }),
+            expectNoMotion(ringOf(root), { stem: "composer", state: "data-expanded", reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: fast }, reduced }),
           ]);
         } else {
           await Promise.all([
             expectMotion(frameOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
+            expectMotion(ringOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow }, reduced }),
           ]);
         }
