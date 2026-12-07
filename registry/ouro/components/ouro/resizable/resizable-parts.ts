@@ -30,6 +30,10 @@ function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOpti
   const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
   return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
 }
+/** The fade under reduced motion: opacity only, on the fast duration and the ease-out tokens. */
+function reducedFade(element: HTMLElement): KeyframeAnimationOptions {
+  return { ...timingOf(element, { duration: "var(--ouro-duration-fast)", ease: "var(--ouro-ease-out)" }), fill: "none" };
+}
 // Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -118,8 +122,16 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const element = panel.current!;
     const row = element.parentElement!;
     const at = boxRef.current;
-    if (!at || reduced()) return;
     const timing = { duration, ease };
+    if (reduced()) {
+      // Under reduced motion a panel that shows fades in, with no travel.
+      if (!hidden && wasHidden.current) {
+        const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], reducedFade(element));
+        return () => fade.cancel();
+      }
+      return;
+    }
+    if (!at) return;
     if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The slide has ended, so a return before the next frame must start from where the others are now.
         lefts.current = leftsOf(row);
