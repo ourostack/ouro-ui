@@ -1,0 +1,67 @@
+name: Forced colours hang probe
+# Probe for ourostack/ouro-ui#5576: runs one browser shard of the full suite, as CI does (coverage on, traces with DOM
+# snapshots), several times, and records whether the page hung. Every job and step ends green; the verdict is in the step
+# summary and the artifact. Remove it once the cause is fixed.
+on:
+  push:
+    branches: ["probe/forced-colors-hang"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    name: probe shard ${{ matrix.shard }}/18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        continue-on-error: true
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: Run the shard three times
+        continue-on-error: true
+        timeout-minutes: 50
+        env:
+          OURO_TRACE_SNAPSHOTS: "1"
+          SHARD: ${{ matrix.shard }}/18
+        run: |
+          mkdir -p probe-out
+          for n in 1 2 3; do
+            timeout -k 10 840 pnpm exec vitest run --coverage --shard="$SHARD" > "probe-out/run-$n.log" 2>&1
+            code=$?
+            hung=$(grep -c "did not answer in 2 s" "probe-out/run-$n.log" || true)
+            echo "shard $SHARD run $n: exit $code, hung page lines $hung" | tee -a probe-out/verdict.txt >> "$GITHUB_STEP_SUMMARY"
+            if [ "$hung" != 0 ]; then
+              mkdir -p "probe-out/hang-$n"
+              cp -r .vitest/traces "probe-out/hang-$n/" 2>/dev/null || true
+            fi
+          done
+          exit 0
+      - name: Keep the evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-shard-${{ matrix.shard }}
+          path: probe-out/
+          if-no-files-found: ignore
+          retention-days: 7
