@@ -1453,7 +1453,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           if (listRef.current!.contains(el)) continue;
           const box = el.getBoundingClientRect();
           if (box.width === 0 || box.height === 0) continue;
-          held.spots.push({ id: el.dataset.dropId!, title: el.dataset.dropLabel ?? el.textContent ?? "", el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
+          held.spots.push({ id: el.dataset.dropId!, title: el.dataset.dropLabel ?? el.textContent, el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
         }
       }
       if (held.spots.length === 0) return false;
@@ -1464,7 +1464,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         const ghost = held.own.cloneNode(true) as HTMLElement;
         for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>("[id]")]) el.removeAttribute("id");
         ghost.setAttribute("aria-hidden", "true");
-        ghost.setAttribute("inert", "");
+        ghost.inert = true;
         ghost.style.cssText = `position:fixed;margin:0;pointer-events:none;z-index:2147483000;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;`;
         document.body.append(ghost);
         held.ghost = ghost;
