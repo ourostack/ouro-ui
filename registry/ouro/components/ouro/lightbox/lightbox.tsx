@@ -27,7 +27,6 @@ import {
   figureClass,
   fitClass,
   fitCounterClass,
-  fitFigureClass,
   fitFrom,
   fitHeaderClass,
   fitImageClass,
@@ -605,7 +604,10 @@ function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, p
       ref={figure}
       data-ouro-lightbox-figure=""
       data-zoomed={zoomed ? "" : undefined}
-      className={cn(figureClass, fit && fitFigureClass)}
+      className={figureClass}
+      // With fit, the content starts a whole number of pixels down (--ouro-lightbox-lead, measured with the fitted size)
+      // rather than centring on a leftover that may be half a pixel. Inline, so it adds nothing to every page's stylesheet.
+      style={fit ? { alignContent: "start", paddingTop: "var(--ouro-lightbox-lead, 0px)" } : undefined}
       {...taps}
     >
       <img ref={picture} src={image.src} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, fit && shown && "[anchor-name:--ouro-lightbox-picture]", zoomed && "invisible")} style={fill} />
