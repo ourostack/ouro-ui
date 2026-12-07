@@ -1,4 +1,4 @@
-export { countClass, iconCountClass, liveClass, glassGroupClass, groupClass, iconClass, labelClass, ownLook, revealClass, rootClass, segmentClass, thumbClass };
+export { countClass, glassGroupClass, groupClass, iconClass, labelClass, ownLook, revealClass, rootClass, segmentClass, thumbClass };
 
 // Class strings for SegmentedControl, apart from the component so its file exports only
 // components (React Fast Refresh). Class strings are literal so the app's Tailwind finds
@@ -92,14 +92,7 @@ const segmentClass =
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /** A segment's icon, before its label. @internal */
-const iconClass = "relative me-1.5 flex [&:only-child]:me-0 [&_svg]:size-[1.25em]";
-
-/** A count badge on a segment's icon. @internal */
-const iconCountClass =
-  "pointer-events-none absolute -top-1.5 -end-2 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-foreground px-1 text-[10px] leading-none text-background tabular-nums";
-
-/** A live dot on a segment's icon. @internal */
-const liveClass = "pointer-events-none absolute -top-0.5 -end-0.5 size-ouro-2 rounded-full bg-destructive";
+const iconClass = "me-1.5 flex [&:only-child]:me-0 [&_svg]:size-[1.25em]";
 
 /** A count pill inside the segment, after its label. @internal */
 const countClass =

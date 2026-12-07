@@ -896,7 +896,7 @@ describe("SegmentedControl revealOnHover", () => {
     for (const root of screen.host.querySelectorAll('[data-ouro="segmented-control"]')) expect(getComputedStyle(root).opacity).toBe("1");
   });
 
-  it("reports a right-click, the context-menu key and ⇧F10 on a segment, and a double-click, and draws its icon count and live dot", async () => {
+  it("reports a right-click, the context-menu key and ⇧F10 on a segment, and a double-click", async () => {
     const menu = vi.fn();
     const twice = vi.fn();
     const icon = <svg width="16" height="16" />;
@@ -907,19 +907,13 @@ describe("SegmentedControl revealOnHover", () => {
         glass
         defaultValue="a"
         items={[
-          { value: "a", label: "A", icon, iconCount: 0 },
-          { value: "b", label: "B", icon, iconCount: 7, live: true, onContextMenu: menu, onDoubleClick: twice },
+          { value: "a", label: "A", icon },
+          { value: "b", label: "B", icon, onContextMenu: menu, onDoubleClick: twice },
           { value: "c", label: "C", icon },
         ]}
       />,
     );
-    const [a, b, c] = screen.segments;
-    for (const plain of [a, c]) {
-      expect(plain!.querySelector('[data-slot="segmented-control-icon-count"]')).toBeNull();
-      expect(plain!.querySelector('[data-slot="segmented-control-live"]')).toBeNull();
-    }
-    expect(b!.querySelector('[data-slot="segmented-control-icon-count"]')?.textContent).toBe("7");
-    expect(b!.querySelector('[data-slot="segmented-control-live"]')).not.toBeNull();
+    const [a, b] = screen.segments;
     const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 11, clientY: 12 });
     await act(async () => void b!.dispatchEvent(right));
     expect(right.defaultPrevented).toBe(true);

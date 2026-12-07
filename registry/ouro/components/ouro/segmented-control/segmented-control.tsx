@@ -11,8 +11,6 @@ import { devThrow, devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
   countClass,
-  iconCountClass,
-  liveClass,
   glassGroupClass,
   groupClass,
   iconClass,
@@ -34,14 +32,6 @@ export interface SegmentedControlItem {
   icon?: ReactNode | undefined;
   /** A count shown in a small pill after the label (unread messages, matches). Large counts are compact in the reader's locale; screen readers hear the full count. */
   count?: number | undefined;
-  /**
-   * A count drawn as a badge on the icon, for a segment that shows only its icon (an unchecked `glass` segment). It is
-   * decoration: give screen readers the number through the item's own wording. Zero or `undefined` draws nothing.
-   * @claim "Zero or `undefined` draws nothing." registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl revealOnHover > reports a right-click, the context-menu key and ⇧F10 on a segment, and a double-click, and draws its icon count and live dot)
-   */
-  iconCount?: number | undefined;
-  /** Marks the segment as having something happening now (a call in progress): a dot on the icon, drawn for decoration only. */
-  live?: boolean | undefined;
   /**
    * Called when the person right-clicks the segment, presses the context-menu key or ⇧F10 on it. `at` is the pointer's
    * position, or the segment itself for a key. The browser's own menu is replaced only when this is set.
@@ -184,12 +174,6 @@ function Segment(props: {
       {item.icon !== undefined && (
         <span aria-hidden="true" data-slot="segmented-control-icon" className={cn(iconClass, glass && !selected && "me-0")}>
           {item.icon}
-          {item.iconCount ? (
-            <span data-slot="segmented-control-icon-count" className={iconCountClass}>
-              {item.iconCount}
-            </span>
-          ) : null}
-          {item.live ? <span data-slot="segmented-control-live" className={liveClass} /> : null}
         </span>
       )}
       {/* sr-only alone: beside relative, which sets position too, the hidden label could stay in the row and push the icon aside. */}
