@@ -735,9 +735,14 @@ describe("MessageList", () => {
   it("ignores a scroll of a nested scroller, which a capture listener hears", async () => {
     const { scroller } = await render(<Chat items={history(20, 10)} />);
     await wheel(scroller, -400);
+    await settle(scroller);
     const top = scroller.scrollTop;
-    const inner = scroller.querySelector("[data-ouro-message-list-content]")!;
+    const inner = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    // The window reads the content's style on every scroll of its own (keeping it whole pixels tall): a nested scroll asks for none.
+    const styles = vi.spyOn(window, "getComputedStyle");
     inner.dispatchEvent(new Event("scroll"));
+    expect(styles.mock.calls.filter(([element]) => element === inner)).toEqual([]);
+    styles.mockRestore();
     await settle(scroller);
     expect(scroller.scrollTop).toBe(top);
   });
