@@ -25,7 +25,7 @@ function resolved(element: HTMLElement, value: string | undefined): string | und
 }
 
 /** The animation options for one slide: the panel's own timing where it gave one that reads, else the group's own. */
-function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions {
+function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions & { duration: number } {
   const time = resolved(element, own.duration)?.match(/^([\d.]+)(ms|s)$/);
   const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
   return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
@@ -121,7 +121,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   });
   if (seen !== hidden) {
     setSeen(hidden);
-    setLeaving(hidden && box !== null && !reduced() && !!panel.current?.getClientRects().length);
+    setLeaving(hidden && box !== null && !!panel.current!.getClientRects().length);
   }
 
   // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
@@ -133,7 +133,20 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const at = boxRef.current;
     const timing = { duration, ease };
     if (reduced()) {
-      // Under reduced motion a panel that shows fades in, with no travel.
+      // Under reduced motion a panel fades, with no travel; the others reflow once, after a hidden one has faded out.
+      if (leaving) {
+        const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { ...reducedFade(element), fill: "forwards" });
+        // A fade cancelled before it ends rejects its finished promise, so only a fade that ran to its end lays the others out.
+        void fade.finished.then(
+          () => {
+            setLeaving(false);
+            // Stryker disable next-line OptionalChaining: the group always passes onLeft; the guard serves a caller that has none.
+            left.current?.();
+          },
+          () => undefined,
+        );
+        return () => fade.cancel();
+      }
       if (!hidden && wasHidden.current) {
         const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], reducedFade(element));
         return () => fade.cancel();
