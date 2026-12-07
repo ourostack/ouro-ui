@@ -508,10 +508,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     const frame = frameRef.current!;
     const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
     let seen: { height: number; width: number } | null = null;
-    // Stryker disable next-line BooleanLiteral: the first report starts nothing whatever it says, and every easing sets it.
-    let growing = false;
     const settle = () => {
-      growing = false;
       frame.removeAttribute("data-growing");
       frame.style.height = "";
       frame.style.overflow = "";
@@ -535,7 +532,8 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       const before = seen;
       seen = { height: size.blockSize, width: size.inlineSize };
       const current = frame.getBoundingClientRect().height;
-      const running = growing;
+      // An easing still running marks the frame.
+      const running = frame.hasAttribute("data-growing");
       // A line that comes while one eases takes the frame on from where that easing has it.
       // Stryker disable next-line ConditionalExpression: with nothing easing, settling clears styles nothing set, the same as not settling.
       if (running) settle();
@@ -556,7 +554,6 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
         return;
       }
       // The frame shows its foot, where the caret and the send button are, while the words above wait for its top edge.
-      growing = true;
       frame.style.overflow = "hidden";
       frame.style.justifyContent = "flex-end";
       frame.style.height = `${from}px`;
