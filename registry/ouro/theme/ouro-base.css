@@ -451,11 +451,11 @@
   }
 }
 
-/* An avatar's presence notch: a squircle round the dot (four Bézier quarters, close to the curve squircleCorners() draws, so the gap's corners follow the dot's), cut out of the surface so the picture behind the avatar shows through the gap. It exists only while a dot is drawn (data-ouro-bite). Where corner-shape is missing the squircleCorners() plugin's clip path carries it as one more subpath (--snotch), and where corner-shape draws the corners it is the whole clip path. The shape() is read back through --ouro-notch-clip rather than written straight into clip-path: Chromium 149 to 157 drops every later rule in the stylesheet when a shape() segment is a bare var(), because that engine eagerly parses an ordinary property's value but a custom property's value only lazily (ourostack/ouro-ui#3491). */
+/* An avatar's presence notch: a squircle round the dot (four Bézier quarters, close to the curve squircleCorners() draws, so the gap's corners follow the dot's), cut out of the surface so the picture behind the avatar shows through the gap. It exists only while a dot is drawn (data-ouro-bite). Where corner-shape is missing the squircleCorners() plugin's clip path carries it as one more subpath (--sq-notch), and where corner-shape draws the corners it is the whole clip path. The shape() is read back through --ouro-notch-clip rather than written straight into clip-path: Chromium 149 to 157 drops every later rule in the stylesheet when a shape() segment is a bare var(), because that engine eagerly parses an ordinary property's value but a custom property's value only lazily (ourostack/ouro-ui#3491). */
 @layer base {
   [data-ouro-bite] {
     --ouro-bite-x: calc(100% - var(--ouro-bite-c));
-    --snotch: move to calc(var(--ouro-bite-x) + var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)), curve by calc(-1*var(--ouro-bite-r)) calc(-1*var(--ouro-bite-r)) with 0 calc(-.9*var(--ouro-bite-r)) / calc(-.1*var(--ouro-bite-r)) calc(-1*var(--ouro-bite-r)), smooth by calc(-1*var(--ouro-bite-r)) var(--ouro-bite-r) with calc(-1*var(--ouro-bite-r)) calc(.1*var(--ouro-bite-r)), smooth by var(--ouro-bite-r) var(--ouro-bite-r) with calc(.1*var(--ouro-bite-r)) var(--ouro-bite-r), smooth by var(--ouro-bite-r) calc(-1*var(--ouro-bite-r)) with var(--ouro-bite-r) calc(-.1*var(--ouro-bite-r)), close;
+    --sq-notch: move to calc(var(--ouro-bite-x) + var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)), curve by calc(-1*var(--ouro-bite-r)) calc(-1*var(--ouro-bite-r)) with 0 calc(-.9*var(--ouro-bite-r)) / calc(-.1*var(--ouro-bite-r)) calc(-1*var(--ouro-bite-r)), smooth by calc(-1*var(--ouro-bite-r)) var(--ouro-bite-r) with calc(-1*var(--ouro-bite-r)) calc(.1*var(--ouro-bite-r)), smooth by var(--ouro-bite-r) var(--ouro-bite-r) with calc(.1*var(--ouro-bite-r)) var(--ouro-bite-r), smooth by var(--ouro-bite-r) calc(-1*var(--ouro-bite-r)) with var(--ouro-bite-r) calc(-.1*var(--ouro-bite-r)), close;
   }
   [dir="rtl"] [data-ouro-bite] {
     --ouro-bite-x: calc(0% + var(--ouro-bite-c));
@@ -463,7 +463,7 @@
 }
 @supports (corner-shape: squircle) and (clip-path: shape(from 0 0, close)) {
   [data-ouro-bite] {
-    --ouro-notch-clip: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close, var(--snotch));
+    --ouro-notch-clip: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close, var(--sq-notch));
     clip-path: var(--ouro-notch-clip);
   }
 }
@@ -538,15 +538,18 @@
       --ouro-state-duration: 0s;
     }
   }
-  /* --sn is one device pixel, the step the squircle stroke's far edges snap to; 1px where unset. */
+  /* --sf is the box's far edge rounded to one device pixel, which the squircle stroke's far edges use. */
+  :root {
+    --sf: round(100%, 1px);
+  }
   @media (min-resolution: 2dppx) {
     :root {
-      --sn: 0.5px;
+      --sf: round(100%, 0.5px);
     }
   }
   @media (min-resolution: 3dppx) {
     :root {
-      --sn: calc(1px / 3);
+      --sf: round(100%, calc(1px / 3));
     }
   }
 }

@@ -169,7 +169,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       }
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const [name, syntax, initial] of PROPERTIES) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
-      root.prepend({ name: "property", params: "--snotch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
+      root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
       root.prepend({ name: "layer", params: "squircle-corners" });
     },
   };
@@ -507,8 +507,8 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   const zero = (v: string) => v === "0px";
   const at = (offset: string, far: boolean) => {
     const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [offset] : [])];
-    // The stroke's far edges land on whole device pixels (--sn is one device pixel), where the engine puts the host's own border, so a fractional box has no seam.
-    if (far) return `calc(${snap ? "round(100%, var(--sn, 1px))" : "100%"} - ${terms.join(" - ") || "0px"})`;
+    // The stroke's far edges land on whole device pixels (--sf is the box edge rounded to one device pixel), where the engine puts the host's own border, so a fractional box has no seam.
+    if (far) return `calc(${snap ? "var(--sf, 100%)" : "100%"} - ${terms.join(" - ") || "0px"})`;
     return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
@@ -567,14 +567,14 @@ function strokePath(): string {
 
 // The host's clip, nonzero: everything outside its box (a shadow, an outline, overflow), the squircle inside it, and the focus
 // ring's band, wound so a ring over the fill or outside the box adds rather than cancels. With no ring the band's two edges
-// meet and cancel. --snotch is one more subpath an element may set (an avatar's presence dot); unset, it is an empty one. The
+// meet and cancel. --sq-notch is one more subpath an element may set (an avatar's presence dot); unset, it is an empty one. The
 // caller reads this shape() back through --sq-clip: Chromium 149 to 157 drops every later rule when a shape() segment is a bare
-// var(), and --snotch's fallback here is exactly that (ourostack/ouro-ui#3491).
+// var(), and --sq-notch's fallback here is exactly that (ourostack/ouro-ui#3491).
 function clipPath(): string {
   return [
     `shape(nonzero ${BIG}`, "move to 0 0, vline to 100%, hline to 100%, vline to 0, close",
     squircle(uniform("0px")), squircle(uniform(RING_OUTER)), squircle(uniform("var(--sq-oo)"), "0px", "move to", true),
-    "var(--snotch, move to 0 0, close))",
+    "var(--sq-notch, move to 0 0, close))",
   ].join(", ");
 }
 
@@ -609,7 +609,7 @@ const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * mi
 function replacedHost(): object[] {
   return [
     { prop: "outline-color", value: "var(--sq-oc, currentColor)", important: true },
-    { prop: "--sq-clip", value: `shape(nonzero ${BIG}, move to 0 0, vline to 100%, hline to 100%, vline to 0, close, ${squircle(uniform("0px"))}, var(--snotch, move to 0 0, close))` },
+    { prop: "--sq-clip", value: `shape(nonzero ${BIG}, move to 0 0, vline to 100%, hline to 100%, vline to 0, close, ${squircle(uniform("0px"))}, var(--sq-notch, move to 0 0, close))` },
   ];
 }
 
