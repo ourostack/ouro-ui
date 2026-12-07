@@ -381,7 +381,7 @@ describe("ConversationList", () => {
       </svg>
     );
     const { host, rows } = await render(
-      <ConversationList label="Conversations" items={[{ ...items[1]!, icon: pin, mark: "New", menu: [{ label: "Pin", onClick: () => {} }] }]} onSelect={() => {}} />,
+      <ConversationList label="Conversations" items={[{ ...items[1]!, status: pin, mark: "New", menu: [{ label: "Pin", onClick: () => {} }] }]} onSelect={() => {}} />,
     );
     const row = rows[0]!;
     // The more button is the row's sibling in its item, so both are measured from the item.
@@ -393,7 +393,7 @@ describe("ConversationList", () => {
       };
       return {
         avatar: size('[data-ouro="avatar"]'),
-        icon: size("[data-ouro-conversation-icon] svg"),
+        icon: size("[data-ouro-conversation-status] svg"),
         more: size('[data-ouro-part="more"]'),
         mark: size("[data-ouro-conversation-mark]")[1],
         row: row.getBoundingClientRect().height,
@@ -650,20 +650,22 @@ describe("ConversationList", () => {
     await expect.element(page.getByRole("button", { name: /^Release notes Harbor Point team 5:54 PM/ })).toBeVisible();
   });
 
-  it("shows an icon before the title in the muted color", async () => {
+  it("shows a status mark beside the time in the muted color, so every title starts at the same left edge", async () => {
     const pin = (
       <svg role="img" aria-label="Pinned" viewBox="0 0 16 16">
         <circle cx="8" cy="8" r="4" fill="currentColor" />
       </svg>
     );
-    const { rows } = await render(<ConversationList label="Conversations" items={[{ ...items[1]!, icon: pin }, items[2]!]} onSelect={() => {}} />);
-    const icon = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-icon]")!;
+    const { rows } = await render(<ConversationList label="Conversations" items={[{ ...items[1]!, status: pin }, { ...items[1]!, id: "plain" }]} onSelect={() => {}} />);
+    const status = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-status]")!;
     const title = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-title]")!;
-    expect(icon.nextElementSibling).toBe(title);
-    expect(icon.querySelector("svg")!.getBoundingClientRect().width).toBe(16);
-    expect(getComputedStyle(icon).color).not.toBe(getComputedStyle(title).color);
-    await expect.element(page.getByRole("button", { name: /^Pinned Ana Lind/ })).toBeVisible();
-    expect(rows[1]!.querySelector("[data-ouro-conversation-icon]")).toBeNull();
+    const time = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
+    expect(status.nextElementSibling).toBe(time);
+    expect(status.querySelector("svg")!.getBoundingClientRect().width).toBe(16);
+    expect(getComputedStyle(status).color).not.toBe(getComputedStyle(title).color);
+    expect(rows[0]!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().left).toBe(rows[1]!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().left);
+    await expect.element(page.getByRole("button", { name: /^Ana Lind.*Pinned/ })).toBeVisible();
+    expect(rows[1]!.querySelector("[data-ouro-conversation-status]")).toBeNull();
   });
 
   it("puts a mark at the end of the last line, under the time, in place of the unread dot", async () => {
@@ -710,9 +712,9 @@ describe("ConversationList", () => {
     expect(mark.previousElementSibling).toBe(rows[0]!.querySelector("[data-ouro-conversation-time]"));
   });
 
-  it("leaves out a mark or an icon that is false, and keeps the unread dot", async () => {
-    const { rows } = await render(<ConversationList label="Conversations" items={[{ id: "a", title: "Trail crew", preview: "Meet at eight.", unread: true, mark: false, icon: false }]} onSelect={() => {}} />);
-    expect(rows[0]!.querySelector("[data-ouro-conversation-mark], [data-ouro-conversation-icon]")).toBeNull();
+  it("leaves out a mark or a status that is false, and keeps the unread dot", async () => {
+    const { rows } = await render(<ConversationList label="Conversations" items={[{ id: "a", title: "Trail crew", preview: "Meet at eight.", unread: true, mark: false, status: false }]} onSelect={() => {}} />);
+    expect(rows[0]!.querySelector("[data-ouro-conversation-mark], [data-ouro-conversation-status]")).toBeNull();
     expect(rows[0]!.querySelector("[data-ouro-conversation-unread] [aria-hidden='true']")).not.toBeNull();
   });
 

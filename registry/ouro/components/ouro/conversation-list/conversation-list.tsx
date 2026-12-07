@@ -100,8 +100,12 @@ export interface ConversationListItemFields {
   time?: ReactNode;
   /** There are messages the person has not read: the title is bold and a dot shows. */
   unread?: boolean | undefined;
-  /** A small icon before the title, in the muted color, such as a pin or a muted bell. Give it a name (`role="img"` and `aria-label`) when it means something. */
-  icon?: ReactNode;
+  /**
+   * A small status mark beside the time, in the muted color, such as a pin or a muted bell. It sits in the row's trailing
+   * column, never before the title, so every row's title starts at the same left edge. Give it a name (`role="img"` and
+   * `aria-label`) when it means something.
+   */
+  status?: ReactNode;
   /** Small marks after the title, such as a `<Badge>`. */
   badges?: ReactNode;
   /**
@@ -513,8 +517,14 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       {item.time}
     </span>
   );
+  const status = shown(item.status) && (
+    <span data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", quiet)}>
+      {item.status}
+    </span>
+  );
   const end = (
     <>
+      {timeOnLastLine && status}
       {timeOnLastLine && time}
       {hasMark && (
         // As tall as the line, so a badge that is a little taller leaves the row the height of the others.
@@ -555,11 +565,6 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              {shown(item.icon) && (
-                <span data-ouro-conversation-icon="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", quiet)}>
-                  {item.icon}
-                </span>
-              )}
               <span data-ouro-conversation-title="" className={cn("min-w-0 truncate text-base pointer-fine:text-sm", item.unread ? "font-semibold" : "font-normal")}>
                 {item.name === undefined ? (
                   item.title
@@ -589,7 +594,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
               )}
               {item.badges}
             </span>
-            {((hasTime && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
+            {(((hasTime || !!status) && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
               // The time and what ends the title fade as one under the more button, which takes their place on a fine pointer
               // and sits beside them on a coarse one. The slot is reserved either way, so the row never changes size.
               <span
@@ -598,6 +603,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                   hasMenu(item) && "pointer-fine:min-w-ouro-7 pointer-fine:justify-end pointer-coarse:me-ouro-9 [&>:not([data-ouro-conversation-time])]:order-first",
                 )}
               >
+                {!timeOnLastLine && status}
                 {!timeOnLastLine && time}
                 {endsTitle && end}
               </span>
