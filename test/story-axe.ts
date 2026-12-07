@@ -53,8 +53,10 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
   const violations: StoryViolation[] = [];
   const found: string[] = [];
   const phases: string[] = [];
+  let lastT = performance.now();
   const record = (phase: string, findings: GateFinding[]) => {
-    phases.push(phase);
+    phases.push(`${phase} ${Math.round(performance.now() - lastT)}ms`);
+    lastT = performance.now();
     if (findings.length === 0) return;
     found.push(`${phase}:\n${describeFindings(findings)}`);
     for (const finding of findings) violations.push({ phase, rule: finding.undecided ? `undecided ${finding.rule}` : finding.rule, target: finding.target });
@@ -82,6 +84,7 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
     }, waitOptions);
     await settle();
   }
+  if (id.includes("MosaicWithMore")) throw new Error(`PROBE5550 phases=${JSON.stringify(phases)} shots=${JSON.stringify((globalThis as any).__shots)}`);
   return { violations, text: found.join("\n\n"), phases };
 }
 

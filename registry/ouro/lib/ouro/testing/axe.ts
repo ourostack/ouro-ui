@@ -767,7 +767,10 @@ async function screenshot(element: Element): Promise<CanvasRenderingContext2D> {
   const image = new Image();
   // `caret: "initial"`: hiding the caret, Playwright leaves an empty style attribute on the focused
   // field. The measuring rules hide the caret themselves.
+  const t0 = performance.now();
   const data = await page.screenshot({ save: false, element, animations: "disabled", caret: "initial", timeout });
+  const st = ((globalThis as any).__shots ??= []) as string[];
+  st.push(`${Math.round(performance.now() - t0)}ms ${element.tagName}.${String(element.className).slice(0, 30)} ${Math.round(element.getBoundingClientRect().width)}x${Math.round(element.getBoundingClientRect().height)}`);
   image.src = `data:image/png;base64,${data}`;
   await image.decode();
   const canvas = document.createElement("canvas");
