@@ -7,6 +7,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { TextArea, type TextAreaProps } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { canFieldSize, supportsFieldSizing } from "@/registry/ouro/components/ouro/text-field/text-area-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 
@@ -663,7 +664,8 @@ describe("TextArea variant and size", () => {
     expect(box.paddingTop).toBe("0px");
     expect(box.backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(textarea.getBoundingClientRect().height).toBe(parseFloat(box.lineHeight));
-    textarea.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(textarea);
     await expect.poll(() => getComputedStyle(textarea).outlineStyle).toBe("solid");
     expect(warn).not.toHaveBeenCalled();
   });

@@ -277,6 +277,7 @@ describe("Resizable handle (window splitter)", () => {
     const screen = await render(<Editor orientation={orientation} />);
     const handle = screen.handles[0]!;
     const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    await userEvent.keyboard("{ArrowDown}");
     handle.focus({ focusVisible: true } as FocusOptions);
     for (const size of ["6px", "12px"]) {
       screen.host.style.setProperty("--ouro-size-1_5", size);
@@ -860,11 +861,45 @@ describe("Resizable handle (window splitter)", () => {
     const screen = await render(<Editor />);
     const handle = screen.handles[0]!;
     const rect = handle.getBoundingClientRect();
-    expect(rect.width).toBe(1);
+    const style = getComputedStyle(handle);
+    // The line is the content box: 1px wide, and the group gives the handle no more room than that.
+    const left = rect.left + parseFloat(style.paddingLeft);
+    const right = rect.right - parseFloat(style.paddingRight);
+    expect(right - left).toBe(1);
+    expect(screen.panels[1]!.getBoundingClientRect().left - screen.panels[0]!.getBoundingClientRect().right).toBe(1);
     const cy = rect.top + rect.height / 2;
-    expect(handle.contains(document.elementFromPoint(rect.left - 3, cy))).toBe(true);
-    expect(handle.contains(document.elementFromPoint(rect.right + 3, cy))).toBe(true);
+    expect(handle.contains(document.elementFromPoint(left - 3, cy))).toBe(true);
+    expect(handle.contains(document.elementFromPoint(right + 3, cy))).toBe(true);
   });
+
+  it.each(["horizontal", "vertical"] as const)(
+    "draws the focused %s handle's ring inside the group, so a container that clips the group leaves it whole",
+    async (orientation) => {
+      const screen = await render(<Editor orientation={orientation} />);
+      screen.host.style.overflow = "hidden";
+      const handle = screen.handles[0]!;
+      await userEvent.keyboard("{ArrowDown}");
+      handle.focus({ focusVisible: true } as FocusOptions);
+      expect(handle.matches(":focus-visible")).toBe(true);
+      const style = getComputedStyle(handle);
+      const width = parseFloat(style.outlineWidth);
+      expect(style.outlineStyle).toBe("solid");
+      expect(width).toBeGreaterThan(0);
+      // The outline's outer edge: the border box grown by outline-offset plus outline-width.
+      const reach = parseFloat(style.outlineOffset) + width;
+      const rect = handle.getBoundingClientRect();
+      const ring = { left: rect.left - reach, top: rect.top - reach, right: rect.right + reach, bottom: rect.bottom + reach };
+      for (const box of [screen.group.getBoundingClientRect(), screen.host.getBoundingClientRect()]) {
+        expect(ring.left).toBeGreaterThanOrEqual(box.left);
+        expect(ring.top).toBeGreaterThanOrEqual(box.top);
+        expect(ring.right).toBeLessThanOrEqual(box.right);
+        expect(ring.bottom).toBeLessThanOrEqual(box.bottom);
+      }
+      // The ring still stands clear of the 1px line on both sides of it.
+      const across = orientation === "horizontal" ? ["Left", "Right"] : ["Top", "Bottom"];
+      for (const side of across) expect(parseFloat(style.getPropertyValue(`padding-${side.toLowerCase()}`))).toBeGreaterThan(width);
+    },
+  );
 });
 
 describe("Resizable autoSaveId", () => {
@@ -1347,6 +1382,47 @@ describe("Resizable slide", () => {
   };
   const lefts = (panels: HTMLElement[]) => panels.map((panel) => panel.getBoundingClientRect().left);
 
+  it("slides a panel on the duration and easing it names, a token or a time, and the others with it", async () => {
+    const own = (hidden: boolean, duration: string, ease: string) => (
+      <div style={{ width: "100%", height: "100%", ["--slide-ms" as string]: "200ms", ["--slide-ease" as string]: "cubic-bezier(0.2, 0, 0, 1)" }}>
+        <Resizable>
+          <ResizablePanel label="Left" defaultSize={20}>
+            Left
+          </ResizablePanel>
+          <ResizablePanel label="Middle" defaultSize={30} hidden={hidden} slideDuration={duration} slideEase={ease}>
+            Middle
+          </ResizablePanel>
+          <ResizablePanel label="Right">Right</ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(own(false, "var(--slide-ms)", "var(--slide-ease)"));
+    await settle();
+    const [, middle, right] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    expect(right.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    if (/Chrome/.test(navigator.userAgent)) expect(middle.getAnimations()[0]!.effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
+    await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+    await screen.rerender(own(false, "0.3s", "ease"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await screen.rerender(own(true, "soon", "var(--missing)"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: 240 });
+    await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+    // A time with spaces round it still reads; a token with words round it is no token, so the group's own duration holds.
+    await screen.rerender(own(false, " 0.3s ", "ease"));
+    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+    for (const written of ["x var(--slide-ms)", "var(--slide-ms) x", "9ms x", "x 9ms"]) {
+      await screen.rerender(own(true, written, "ease"));
+      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(240);
+      await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
+      await screen.rerender(own(false, "0.3s", "ease"));
+      await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
+      middle.getAnimations().forEach((a) => a.cancel());
+    }
+  });
+
   it("slides the hidden panel out from where it was, with the rest following it", async () => {
     const screen = await render(tree(false));
     await settle();
@@ -1716,6 +1792,26 @@ describe("Resizable holdFirst", () => {
     screen.host.style.width = "700px";
     await settle();
     expect(widths(screen.panels)[0]).toBeCloseTo(dragged, 0);
+    await screen.unmount();
+  });
+
+  it("takes focus with no ring from a pointer press when nothing in the page had it, and leaves focus elsewhere where it was", async () => {
+    const screen = await render(
+      <>
+        <button type="button">Before</button>
+        <Editor />
+      </>,
+      { width: 900 },
+    );
+    const handle = screen.handles[0]!;
+    await userEvent.click(handle);
+    expect(document.activeElement).toBe(handle);
+    expect(handle.matches(":focus-visible")).toBe(false);
+    handle.blur();
+    const before = screen.host.querySelector("button")!;
+    before.focus();
+    await userEvent.click(handle);
+    expect(document.activeElement).toBe(before);
     await screen.unmount();
   });
 

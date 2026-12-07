@@ -440,6 +440,7 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/pane-edge-mismatch.ts",
   "feel/probe/chrome/text-off-center.ts",
   "feel/probe/chrome/index.ts",
+  "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];
 const sourceRulesDir = "registry/ouro/source-rules/";
@@ -524,7 +525,7 @@ export function itemForFile(path: string): string | null {
     const component = components.find(
       (entry) =>
         entry.folder === folder &&
-        (new RegExp(`^${entry.stem}(-parts|-styles|-loader)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
+        (new RegExp(`^${entry.stem}(-parts|-styles|-loader|-lazy)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
           // A test file of its own, for a case that needs fresh module state: dialog.first-mount.touch.test.tsx.
           new RegExp(`^${entry.stem}\\.[a-z][a-z-]*\\.(test|touch\\.test)\\.tsx$`).test(file)),
     );

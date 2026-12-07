@@ -33,7 +33,6 @@ import {
   gripClass,
   groupClass,
   handleClass,
-  hitAreaClass,
   initialSizes,
   KEY_STEP,
   limits,
@@ -409,6 +408,12 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /**
+   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
+   */
+  slideDuration?: string | undefined;
+  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
+  slideEase?: string | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -464,7 +469,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const yielded = group.yielded[index] === true;
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
-  const slide = useSlide(panel, hidden);
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase });
   const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.
@@ -668,8 +673,12 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = release(event);
+    const handle = event.currentTarget;
     // A pointer press leaves no focus ring behind: the purple line clears on release (the keyboard keeps its own).
-    event.currentTarget.blur();
+    if (document.activeElement === handle) handle.blur();
+    // The press itself takes no focus (its pointerdown is cancelled), so when nothing in the page has focus the handle
+    // takes it, with no ring, rather than leave it on <body>.
+    else if (document.activeElement === document.body) handle.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     // A press that ends where it started is not a new layout.
     if (current && current.latest[index] !== current.sizes[index]) commit(current.latest);
   };
@@ -706,7 +715,6 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
       ref={hold}
     >
       <TouchTarget />
-      <span aria-hidden="true" className={hitAreaClass[orientation]} />
       <span aria-hidden="true" data-ouro-resizable-grip="" className={gripClass[orientation]} />
     </div>
   );
