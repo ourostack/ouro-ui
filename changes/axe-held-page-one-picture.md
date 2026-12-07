@@ -1,0 +1,1 @@
+- Fixed: the accessibility scan measured each block of text on a page held by a popup's scroll lock from a picture of its own, so a dialog with several captions took many screenshots of the same screen; the blocks in one popup layer now share one picture.

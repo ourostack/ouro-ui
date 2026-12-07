@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5550"]
+        options: ["4641", "4477"]
       repeats:
         description: Repeats in each mode
         required: false

@@ -219,7 +219,7 @@ async function auditOnce(context: axe.ElementContext, last: boolean): Promise<Ga
     byRoot.set(root, [...(byRoot.get(root) ?? []), { node: null, element: field, required: requiredRatio(field, undefined, "::placeholder"), placeholder: true }]);
   }
   const placeholderFindings: GateFinding[] = [];
-  for (const [root, items] of byRoot) {
+  for (const [root, items] of sharingPicture(byRoot)) {
     const verdicts = await measureTexts(root, items, last);
     for (const [index, item] of items.entries()) {
       // Scrolled for the group, a sticky part of the page can sit over the text: measured alone,
@@ -767,11 +767,7 @@ async function screenshot(element: Element): Promise<CanvasRenderingContext2D> {
   const image = new Image();
   // `caret: "initial"`: hiding the caret, Playwright leaves an empty style attribute on the focused
   // field. The measuring rules hide the caret themselves.
-  const t0 = performance.now();
-  const info = (globalThis as any).__info ?? "";
   const data = await page.screenshot({ save: false, element, animations: "disabled", caret: "initial", timeout });
-  const st = ((globalThis as any).__shots ??= []) as string[];
-  st.push(`${info} ${Math.round(performance.now() - t0)}ms ${element.tagName}.${String(element.className).slice(0, 30)} ${Math.round(element.getBoundingClientRect().width)}x${Math.round(element.getBoundingClientRect().height)}`);
   image.src = `data:image/png;base64,${data}`;
   await image.decode();
   const canvas = document.createElement("canvas");
@@ -873,6 +869,25 @@ function overlappingText(measured: Element[]): Set<Element> {
     if (over) kept.add(parent);
   }
   return kept;
+}
+
+// A held page's picture is the screen, whichever box inside it is measured, and its scrolls do not
+// stick: the groups in one popup layer (or all outside any) share one measurement, of the box that
+// holds them all, so a dialog's separate blocks of text cost one picture, not one each.
+function sharingPicture(byRoot: Map<Element, Measured[]>): Map<Element, Measured[]> {
+  if (byRoot.size < 2 || !viewportHeld()) return byRoot;
+  const layers = new Map<Element | null, Element[]>();
+  for (const root of byRoot.keys()) {
+    const layer = root.closest("[data-base-ui-portal]");
+    layers.set(layer, [...(layers.get(layer) ?? []), root]);
+  }
+  const merged = new Map<Element, Measured[]>();
+  for (const roots of layers.values()) {
+    let around: Element = roots[0]!;
+    for (const root of roots.slice(1)) while (!around.contains(root)) around = around.parentElement!;
+    merged.set(around, roots.flatMap((root) => byRoot.get(root)!));
+  }
+  return merged;
 }
 
 // The element's largest ancestor (or itself) that fits on the screen, below <body> and within the
@@ -1042,7 +1057,6 @@ async function measureParts(root: Element, items: Measured[], verdicts: Map<Meas
     if (!next) return;
     const { item, index } = next;
     const seen = tried.get(item)!;
-    ((globalThis as any).__shots ??= []).push(`PART idx=${index} of=${textBoxes(item.element).length} el=${item.element.tagName}.${String(item.element.className).slice(0, 40)} held=${viewportHeld()}`);
     seen.add(index);
     scrollLineToCentre(item.element, () => textBoxes(item.element)[index]!);
     // The scroll lands within two frames, and only then is the line checked.
@@ -1318,7 +1332,6 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
   let context: CanvasRenderingContext2D;
   let bare: CanvasRenderingContext2D | null = null;
   try {
-    (globalThis as any).__info = `items=${items.length} layers=${layers.length} root=${root.tagName}[${root.getAttribute("data-base-ui-portal") ?? ""}${root.getAttribute("role") ?? ""}] frame=${!!frame} held=${held}`;
     context = await screenshot(frame ?? root);
     if (layers.length > 0) {
       for (const layer of layers) layer.setAttribute("data-ouro-measure-layer", "");
