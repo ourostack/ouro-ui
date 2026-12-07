@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { reopener } from "./control-suite.tsx";
-import { cleanupStories, renderStory } from "./stories.tsx";
+import { openReopened, reopener } from "./control-suite.tsx";
+import { cleanupStories, OpenerGoneError, renderStory } from "./stories.tsx";
 
 // Regression for #2948: a MessageList moves its one shared action bar to whichever row is
 // current, so the trigger a first overlayOpeners() query found can be briefly gone from the page
@@ -32,5 +32,47 @@ describe("reopener", () => {
     const host = await renderStory(() => <div />);
     // short poll: an opener that is never there proves the same true negative in far less than the real-world wait.
     await expect(reopener("control-suite-reopener-spec", host, "Gone for good", {}, { timeout: 500, interval: 20 })).rejects.toThrow('"Gone for good" is no longer there to open');
+  });
+});
+
+// Regression for #5485: a re-render that replaces an opener's node between the query and the press left the press
+// aimed at a detached node, which Playwright waited 30 s for. The press now names it at once and the opener is found again.
+function nativeButton(label: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-haspopup", "dialog");
+  button.textContent = label;
+  return button;
+}
+
+describe("openReopened", () => {
+  it("presses the opener that replaced the one the query found", async () => {
+    const host = await renderStory(() => <div />);
+    const first = nativeButton("Replaced opener");
+    host.append(first);
+    const replacement = nativeButton("Replaced opener");
+    let presses = 0;
+    replacement.addEventListener("click", () => {
+      presses++;
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("data-open", "");
+      host.append(dialog);
+    });
+    // The page swaps the node on a frame the press is waiting through.
+    requestAnimationFrame(() => first.replaceWith(replacement));
+    const popup = await openReopened("control-suite-reopener-spec", host, "Replaced opener", {});
+    expect(popup.getAttribute("role")).toBe("dialog");
+    expect(presses).toBe(1);
+  });
+
+  it("names a detached opener at once instead of waiting out the click's timeout", async () => {
+    const host = await renderStory(() => <div />);
+    host.append(nativeButton("Detached opener"));
+    const opener = await reopener("control-suite-reopener-spec", host, "Detached opener", {});
+    opener.element.remove();
+    const started = performance.now();
+    await expect(opener.open()).rejects.toBeInstanceOf(OpenerGoneError);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
