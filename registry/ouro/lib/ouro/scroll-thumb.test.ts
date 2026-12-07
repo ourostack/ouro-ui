@@ -135,6 +135,61 @@ describe("drawScrollThumbs", () => {
     expect(across).toMatch(/^73\.5px( 0px)?$/);
   });
 
+  it("is told of a resize after the observers its surface made as it mounted, and after one made before new children came", async () => {
+    const host = document.createElement("div");
+    host.style.position = "relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    const inner = document.createElement("div");
+    inner.style.height = "200px";
+    element.append(inner);
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    // The surface's own observer, made in the same task as the thumbs, as a layout effect runs after a ref.
+    stops.push(drawScrollThumbs(element));
+    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    const mounted: string[] = [];
+    const own = new ResizeObserver(() => mounted.push(y.style.height));
+    own.observe(element);
+    const later: string[] = [];
+    const made = new ResizeObserver(() => later.push(y.style.height));
+    try {
+      await expect.poll(() => y.style.height).toBe("48px");
+      // It read the layout before the thumbs measured it.
+      expect(mounted[0]).toBe("");
+      // An observer made once the thumbs are up, then new children and a resize in one task: the thumbs' observer is
+      // made afresh after it, so it still reads the layout first.
+      made.observe(inner);
+      await frame();
+      later.length = 0;
+      inner.style.height = "300px";
+      element.append(Object.assign(document.createElement("div"), { style: "height: 100px" }));
+      await expect.poll(() => y.style.height).toBe("24px");
+      expect(later[0]).toBe("48px");
+    } finally {
+      own.disconnect();
+      made.disconnect();
+    }
+  });
+
+  it("observes nothing when it is stopped in the task it was drawn in", async () => {
+    const host = document.createElement("div");
+    host.style.position = "relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    element.innerHTML = "<div style='height: 400px'></div>";
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    const stop = drawScrollThumbs(element);
+    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    stop();
+    await frame();
+    expect(y.style.cssText).toBe("");
+    expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+  });
+
   it("keeps a long scroll's thumb at least 24px long", async () => {
     const { y } = await scroller({ width: 100, height: 4000 });
     expect(box(y).height).toBeCloseTo(24, 0);

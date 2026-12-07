@@ -20,10 +20,10 @@ const shortest = 24;
  *
  * The thumbs are elements after the scroller in its parent, placed against their containing block, so they never
  * scroll with the content or add to it. Each is `aria-hidden` and marked `data-ouro-scroll-affordance`. They measure
- * only when the browser reports a resize, after its layout, never while React commits; a scroll reads only how far
- * the content is scrolled and moves each thumb with a translation, in the same frame, with no layout, which the thumb
- * folds into its place when the scroll ends, so nothing at rest holds a compositing layer. Returns the
- * function that stops them and takes them away.
+ * only when the browser reports a resize, after its layout and after the surface's own observers, never while React
+ * commits; a scroll reads only how far the content is scrolled and moves each thumb with a translation, in the same
+ * frame, with no layout, which the thumb folds into its place when the scroll ends, so nothing at rest holds a
+ * compositing layer. Returns the function that stops them and takes them away.
  *
  * Internal: Ouro UI's scroll surfaces call it; apps don't need to.
  *
@@ -34,6 +34,7 @@ const shortest = 24;
  * @claim "its track clear of the nearest rounded corners" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps its track clear of the rounded corners of the nearest box around the scroller that has them)
  * @claim "Each is `aria-hidden` and marked `data-ouro-scroll-affordance`." registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
  * @claim "They measure only when the browser reports a resize" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > moves the thumb of a thousand-row list in the frame it scrolls in, reading only how far it is scrolled)
+ * @claim "after the surface's own observers" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > is told of a resize after the observers its surface made as it mounted, and after one made before new children came)
  * @claim "no shorter than 24px" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps a long scroll's thumb at least 24px long)
  * @claim "right to left too" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > sits on the inline-end edge and runs from the inline start, right to left too)
  * @claim "so they never scroll with the content or add to it" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > follows content that changes, adds nothing to it, and takes the thumbs away when stopped)
@@ -118,24 +119,29 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   // a child reports through that child's size, so nothing below the scroller's own children is watched. A child can
   // come from another observer's callback, mid-delivery, where a box observed afresh at or above the depth being
   // delivered is skipped with a loop error, so new children are observed a frame later, once for a burst.
-  const resize = new ResizeObserver(measure);
+  // Resize observers are told in the order they were made, and the surface's own may read the layout to keep a reader's
+  // place (MessageList's do), so the thumbs' observer is made after them: once the surface has mounted, and afresh each
+  // time it looks at new children.
+  let resize: ResizeObserver | undefined;
   let frame = 0;
   const observe = () => {
     frame = 0;
-    // Stryker disable next-line CallExpression: observing the same boxes again only adds the new children; a child taken away and left observed reports for a box no thumb reads.
-    resize.disconnect();
+    // Stryker disable next-line OptionalChaining,CallExpression: an observer left on the same boxes only measures them again, to the same sizes; a child taken away and left observed reports for a box no thumb reads.
+    resize?.disconnect();
+    resize = new ResizeObserver(measure);
     for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box);
   };
   const children = new MutationObserver(() => {
     frame ||= requestAnimationFrame(observe);
   });
-  observe();
+  // Stopped before the surface finished mounting, the thumbs are gone and nothing is observed.
+  queueMicrotask(() => thumbs.y.isConnected && observe());
   children.observe(scroller, { childList: true });
   // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only tells the browser the listener never cancels the scroll, which none does.
   scroller.addEventListener("scroll", move, { passive: true });
   scroller.addEventListener("scrollend", rest);
   return () => {
-    resize.disconnect();
+    resize?.disconnect();
     children.disconnect();
     scroller.removeEventListener("scroll", move);
     scroller.removeEventListener("scrollend", rest);
