@@ -5,6 +5,8 @@ export interface CurrentPin {
   file: string;
   follows: "web" | "core" | "apple" | "windows" | "android";
   current: string;
+  /** A vendor lock's commit in words (the day it was built); its hash is never shown. */
+  label?: string;
   latest: string;
   behind: boolean;
 }

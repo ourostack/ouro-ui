@@ -26,7 +26,7 @@ const pinRows = (pins: CurrentPin[]): CurrentPin[] => [...new Map(pins.map((pin)
 
 /** A vendor lock's commit is "an earlier build" on screen: a hash tells a person nothing. */
 const isHash = (current: string): boolean => /^commit [0-9a-f]+$/i.test(current);
-const pinAt = (current: string): string => (isHash(current) ? "an earlier build" : current);
+const pinAt = (pin: CurrentPin): string => (isHash(pin.current) ? (pin.label ?? "an earlier build") : pin.current);
 
 function Repo({ repo }: { repo: CurrentRepo }): JSX.Element {
   const state = STATE[repo.state] ?? { label: repo.state, tone: "secondary" as const };
@@ -43,7 +43,7 @@ function Repo({ repo }: { repo: CurrentRepo }): JSX.Element {
       <ul className="current-pins">
         {pinRows(repo.pins).map((pin) => (
           <li key={`${pin.file}-${pin.follows}-${pin.current}`}>
-            <code>{pin.file}</code> {pin.behind ? `${pinAt(pin.current)} to ${pin.latest}` : (isHash(pin.current) ? "up to date" : `${pin.current}, up to date`)}
+            <code>{pin.file}</code> {pin.behind ? `${pinAt(pin)} to ${pin.latest}` : (isHash(pin.current) ? `${pinAt(pin)}, up to date` : `${pin.current}, up to date`)}
           </li>
         ))}
       </ul>
