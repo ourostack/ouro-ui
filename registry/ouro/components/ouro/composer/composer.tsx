@@ -450,7 +450,7 @@ const resizeEdgeClass =
   "focus-visible:outline-2 focus-visible:outline-solid";
 const resizeLineClass =
   "pointer-events-none block h-0.5 w-full rounded-ouro-sm bg-ring opacity-0 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
-  "absolute inset-x-0 pointer-fine:group-hover/edge:opacity-60 group-data-[dragging]/edge:opacity-100 group-data-[released]/edge:transition-none";
+  "absolute inset-x-0 pointer-fine:group-hover/edge:opacity-60 group-data-[dragging]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
 // reduced motion it only fades in.
@@ -495,14 +495,14 @@ function ComposerEdge({ label, read, onResize }: { label: string; read: () => Re
       data-released={released ? "" : undefined}
       onPointerEnter={() => setReleased(false)}
       onPointerUp={(event) => {
-        props.onPointerUp?.(event);
+        props.onPointerUp(event);
         const rect = event.currentTarget.getBoundingClientRect();
         setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
       }}
       data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
       <TouchTarget />
       <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
-      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
+      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
     </div>
   );
 }
