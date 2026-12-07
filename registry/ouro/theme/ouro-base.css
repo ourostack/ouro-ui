@@ -538,6 +538,17 @@
       --ouro-state-duration: 0s;
     }
   }
+  /* --sq-n is one device pixel, the step the squircle stroke's far edges snap to; 1px where unset. */
+  @media (min-resolution: 2dppx) {
+    :root {
+      --sq-n: 0.5px;
+    }
+  }
+  @media (min-resolution: 3dppx) {
+    :root {
+      --sq-n: calc(1px / 3);
+    }
+  }
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
@@ -596,19 +607,6 @@
 }
 @utility state-layer {
   border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
-}
-/* --sq-n is one device pixel, the step the squircle stroke's far edges snap to; 1px where unset. */
-@layer base {
-  @media (min-resolution: 2dppx) {
-    :root {
-      --sq-n: 0.5px;
-    }
-  }
-  @media (min-resolution: 3dppx) {
-    :root {
-      --sq-n: calc(1px / 3);
-    }
-  }
 }
 @utility bdw {
   --ouro-bg: #0000;
