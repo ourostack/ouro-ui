@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratchDir } from "./scratch.mjs";
 import { stableGzip } from "../site/e2e/bytes.ts";
-import { LOOKBACK, baseReport, judgeSizes, mainBreaches, readBase, readZipEntry, reportName, treeBreaches } from "./size-gate.mjs";
+import { LOOKBACK, baseReport, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches } from "./size-gate.mjs";
 
 // The docs page's JavaScript as #2747 found it: main had crept to 191,889 bytes, 114 under a ceiling of 192,003, and
 // #2747 grew it by 162 bytes without touching site/ (its e2e job 136857850020 read 192,051).
@@ -186,4 +186,18 @@ test("a release pin measures the same as the release before it, so pinning canno
   assert.equal(stableGzip(page("v1.3.680"), []), stableGzip(page("v1.3.721"), []));
   assert.equal(stableGzip(page("v1.3.680"), []), stableGzip(page("v9.9.999"), []));
   assert.notEqual(stableGzip(page("v1.3.680"), []), stableGzip(page("v1.3.680") + "x".repeat(500), []));
+});
+
+test("two raises stacked in one merge group, each a delta, pass in any order where absolute ceilings failed", () => {
+  const dir = scratchDir("ceiling-raises");
+  writeFileSync(join(dir, "a.md"), "ceiling-raise: docs initial JavaScript +82 Card backdrop\n");
+  writeFileSync(join(dir, "b.md"), "ceiling-raise: docs initial JavaScript +57 Menu arrival\nnot a raise line\n");
+  const raises = readRaises(dir);
+  assert.deepEqual(raises, { "docs initial JavaScript": 139 });
+  const group = docs(192_003 + 139, 192_003);
+  assert.equal(judgeSizes(group, { mode: "pull", base: docs(192_003), raises }).ok, true);
+  assert.equal(judgeSizes(group, { mode: "pull", base: docs(192_003), raises: {} }).ok, false);
+  assert.deepEqual(mainBreaches(group, raises), []);
+  assert.equal(mainBreaches(docs(192_003 + 140, 192_003), raises).length, 1);
+  assert.deepEqual(readRaises(join(dir, "none")), {});
 });
