@@ -112,7 +112,7 @@ it("takes the fraction off a row that stops being the list's first, when older r
   );
   await act(async () => root.render(rows(1)));
   const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
-  const old = host.querySelector<HTMLElement>("#m1")!;
+  const old = content.firstElementChild as HTMLElement;
   await expect.poll(async () => {
     await frames();
     return old.style.marginTop !== "";
@@ -120,8 +120,9 @@ it("takes the fraction off a row that stops being the list's first, when older r
   await act(async () => root.render(rows(0)));
   await expect.poll(async () => {
     await frames();
-    return content.firstElementChild?.id === "m0" || content.firstElementChild?.querySelector("#m0") !== null;
+    return content.firstElementChild !== old;
   }).toBe(true);
   await frames();
+  expect(old.isConnected).toBe(true);
   expect(old.style.marginTop).toBe("");
 });
