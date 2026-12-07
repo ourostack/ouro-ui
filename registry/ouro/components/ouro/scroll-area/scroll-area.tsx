@@ -78,9 +78,10 @@ const focusable =
  */
 const fadeWidth = 32;
 // Fades the edge that hides content sideways with a mask, so nothing lies over the content (a contrast check sees its own
-// background) and nothing takes focus or a ring. Drawn only while content is hidden sideways, so a region that fits stays unmasked.
+// background) and nothing takes focus or a ring. Set inline only while content is hidden sideways, so a region that fits stays
+// unmasked and no page's stylesheet carries it.
 const fade =
-  "[&:is([data-overflow-x-start],[data-overflow-x-end])]:[mask-image:linear-gradient(to_right,transparent,#000_var(--scroll-area-fade-left,0px),#000_calc(100%-var(--scroll-area-fade-right,0px)),transparent)]"; // fade-ok: fades the edge of scrolled content, not a picture; gradient-ok: a mask that says more content is cut off past this edge, not a drawn gradient
+  "linear-gradient(to right,transparent,#000 var(--scroll-area-fade-left),#000 calc(100% - var(--scroll-area-fade-right)),transparent)"; // fade-ok: fades the edge of scrolled content, not a picture; gradient-ok: a mask that says more content is cut off past this edge, not a drawn gradient
 
 function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void {
   // Watching starts in the commit, not after paint: the resize observer's first report comes before the first frame is drawn,
@@ -121,6 +122,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       // The edge fade grows with the hidden distance up to its full width, so it is gone at the end and never animates.
       viewport.style.setProperty("--scroll-area-fade-left", `${scrollsX ? Math.min(fadeWidth, left) : 0}px`);
       viewport.style.setProperty("--scroll-area-fade-right", `${scrollsX ? Math.min(fadeWidth, right) : 0}px`);
+      viewport.style.maskImage = viewport.hasAttribute("data-overflow-x-start") || viewport.hasAttribute("data-overflow-x-end") ? fade : "";
     };
     const observer = new ResizeObserver(update);
     // Stryker disable next-line CallExpression: the observer fires for the first child's resize too, so a height change reaches update either way
@@ -265,7 +267,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
         className={cn(
           "peer min-h-0 bg-[color:var(--ouro-scroller-surface,var(--muted))] focus-visible:isolate flex-1 rounded-[inherit] outline-none",
           "[&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]",
-          viewports[orientation], fade, scrollbar, contain && "overscroll-contain",
+          viewports[orientation], scrollbar, contain && "overscroll-contain",
         )}
       >
         <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>{children}</div>
