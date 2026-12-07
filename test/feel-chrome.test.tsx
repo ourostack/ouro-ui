@@ -10,7 +10,7 @@ import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-g
 import { chromeFindings } from "../feel/probe/probe.ts";
 import { act } from "../registry/ouro/lib/ouro/testing/act";
 import { sliced } from "./slice.ts";
-import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
+import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, OpenerGoneError, type Opener } from "./stories.tsx";
 
 const waitOptions = { timeout: 10_000, interval: 20 };
 
@@ -85,8 +85,16 @@ function finishPortalTransitions(portal: HTMLElement): void {
   }
 }
 
-async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
+async function openReadingOverlay(opener: Opener, again: () => Opener | undefined = () => opener): Promise<HTMLElement> {
+  // A re-render can replace the opener's node before the press; find it again by name, as openReopened does.
+  for (let current: Opener | undefined = opener, until = Date.now() + 15_000; ; current = again()) {
+    try {
+      await current!.open();
+      break;
+    } catch (error) {
+      if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
+    }
+  }
   await vi.waitFor(() => {
     if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
   }, waitOptions);
@@ -118,7 +126,7 @@ describe.each([390, 1280])("Ouro Feel reading panes at %i px", (width) => {
     await check("closed", document);
     const openers = overlayOpeners(id, host, parameters);
     for (const [index, opener] of openers.entries()) {
-      const popup = await openReadingOverlay(opener);
+      const popup = await openReadingOverlay(opener, () => overlayOpeners(id, host, parameters).find((candidate) => candidate.name === opener.name));
       await check(`open ${opener.name}`, popup);
       // The final popup is unmounted by cleanupStories; only another opener needs it closed first.
       if (index < openers.length - 1) await closeReadingOverlay(popup);
