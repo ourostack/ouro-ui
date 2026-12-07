@@ -256,6 +256,19 @@ describe("Table scrolling", () => {
     expect(viewport.scrollLeft).toBe(300);
   });
 
+  it("lets only the scrolling viewport cut the cells that run past the region, so no box hides their text for good", async () => {
+    await page.viewport(390, 844);
+    const { host, table, viewport } = await render(<Table caption="Prep log" columns={wideColumns} rows={manyRows.slice(0, 3)} />, 358);
+    const cell = table.querySelector("tbody tr td:last-child")!;
+    expect(cell.getBoundingClientRect().right).toBeGreaterThan(host.getBoundingClientRect().right);
+    const cutters: Element[] = [];
+    for (let node = cell.parentElement; node && node !== host; node = node.parentElement) {
+      const { overflowX } = getComputedStyle(node);
+      if (overflowX !== "visible") cutters.push(node);
+    }
+    expect(cutters).toEqual([viewport]);
+  });
+
   it("keeps the header at the top while the rows scroll under it, also scrolled sideways", async () => {
     await page.viewport(390, 844);
     const { viewport, table } = await render(

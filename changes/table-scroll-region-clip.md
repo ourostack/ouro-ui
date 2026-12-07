@@ -1,0 +1,1 @@
+- Fixed: ScrollArea's outer box no longer clips; only its scrolling viewport does, so a Table's wide cells are cut once, by the viewport that scrolls them into view, instead of also by a box that hides them.
