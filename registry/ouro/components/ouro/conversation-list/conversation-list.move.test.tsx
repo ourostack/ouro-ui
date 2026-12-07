@@ -241,14 +241,14 @@ describe("ConversationList row move", () => {
     const { host } = await render(
       <div style={{ display: "flex" }}>
         <nav style={{ width: 120 }}>
-          <div data-ouro-drop="inbox" data-ouro-drop-label="Inbox" style={{ height: 30 }}>Inbox</div>
-          <div data-ouro-drop="archive" data-ouro-drop-label="Archive" style={{ height: 30 }}>Archive</div>
+          <div data-drop-id="inbox" data-drop-label="Inbox" style={{ height: 30 }}>Inbox</div>
+          <div data-drop-id="archive" data-drop-label="Archive" style={{ height: 30 }}>Archive</div>
         </nav>
         {list({ onItemMove, outsideDrops: true })}
       </div>,
       "width: 480px",
     );
-    const target = (id: string) => host.querySelector<HTMLElement>(`[data-ouro-drop="${id}"]`)!;
+    const target = (id: string) => host.querySelector<HTMLElement>(`[data-drop-id="${id}"]`)!;
     const standup = row(host, "Standup");
     await dragTo(standup, target("archive"), { release: false, across: true });
     const slot = standup.closest("li")!;
@@ -276,16 +276,16 @@ describe("ConversationList row move", () => {
     expect(onItemMove).toHaveBeenCalledTimes(1);
   });
 
-  it("without outsideDrops, an element outside the list that carries data-ouro-drop takes nothing", async () => {
+  it("without outsideDrops, an element outside the list that carries data-drop-id takes nothing", async () => {
     const onItemMove = vi.fn();
     const { host } = await render(
       <div style={{ display: "flex" }}>
-        <div data-ouro-drop="inbox" style={{ width: 120, height: 30 }}>Inbox</div>
+        <div data-drop-id="inbox" style={{ width: 120, height: 30 }}>Inbox</div>
         {list({ onItemMove })}
       </div>,
       "width: 480px",
     );
-    await dragTo(row(host, "Standup"), host.querySelector<HTMLElement>("[data-ouro-drop]")!, { across: true });
+    await dragTo(row(host, "Standup"), host.querySelector<HTMLElement>("[data-drop-id]")!, { across: true });
     expect(onItemMove).not.toHaveBeenCalled();
   });
 });

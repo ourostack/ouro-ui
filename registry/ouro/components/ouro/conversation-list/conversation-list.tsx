@@ -265,10 +265,10 @@ export interface ConversationListOwnProps {
    */
   onItemMove?: ((id: string, sectionId: string) => void) | undefined;
   /**
-   * Whether a row dragged with a mouse can also be dropped on elements outside the list that carry `data-ouro-drop="<id>"`,
+   * Whether a row dragged with a mouse can also be dropped on elements outside the list that carry `data-drop-id="<id>"`,
    * such as the folders of a sidebar. The row then follows the pointer on both axes, the element under the pointer is marked
    * `data-drop="into"` for you to light, and `onItemMove` is called with the row's `id` and that element's. Name the element
-   * for screen readers with `data-ouro-drop-label`; it is spoken as the section's title is.
+   * for screen readers with `data-drop-label`; it is spoken as the section's title is.
    * @default false
    */
   outsideDrops?: boolean | undefined;
@@ -1449,11 +1449,11 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom, left: outsideDrops ? left : -Infinity, right: outsideDrops ? right : Infinity });
       }
       if (outsideDrops) {
-        for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-drop]")) {
+        for (const el of document.querySelectorAll<HTMLElement>("[data-drop-id]")) {
           if (listRef.current!.contains(el)) continue;
           const box = el.getBoundingClientRect();
           if (box.width === 0 || box.height === 0) continue;
-          held.spots.push({ id: el.dataset.ouroDrop!, title: el.dataset.ouroDropLabel ?? el.textContent ?? "", el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
+          held.spots.push({ id: el.dataset.dropId!, title: el.dataset.dropLabel ?? el.textContent ?? "", el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
         }
       }
       if (held.spots.length === 0) return false;
