@@ -32,6 +32,9 @@ import { drawScrollThumbs } from "@/registry/ouro/lib/ouro/scroll-thumb";
 export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): RefCallback<T> {
   return useCallback(
     (element: T | null) => {
+      // React 19 calls a ref that returns a cleanup with the element only; the cleanup replaces the call with null.
+      // Stryker disable next-line ConditionalExpression: as above, never called with null.
+      /* istanbul ignore if @preserve -- never called with null */
       if (!element) return;
       const stopThumbs = drawScrollThumbs(element);
       if (!enabled) return stopThumbs;
