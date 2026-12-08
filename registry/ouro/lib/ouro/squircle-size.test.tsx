@@ -27,7 +27,7 @@ describe("watchSquircleHosts", () => {
 
   function setup() {
     const style = document.createElement("style");
-    style.textContent = ".sq-host { --sq-clip: shape(from 0 0, close); } .sq-host::before { --sq-clip: none; }";
+    style.textContent = ":root { --sq-hosts: .sq-host }";
     document.head.append(style);
     cleanups.push(() => style.remove());
     const errors: string[] = [];
@@ -68,44 +68,34 @@ describe("watchSquircleHosts", () => {
   it("finds Ouro's own fallback hosts in the compiled stylesheet", () => {
     const restore = forceSquircleFallback();
     cleanups.push(restore);
-    const found = [...document.styleSheets].some((sheet) => {
-      const walk = (rules: CSSRuleList): boolean => [...rules].some((rule) => (rule instanceof CSSStyleRule ? rule.style.getPropertyValue("--sq-clip") !== "" : "cssRules" in rule && walk((rule as CSSGroupingRule).cssRules)));
-      return walk(sheet.cssRules);
-    });
-    expect(found).toBe(true);
+    expect(getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim()).not.toBe("");
   });
 
-  it("reads hosts inside grouping rules, skips selectors the engine cannot parse and sheets it cannot read", async () => {
-    const unreadable = document.createElement("style");
-    unreadable.textContent = ".x { color: red; }";
-    document.head.append(unreadable);
-    Object.defineProperty(unreadable.sheet!, "cssRules", {
-      get() {
-        throw new DOMException("blocked", "SecurityError");
-      },
-    });
+  it("does nothing for a host list this engine cannot parse, or when no list exists", async () => {
     const style = document.createElement("style");
-    style.textContent = "@media all { .sq-grouped { --sq-clip: shape(from 0 0, close); } } .sq-bad:ouro-not-a-class(x) { --sq-clip: shape(from 0 0, close); }";
+    style.textContent = ":root { --sq-hosts: .sq-bad:ouro-not-a-class(x) }";
     document.head.append(style);
-    cleanups.push(() => {
-      style.remove();
-      unreadable.remove();
-    });
-    cleanups.push(watchSquircleHosts());
-    const host = document.createElement("div");
-    host.className = "sq-grouped";
-    host.style.cssText = "width:60px;height:30px";
-    document.body.append(host);
-    await frame();
-    expect(host.style.getPropertyValue("--sq-m")).toBe("15px");
-  });
-
-  it("ignores mounted nodes while no stylesheet holds a fallback host", async () => {
+    cleanups.push(() => style.remove());
     cleanups.push(watchSquircleHosts());
     const node = document.createElement("div");
+    node.className = "sq-bad";
     node.style.cssText = "width:60px;height:30px";
     document.body.append(node);
     await frame();
     expect(node.style.getPropertyValue("--sq-m")).toBe("");
+  });
+
+  it("picks up a list that arrives after it started watching", async () => {
+    cleanups.push(watchSquircleHosts());
+    const style = document.createElement("style");
+    style.textContent = ":root { --sq-hosts: .sq-late }";
+    document.head.append(style);
+    cleanups.push(() => style.remove());
+    const node = document.createElement("div");
+    node.className = "sq-late";
+    node.style.cssText = "width:60px;height:30px";
+    document.body.append(node);
+    await frame();
+    expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
   });
 });

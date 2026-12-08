@@ -52,7 +52,7 @@ describe("useDevWarnings", () => {
   });
   it("loads the squircle size watcher at module load, only where corner-shape is missing", async () => {
     const style = document.createElement("style");
-    style.textContent = ".sq-probe { --sq-clip: shape(from 0 0, close); }";
+    style.textContent = ":root { --sq-hosts: .sq-probe }";
     document.head.append(style);
     const host = document.body.appendChild(document.createElement("div"));
     host.className = "sq-probe";

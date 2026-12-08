@@ -15,7 +15,7 @@ export { observeSize };
  * @example
  * useLayoutEffect(() => observeSize([viewport, head], fill), []);
  */
-function observeSize(targets: Element | Element[], callback: (entries: ResizeObserverEntry[]) => void): (() => void) & { add: (target: Element) => void } {
+function observeSize(targets: Element | Element[], callback: (entries: ResizeObserverEntry[]) => void): () => void {
   const list = Array.isArray(targets) ? targets : [targets];
   const resizing = () => list.some((target) => target.closest("[data-ouro-resizing]") !== null);
   // What the observer last reported, so a held notification reaches the callback whole when the drag ends.
@@ -41,7 +41,7 @@ function observeSize(targets: Element | Element[], callback: (entries: ResizeObs
   for (const target of list) observer.observe(target);
   waiting.add(entry);
   const watcher = watchDrags();
-  const stop = () => {
+  return () => {
     observer.disconnect();
     waiting.delete(entry);
     if (waiting.size === 0) {
@@ -49,8 +49,6 @@ function observeSize(targets: Element | Element[], callback: (entries: ResizeObs
       drags = null;
     }
   };
-  // Watching more targets with the same observer, for a set that grows as elements mount.
-  return Object.assign(stop, { add: (target: Element) => observer.observe(target) });
 }
 
 const waiting = new Set<{ flush: () => void }>();

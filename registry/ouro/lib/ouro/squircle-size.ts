@@ -1,32 +1,9 @@
 export { watchSquircleHosts };
 
-import { observeSize } from "@/registry/ouro/lib/ouro/size-observer";
-
-// Pseudo-elements are the layers' own rules; state pseudo-classes only restyle a host that already matches without them.
-const PSEUDO_ELEMENT = /::|:(?:before|after)(?![\w-])/;
-const STATE = /:(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g;
-
-/** The selectors of the rules that clip a host in the fallback, read from the page's stylesheets. */
-function hostSelectors(rules: CSSRuleList, found: Set<string>): void {
-  for (const rule of Array.from(rules)) {
-    if (rule instanceof CSSStyleRule) {
-      if (!rule.style.getPropertyValue("--sq-clip") || PSEUDO_ELEMENT.test(rule.selectorText)) continue;
-      const selector = rule.selectorText.replace(STATE, "");
-      try {
-        document.createDocumentFragment().querySelector(selector);
-        found.add(selector);
-      } catch {
-        // A selector this engine cannot parse matches nothing here either.
-      }
-    } else if ("cssRules" in rule) hostSelectors((rule as CSSGroupingRule).cssRules, found);
-  }
-}
-
 /**
  * Keeps `--sq-m`, half the shorter side, on squircle hosts in engines that draw corners with `clip-path: shape()`.
  * A percentage radius there resolves per axis, so a short box would get elliptical corners where `corner-shape` gives circles;
- * the plugin reads `--sq-m` as the radius cap, and `50%` until it is written. A shared size observer and a batched
- * mutation observer keep the values current.
+ * the plugin reads `--sq-m` as the radius cap, and `50%` until it is written. The plugin lists the hosts in `--sq-hosts`.
  *
  * Internal: loaded only by engines without `corner-shape`.
  *
@@ -35,38 +12,27 @@ function hostSelectors(rules: CSSRuleList, found: Set<string>): void {
  */
 function watchSquircleHosts(): () => void {
   let selector = "";
-  let sheets = -1;
-  const seen = new WeakSet<Element>();
-  const stop = observeSize([], (entries) => {
+  const sizes = new ResizeObserver((entries) => {
     for (const { target, borderBoxSize } of entries) {
-      const box = target.getBoundingClientRect();
-      const size = borderBoxSize?.[0] ? Math.min(borderBoxSize[0].inlineSize, borderBoxSize[0].blockSize) : Math.min(box.width, box.height);
-      const value = `${Math.round(size * 50) / 100}px`;
+      const value = `${Math.round(Math.min(borderBoxSize[0]!.inlineSize, borderBoxSize[0]!.blockSize) * 50) / 100}px`;
       const style = (target as HTMLElement).style;
       if (style.getPropertyValue("--sq-m") !== value) style.setProperty("--sq-m", value);
     }
   });
-  const take = (element: Element) => {
-    if (seen.has(element)) return;
-    seen.add(element);
-    stop.add(element);
-  };
-  const scan = (): void => {
-    if (sheets === document.styleSheets.length) return;
-    sheets = document.styleSheets.length;
-    const found = new Set<string>();
-    for (const sheet of Array.from(document.styleSheets)) {
-      try {
-        hostSelectors(sheet.cssRules, found);
-      } catch {
-        // A cross-origin sheet is unreadable and holds none of Ouro's rules.
-      }
+  const take = (element: Element) => sizes.observe(element);
+  const read = (): void => {
+    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim();
+    if (!listed || listed === selector) return;
+    try {
+      document.createDocumentFragment().querySelector(listed);
+    } catch {
+      return;
     }
-    selector = [...found].join(",");
-    if (selector) document.querySelectorAll(selector).forEach(take);
+    selector = listed;
+    document.querySelectorAll(selector).forEach(take);
   };
   const added = new MutationObserver((records) => {
-    scan();
+    if (!selector) read();
     if (!selector) return;
     for (const record of records) {
       for (const node of Array.from(record.addedNodes)) {
@@ -76,10 +42,10 @@ function watchSquircleHosts(): () => void {
       }
     }
   });
-  scan();
+  read();
   added.observe(document, { childList: true, subtree: true });
   return () => {
     added.disconnect();
-    stop();
+    sizes.disconnect();
   };
 }
