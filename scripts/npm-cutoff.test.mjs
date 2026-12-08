@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { MAX_STEPS, startingCutoff, stepBack, tooNew, withCutoff } from "./npm-cutoff.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -116,7 +117,7 @@ test("a stand-in npm ahead of the shim on the PATH that runs the shim (install-t
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
   child.stderr.on("data", (chunk) => (out += chunk));
-  const ended = await Promise.race([new Promise((done) => child.on("close", (status) => done({ status }))), new Promise((done) => setTimeout(() => done(null), 10_000))]);
+  const ended = await Promise.race([new Promise((done) => child.on("close", (status) => done({ status }))), wait(10_000, null)]);
   if (!ended) child.kill("SIGKILL");
   assert.deepEqual(ended, { status: 0 }, out.slice(0, 400));
   assert.equal(out, "real npm ran\n");
