@@ -37,6 +37,22 @@ import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
 
 // A capture that has not returned by then fails by name, so one surface cannot hold a page.
 const PAINT_CAPTURE_MS = 10_000;
+const SNAP_MS = 10_000;
+const SNAP_TRIES = 3;
+
+/**
+ * Photographs the page, trying again when the browser's capture stalls after the fonts have loaded, which a loaded
+ * runner does at 4K: a stalled capture returns on the next try, and one that stalls every time fails by name.
+ */
+export async function snap(page: Page, options: Parameters<Page["screenshot"]>[0]): Promise<Buffer> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await page.screenshot({ ...options, timeout: SNAP_MS });
+    } catch (error) {
+      if (attempt >= SNAP_TRIES || (error as Error).name !== "TimeoutError") throw error;
+    }
+  }
+}
 
 // Ouro check: every page at every screen size from a 320px phone to a 3840px screen, plus the short landscape screens of
 // a dual-screen phone unfolded sideways, light and dark, at density 2 up to 3072px wide and 1 above. Pass and fail come from measurement, never from
@@ -541,7 +557,7 @@ async function shoot(page: Page, path: string, box: Box): Promise<Box> {
   const x = Math.max(0, Math.min(box.x - at.sx, at.vw - 1));
   const y = Math.max(0, Math.min(box.y - at.sy, at.vh - 1));
   const clip = { x, y, width: Math.max(1, Math.min(box.x + box.width - at.sx, at.vw) - x), height: Math.max(1, Math.min(box.y + box.height - at.sy, at.vh) - y) };
-  await page.screenshot({ path, clip, scale: "css" });
+  await snap(page, { path, clip, scale: "css" });
   return { x: clip.x + at.sx, y: clip.y + at.sy, width: clip.width, height: clip.height };
 }
 
@@ -989,7 +1005,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const { corners, clip } = await page.evaluate(shownCorners, media.ref);
       // The rule needs two corners on the screen; a media scrolled out of view in a strip of its own shows none.
       if (corners.length < 2) continue;
-      const shot = await page.screenshot({ clip, scale: "css" });
+      const shot = await snap(page, { clip, scale: "css" });
       readings.push({ ref: media.ref, element: media.element, radius: media.radius, behind: media.behind, own: media.own, corners, shot: `data:image/png;base64,${shot.toString("base64")}` });
     }
     return readings;
@@ -1260,7 +1276,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
     await page.evaluate("window.scrollTo(0, 0)");
-    await page.screenshot({ path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
+    await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
     let pressed = 0;

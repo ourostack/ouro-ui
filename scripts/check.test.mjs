@@ -37,6 +37,7 @@ test("the Ouro check tests pass and cover every line, branch and function of its
       "scripts/check/check-watch.test.mts",
       "scripts/check/check-rules.test.mts",
       "scripts/check/fades.test.mts",
+      "scripts/check/snap.test.mts",
       "scripts/check/base-check.test.mts",
       "scripts/check/ax-hooks.test.mts",
       "scripts/check/first-run-units.test.mts",

@@ -1,0 +1,1 @@
+- Fixed: Ouro check tries a screenshot again when the browser's capture stalls on a loaded runner, instead of ending the run.
