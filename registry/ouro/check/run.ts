@@ -1329,8 +1329,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 };
                 const work = checkPage(tab, target, width, height, theme);
                 void Promise.allSettled([work]);
-                if ((await Promise.race([work, deadline])) === hung) {
-                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`;
+                // A step that throws (a screenshot that waited its 30 s for the page to settle) names its page and rule too,
+                // so the shard goes on to the pages after it instead of stopping.
+                let stopped: string | undefined;
+                const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
+                  stopped = (problem as Error).message.split("\n")[0];
+                  return hung;
+                });
+                if (outcome === hung) {
+                  const detail = stopped ? `stopped in ${doing}: ${stopped}` : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
                 }

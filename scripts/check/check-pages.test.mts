@@ -79,6 +79,32 @@ describe("Ouro check", () => {
     }
   });
 
+  test("names a page whose step throws as a failure of that page and goes on to the next page", async () => {
+    const server = createServer((request, response) => {
+      if (request.url?.startsWith("/broken")) {
+        // Reloads itself as soon as it loads, so a step that runs in it loses its context.
+        response.setHeader("content-type", "text/html");
+        response.end(page(`<h1>Broken</h1><script>setTimeout(() => { location.href = "/broken?" + Math.random(); }, 20);</script>`));
+        return;
+      }
+      response.setHeader("content-type", "text/html");
+      response.end(page("<h1>Fine</h1>"));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+    const lines: string[] = [];
+    try {
+      const result = await check({ targets: [`${origin}/broken`, `${origin}/fine`], out: dir("broken"), sizes: [[390, 844]], themes: ["light"], chromium, log: (line) => lines.push(line) });
+      const broken = result.findings.filter((f) => f.page.startsWith("/broken"));
+      assert.deepEqual(broken.map((f) => f.rule), ["not-ready"]);
+      assert.match(broken[0]!.detail, /^stopped in /);
+      assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   test("draws a screen wider than 3072px at density 1, holds its pictures to that, and records the density of each finding", async () => {
     const wide = site("wide", { "page.html": page('<h1>Wide</h1><img src="picture-960.png" alt="A picture" style="width:900px;height:auto">') });
     copyFileSync(join(fixtures, "picture-960.png"), join(wide, "picture-960.png"));
