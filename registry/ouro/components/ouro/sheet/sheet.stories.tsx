@@ -116,6 +116,24 @@ export const Sides: Story = {
   ),
 };
 
+/** `side="top"`: the sheet comes down from the top edge, and a drag up puts it away. */
+export const FromTop: Story = {
+  render: () => (
+    <Sheet title="From the top" side="top" trigger={<Button variant="soft">Open from the top</Button>}>
+      <Lines count={3} />
+    </Sheet>
+  ),
+};
+
+/** `side="left"`: the sheet comes in from the start edge as a column, and a drag left puts it away. */
+export const FromLeft: Story = {
+  render: () => (
+    <Sheet title="From the left" side="left" trigger={<Button variant="soft">Open from the left</Button>}>
+      <Lines count={3} />
+    </Sheet>
+  ),
+};
+
 /** `snapPoints={[0.5, 1]}` opens at half height; drag up for full height, down to dismiss. */
 export const SnapPoints: Story = {
   render: () => (
