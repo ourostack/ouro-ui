@@ -169,3 +169,41 @@ it("leaves the element alone when disabled (the app set its own tabIndex)", asyn
   const { host } = await render(<Scroller lines={10} enabled={false} />);
   expect(scroller(host).hasAttribute("tabindex")).toBe(false);
 });
+
+it("observes new children in the next frame, once for a burst of mutations, and not after unmount", async () => {
+  const frame = vi.spyOn(window, "requestAnimationFrame");
+  const { host } = await render(<Scroller lines={10} />);
+  await frames();
+  const body = scroller(host);
+  frame.mockClear();
+  for (let index = 0; index < 5; index += 1) body.append(document.createElement("p"));
+  await Promise.resolve();
+  expect(frame).toHaveBeenCalledTimes(1);
+  const cancel = vi.spyOn(window, "cancelAnimationFrame");
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  expect(cancel).toHaveBeenCalled();
+  frame.mockRestore();
+  cancel.mockRestore();
+});
+
+it("raises no ResizeObserver loop error when a child changes inside another observer's callback", async () => {
+  const errors: string[] = [];
+  const listen = (event: ErrorEvent) => errors.push(event.message);
+  window.addEventListener("error", listen);
+  const { host } = await render(<Scroller lines={3} />);
+  await frames();
+  const box = scroller(host);
+  let grown = 0;
+  const other = new ResizeObserver(() => {
+    if (grown++ < 3) box.append(document.createElement("p"));
+  });
+  other.observe(box);
+  other.observe(box.firstElementChild!);
+  (box.firstElementChild as HTMLElement).style.height = "70px";
+  await frames();
+  await frames();
+  other.disconnect();
+  window.removeEventListener("error", listen);
+  expect(grown).toBeGreaterThan(0);
+  expect(errors.filter((message) => /ResizeObserver loop/.test(message))).toEqual([]);
+});

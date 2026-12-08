@@ -21,6 +21,7 @@
 @source not "../../../registry/ouro/components/ouro/color-field";
 @source not "../../../registry/ouro/components/ouro/color-scheme-toggle";
 @source not "../../../registry/ouro/components/ouro/composed-surface";
+@source not "../../../registry/ouro/components/ouro/context-meter";
 @source not "../../../registry/ouro/components/ouro/conversation-find";
 @source not "../../../registry/ouro/components/ouro/cover";
 @source not "../../../registry/ouro/components/ouro/description-list";
@@ -44,6 +45,7 @@
 @source not "../../../registry/ouro/components/ouro/message/attachment.tsx";
 @source not "../../../registry/ouro/components/ouro/message/message-list-row.tsx";
 @source not "../../../registry/ouro/components/ouro/message/thread-summary.tsx";
+@source not "../../../registry/ouro/components/ouro/model-picker";
 @source not "../../../registry/ouro/components/ouro/moment";
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
 @source not "../../../registry/ouro/components/ouro/number-field";

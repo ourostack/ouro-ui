@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -906,4 +906,37 @@ test("Ouro Feel's probe still reads dead input when the page scrolled the list a
       await browser.close();
     }
   }
+});
+
+function sweepSpawns(source) {
+  const calls = [];
+  for (const start of source.matchAll(/\b(?:spawn|spawnSync|execFile|execFileSync|fork)\(/g)) {
+    let depth = 0;
+    let end = start.index + start[0].length - 1;
+    for (; end < source.length; end++) {
+      if (source[end] === "(") depth++;
+      else if (source[end] === ")" && --depth === 0) break;
+    }
+    const call = source.slice(start.index, end + 1);
+    if (/feel\/\w+\.mts/.test(call)) calls.push(call);
+  }
+  return calls;
+}
+
+test("the work-folder guard reads each spawn's own call, so an isolated spawn never vouches for a bare one in its file", () => {
+  const isolated = 'spawn(process.execPath, ["feel/a.mts"], { env: { OURO_FEEL_WORK: scratchDir("a") } });';
+  const bare = 'spawn(process.execPath, ["feel/b.mts", "--out", out]);';
+  const calls = sweepSpawns(`${isolated}\nconst x = 1;\n${bare}`);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.filter((call) => !call.includes("OURO_FEEL_WORK")), [bare.slice(0, -1)]);
+});
+
+test("Ouro Feel's sweeps run from script tests each in their own work folder, since sweeps run side by side in a shard and each empties its folder as it builds", () => {
+  const dir = fileURLToPath(new URL(".", import.meta.url));
+  const spawns = [];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".test.mjs") && name !== "feel.test.mjs")) {
+    for (const call of sweepSpawns(readFileSync(join(dir, file), "utf8"))) spawns.push({ file, call });
+  }
+  assert.ok(spawns.length >= 3, "the guard finds the sweeps the script tests start");
+  assert.deepEqual(spawns.filter(({ call }) => !call.includes("OURO_FEEL_WORK")).map(({ file }) => file), [], "pass OURO_FEEL_WORK: scratchDir(...) in the spawn's env");
 });

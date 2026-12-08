@@ -11,7 +11,7 @@ test("motion sweep accounts for each story and never treats unobserved measures 
   try {
     writeFileSync(`${out}/keep.txt`, "keep");
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--out", out]);
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-motion-work-") } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -23,8 +23,8 @@ test("motion sweep accounts for each story and never treats unobserved measures 
     assert.ok(existsSync(`${out}/motion-report.json`), `The sweep did not write its report:\n${run.output}`);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.pass, false);
-    assert.equal(report.selected.length, 7);
-    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 14);
+    assert.equal(report.selected.length, 9);
+    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 18);
     assert.ok(report.attempts.every((a) => !a.error), run.output);
     assert.ok(report.attempts.filter((a) => a.story === "feel-fixture/Static").every((a) => a.result && a.actions.click === undefined));
     assert.ok(report.attempts.some((a) => a.story === "feel-fixture/Width" && a.result?.measures.motionProperties > 0), run.output);
@@ -40,6 +40,20 @@ test("motion sweep accounts for each story and never treats unobserved measures 
     const drag = report.attempts.find((a) => a.story === "feel-fixture/Drag" && a.interaction === "gesture" && a.motion === "normal");
     assert.equal(drag.result.unmeasured?.motionGesture, undefined, run.output);
     assert.equal(drag.result.unmeasured?.motionInterruption, undefined, run.output);
+    assert.equal(drag.actions.drag, 2, run.output);
+    assert.equal(drag.result.measures.motionSettleJumps, 0, run.output);
+    // A drag let go that springs back is clean; one that jumps back is a finding, and with reduced motion neither is judged.
+    const settle = (story, motion) => report.attempts.find((a) => a.story === story && a.interaction === "gesture" && a.motion === motion);
+    const sprung = settle("feel-fixture/SettleSpring", "normal");
+    assert.equal(sprung.result.measures.motionSettleJumps, 0, run.output);
+    assert.equal(sprung.result.unmeasured?.motionSettleJumps, undefined, run.output);
+    assert.ok(settle("feel-fixture/SettleJump", "normal").result.measures.motionSettleJumps > 0, run.output);
+    for (const story of ["feel-fixture/SettleSpring", "feel-fixture/SettleJump"]) {
+      assert.equal(settle(story, "reduced").result.measures.motionSettleJumps, undefined, run.output);
+      assert.equal(settle(story, "reduced").result.unmeasured?.motionSettleJumps, undefined, run.output);
+    }
+    assert.ok(report.components.chromium["feel-fixture"].motionSettleJumps.findings > 0, run.output);
+    assert.ok(report.totals.motionSettleJumps.notApplicable > 0, run.output);
     for (const motion of ["normal", "reduced"]) {
       const menu = report.attempts.find((a) => a.story === "feel-fixture/Menu" && a.interaction === "exercise" && a.motion === motion);
       assert.ok(menu.actions.hover >= 4, run.output);

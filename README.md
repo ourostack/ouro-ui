@@ -529,6 +529,7 @@ Components:
 `composed-surface`,
 `composer`,
 `confirm-dialog`,
+`context-meter`,
 `conversation-find`,
 `conversation-list`,
 `copy-button`,
@@ -568,6 +569,7 @@ Components:
 `message`,
 `message-list`,
 `message-list-row`,
+`model-picker`,
 `moment`,
 `native-select`,
 `navbar`,
@@ -1006,6 +1008,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **AttentionCard** — Something that waits on the person: a mention, a question asked of them or a request still unanswered. [Docs](docs/AttentionCard.md)
 - **ChatHeader** — The bar above an open chat: who it is with, and what you can do there. [Docs](docs/ChatHeader.md)
 - **Composer** — A chat message box: text that grows from one line as the person writes, a send button, and room for the rest of a composer, in one frame with one focus outline. [Docs](docs/Composer.md)
+- **ContextMeter** — How much of the model's context window an agent's conversation takes, in the actions row of a `Composer`: a small ring that fills as the conversation grows. [Docs](docs/ContextMeter.md)
 - **ConversationFind** — The find bar for a conversation: a box with previous and next buttons, the match's place ("2 of 5") and a close button. [Docs](docs/ConversationFind.md)
 - **ConversationList** — A list of conversations to choose from: each row shows the avatar, the title, when the latest message arrived and a line of it, and marks unread conversations with a bold title and a dot. [Docs](docs/ConversationList.md)
 - **createPeopleCache** — A cache of people's names, photos or profiles for an app's avatars and message names, read from your service in batches. [Docs](docs/createPeopleCache.md)
@@ -1016,6 +1019,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **MessageListRow** — The headless building block behind `MessageList`'s "your own message components": one item marked `data-ouro-message-list-item` and carrying the list's own `tabindex`, `aria-posinset`, `aria-setsize` and the rest from its first render (via `useMessageListItem()`), so the list tracks its place and its growth the way it does its own `Message`, follows it live without a frame of visual lag, keeps the reader's place among them on a re-key, and announces it once, when `streaming` clears - the same contract `Message` has, without `Message`'s own bubble, avatar or action bar. [Docs](docs/MessageListRow.md)
+- **ModelPicker** — The model an agent's reply will come from, in the actions row of a `Composer`: a quiet button with the chosen model's name that opens the list of models, each with its name, an optional line on what it is good for and an optional badge (a cost multiplier such as `"0.33x"`, or `"Preview"`), under optional headings. [Docs](docs/ModelPicker.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
 - **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)
