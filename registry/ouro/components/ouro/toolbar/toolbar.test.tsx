@@ -720,6 +720,24 @@ describe("Toolbar overflow", () => {
     }
   });
 
+  it("measures again when a control with an icon and a shown label is renamed while it waits in More", async () => {
+    const items = (label: string): ToolbarEntry[] => [
+      { type: "toggle", label: "Bold", icon: Icon, hideLabel: true },
+      { label: "Insert a table of contents", icon: Icon },
+      { label, icon: Icon },
+    ];
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items("Quote")} />, 160);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(view.more).not.toBeNull();
+    // The renamed control is in More, so no observer sees its width: only its label in the width key measures the row.
+    const measured = vi.spyOn(window, "getComputedStyle");
+    view.commit(<Toolbar label="Formatting" size="sm" items={items("Q")} />);
+    await frame();
+    const reads = measured.mock.calls.filter(([element]) => element.getAttribute("data-ouro") === "toolbar").length;
+    measured.mockRestore();
+    expect(reads).toBeGreaterThan(0);
+  });
+
   it("lays nothing out when an icon-only control's hidden label changes, since its width does not", async () => {
     const items = (label: string): ToolbarEntry[] => [
       { type: "toggle", label: "Bold", icon: Icon, hideLabel: true },
