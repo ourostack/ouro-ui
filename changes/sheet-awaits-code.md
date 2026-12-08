@@ -1,0 +1,1 @@
+- Fixed: On a phone, a Popover, Dialog, Command or Combobox opened before the sheet code arrives now opens as the sheet once it arrives, instead of staying a desktop popup until closed. If the code fails to load, it opens in its wide form.

@@ -504,7 +504,7 @@ export function DialogFrame({
   };
 
   // The server and hydration render the dialog form; the client corrects it after.
-  const { sheet, asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const { sheet, asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
   const SheetFrame = sheet?.SheetFrame;
   const presented = asSheet && SheetFrame ? (
     <SheetFrame
@@ -533,7 +533,7 @@ export function DialogFrame({
     </SheetFrame>
   ) : (
     <DialogRoot
-      open={isOpenNow}
+      open={isOpenNow && !waiting}
       onOpenChange={(next) => setOpen(next)}
       onOpenChangeComplete={onOpenChangeComplete}
       disablePointerDismissal={!closeOnOutsidePress}

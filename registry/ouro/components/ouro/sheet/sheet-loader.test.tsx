@@ -68,14 +68,17 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
     expect(asSheet()).toBe("false");
     await page.viewport(390, 844);
     await render(true);
-    expect(popup()?.getAttribute("data-ouro-presentation")).toBe("dialog");
+    // Opened on a phone before the code came: nothing is drawn while it is awaited, so no wide form is latched.
+    expect(popup()).toBeNull();
+    // real clock: the wait is a set time on a load that never settles
+    await expect.poll(() => popup()?.getAttribute("data-ouro-presentation")).toBe("dialog");
     await act(async () => {
       fail(new Error("made-up network failure"));
       await first.catch(() => {});
     });
     expect(lastFailed()).toBe(true);
     expect(sheetLoad()).toBeUndefined();
-    expect(popup()?.getAttribute("data-ouro-presentation")).toBe("dialog");
+    await expect.poll(() => popup()?.getAttribute("data-ouro-presentation")).toBe("dialog");
 
     // A retry clears the failure as it starts, not when it ends.
     let failAgain: (error: Error) => void = () => {};
@@ -103,6 +106,15 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
     await render(false);
     await expect.poll(() => popup()).toBeNull();
     await render(true);
+    await expect.poll(() => popup()?.getAttribute("data-ouro-presentation")).toBe("sheet");
+  });
+
+  it("opens as a sheet, not a latched dialog, when the code arrives after the overlay opened", async () => {
+    await page.viewport(390, 844);
+    await render(undefined, true);
+    await render(true);
+    expect(popup()).toBeNull();
+    await act(async () => void (await loadSheet()));
     await expect.poll(() => popup()?.getAttribute("data-ouro-presentation")).toBe("sheet");
   });
 

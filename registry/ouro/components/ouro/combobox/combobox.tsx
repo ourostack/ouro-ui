@@ -942,9 +942,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
   const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, phone, searchPlaceholder } = props;
   const [open, setOpen] = useState(false);
-  // A field opened as the popup while the sheet's code was on its way stays the popup until it closes.
+  // A field opened on a phone while the sheet's code is on its way opens as the sheet once it arrives.
   const latched = useLatchedSheet(phone, open);
   const sheet = latched.asSheet;
+  const waiting = latched.waiting;
   const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
   const field = useField()!;
@@ -1340,7 +1341,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       required={required}
       inputRef={markInput}
       openOnInputClick
-      open={open}
+      open={open && !waiting}
       onOpenChange={(next, details) => {
         const to = details.event instanceof FocusEvent ? details.event.relatedTarget : null;
         if (!next && to && (to === searchClearRef.current || to === fieldSelectionClearRef.current)) {

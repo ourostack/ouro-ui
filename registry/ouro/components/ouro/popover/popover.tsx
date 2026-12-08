@@ -287,7 +287,7 @@ export function Popover(props: PopoverProps): JSX.Element {
   const isOpenNow = controlled ? open : ownOpen;
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
 
-  const { sheet, asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const { sheet, asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
   const SheetFrame = sheet?.SheetFrame;
   const hasHeader = !hideTitle || description !== undefined;
   const hasDescriptionRow = !hideTitle && description !== undefined;
@@ -302,7 +302,7 @@ export function Popover(props: PopoverProps): JSX.Element {
 
   return (
     <PopoverRoot
-      open={isOpenNow && !asSheet}
+      open={isOpenNow && !asSheet && !waiting}
       modal={modal}
       onOpenChange={(next, details) => {
         // Left live (modal={false}), the app's own toggle (the anchor) is not outside: its onClick decides.
