@@ -483,7 +483,8 @@ export function SheetPopupUnchecked({ className, ...props }: SheetPopupProps): J
     <Drawer.Popup
       data-slot="sheet-content"
       {...props}
-      ref={useMergedRef(props.ref, handoff)}
+      finalFocus={handoff.finalFocus as SheetPopupProps["finalFocus"]}
+      ref={useMergedRef(props.ref, handoff.ref)}
       className={cn(
         popupBase,
         popupSides[side],

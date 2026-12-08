@@ -14,24 +14,31 @@ const pick = (choice: FinalFocus) => (typeof choice === "function" ? choice() : 
  * (or to what had focus when it opened), instead of staying in a fading layer that Tab and screen readers can
  * still reach.
  *
- * @internal Shared by Dialog, Sheet and Lightbox; apps don't need it. Pass the popup's `finalFocus` and put the
- * returned ref on the popup.
+ * @internal Shared by Dialog, Sheet and Lightbox; apps don't need it. Pass the popup's `finalFocus`, put the
+ * returned `ref` on the popup and give it the returned `finalFocus`: a `finalFocus` function is asked once per close,
+ * so one that answers differently the second time (a palette's restoreFocus, a viewer's returnFocus) still decides.
  */
-export function useExitHandoff(finalFocus: FinalFocus, initialFocus?: InitialFocus): RefCallback<HTMLElement> {
+export function useExitHandoff(
+  finalFocus: FinalFocus,
+  initialFocus?: InitialFocus,
+): { ref: RefCallback<HTMLElement>; finalFocus: FinalFocus } {
   const latest = useRef(finalFocus);
   const initial = useRef(initialFocus);
+  // What a finalFocus function answered when the exit started, for the popup's own close to reuse.
+  const answered = useRef<{ value: unknown } | undefined>(undefined);
   // Synced after each commit, not during render, so the observer reads the props the popup last rendered with.
   useLayoutEffect(() => {
     latest.current = finalFocus;
     initial.current = initialFocus;
   });
-  return useCallback((popup: HTMLElement) => {
+  const ref = useCallback((popup: HTMLElement) => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const observer = new MutationObserver(() => {
       // A popup reopened mid-exit keeps its element, so it must stop being inert.
       if (!popup.hasAttribute("data-ending-style")) {
         if (!popup.inert) return;
         popup.inert = false;
+        answered.current = undefined;
         // A reopen lands focus where a normal open does: the popup's own initialFocus target.
         if (!popup.contains(document.activeElement)) {
           const picked = pick(initial.current);
@@ -44,6 +51,7 @@ export function useExitHandoff(finalFocus: FinalFocus, initialFocus?: InitialFoc
       }
       if (popup.inert) return;
       const target = pick(latest.current);
+      if (typeof latest.current === "function") answered.current = { value: target };
       const element = target === true || latest.current === undefined ? opener : target;
       // Another dialog took over focus (finalFocus says undefined), so there is nothing to hand back.
       if (!(element instanceof HTMLElement) || !element.isConnected) return;
@@ -53,4 +61,10 @@ export function useExitHandoff(finalFocus: FinalFocus, initialFocus?: InitialFoc
     observer.observe(popup, { attributes: true, attributeFilter: ["data-ending-style"] });
     return () => observer.disconnect();
   }, []);
+  const asked = useCallback((...args: never[]) => {
+    const answer = answered.current;
+    answered.current = undefined;
+    return answer ? answer.value : (latest.current as (...args: never[]) => unknown)(...args);
+  }, []);
+  return { ref, finalFocus: typeof finalFocus === "function" ? asked : finalFocus };
 }

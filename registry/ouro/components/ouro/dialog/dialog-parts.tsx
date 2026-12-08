@@ -256,11 +256,13 @@ export function DialogPopupUnchecked({
   ...props
 }: Omit<DialogPopupProps, "size"> & { size: DialogSize }): JSX.Element {
   useDialogPart("DialogPopup", "…");
-  const holdRef = useMergedRef(useMergedRef(ref, useHeldTop()), useExitHandoff(props.finalFocus, props.initialFocus));
+  const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
+  const holdRef = useMergedRef(useMergedRef(ref, useHeldTop()), handoff.ref);
   return (
     <BaseDialog.Popup
       data-slot="dialog-content"
       {...props}
+      finalFocus={handoff.finalFocus as DialogPopupProps["finalFocus"]}
       ref={holdRef}
       className={cn(popupClass, popupSizes[size], className)}
       aria-modal="true"
