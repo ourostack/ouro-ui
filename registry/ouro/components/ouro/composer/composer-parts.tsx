@@ -20,7 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { drawPicture, pictureMarkdown } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -284,38 +284,41 @@ function $insertWithEmoji(selection: RangeSelection, text: string, catalogue: Em
   }
 }
 
-type SerializedPictureNode = Spread<{ id: string; src: string; alt: string }, SerializedLexicalNode>;
+type SerializedPictureNode = Spread<{ id: string; src: string; alt: string; size?: PictureSize | undefined }, SerializedLexicalNode>;
 
-// A picture the person pasted or dropped, written as `![alt](src)` and drawn in its slot (`drawPicture`).
+// A picture the person pasted or dropped, written as `![alt](src)`, with its size as a hint at the end of the address when
+// it is known, and drawn in its slot (`drawPicture`).
 class PictureNode extends DecoratorNode<null> {
   __id: string;
   __src: string;
   __alt: string;
   __file: File | undefined;
+  __size: PictureSize | undefined;
   static override getType(): string {
     return "ouro-picture";
   }
   static override clone(node: PictureNode): PictureNode {
-    return new PictureNode(node.__id, node.__src, node.__alt, node.__file, node.__key);
+    return new PictureNode(node.__id, node.__src, node.__alt, node.__file, node.__size, node.__key);
   }
   static override importJSON(json: SerializedPictureNode): PictureNode {
-    return new PictureNode(json.id, json.src, json.alt);
+    return new PictureNode(json.id, json.src, json.alt, undefined, json.size);
   }
-  constructor(id: string, src: string, alt: string, file?: File, key?: NodeKey) {
+  constructor(id: string, src: string, alt: string, file?: File, size?: PictureSize, key?: NodeKey) {
     super(key);
     this.__id = id;
     this.__src = src;
     this.__alt = alt;
     this.__file = file;
+    this.__size = size;
   }
   override exportJSON(): SerializedPictureNode {
-    return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt };
+    return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt, size: this.__size };
   }
   override createDOM(): HTMLElement {
-    return drawPicture(this.__src, this.__alt);
+    return drawPicture(this.__src, this.__alt, this.__size);
   }
   override updateDOM(prev: PictureNode): boolean {
-    return prev.__src !== this.__src || prev.__alt !== this.__alt;
+    return prev.__src !== this.__src || prev.__alt !== this.__alt || prev.__size?.width !== this.__size?.width || prev.__size?.height !== this.__size?.height;
   }
   override isInline(): true {
     return true;
@@ -325,16 +328,32 @@ class PictureNode extends DecoratorNode<null> {
   }
 }
 
+// A picture file's size in pixels, or `undefined` for one the browser can't decode as a bitmap (an SVG, in some).
+async function pictureSize(file: File): Promise<PictureSize | undefined> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size;
+  } catch {
+    return undefined;
+  }
+}
+
 // A picture's alt text keeps the brackets out of it, which would end the Markdown early.
 const pictureAlt = (alt: string) => alt.replace(/[[\]\n]/g, " ").trim();
 
-// `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it came.
+// `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it
+// came; a size hint at the end of the address (`#ouro=160x90`) reads in as the picture's size, off the address apps see.
 const PICTURE: TextMatchTransformer = {
   dependencies: Array.of(PictureNode),
-  export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${node.__src})` : null),
+  export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${writePictureSource(node.__src, node.__size)})` : null),
   importRegExp: pictureMarkdown,
   regExp: /(?!)/,
-  replace: (node, match) => void node.replace(new PictureNode(`picture-${pictureCount++}`, match[2]!, match[1]!)),
+  replace: (node, match) => {
+    const { src, size } = readPictureSource(match[2]!);
+    node.replace(new PictureNode(`picture-${pictureCount++}`, src, match[1]!, undefined, size));
+  },
   type: "text-match",
 };
 let pictureCount = 0;
@@ -934,6 +953,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           made.add(src);
         }
         const id = `picture-${pictureCount++}`;
+        // Its size, read from the file before it goes in, so the box draws it in its own shape and the Markdown keeps it.
+        const size = await pictureSize(file);
         editor.update(
           () => {
             if (point) {
@@ -947,7 +968,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
             }
             const selection = $getSelection();
             const at = $isRangeSelection(selection) ? selection : $getRoot().selectEnd();
-            at.insertNodes([new PictureNode(id, src as string, "", file)]);
+            at.insertNodes([new PictureNode(id, src as string, "", file, size)]);
           },
         );
       }
