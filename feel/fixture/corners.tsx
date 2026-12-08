@@ -31,6 +31,7 @@ for (const [path, module] of Object.entries(modules).sort(([a], [b]) => (a < b ?
 if (location.search.includes("fixtures")) {
   const box = (wrong: boolean) => () => (
     <div
+      data-ouro="fixture"
       className="rounded-ouro-md border border-s-3 border-dashed"
       style={{ width: 96, height: 72, borderColor: "#0a64c8", background: "#e8f1fb", ...(wrong ? ({ "--sq-tl": "2px", "--sq-tr": "2px", "--sq-br": "2px", "--sq-bl": "2px" } as object) : {}) }}
     />

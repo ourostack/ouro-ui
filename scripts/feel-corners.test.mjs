@@ -129,26 +129,16 @@ test("Ouro Feel's corner page draws a dashed or dotted border solid in both corn
   }
 });
 
-// The measure compares the fallback with the engine's own corner-shape, so an engine without corner-shape (Playwright's WebKit on
-// Linux) has nothing to compare and measures no corner; the test runs where the engine draws corner-shape.
-const nativeCorners = async () => {
-  const browser = await webkit.launch();
-  try {
-    return await (await browser.newPage()).evaluate(() => globalThis.CSS.supports("corner-shape", "squircle"));
-  } finally {
-    await browser.close();
-  }
-};
-
-test("Ouro Feel's corner measure reads a dashed box with the right fallback radius as 0 and still fails one with a wrong fallback radius", { timeout: 300_000 }, async (t) => {
-  if (!(await nativeCorners())) return t.skip("this WebKit has no corner-shape, so the fallback has no reference to be compared with");
+test("Ouro Feel's corner measure reads a dashed box with the right fallback radius as the antialiasing sliver only and still fails one with a wrong fallback radius", { timeout: 300_000 }, async () => {
   const none = join(scratchDir("feel-corners-known-"), "known.json");
   writeFileSync(none, JSON.stringify({ reason: "", issue: 0, budgets: {} }));
   const [right, wrong] = await Promise.all([cornersOf("fixture/DashedRight", "--fixtures", "--known", none), cornersOf("fixture/DashedWrongRadius", "--fixtures", "--known", none)]);
   assert.ok(right.report?.measured > 0, right.output);
-  assert.deepEqual(right.report.findings, [], "a dashed box whose corner is right reads 0");
   assert.ok(wrong.report?.measured > 0, wrong.output);
-  assert.ok(wrong.report.findings.some((f) => f.gaps > 0), "a dashed box with a wrong fallback radius has gaps");
+  // A right radius leaves only the sliver along the curve that antialiasing leaves (a few pixels a corner); a wrong radius leaves several times that, which is what the budgets count.
+  const gaps = (run) => run.report.findings.reduce((sum, f) => sum + f.gaps, 0);
+  assert.ok(gaps(right) <= 10, `a dashed box whose fallback radius is right has only the antialiasing sliver (${gaps(right)} gap pixels)`);
+  assert.ok(gaps(wrong) > 2 * gaps(right), `a dashed box with a wrong fallback radius has several times as many (${gaps(wrong)} against ${gaps(right)})`);
   assert.equal(wrong.status, 1, wrong.output);
 });
 
