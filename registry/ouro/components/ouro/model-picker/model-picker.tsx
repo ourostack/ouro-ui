@@ -294,7 +294,6 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
       data-ouro-part="trigger"
       aria-label={label}
       aria-describedby={reason.describedBy}
-      {...(reason.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
       className={triggerClass}
       {...holdPageAtPress.listButton}
       onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
