@@ -506,6 +506,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   // is never typeof "object", so checking it separately here would be redundant.
   const avatarIsElement = typeof item.avatar === "object";
   const drafted = shown(item.draft);
+  const previewTitle = drafted ? (typeof item.draft === "string" ? `${draftLabel} ${item.draft}` : undefined) : typeof item.preview === "string" ? item.preview : undefined;
   const withPreview = density === "comfortable" && (drafted || shown(item.preview));
   // The mark and the unread dot end the last line: the preview's, else the context's, else the subtitle's, else the title's.
   const withContext = shown(item.context);
@@ -638,7 +639,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
           )}
           {withPreview && (
             <span className="flex min-w-0 items-center gap-2">
-              <span data-ouro-conversation-preview="" className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
+              <span data-ouro-conversation-preview="" title={previewTitle} className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
                 {drafted ? (
                   <>
                     <span data-ouro-conversation-draft="" className="font-medium text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
