@@ -160,7 +160,7 @@ const chevronClass = "size-ouro-4 shrink-0 text-muted-foreground";
 const popupWidthClass = "w-max max-w-[min(22rem,var(--available-width))]";
 
 // The model list keeps one width as a search filters its rows, so it never jumps: 22rem, or the room there is.
-const listWidthClass = "w-[min(22rem,var(--available-width))]";
+const listWidthClass = "w-[22rem] max-w-(--available-width)";
 
 /**
  * A model's row: Select's option, with the name (and the badge at its end) over its line, beside the check
@@ -216,8 +216,7 @@ const markClass =
 const searchClass =
   "m-0 mb-1 box-border flex shrink-0 items-center gap-2 h-ouro-11 sm:pointer-fine:h-9 px-2.5 " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent dark:bg-input/30 text-base sm:pointer-fine:text-sm text-foreground cursor-text " +
-  "outline-ring outline-offset-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
-  "[&>svg]:size-ouro-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
+  "outline-ring outline-offset-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid";
 
 /**
  * The search input inside its box.

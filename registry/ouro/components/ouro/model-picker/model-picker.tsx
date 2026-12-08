@@ -182,10 +182,10 @@ function CheckIcon(): JSX.Element {
   );
 }
 
-/** A magnifying glass, before the search. */
+/** A magnifying glass before the search, drawn as the chevron is. */
 function SearchIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <svg data-slot="model-picker-search-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className={chevronClass}>
       <circle cx="7" cy="7" r="4.5" />
       <path d="m10.5 10.5 3 3" />
     </svg>
@@ -198,6 +198,13 @@ const sheetTitle = (label: string) => (
     {label}
   </div>
 );
+
+/** How a list shows: as a bottom sheet on phones (below sm, with a coarse pointer), as Select's does, and in a portal that holds the page. */
+function useListShell() {
+  // Stryker disable next-line BooleanLiteral: only a server render reads this default, and the list renders only open, after hydration.
+  const sheet = useMediaQuery(sheetQuery, false);
+  return { sheet, presentation: sheet ? "sheet" : undefined, portal: usePortalContainer("ModelPicker", true) };
+}
 
 /** What a row shows beside its check: its mark, its name (after its provider, for screen readers) and badge, and its line. */
 function rowText(entry: Row, name: ReactNode): JSX.Element {
@@ -247,11 +254,7 @@ interface ModelListProps {
 
 /** The model button and its list, with the search at the top. */
 function ModelList({ label, models, value, onValueChange, disabled, reason, shown, searchPlaceholder, emptyLabel, triggerRef, returnTo }: ModelListProps): JSX.Element {
-  // Phones (below sm, with a coarse pointer) get the list as a bottom sheet, as Select does.
-  // Stryker disable next-line BooleanLiteral: only a server render reads this default, and the list renders only open, after hydration.
-  const sheet = useMediaQuery(sheetQuery, false);
-  const presentation = sheet ? "sheet" : undefined;
-  const portal = usePortalContainer("ModelPicker", true);
+  const { sheet, presentation, portal } = useListShell();
   const [query, setQuery] = useState("");
   const popupRef = useRef<HTMLDivElement>(null);
   // The rows the search matches, under their headings (a heading with none hides), and their values in list order.
@@ -400,10 +403,7 @@ interface EffortListProps {
 
 /** The effort button and its short list, a Select. */
 function EffortList({ label, value, onValueChange, disabled, rows, shown, returnTo }: EffortListProps): JSX.Element {
-  // Stryker disable next-line BooleanLiteral: only a server render reads this default, and the list renders only open, after hydration.
-  const sheet = useMediaQuery(sheetQuery, false);
-  const presentation = sheet ? "sheet" : undefined;
-  const portal = usePortalContainer("ModelPicker", true);
+  const { sheet, presentation, portal } = useListShell();
   return (
     <BaseSelect.Root<string, false>
       value={value}
