@@ -4708,11 +4708,16 @@ test("the ci check's judge is asked only about the parts that failed, since judg
 test("the judge reads a failed job's log again when the first read is unreadable, and says so when it stays unreadable", async () => {
   const messages = [];
   const opts = { tries: 3, delayMs: 0, log: (m) => messages.push(m), sleep: async () => {} };
-  const reads = [undefined, "", "FAIL log"];
+  const failLog = logLines("browser (17/18)", [" FAIL   ouro-webkit (webkit)  registry/ouro/a/a.test.tsx > a > b"]);
+  const reads = [undefined, "", failLog];
   const text = await readJobLog({ id: 7, name: "browser (17/18)" }, () => reads.shift(), opts);
-  assert.equal(text, "FAIL log");
+  assert.equal(text, failLog);
   assert.equal(messages.length, 2);
   assert.match(messages[0], /unreadable on try 1 of 3/);
+
+  const cut = ["setup only", failLog];
+  assert.equal(await readJobLog({ id: 7, name: "browser (17/18)" }, () => cut.shift(), opts), failLog);
+  assert.equal(await readJobLog({ id: 8, name: "coverage" }, () => "no test lines", opts), "no test lines");
 
   messages.length = 0;
   assert.equal(await readJobLog({ id: 7, name: "browser (17/18)" }, () => undefined, opts), "");

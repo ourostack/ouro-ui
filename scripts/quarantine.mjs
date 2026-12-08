@@ -371,14 +371,15 @@ function gh(args, { allowFail = false } = {}) {
 
 /**
  * A failed job's log. The log of a job that just ended can be unreadable for a moment (the stream is
- * cancelled, or it comes back empty), and an empty log reads as "failed without a test failure", which
+ * cancelled, or it comes back empty or cut short before its test failures), and an empty log reads as "failed without a test failure", which
  * the judge never forgives. So an unreadable log is read again, each try logged, and still unreadable
  * after the last one is said so, never taken for a log with nothing in it.
  */
 export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log = console.log, sleep = wait } = {}) {
   for (let attempt = 1; attempt <= tries; attempt++) {
     const text = read(["run", "view", "--job", String(job.id), "--log"]);
-    if (text?.trim()) return text;
+    const seen = failedTests(text ?? "");
+    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0)) return text;
     log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}.`);
     if (attempt < tries) await sleep(delayMs);
   }
