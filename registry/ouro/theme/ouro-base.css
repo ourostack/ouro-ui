@@ -540,7 +540,7 @@
   }
   /* --sf is the box's far edge rounded to one device pixel, which the squircle stroke's far edges use. */
   :root {
-    --sf: round(100%, 1px);
+    --sf: 100%;
   }
   @media (min-resolution: 2dppx) {
     :root {
