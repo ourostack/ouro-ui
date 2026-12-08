@@ -272,7 +272,6 @@ export const AllDayLaneLimit: Story = {
       { id: "trip", title: "Trip to Lisbon", start: "2026-03-12" },
       { id: "offsite", title: "Team offsite", start: "2026-03-12", tone: "success" },
       { id: "holiday", title: "Office closed", start: "2026-03-12", tone: "secondary" },
-      ...crowded,
     ],
   },
 };
