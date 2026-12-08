@@ -53,9 +53,13 @@ export const gatedMotion = {
 /** The engines the gate sweeps, each in jobs of its own. */
 export const engines = ["chromium", "webkit"];
 
-/** Stories one job sweeps in one engine, about 4 minutes; a full sweep is `fullShards` jobs per engine over about 690 stories. */
-export const storiesPerShard = 90;
-export const fullShards = 8;
+/**
+ * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine over about 690
+ * stories. Each job also runs its share of the motion sweep, so the jobs are short enough to stay off the run's critical
+ * path, which the design shards set.
+ */
+export const storiesPerShard = 45;
+export const fullShards = 16;
 
 /**
  * Files every story reads, or that decide what the gate checks: a change to one sweeps every story, whatever
@@ -120,16 +124,39 @@ export function sweepArgs({ engine, shard, stories, out }) {
 }
 
 /**
- * feel/motion.mts's arguments for one job, one sweep per gated motion measure: its share of the stories of the components
- * that measure gates, among the planned story files (every story when `stories` is empty). None when no planned story
- * file is gated.
+ * The components a gated motion measure does not cover yet, each with the issue that will bring it in, which the gate's
+ * job summary lists so nobody reads the gate as covering them.
+ */
+export const motionNotCovered = {
+  motionSettleJumps: {
+    "conversation-find": "#5667", "message-list": "#5667",
+    ...Object.fromEntries(["build-chip", "combobox", "date-picker", "emoji-picker", "hover-card", "inspector", "install-prompt", "navigation-rail",
+      "route-progress", "sidebar-layout", "stacked-layout", "swipe-actions", "timer-tray", "tooltip"].map((component) => [component, "#5671"])),
+  },
+};
+
+/** The job summary's list of what the motion gate does not cover. */
+export function notCoveredSummary() {
+  return Object.entries(motionNotCovered).flatMap(([measure, components]) => [
+    `### Not covered by the ${measure} gate`, "",
+    "| Component | Issue |", "| --- | --- |",
+    ...Object.entries(components).map(([component, issue]) => `| ${component} | ${issue} |`), "",
+  ]).join("\n");
+}
+
+/**
+ * feel/motion.mts's arguments for one job, one sweep per gated motion measure: this job's share of the components that
+ * measure gates, among the planned story files (every one when `stories` is empty). A component's stories all run in one
+ * job, so the gate can tell a component none of whose stories it could prove. None when this job's share is empty.
  */
 export function motionSweepArgs({ engine, shard, stories, out }) {
   sweepArgs({ engine, shard, stories, out });
+  const [index, count] = shard.split("/").map(Number);
   return Object.entries(gatedMotion).flatMap(([measure, components]) => {
-    const selection = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
+    const planned = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
+    const selection = planned.filter((_, at) => at % count === index - 1);
     if (selection.length === 0) return [];
-    return [["feel/motion.mts", "--engine", engine, "--shard", shard, ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--out", `${out}/${measure}`]];
+    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--out", `${out}/${measure}`]];
   });
 }
 
@@ -158,6 +185,7 @@ async function main(args) {
     const sweep = spawnSync(process.execPath, sweepArgs({ ...job, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
     // Every sweep runs, so a stability finding does not hide a motion one.
     const motion = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" }).map((args) => spawnSync(process.execPath, args, { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
+    if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${notCoveredSummary()}\n`);
     return [sweep.status ?? 1, ...motion].some((status) => status !== 0) ? 1 : 0;
   }
   console.error("Usage: node scripts/feel-gate.mjs plan <base> <head> | plan --full | run --engine <engine> --shard <index>/<count> [--stories <stems>]");

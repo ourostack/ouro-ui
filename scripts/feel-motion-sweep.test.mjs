@@ -77,7 +77,7 @@ test("motion sweep accounts for each story and never treats unobserved measures 
   }
 });
 
-test("--gate fails the motion sweep only on findings for the measures it names: a settle that jumps fails it, other findings do not", async () => {
+test("--gate fails the motion sweep only on findings for the measures it names: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-gate-");
   const work = scratchDir("feel-motion-gate-work-");
   const sweep = (args) => new Promise((resolve, reject) => {
@@ -108,6 +108,12 @@ test("--gate fails the motion sweep only on findings for the measures it names: 
     const unknown = await sweep(["--story", "feel-fixture/Static", "--gate", "motionSettleJump"]);
     assert.equal(unknown.status, 1, unknown.output);
     assert.match(unknown.output, /- motionSettleJump is not a motion measure\./);
+    // A component none of whose stories is proven fails it: here a story that stalls until the sweep abandons it.
+    const stalled = await sweep(["--story", "feel-timeout-fixture/StalledFrame", "--story", "feel-fixture/Static", "--story-timeout", "8", "--gate", "motionSettleJumps"]);
+    assert.equal(stalled.status, 1, stalled.output);
+    assert.deepEqual(read().unproven.map(({ component, stories, unproven }) => [component, stories, unproven]), [["feel-timeout-fixture", 1, 1]]);
+    assert.match(stalled.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven/);
+    assert.match(stalled.output, /\| chromium \| feel-timeout-fixture \| 1 \| 1 \|/);
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
