@@ -169,6 +169,7 @@ function springEasing(speed: number, distance: number, { response = STIFFEST_RES
   const stops = ["0 0%"];
   for (let from = 0; from < 1; ) {
     // The longest piece that stays within the tolerance, to a thousandth of the duration.
+    // Stryker disable next-line ArithmeticOperator: a search past the end ends its piece at rest, where the curve is already within half the tolerance, so the stops are the same.
     let [short, long] = [0, 1 - from];
     while (long - short > 0.001) {
       const mid = (short + long) / 2;

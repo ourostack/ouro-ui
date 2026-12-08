@@ -378,5 +378,8 @@ describe("springEasing", () => {
     const long = springEasing(1, -800).easing;
     expect(short).toMatch(/^linear\(0 0%(,-?\d\.\d{5} \d+\.\d{3}%)+,1 100%\)$/);
     expect(long.split(",").length).toBeGreaterThan(short.split(",").length);
+    // No more than the tolerance asks for: 29 stops from 91 px and 77 from 800 px at 1 px/ms, each piece as long as it can be.
+    expect(short.split(",").length).toBeLessThanOrEqual(32);
+    expect(long.split(",").length).toBeLessThanOrEqual(85);
   });
 });
