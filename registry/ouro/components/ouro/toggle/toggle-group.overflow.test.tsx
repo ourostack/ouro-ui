@@ -169,6 +169,25 @@ describe("ToggleGroup overflow scroll", () => {
     }
   });
 
+  it("scrolls as a change when a value is first chosen after mounting with none", async () => {
+    const spy = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = spy;
+    try {
+      await page.viewport(320, 400);
+      const { rerender } = await render(
+        <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value={null} onValueChange={() => {}} />,
+      );
+      expect(spy).not.toHaveBeenCalled();
+      await rerender(
+        <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value="all" onValueChange={() => {}} />,
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it("does not scroll on mount when the pressed toggle is the first, and does when it is a later one", async () => {
     const spy = vi.fn();
     const original = HTMLElement.prototype.scrollIntoView;
