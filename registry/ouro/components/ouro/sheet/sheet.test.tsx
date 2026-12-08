@@ -21,6 +21,7 @@ import {
 } from "@/registry/ouro/components/ouro/sheet/sheet-parts";
 import { registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { Sheet, SheetFrame, type SheetProps, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { springAt, STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { paintedColor } from "@/registry/ouro/lib/ouro/testing/color";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
@@ -266,9 +267,14 @@ function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") 
   const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
   const target = document.elementFromPoint(x, y)!;
   let at = 0;
+  // Each press and move, as the sheet reads them: when (the event's own time) and where.
+  let moves: { t: number; at: number }[] = [];
   const fire = (type: "down" | "move" | "up") => {
     const point = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y + at };
-    target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType, isPrimary: true, button: type === "move" ? -1 : 0, buttons: type === "up" ? 0 : 1 }));
+    const pointer = new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType, isPrimary: true, button: type === "move" ? -1 : 0, buttons: type === "up" ? 0 : 1 });
+    if (type === "down") moves = [];
+    if (type !== "up") moves.push({ t: pointer.timeStamp, at });
+    target.dispatchEvent(pointer);
     if (pointerType === "mouse") return;
     const touch = new Touch({ identifier: 9, target, clientX: x, clientY: y + at });
     const held = type === "up" ? [] : [touch];
@@ -292,6 +298,12 @@ function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") 
       await nextFrame();
     },
     up: () => fire("up"),
+    /** The finger's speed (px/ms) over its last 100 ms of moving, from the events' own times, as the sheet reads it at the lift. */
+    speed() {
+      const last = moves.at(-1)!;
+      const first = moves.find((each) => last.t - each.t <= 100)!;
+      return (last.at - first.at) / (last.t - first.t || 1);
+    },
   };
 }
 
@@ -859,6 +871,7 @@ describe("dragging (Chromium)", () => {
 
   chromiumOnly("lets a settle that a finger catches and drags stay gone: the next release settles from where that finger let go", async () => {
     const sheet = await openUncontrolled();
+    const rest = sheet.getBoundingClientRect().top;
     // A long settle from a standstill, so the next press lands while it runs.
     document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
     try {
@@ -873,15 +886,17 @@ describe("dragging (Chromium)", () => {
       const letGo = sheet.getBoundingClientRect().top;
       second.up();
       await nextFrame();
-      // Read on the settle's own clock, not the runner's: a frame of the runner's is as long as its load makes it, and at the
-      // finger's speed the sheet goes further in a long one (#5323). It starts where the finger let go, not where the caught
-      // settle was headed, and a frame in it has gone only a few pixels on.
+      // Read on the settle's own clock, not the runner's: a frame of the runner's is as long as its load makes it (#5323). It
+      // starts where the finger let go, not where the caught settle was headed, and a frame in, it is where Ouro's stiffest
+      // spring puts a sheet let go there at the finger's speed, which the events' own times set, and a loaded runner with them.
+      // Within a pixel: the settle is a 41-point linear() of that spring.
       const settle = sheet.getAnimations().at(-1)!;
       settle.pause();
       settle.currentTime = 0;
       expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(1);
       settle.currentTime = 1000 / 60;
-      expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(8);
+      const carried = rest + springAt(letGo - rest, 0, second.speed(), 1000 / 60, { response: STIFFEST_RESPONSE }).value;
+      expect(Math.abs(sheet.getBoundingClientRect().top - carried)).toBeLessThan(1);
       settle.play();
     } finally {
       document.documentElement.style.removeProperty("--ouro-duration-sheet");
