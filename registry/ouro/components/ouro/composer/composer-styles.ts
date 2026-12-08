@@ -216,7 +216,7 @@ function drawPicture(src: string, alt: string): HTMLSpanElement {
   frame.contentEditable = "false";
   frame.setAttribute("role", "img");
   frame.setAttribute("aria-label", alt || "picture");
-  frame.className = "inline-block h-ouro-20 w-ouro-40 max-w-full align-text-bottom rounded-ouro-lg outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
+  frame.className = "inline-block h-20 w-40 max-w-full align-text-bottom rounded-ouro-lg outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
   const picture = document.createElement("img");
   picture.alt = "";
   picture.src = src;
