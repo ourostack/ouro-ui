@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { judgeShard } from "./quarantine.mjs";
+import { scratchDir } from "./scratch.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const flaky = { project: "ouro-webkit", file: "registry/ouro/components/ouro/composer/composer.resize.test.tsx", title: "Composer resizable edge spring > lands at once" };
+const other = { project: "ouro-chromium", file: "test/feel-gesture.test.tsx", title: "gestures prove they can fail > finds a card" };
+const entry = (test, more = {}) => ({ ...test, issue: "https://github.com/ourostack/ouro-ui/issues/5646", owner: "lane-composer", expiry: "2099-01-01T00:00:00Z", open: true, expired: false, ...more });
+const report = (failed, more = {}) => ({ reason: "failed", failed, unexplained: [], ...more });
+
+test("judgeShard forgives a run whose only failures are quarantined under open issues and unexpired entries, naming each", () => {
+  const plan = judgeShard({ report: report([flaky]), entries: [entry(flaky)] });
+  assert.equal(plan.explained, true);
+  assert.deepEqual(plan.forgiven.map(({ test }) => test), [flaky]);
+  assert.deepEqual(plan.problems, []);
+});
+
+test("judgeShard forgives nothing when a failure beside the quarantined one is not quarantined", () => {
+  const plan = judgeShard({ report: report([flaky, other]), entries: [entry(flaky)] });
+  assert.equal(plan.explained, false);
+  assert.deepEqual(plan.problems, ["ouro-chromium test/feel-gesture.test.tsx > gestures prove they can fail > finds a card failed and is not quarantined"]);
+});
+
+test("judgeShard forgives no test whose entry's issue is closed or whose expiry has passed", () => {
+  for (const [more, says] of [
+    [{ open: false }, "(not open, unexpired)"],
+    [{ expired: true }, "(expired)"],
+  ]) {
+    const plan = judgeShard({ report: report([flaky]), entries: [entry(flaky, more)] });
+    assert.equal(plan.explained, false);
+    assert.match(plan.problems[0], new RegExp(`quarantined under https://github\\.com/ourostack/ouro-ui/issues/5646 \\${says.replace(")", "\\)")}`));
+  }
+});
+
+test("judgeShard forgives nothing beside what failed without naming a test, a run that did not end on failed tests, or no report", () => {
+  assert.deepEqual(judgeShard({ report: report([flaky], { unexplained: ["a reporter failed the run (exit code 1)"] }), entries: [entry(flaky)] }).problems, ["a reporter failed the run (exit code 1)"]);
+  assert.deepEqual(judgeShard({ report: report([flaky], { reason: "interrupted" }), entries: [entry(flaky)] }).problems, ["the run ended interrupted, not on failed tests"]);
+  assert.deepEqual(judgeShard({ report: undefined, entries: [entry(flaky)] }).problems, ["the run left no report, so it ended before Vitest reported"]);
+});
+
+test("judgeShard forgives a whole file's tests under a * entry, in its own project only", () => {
+  const whole = entry({ ...other, title: "*" });
+  assert.equal(judgeShard({ report: report([other]), entries: [whole] }).explained, true);
+  assert.equal(judgeShard({ report: report([{ ...other, project: "ouro-webkit" }]), entries: [whole] }).explained, false);
+});
+
+/** Runs Vitest in Node on `files` (name to source) with the quarantine reporter last, and returns its report. */
+async function vitestReport(files, { gate = false } = {}) {
+  const dir = scratchDir("ouro-quarantine-reporter-");
+  for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, name), source);
+  const reporter = join(root, "scripts/quarantine-reporter.mts");
+  writeFileSync(
+    join(dir, "vitest.config.mjs"),
+    `import { QuarantineReporter } from ${JSON.stringify(reporter)};
+export default { test: { name: "ouro-node (node)", globals: true, include: ["*.test.mjs"], reporters: [new QuarantineReporter(${gate ? `[{ failures: ["[ouro-ui] Headroom: a test took over half its timeout"] }]` : ""})] } };
+`,
+  );
+  const child = spawn(process.execPath, [join(root, "node_modules/vitest/vitest.mjs"), "run", "--root", dir, "--config", join(dir, "vitest.config.mjs")], { cwd: dir, stdio: "ignore" });
+  const code = await new Promise((done) => child.on("close", done));
+  return { code, report: JSON.parse(readFileSync(join(dir, ".tmp/quarantine/report.json"), "utf8")) };
+}
+
+test("the reporter writes each failed test by its project, without its browser, file and full name, and what failed without naming a test", async () => {
+  const { code, report: written } = await vitestReport({
+    "spring.test.mjs": `describe("Composer resizable edge spring", () => { test("lands at once", () => { throw new Error("9.67 is not under 9.6"); }); test("holds", () => {}); });`,
+    "hook.test.mjs": `describe("a suite", () => { beforeAll(() => { throw new Error("setup broke"); }); test("never runs", () => {}); });`,
+  });
+  assert.equal(code, 1);
+  assert.equal(written.reason, "failed");
+  assert.deepEqual(written.failed, [{ project: "ouro-node", file: "spring.test.mjs", title: "Composer resizable edge spring > lands at once" }]);
+  assert.deepEqual(written.unexplained, ["ouro-node hook.test.mjs > a suite: setup broke"]);
+});
+
+test("the reporter lists what a reporter that fails the run failed it for, as the headroom reporter does", async () => {
+  const { report: written } = await vitestReport({ "pass.test.mjs": `test("passes", () => {});` }, { gate: true });
+  assert.deepEqual(written, { reason: "passed", failed: [], unexplained: ["[ouro-ui] Headroom: a test took over half its timeout"] });
+});
+
+/** Runs `quarantine.mjs shard` on a report and a quarantine, with GitHub's issue states answered by a local server. */
+async function shardRun(written, entries, states) {
+  const dir = scratchDir("ouro-quarantine-shard-");
+  writeFileSync(join(dir, "report.json"), JSON.stringify(written));
+  writeFileSync(join(dir, "quarantine.json"), JSON.stringify(entries));
+  const server = createServer((request, response) => {
+    const number = /\/issues\/(\d+)$/.exec(request.url ?? "")?.[1];
+    response.writeHead(states[number] ? 200 : 404, { "content-type": "application/json" });
+    response.end(JSON.stringify({ state: states[number] }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const api = `http://127.0.0.1:${server.address().port}`;
+  const child = spawn(process.execPath, [join(root, "scripts/quarantine.mjs"), "shard", join(dir, "report.json")], {
+    env: { ...process.env, OURO_QUARANTINE_FILE: join(dir, "quarantine.json"), OURO_GITHUB_API: api, GITHUB_STEP_SUMMARY: "" },
+  });
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  const code = await new Promise((done) => child.on("close", done));
+  server.close();
+  return { code, out };
+}
+
+const listed = ({ open, expired, ...rest }) => rest;
+
+test("shard passes a run that failed only on a quarantined test whose issue GitHub says is open, warning of it", async () => {
+  const { code, out } = await shardRun(report([flaky]), [listed(entry(flaky))], { 5646: "open" });
+  assert.equal(code, 0);
+  assert.match(out, /::warning title=Quarantined failure forgiven::.*ouro-webkit registry\/ouro\/components\/ouro\/composer\/composer\.resize\.test\.tsx > Composer resizable edge spring > lands at once\. Issue https:\/\/github\.com\/ourostack\/ouro-ui\/issues\/5646, owner @lane-composer/);
+});
+
+test("shard fails a run with an unquarantined failure beside a quarantined one, or a quarantined one whose issue is closed or unreadable", async () => {
+  assert.equal((await shardRun(report([flaky, other]), [listed(entry(flaky))], { 5646: "open" })).code, 1);
+  const closed = await shardRun(report([flaky]), [listed(entry(flaky))], { 5646: "closed" });
+  assert.equal(closed.code, 1);
+  assert.match(closed.out, /::warning title=Stale quarantine entry::/);
+  assert.equal((await shardRun(report([flaky]), [listed(entry(flaky))], {})).code, 1);
+});
