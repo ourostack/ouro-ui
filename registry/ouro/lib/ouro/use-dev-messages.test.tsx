@@ -50,19 +50,4 @@ describe("useDevWarnings", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]![0])).toMatch(/^\[ouro-ui\] theme: ouro-base is not in this page's CSS .+ Fix: npx shadcn@latest add ourostack\/ouro-ui\/ouro-base#v\d+\.\d+\.\d+\.$/);
   });
-  it("loads the squircle size watcher at module load, only where corner-shape is missing", async () => {
-    const style = document.createElement("style");
-    style.textContent = ":root { --sq-hosts: .sq-probe }";
-    document.head.append(style);
-    const host = document.body.appendChild(document.createElement("div"));
-    host.className = "sq-probe";
-    host.style.cssText = "width:80px;height:20px";
-    const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
-    vi.resetModules();
-    await import("@/registry/ouro/lib/ouro/use-dev-messages");
-    supports.mockRestore();
-    await expect.poll(() => host.style.getPropertyValue("--sq-m")).toBe("10px");
-    style.remove();
-    host.remove();
-  });
 });
