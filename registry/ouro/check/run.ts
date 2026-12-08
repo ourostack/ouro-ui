@@ -7,7 +7,7 @@ import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } f
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import type { Browser, BrowserType, Page, Request } from "playwright";
 import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
@@ -491,6 +491,22 @@ const MAX_CLOSE_UPS = 40;
 const TABS = 4;
 // How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
 const PAINT_SLICE = 250;
+// How many paint scans run at once in a shard, across its pages and their slices: each is screenshot-bound CPU work in a browser, so more than the machine has cores only makes every one of them slower.
+const paintTurns = (() => {
+  let free = Math.max(1, availableParallelism());
+  const waiting: Array<() => void> = [];
+  return async <T>(work: () => Promise<T>): Promise<T> => {
+    if (free > 0) free--;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free++;
+    }
+  };
+})();
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
@@ -1226,7 +1242,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
         const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
-        if (parts === 1) shown.push(...(await scanPaint(page)));
+        if (parts === 1) shown.push(...(await paintTurns(() => scanPaint(page))));
         else {
           // Each slice loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split.
           await Promise.all(Array.from({ length: parts }, async (_, part) => {
@@ -1234,7 +1250,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             try {
               const tab = await own.newPage();
               await reach(tab, target);
-              const found = await scanPaint(tab, { slice: [part, parts] });
+              const found = await paintTurns(() => scanPaint(tab, { slice: [part, parts] }));
               const refs = [...new Set(found.map((issue) => issue.ref))];
               const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
               for (const issue of found.filter((one) => !hidden.has(one.ref))) {
