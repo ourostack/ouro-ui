@@ -999,7 +999,7 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
   }
 });
 
-test("settle jumps: a scroll that carries a settling element is no finding, and its own jump inside a scrolled box is, in Chromium and WebKit", async () => {
+test("settle jumps: a scroll under a settling element starts its settle afresh, so the scroll is no finding and its own jump after it is, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
@@ -1024,12 +1024,14 @@ test("settle jumps: a scroll that carries a settling element is no finding, and 
         row.setAttribute("data-ouro-settling", "");
         await new Promise((done) => requestAnimationFrame(done));
         await new Promise((done) => requestAnimationFrame(() => {
-          if (mode === "box") scroller.scrollTop = 300;
-          else if (mode === "page") window.scrollTo(0, 300);
-          else {
-            scroller.scrollTop = 300;
-            row.style.transform = "translateY(40px)";
-          }
+          if (mode === "page") window.scrollTo(0, 300);
+          else scroller.scrollTop = 300;
+          done();
+        }));
+        await new Promise((done) => requestAnimationFrame(done));
+        // After the scroll, the row's own jump, inside the scrolled box.
+        if (mode === "jump") await new Promise((done) => requestAnimationFrame(() => {
+          row.style.transform = "translateY(40px)";
           done();
         }));
         await new Promise((done) => requestAnimationFrame(done));
