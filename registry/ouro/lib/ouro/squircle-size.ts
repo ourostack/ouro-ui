@@ -23,10 +23,10 @@ function hostSelectors(rules: CSSRuleList, found: Set<string>): void {
 }
 
 /**
- * Writes `--sq-m`, half the shorter side of each squircle host, in the engines that draw corners with `clip-path: shape()`.
+ * Keeps `--sq-m`, half the shorter side, on squircle hosts in engines that draw corners with `clip-path: shape()`.
  * A percentage radius there resolves per axis, so a short box would get elliptical corners where `corner-shape` gives circles;
- * the plugin reads `--sq-m` as the radius cap, and `50%` until it is written. One shared size observer watches every host, and
- * mounted nodes are matched in a batch per mutation callback, which runs before the frame paints.
+ * the plugin reads `--sq-m` as the radius cap, and `50%` until it is written. A shared size observer and a batched
+ * mutation observer keep the values current.
  *
  * Internal: loaded only by engines without `corner-shape`.
  *
