@@ -1033,11 +1033,11 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const coveredCursor = cursor && coveredAt(cursor.day, cursor.minutes) ? cursor : null;
 
   const columns = `var(--ouro-time-grid-gutter) repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`;
-  const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
-  const overflows = allDayLaneLimit !== undefined && lanes > allDayLaneLimit;
-  const shownLanes = allDayLaneLimit === undefined ? lanes : Math.max(allDayLaneLimit, 1);
-  const visibleLanes = shownLanes;
-  const foldedAllDay = (column: number) => allDay.filter((span) => span.lane >= visibleLanes && span.first <= column && span.last >= column);
+  const usedLanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
+  const overflows = allDayLaneLimit !== undefined && usedLanes > allDayLaneLimit;
+  // The lanes the all-day row draws: all it uses, or the limit it holds whether or not events fill it.
+  const lanes = allDayLaneLimit === undefined ? usedLanes : Math.max(allDayLaneLimit, 1);
+  const foldedAllDay = (column: number) => allDay.filter((span) => span.lane >= lanes && span.first <= column && span.last >= column);
   const nowTop = nowAt ? minutesTall(nowAt.minutes) : undefined;
   // The now label leaves out AM and PM, which the hours beside it already show, so it fits the gutter.
   const nowText = formats.time
@@ -1393,10 +1393,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               role="list"
               aria-label={allDayLabel}
               className="m-0 grid list-none auto-rows-[1.5rem] gap-y-0.5 p-0 py-2"
-              style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${shownLanes * 1.5 + 1.25}rem` }}
+              style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
-              {allDay.filter((span) => span.lane < visibleLanes).map((span) => (
-                <li key={span.key} className={cn("min-w-0 px-2", overflows && span.lane === visibleLanes - 1 && foldedAllDay(span.last).length > 0 && "pe-[6.5rem]")} data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
+              {allDay.filter((span) => span.lane < lanes).map((span) => (
+                <li key={span.key} className={cn("min-w-0 px-2", overflows && span.lane === lanes - 1 && foldedAllDay(span.last).length > 0 && "pe-[6.5rem]")} data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
                   {renderEvent(pieces.find((piece) => piece.key === span.key)!)}
                 </li>
               ))}
@@ -1405,12 +1405,12 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     const members = foldedAllDay(column);
                     if (members.length === 0) return null;
                     return (
-                      <li key={`more-${day}`} className="relative z-10 min-w-0 max-w-full px-2" style={{ gridColumn: column + 1, gridRow: visibleLanes, justifySelf: "end" }}>
+                      <li key={`more-${day}`} data-slot="time-grid-all-day-more-item" className="relative z-10 min-w-0 max-w-full px-2" style={{ gridColumn: column + 1, gridRow: lanes, justifySelf: "end" }}>
                         <Menu
                           side="bottom"
                           className="max-w-xs"
                           trigger={
-                            <button type="button" data-ouro-control="time-grid" data-ouro-part="all-day-more" className="h-6 max-w-full min-w-0 truncate rounded-sm border-0 bg-background px-1 text-end text-xs font-medium text-muted-foreground">
+                            <button type="button" data-ouro-control="time-grid" data-ouro-part="all-day-more" data-slot="time-grid-all-day-more" className="h-6 max-w-full min-w-0 truncate rounded-ouro-sm border-0 bg-background px-1 text-end text-xs font-medium text-muted-foreground">
                               {moreLabel(members.length)}
                             </button>
                           }
