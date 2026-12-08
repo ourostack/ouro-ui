@@ -1,0 +1,60 @@
+name: Probe paint slices
+on:
+  workflow_dispatch:
+  push:
+    branches: [probe/paint-slices]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - run: npx playwright install --with-deps chromium
+        continue-on-error: true
+      - run: pnpm site:build
+        continue-on-error: true
+      - name: New
+        continue-on-error: true
+        run: |
+          sed -i 's/const PAINT_SLICE = [0-9_]*/const PAINT_SLICE = 40/' registry/ouro/check/run.ts
+          sed -i 's|const parts = Math.max(1, Math.ceil(surfaces / paintSlice));|&\n        console.log(`PAINTCOUNT ${target.page} ${width}x${height} ${theme} ${surfaces}`);|' registry/ouro/check/run.ts
+          node registry/ouro/check/check.ts site/dist --sizes 390x844,1440x900 --shard ${{ matrix.shard }}/40 --config .github/ouro-check.json --out /tmp/new 2>&1 | tee /tmp/new.log; grep PAINTCOUNT /tmp/new.log | sort -k5 -n -r | head -5 >> "$GITHUB_STEP_SUMMARY"
+      - name: Old
+        continue-on-error: true
+        run: |
+          git fetch origin main
+          git checkout origin/main -- registry/ouro/check
+          node registry/ouro/check/check.ts site/dist --sizes 390x844,1440x900 --shard ${{ matrix.shard }}/40 --config .github/ouro-check.json --out /tmp/old
+      - name: Diff
+        continue-on-error: true
+        run: |
+          f='[.findings[]|del(.file,.shot,.image)]|sort_by(tostring)'
+          jq "$f" /tmp/new/report.json > /tmp/new.json
+          jq "$f" /tmp/old/report.json > /tmp/old.json
+          echo "## shard ${{ matrix.shard }}: new $(jq length /tmp/new.json) old $(jq length /tmp/old.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+          diff /tmp/old.json /tmp/new.json > /tmp/diff.txt && echo "identical" | tee -a "$GITHUB_STEP_SUMMARY" || { echo "DIFFERENT"; head -c 3000 /tmp/diff.txt | tee -a "$GITHUB_STEP_SUMMARY"; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: paint-diff-${{ matrix.shard }}
+          path: |
+            /tmp/new.log
+            /tmp/diff.txt
+            /tmp/old.json
+            /tmp/new.json
+          if-no-files-found: ignore
