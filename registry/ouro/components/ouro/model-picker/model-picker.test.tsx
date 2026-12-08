@@ -261,6 +261,10 @@ describe("ModelPicker", () => {
     const onPick = vi.fn();
     const { trigger } = await render(<Kept onPick={onPick} models={models} searchFrom={searchFrom} />);
     trigger().focus();
+    // Base UI readies a closed list's labels for typeahead one timer turn after its button takes focus (#5692).
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
     await userEvent.keyboard("c");
     await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
     await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
@@ -456,6 +460,11 @@ describe("ModelPicker", () => {
     const onValueChange = vi.fn();
     const { trigger } = await render(<ModelPicker label="Model" models={models} value="gpt-6-mini" onValueChange={onValueChange} disabledReason="Wait for the reply to finish" searchFrom={searchFrom} />);
     trigger().focus();
+    // Ready as the button would be without its reason, so the letter is refused, not dropped.
+    // Base UI readies a closed list's labels for typeahead one timer turn after its button takes focus (#5692).
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
     await userEvent.keyboard("c");
     await act(async () => {});
     expect(onValueChange).not.toHaveBeenCalled();
