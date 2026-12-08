@@ -245,7 +245,7 @@ interface CheckOptions {
   readyTimeout?: number;
   /** The time in milliseconds a page may take at a size and theme before it fails by name. */
   pageDeadline?: number;
-  /** The most painted surfaces one tab judges; a page with more is split into slices, each in a tab of its own. */
+  /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
   paintSlice?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
@@ -489,7 +489,7 @@ const INP_SIZE = "1440x900";
 const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
-// The most painted surfaces one tab judges: a page with more is split into slices of about this many, each in a tab of its own, so no one tab carries a heavy page's whole paint scan.
+// How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
 const PAINT_SLICE = 250;
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
