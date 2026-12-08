@@ -588,7 +588,7 @@ test("squircle-paint judges a squircle on the browser's snapped box at every den
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
     try {
-      // The Linux WebKit build CI runs snaps at 3x on device pixels, where the model holds only in Chromium; the check itself runs in Chromium.
+      // The model is Chromium's snap and the check runs only in Chromium. WebKit snaps to device pixels (Linux WebKit fails at 3x), so 1x and 2x here are not proof it holds there; if the check ever runs in WebKit, the model must change.
       for (const density of engine === webkit ? [1, 2] : [1, 2, 3]) {
         const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
         await bindCapture(tab);
