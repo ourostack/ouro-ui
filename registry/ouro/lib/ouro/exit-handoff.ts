@@ -38,7 +38,6 @@ export function useExitHandoff(
       if (!popup.hasAttribute("data-ending-style")) {
         if (!popup.inert) return;
         popup.inert = false;
-        answered.current = undefined;
         // A reopen lands focus where a normal open does: the popup's own initialFocus target.
         if (!popup.contains(document.activeElement)) {
           const picked = pick(initial.current);
@@ -51,7 +50,7 @@ export function useExitHandoff(
       }
       if (popup.inert) return;
       const target = pick(latest.current);
-      if (typeof latest.current === "function") answered.current = { value: target };
+      answered.current = { value: target };
       const element = target === true || latest.current === undefined ? opener : target;
       // Another dialog took over focus (finalFocus says undefined), so there is nothing to hand back.
       if (!(element instanceof HTMLElement) || !element.isConnected) return;
