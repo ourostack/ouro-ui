@@ -3784,14 +3784,14 @@ jobs:
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
         # run 46159236126, was cut off after 35 with nothing named).
-        timeout-minutes: ${{ steps.app2.outcome == 'failure' && 25 || 12 }}
+        timeout-minutes: ${{ steps.app2.outcome == 'failure' && 20 || 12 }}
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
           # Unset when the download failed: the script then installs and builds the app here.
           OURO_REUSE_APP: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
           OURO_SKIP_CHECKS: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
-          WATCHDOG_SECONDS: ${{ steps.app2.outcome == 'failure' && 1440 || 660 }}
+          WATCHDOG_SECONDS: ${{ steps.app2.outcome == 'failure' && 1140 || 660 }}
           # install-test.sh reads the job's own
           # timeout-minutes above and scales its stall reporter's and globalTimeout's thresholds down
           # to what is actually left of it, rather than the whole 30 minutes again, so a stall that

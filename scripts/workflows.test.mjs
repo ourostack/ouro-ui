@@ -2460,8 +2460,8 @@ test("the e2e shards run every spec, or the selected components' and the site's,
 test("an install shard's Install test step ends a hang in 12 minutes (25 when it builds the app itself), after a watchdog names what was running and its report is uploaded", () => {
   const block = ciJobs()["install-shard"];
   const step = block.split(/^ {6}- /m).find((part) => part.startsWith("name: Install test"));
-  assert.match(step, /^ {8}timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 25 \|\| 12 \}\}$/m);
-  assert.match(step, /WATCHDOG_SECONDS: \$\{\{ steps\.app2\.outcome == 'failure' && 1440 \|\| 660 \}\}/);
+  assert.match(step, /^ {8}timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 20 \|\| 12 \}\}$/m);
+  assert.match(step, /WATCHDOG_SECONDS: \$\{\{ steps\.app2\.outcome == 'failure' && 1140 \|\| 660 \}\}/);
   assert.match(step, /scripts\/watchdog\.sh "\$WATCHDOG_SECONDS" "\$RUNNER_TEMP\/watchdog\/report\.txt" scripts\/install-test\.sh/);
   assert.match(block, /^ {12}\$\{\{ runner\.temp \}\}\/watchdog\/$/m);
 });
@@ -4779,7 +4779,7 @@ test("when every download of the prepared app fails, the install shard builds th
   const jobs = ciJobs();
   const shard = jobs["install-shard"];
   assert.match(shard, /OURO_REUSE_APP: \$\{\{ steps\.app2\.outcome != 'failure' && '1' \|\| '' \}\}/);
-  assert.match(shard, /timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 25 \|\| 12 \}\}/);
+  assert.match(shard, /timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 20 \|\| 12 \}\}/);
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /workflow_dispatch:\n {4}inputs:\n {6}fail_prepared_app_download:\n {8}description: .*\n {8}type: boolean\n {8}default: false/);
   for (const job of ["install-shard", "install-checks"]) assert.equal(jobs[job].split("inputs.fail_prepared_app_download && '-forced-missing'").length - 1, 2, `${job}: both tries ask for a missing artifact when the dispatch input forces a failure`);
   const checks = jobs["install-checks"];
