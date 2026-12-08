@@ -528,14 +528,14 @@ const fileName = (text: string) => {
 };
 const caption = (f: Finding) =>
   `${f.page} at ${f.width}×${f.height}@${f.dpr ?? dprAt(f.width)}x ${f.theme}: ${LABELS[f.rule] ?? f.rule}, ${f.element} (${f.detail})${HINTS[f.rule] ? `: ${HINTS[f.rule]}` : ""}`;
-/** The animations still running on the page, as a sentence for an error: what a capture that never settled was waiting on. */
+/** The animations still running on the page, as a sentence for an error. */
 export const UNSETTLED = `(() => {
   const running = document.getAnimations().filter((a) => a.playState !== "finished");
   const name = (a) => (a.transitionProperty ?? a.animationName ?? "animation") + " on " + (a.effect?.pseudoElement ?? (a.effect?.target?.tagName?.toLowerCase() ?? "?") + (a.effect?.target?.className ? "." + String(a.effect.target.className).split(" ")[0] : ""));
   return running.length + " running: " + running.slice(0, 5).map(name).join(", ");
 })()`;
 
-/** Photographs the page; a capture that times out names the animations still running, since a page that never settles is what a capture waits on. */
+/** Photographs the page; a capture that times out names the animations still running. */
 export async function snap(page: Page, options: Parameters<Page["screenshot"]>[0]): Promise<Buffer> {
   try {
     return await page.screenshot(options);
