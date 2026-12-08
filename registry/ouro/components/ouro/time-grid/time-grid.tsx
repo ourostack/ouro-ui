@@ -1408,7 +1408,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                     const members = foldedAllDay(column);
                     if (members.length === 0) return null;
                     return (
-                      <li key={`more-${day}`} data-slot="time-grid-all-day-more-item" className="relative z-10 min-w-0 max-w-full px-2" style={{ gridColumn: column + 1, gridRow: lanes, justifySelf: "end" }}>
+                      <li key={day} data-slot="time-grid-all-day-more-item" className="relative z-10 min-w-0 max-w-full px-2" style={{ gridColumn: column + 1, gridRow: lanes, justifySelf: "end" }}>
                         <Menu
                           side="bottom"
                           className="max-w-xs"

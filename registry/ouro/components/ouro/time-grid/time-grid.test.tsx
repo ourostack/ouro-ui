@@ -2791,6 +2791,32 @@ describe("TimeGrid", () => {
     expect(many.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!.getBoundingClientRect().height).toBe(held);
   });
 
+  it("lists a folded day's all-day events in its +N more menu, and chooses one as a press on its chip would, with or without a handler", async () => {
+    const onEventSelect = vi.fn();
+    const events = [
+      { id: "a", title: "Trip", start: "2026-03-12" },
+      { id: "b", title: "Offsite", start: "2026-03-12" },
+      { id: "c", title: "Retreat", start: "2026-03-12" },
+      { id: "d", title: "Launch", start: "2026-03-10" },
+      { id: "e", title: "Review", start: "2026-03-10" },
+    ];
+    const view = await render({ view: "week", allDayLaneLimit: 1, events });
+    const more = () => view.grid.querySelectorAll<HTMLElement>("[data-slot='time-grid-all-day-more-item'] [data-ouro-part='all-day-more']");
+    expect([...more()].map((button) => button.textContent)).toEqual(["+1 more events", "+2 more events"]);
+    await userEvent.click(more()[1]!);
+    await expect.element(page.getByRole("menuitem", { name: /Retreat/ })).toBeVisible();
+    expect(page.getByRole("menuitem").elements().map((item) => item.querySelector("[dir=auto]")!.textContent)).toEqual(["Offsite", "Retreat"]);
+    await userEvent.click(page.getByRole("menuitem", { name: /Retreat/ }).element());
+    await view.rerender({ view: "week", allDayLaneLimit: 1, events, onEventSelect });
+    await userEvent.click(more()[1]!);
+    await userEvent.click(page.getByRole("menuitem", { name: /Offsite/ }).element());
+    expect(onEventSelect).toHaveBeenCalledTimes(1);
+    const [chosen, details] = onEventSelect.mock.calls[0]!;
+    expect(chosen.id).toBe("b");
+    expect(details.background).toBe(false);
+    expect(details.element.hasAttribute("data-ouro-time-grid-head")).toBe(true);
+  });
+
   it("stacks a day's number over its weekday name before the name is cut, in a seven-day grid 580px wide", async () => {
     const { grid } = await render({ view: "week" }, (inner) => <div style={{ width: "580px" }}>{inner}</div>);
     const heads = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-head] > [data-ouro-time-grid-marked], [data-ouro-time-grid-head] > .group\\/day")];
