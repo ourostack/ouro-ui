@@ -521,7 +521,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   });
   if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
   const [part, parts] = options.slice ?? [0, 1];
-  for (const el of painted.slice(Math.floor(part * painted.length / parts), Math.floor((part + 1) * painted.length / parts))) {
+  for (const el of painted.filter((_, index) => index % parts === part)) {
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
