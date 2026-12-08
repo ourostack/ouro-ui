@@ -1,1 +1,1 @@
-- Sheet: a sheet let go mid-flick now settles where Ouro's stiffest spring puts it, at any height. Its curve names the time of each point, and a tall sheet gets more points.
+- Sheet: a sheet let go mid-flick now settles where Ouro's stiffest spring puts it, at any height; a tall sheet's curve gets more points.
