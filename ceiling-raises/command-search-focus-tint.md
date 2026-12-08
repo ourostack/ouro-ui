@@ -1,0 +1,1 @@
+ceiling-raise: docs-demo CSS, gzip bytes +26 Command's search row tints its magnifier primary while the input has keyboard focus (has-[input:focus-visible]:[&>svg]:text-primary), after the caret moved to an inline style and the colour transition was dropped; measured 64,688 against 64,662 on #5523's CI.
