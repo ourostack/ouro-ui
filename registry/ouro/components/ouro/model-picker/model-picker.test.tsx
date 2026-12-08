@@ -658,16 +658,23 @@ describe("ModelPicker search", () => {
   });
 
   it("keeps focus on its button when enough models arrive to bring the search", async () => {
-    const { trigger, rerender } = await render(<ModelPicker label="Model" models={[]} disabledReason="Loading models" />);
+    const picker = (models: ModelPickerModels, effortLabel?: string) => (
+      <>
+        <button type="button" data-test-harness="">
+          Elsewhere
+        </button>
+        <ModelPicker label="Model" models={models} defaultValue="sonnet" effortLabel={effortLabel} disabledReason={models.length > 0 ? undefined : "Loading models"} />
+      </>
+    );
+    const { trigger, rerender } = await render(picker([]));
     trigger().focus();
-    await rerender(<ModelPicker label="Model" models={providers} defaultValue="sonnet" disabledReason={undefined} />);
+    await rerender(picker(providers));
     expect(document.activeElement).toBe(trigger());
-    // Once handed over, focus moves on as it would: into the search, where typing stays.
-    await open(trigger());
-    await expect.poll(() => document.activeElement).toBe(search());
-    await userEvent.keyboard("luna");
-    await expect.poll(() => shown()).toEqual(["GPT-6 Luna"]);
-    expect(document.activeElement).toBe(search());
+    // Handed over once: focus moved on later stays where it went, however the picker draws again.
+    const elsewhere = page.getByRole("button", { name: "Elsewhere" }).element() as HTMLElement;
+    elsewhere.focus();
+    await rerender(picker(providers, "Effort"));
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("puts focus in the search as the list opens, and starts it empty each time", async () => {
