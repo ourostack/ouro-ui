@@ -262,3 +262,17 @@ const crowded: TimeGridEvent[] = [
 export const CrowdedDay: Story = {
   args: { view: "week", events: crowded },
 };
+
+/** A week whose Thursday has three all-day events and an all-day row held at one lane: the two past it fold into a "+2 more events" menu at the end of that lane. */
+export const AllDayLaneLimit: Story = {
+  args: {
+    view: "week",
+    allDayLaneLimit: 1,
+    events: [
+      { id: "trip", title: "Trip to Lisbon", start: "2026-03-12" },
+      { id: "offsite", title: "Team offsite", start: "2026-03-12", tone: "success" },
+      { id: "holiday", title: "Office closed", start: "2026-03-12", tone: "secondary" },
+      ...crowded,
+    ],
+  },
+};
