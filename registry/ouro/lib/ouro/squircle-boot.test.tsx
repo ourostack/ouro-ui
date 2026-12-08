@@ -8,8 +8,9 @@ it("loads nothing where corner-shape is supported", async () => {
   host.className = "sq-probe";
   host.style.cssText = "width:80px;height:20px";
   const supports = vi.spyOn(CSS, "supports").mockReturnValue(true);
-  vi.resetModules();
-  await import("@/registry/ouro/lib/ouro/squircle-boot");
+  // A query makes the browser evaluate the module again, since components already loaded the plain one.
+  // @ts-expect-error -- TypeScript cannot resolve a query string
+  await import("@/registry/ouro/lib/ouro/squircle-boot?supported");
   supports.mockRestore();
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   expect(host.style.getPropertyValue("--sq-m")).toBe("");
@@ -25,8 +26,8 @@ it("loads the squircle size watcher when the boot module loads, only where corne
   host.className = "sq-probe";
   host.style.cssText = "width:80px;height:20px";
   const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
-  vi.resetModules();
-  await import("@/registry/ouro/lib/ouro/squircle-boot");
+  // @ts-expect-error -- TypeScript cannot resolve a query string
+  await import("@/registry/ouro/lib/ouro/squircle-boot?missing");
   supports.mockRestore();
   await expect.poll(() => host.style.getPropertyValue("--sq-m")).toBe("10px");
   style.remove();
