@@ -692,12 +692,13 @@ describe("Toolbar overflow", () => {
       { type: "toggle", label: "Bold", icon: Icon, hideLabel: true },
       { label: "Link", icon: Icon, hideLabel: true },
       { type: "separator" },
-      { label: "Quote" },
+      { label: "Quote", icon: Icon },
       { type: "group", label: "Lists", items: [{ label: "Bulleted", icon: Icon, hideLabel: true }, { label: "Numbered" }] },
     ];
     const edits: Record<string, (items: ToolbarEntry[]) => ToolbarEntry[]> = {
       "a type": (items) => [{ label: "Bold", icon: Icon, hideLabel: true }, ...items.slice(1)],
-      "a label": (items) => [...items.slice(0, 3), { label: "Blockquote" }, items[4]!],
+      "a label": (items) => [...items.slice(0, 3), { label: "Blockquote", icon: Icon }, items[4]!],
+      "a label hidden with no icon": (items) => [...items.slice(0, 4), { type: "group", label: "Lists", items: [{ label: "Bulleted", icon: Icon, hideLabel: true }, { label: "Numbered", hideLabel: true }] }],
       "a label shown": (items) => [items[0]!, { label: "Link", icon: Icon }, ...items.slice(2)],
       "an icon": (items) => [items[0]!, { label: "Link", hideLabel: true }, ...items.slice(2)],
       "a separator for a control": (items) => [items[0]!, items[1]!, { label: "Divide" }, ...items.slice(3)],
