@@ -521,7 +521,15 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   });
   if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
   const [part, parts] = options.slice ?? [0, 1];
+  const stats: [number, number, string, number][] = [];
+  const turn = { at: performance.now(), name: "", reached: 0 };
+  const lap = (next: string) => {
+    const now = performance.now();
+    if (turn.name) stats.push([Math.round(now - turn.at), turn.reached, turn.name, document.getElementsByTagName("*").length]);
+    turn.at = now; turn.name = next; turn.reached = 0;
+  };
   for (const el of painted.slice(Math.floor(part * painted.length / parts), Math.floor((part + 1) * painted.length / parts))) {
+    lap(describe(el));
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -641,6 +649,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       )) corner.squircle = false;
     }
     if (!initial.corners.some((corner) => corner.squircle)) continue;
+    turn.reached = 1;
     const strokes = outlines.flatMap((svg) => [...svg.querySelectorAll<SVGGraphicsElement>("path, rect, circle, ellipse, line, polyline, polygon, use")].flatMap((node) => {
       const stroke = getComputedStyle(node);
       const width = parseFloat(stroke.strokeWidth);
@@ -1355,5 +1364,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });
     }
   }
+  lap("");
+  (window as unknown as { __paintStats: unknown }).__paintStats = stats;
   return issues;
 }
