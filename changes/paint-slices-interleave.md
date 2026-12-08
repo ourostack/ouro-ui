@@ -1,0 +1,1 @@
+- Fixed: Ouro check hands each paint slice every nth surface of the page, so slices carry a like share of the shots instead of the first one holding the cheap surfaces.
