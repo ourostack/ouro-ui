@@ -325,8 +325,18 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   const [shown, setShown] = useState<string | null>(null);
   if (key === null && shown !== null) setShown(null);
   const replayed = !changed || reduced || shown === key;
+  const highlighted = changed && replayed;
 
   useEffect(() => register(id, { element: element.current!, changed }), [register, id, changed]);
+
+  // The wash is drawn first, then fades: reading the style settles the first one, so setting data-faded is a transition.
+  useEffect(() => {
+    if (!highlighted) return;
+    const row = element.current!;
+    void getComputedStyle(row).backgroundColor;
+    row.setAttribute("data-faded", "");
+    return () => row.removeAttribute("data-faded");
+  }, [highlighted]);
 
   useEffect(() => {
     if (changed && !replayed) {
@@ -380,7 +390,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       data-ouro="agent-change-target"
       data-slot="agent-change-target"
       data-name={name}
-      data-highlighted={changed && replayed ? "" : undefined}
+      data-highlighted={highlighted ? "" : undefined}
       className={cn(targetClass, className)}
       onPointerDownCapture={finish}
       onKeyDownCapture={finish}

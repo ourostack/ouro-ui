@@ -86,7 +86,8 @@ describe("AgentChange", () => {
     expect(field("Text size").value).toBe("medium");
     await expect.poll(() => field("Text size").value).toBe("large");
     expect(performance.now() - start).toBeGreaterThanOrEqual(750);
-    expect(getComputedStyle(row("Text size")).animationName).toBe("ouro-change-fade");
+    await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
+    expect(getComputedStyle(row("Text size")).transitionProperty).toBe("background-color");
   });
 
   it("scrolls a changed setting into view without moving focus", async () => {
@@ -109,7 +110,7 @@ describe("AgentChange", () => {
     );
     expect(field("Text size").value).toBe("large");
     expect(row("Text size").hasAttribute("data-highlighted")).toBe(true);
-    expect(getComputedStyle(row("Text size")).animationName).toBe("ouro-change-fade");
+    await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
   });
 
   it("names the setting and who in the line, and keeps the line the same throughout the replay", async () => {
@@ -479,7 +480,7 @@ describe("AgentChange", () => {
     const fold = document.querySelector<HTMLElement>('[data-slot="agent-change-fold"]')!;
     expect(fold.hasAttribute("data-leaving")).toBe(true);
     expect(fold.inert).toBe(true);
-    expect(getComputedStyle(fold).animationName).toBe("ouro-change-fold");
+    expect(getComputedStyle(fold).transitionProperty).toContain("grid-template-rows");
     await expect.poll(() => below()).toBeLessThan(resting);
     await expect.poll(receipt).toBeNull();
     const done = below();

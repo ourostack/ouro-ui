@@ -801,25 +801,6 @@
   }
 }
 
-/* A dismissed receipt folds its height away (AgentChange); reduced motion removes it at once instead. */
-@keyframes ouro-change-fold {
-  from {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-  to {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-
-/* A setting an agent changed: the wash behind its row starts at full strength and fades away. A colour only, so reduced motion keeps it. */
-@keyframes ouro-change-fade {
-  to {
-    background-color: transparent;
-  }
-}
-
 /* A moment's art arrives: it fades in, rising 10px and growing from 96% (Moment's motion-safe arrival class). */
 @keyframes ouro-moment-arrive {
   from {

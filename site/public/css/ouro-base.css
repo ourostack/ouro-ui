@@ -401,23 +401,6 @@
   }
 }
 
-@keyframes ouro-change-fold {
-  from {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-  to {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-
-@keyframes ouro-change-fade {
-  to {
-    background-color: transparent;
-  }
-}
-
 @keyframes ouro-moment-arrive {
   from {
     opacity: 0;
