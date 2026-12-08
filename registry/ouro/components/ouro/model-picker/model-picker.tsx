@@ -2,7 +2,7 @@
 
 import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -688,12 +688,12 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // of the old button before it leaves the page, so one that had focus then hands it to the new one, if it fell to the page.
   const refocus = useRef(false);
   const buttonRef = useRef<HTMLDivElement | null>(null);
-  const keepFocus = useCallback((button: HTMLDivElement) => {
+  const [keepFocus] = useState(() => (button: HTMLDivElement) => {
     buttonRef.current = button;
     return () => {
       refocus.current = button === button.ownerDocument.activeElement;
     };
-  }, []);
+  });
   const triggerRef = useMergedRef(ref, keepFocus);
   useLayoutEffect(() => {
     const fell = refocus.current && document.activeElement === document.body;

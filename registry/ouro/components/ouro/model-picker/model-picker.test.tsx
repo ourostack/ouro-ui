@@ -632,6 +632,15 @@ describe("ModelPicker search", () => {
     expect([await shows(counted(3), 3), await shows(counted(2), 3), await shows(counted(1), 0), await shows(providers, Infinity)]).toEqual([true, false, true, false]);
   });
 
+  it("takes focus only when its button had it: not as it mounts, nor when models arrive to bring the search", async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const { trigger, rerender } = await render(<ModelPicker label="Model" models={[]} disabledReason="Loading models" />);
+    expect(document.activeElement).toBe(document.body);
+    await rerender(<ModelPicker label="Model" models={providers} defaultValue="sonnet" disabledReason={undefined} />);
+    expect(trigger().getAttribute("aria-haspopup")).toBe("dialog");
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("keeps focus on its button when enough models arrive to bring the search", async () => {
     const { trigger, rerender } = await render(<ModelPicker label="Model" models={[]} disabledReason="Loading models" />);
     trigger().focus();
