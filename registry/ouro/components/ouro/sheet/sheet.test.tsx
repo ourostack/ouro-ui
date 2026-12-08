@@ -887,16 +887,18 @@ describe("dragging (Chromium)", () => {
       second.up();
       await nextFrame();
       // Read on the settle's own clock, not the runner's: a frame of the runner's is as long as its load makes it (#5323). It
-      // starts where the finger let go, not where the caught settle was headed, and a frame in, it is where Ouro's stiffest
-      // spring puts a sheet let go there at the finger's speed, which the events' own times set, and a loaded runner with them.
-      // Within a pixel: the settle is a 41-point linear() of that spring.
+      // starts where the finger let go, not where the caught settle was headed, and goes on as Ouro's stiffest spring carries a
+      // sheet let go there at the finger's speed. That speed is the events' own (a loaded runner sends them closer together, or
+      // further apart), so it is read from them, not assumed (#5631). Read at the settle's first linear() point, which is the
+      // spring itself, rounded to four places.
       const settle = sheet.getAnimations().at(-1)!;
       settle.pause();
       settle.currentTime = 0;
       expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(1);
-      settle.currentTime = 1000 / 60;
-      const carried = rest + springAt(letGo - rest, 0, second.speed(), 1000 / 60, { response: STIFFEST_RESPONSE }).value;
-      expect(Math.abs(sheet.getBoundingClientRect().top - carried)).toBeLessThan(1);
+      const step = Number(settle.effect!.getTiming().duration) / 40;
+      settle.currentTime = step;
+      const carried = rest + springAt(letGo - rest, 0, second.speed(), step, { response: STIFFEST_RESPONSE }).value;
+      expect(Math.abs(sheet.getBoundingClientRect().top - carried)).toBeLessThan(0.5);
       settle.play();
     } finally {
       document.documentElement.style.removeProperty("--ouro-duration-sheet");
