@@ -17,6 +17,15 @@ it("loads nothing where corner-shape is supported", async () => {
   host.remove();
 });
 
+it("does nothing where there is no CSS object, as on a server", () => {
+  vi.stubGlobal("CSS", undefined);
+  try {
+    expect(() => bootSquircle()).not.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("loads the squircle size watcher when the boot module loads, only where corner-shape is missing", async () => {
   const style = document.createElement("style");
   style.textContent = ":root { --sq-hosts: .sq-probe }";
