@@ -629,7 +629,7 @@ function ringHost(): object[] {
 function paddingBox(): string {
   const [t, r, b, l] = DRAWN;
   const inner = (k: string, side: string) => `max(0px, ${held(`var(--sq-${k})`)} - ${side} - ${SEAM})`;
-  const x = (offset: string, far: boolean) => (far ? `calc(var(--sf, 100%) - ${r} - ${offset})` : `calc(${l} + ${offset})`);
+  const x = (offset: string, far: boolean) => (far ? `calc(100% - 3px - ${r} - ${offset})` : `calc(${l} + ${offset})`);
   const y = (offset: string, far: boolean) => (far ? `calc(var(--sf, 100%) - ${b} - ${offset})` : `calc(${t} + ${offset})`);
   const arc = (k: string, w: string, h: string) => `of ${inner(k, w)} ${inner(k, h)} cw`;
   return [
