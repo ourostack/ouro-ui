@@ -76,7 +76,7 @@ function report(): { pass: boolean; md: string } {
   // an error, which leaves a story unmeasured.
   const reported = new Set(runs.flatMap((run) => [...Object.keys(run.result.measures), ...Object.keys(run.result.unmeasured ?? {})]));
   const unknown = gating.filter((measure) => !reported.has(measure));
-  const gated = findings.filter((f) => gate.includes(f.measure) || gateFor.get(f.measure)?.has(f.story.split("/")[0]));
+  const gated = findings.filter((f) => gate.includes(f.measure) || gateFor.get(f.measure)?.has(f.story.split("/")[0] ?? ""));
   const pass = gating.length > 0
     ? completed && selected > 0 && unknown.length === 0 && errors.length === 0 && gated.length === 0
     : completed && selected > 0 && findings.length === 0 && errors.length === 0 && unsettled.length === 0 && unmeasuredRequired.length === 0;
