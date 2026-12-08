@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { scratchDir } from "./scratch.mjs";
+import { engines, feelGatePlan, fullShards, gatedMeasures, outputsFor, shardsFor, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("the Feel gate sweeps every story when a change reaches anything shared, its own files included", async () => {
+  for (const path of [
+    "registry/ouro/lib/ouro/touch-target.tsx",
+    "registry/ouro/theme/ouro-base.css",
+    "feel/layout-stability.ts",
+    "feel/stability.mts",
+    "scripts/feel-gate.mjs",
+    "scripts/test-impact.mjs",
+    ".github/workflows/ci.yml",
+    "app.css",
+    "pnpm-lock.yaml",
+  ]) {
+    const plan = await feelGatePlan(["registry/ouro/components/ouro/resizable/resizable.tsx", path]);
+    assert.deepEqual([plan.run, plan.full, plan.stories, plan.shards], [true, true, [], fullShards], path);
+    assert.ok(plan.reasons.some((reason) => reason.startsWith(path)), path);
+  }
+  // Whatever scripts/test-impact.mjs cannot map sweeps everything too, and so does an empty diff.
+  assert.equal((await feelGatePlan(["scripts/some-other-check.mjs"])).full, true);
+  assert.equal((await feelGatePlan([])).full, true);
+});
+
+test("the Feel gate sweeps a changed component's stories and those of every component that renders it, in the jobs they need", async () => {
+  const plan = await feelGatePlan(["registry/ouro/components/ouro/resizable/resizable-styles.ts"]);
+  assert.equal(plan.full, false);
+  assert.ok(plan.stories.includes("resizable"));
+  assert.ok(plan.stories.includes("time-grid"), "time-grid renders Resizable");
+  assert.ok(!plan.stories.includes("button"));
+  assert.equal(plan.shards, 1);
+  const wide = await feelGatePlan(["registry/ouro/components/ouro/button/button.tsx"]);
+  assert.equal(wide.full, false);
+  assert.ok(wide.shards > 1 && wide.shards <= fullShards, String(wide.shards));
+});
+
+test("the Feel gate does not run for a change no story renders", async () => {
+  for (const path of ["changes/resizable-ring-inside.md", "registry/ouro/components/ouro/resizable/resizable.test.tsx", "docs/guides/claims.md"]) {
+    const plan = await feelGatePlan([path]);
+    assert.deepEqual([plan.run, plan.shards], [false, 0], path);
+  }
+});
+
+test("the Feel gate's jobs pass every gated measure to the sweep, and every story or the planned story files", () => {
+  assert.deepEqual(gatedMeasures, ["focusRingDrops"]);
+  assert.deepEqual(engines, ["chromium", "webkit"]);
+  assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), ["feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--out", "o"]);
+  assert.deepEqual(sweepArgs({ engine: "chromium", shard: "1/1", stories: ["resizable", "time-grid"], out: "o" }).slice(5, 9), ["--story", "resizable", "--story", "time-grid"]);
+  assert.throws(() => sweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
+  assert.throws(() => sweepArgs({ engine: "webkit", shard: "1/0x", stories: [], out: "o" }), /--shard takes/);
+  assert.deepEqual(outputsFor({ run: true, stories: ["resizable", "time-grid"], shards: 2 }), ["run=true", "stories=resizable,time-grid", "shards=2", "matrix=[1,2]"]);
+  assert.deepEqual(outputsFor({ run: false, stories: [], shards: 0 }), ["run=false", "stories=", "shards=0", "matrix=[1]"]);
+  assert.deepEqual([shardsFor(1), shardsFor(storiesPerShard), shardsFor(storiesPerShard + 1), shardsFor(10_000)], [1, 1, 2, fullShards]);
+});
+
+test("the Feel gate plans a full run with nothing installed, as on a push whose tree already passed", () => {
+  const scratch = scratchDir("ouro-feel-gate-");
+  try {
+    // The script alone, with no node_modules beside it: only a pull request's plan loads scripts/test-impact.mjs.
+    mkdirSync(join(scratch, "scripts"));
+    copyFileSync(join(root, "scripts/feel-gate.mjs"), join(scratch, "scripts/feel-gate.mjs"));
+    const output = join(scratch, "output.txt");
+    const run = spawnSync(process.execPath, ["scripts/feel-gate.mjs", "plan", "--full"], { cwd: scratch, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(readFileSync(output, "utf8"), `run=true\nstories=\nshards=${fullShards}\nmatrix=[${Array.from({ length: fullShards }, (_, i) => i + 1)}]\n`);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});

@@ -887,7 +887,7 @@ describe("MessageList windowing", () => {
     // A row above that came in shorter left the reader's place where it was; a shorter last message ends the range sooner, and
     // a reader that near the end comes down with it, the wheel at rest.
     if (!below) expect(Math.abs(reading.message.getBoundingClientRect().top - reading.top)).toBeLessThanOrEqual(ROUNDING);
-    expect(scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!.style.display).toBe("");
+    expect(scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!.getAttribute("data-ouro-message-list-floor")).toBe("");
     own.set!.call(scroller, scroller.scrollHeight);
     await settle(scroller);
     // The content's 16px padding below the last message, and not the 39px the shorter row left.
@@ -902,7 +902,7 @@ describe("MessageList windowing", () => {
     items = items.map((item, index) => (index === items.length - 1 ? { ...item, tall: 21 } : item));
     await act(async () => root.render(<Chat items={items} springy={false} />));
     await settle(scroller);
-    expect(scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!.style.display).toBe("");
+    expect(scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!.getAttribute("data-ouro-message-list-floor")).toBe("");
     await scrollTo(scroller, scroller.scrollHeight);
     // The content's 16px padding below the last message, and not the 39px it lost.
     expect(scroller.getBoundingClientRect().bottom - messages(scroller).at(-1)!.getBoundingClientRect().bottom).toBeLessThanOrEqual(16 + ROUNDING);
@@ -1408,12 +1408,12 @@ describe("MessageList windowing", () => {
   /** Lets the wheel rest at the top, and waits until the list has taken it: the mark that held the scroll range while it turned goes. */
   async function restWheel(scroller: HTMLElement, clock: { now: number }) {
     const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
-    expect(floor.style.display).toBe("block");
+    expect(floor.getAttribute("data-ouro-message-list-floor")).toBe("held");
     // The wheel's scroll ends, as the browser says it does; the reader pushes the wheel up once more at the top, and lets it rest.
     scroller.dispatchEvent(new Event("scrollend"));
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
     clock.now += 10_000;
-    await expect.poll(() => floor.style.display).toBe("");
+    await expect.poll(() => floor.getAttribute("data-ouro-message-list-floor")).toBe("");
     await settle(scroller);
   }
 
@@ -1517,12 +1517,12 @@ describe("MessageList windowing", () => {
     await frame();
     expect(content.offsetTop).toBeGreaterThan(1);
     const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
-    expect(floor.style.display).toBe("block");
+    expect(floor.getAttribute("data-ouro-message-list-floor")).toBe("held");
     // The step that reached the top was the wheel's last: its scroll ends, as the browser says, and nothing more comes from the reader.
     scroller.dispatchEvent(new Event("scrollend"));
     clock.now += 10_000;
     await expect.poll(() => content.offsetTop).toBe(0);
-    await expect.poll(() => floor.style.display).toBe("");
+    await expect.poll(() => floor.getAttribute("data-ouro-message-list-floor")).toBe("");
     expect(scroller.scrollTop).toBe(0);
     // At rest, the list asks for no more frames: a rest armed again once the wheel has rested would pay nothing, frame after frame.
     const asked = vi.spyOn(window, "requestAnimationFrame");
