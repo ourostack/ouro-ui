@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, type RefCallback } from "react";
 
+type InitialFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLElement | null } | undefined;
 type FinalFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLElement | null } | undefined;
 
 /**
@@ -13,9 +14,11 @@ type FinalFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLEle
  * @internal Shared by Dialog, Sheet and Lightbox; apps don't need it. Pass the popup's `finalFocus` and put the
  * returned ref on the popup.
  */
-export function useExitHandoff(finalFocus: FinalFocus): RefCallback<HTMLElement> {
+export function useExitHandoff(finalFocus: FinalFocus, initialFocus?: InitialFocus): RefCallback<HTMLElement> {
   const latest = useRef(finalFocus);
   latest.current = finalFocus;
+  const initial = useRef(initialFocus);
+  initial.current = initialFocus;
   return useCallback((popup: HTMLElement) => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const observer = new MutationObserver(() => {
@@ -23,9 +26,14 @@ export function useExitHandoff(finalFocus: FinalFocus): RefCallback<HTMLElement>
       if (!popup.hasAttribute("data-ending-style")) {
         if (!popup.inert) return;
         popup.inert = false;
+        // A reopen lands focus where a normal open does: the popup's own initialFocus target.
         if (!popup.contains(document.activeElement)) {
-          const first = popup.querySelector<HTMLElement>("input,select,textarea,button,a[href],[tabindex]:not([tabindex='-1'])");
-          (first ?? popup).focus({ preventScroll: true });
+          const choice = initial.current;
+          const picked = typeof choice === "function" ? choice() : choice && typeof choice === "object" ? choice.current : choice;
+          if (picked !== false) {
+            const first = popup.querySelector<HTMLElement>("input,select,textarea,button,a[href],[tabindex]:not([tabindex='-1'])");
+            (picked instanceof HTMLElement ? picked : first ?? popup).focus({ preventScroll: true });
+          }
         }
         return;
       }

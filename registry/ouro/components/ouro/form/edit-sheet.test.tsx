@@ -741,15 +741,16 @@ describe("EditSheet's discard guard keeps the opening's values (review fix round
     await userEvent.click(trigger());
     await settled();
     const firstForm = popup()!.querySelector("form");
+    const openedOn = document.activeElement;
     // Cancel, then reopen at once: Base UI keeps the popup mounted through the exit, and the
     // new opening gets a fresh form inside it.
     await act(async () => (dialogButton("Cancel").element() as HTMLButtonElement).click());
     await act(async () => trigger().click());
     await settled();
     expect(popup()!.querySelector("form")).not.toBe(firstForm);
-    // The reopened popup is live again: not inert, with focus back inside it rather than on the opener.
+    // The reopened popup is live again: not inert, with focus on the same element a normal open focused.
     expect(popup()!.inert).toBe(false);
-    await expect.poll(() => popup()!.contains(document.activeElement)).toBe(true);
+    await expect.poll(() => document.activeElement).toBe(openedOn);
     await userEvent.click(dialogButton("Cancel"));
     await expect.poll(() => popup()).toBeNull();
     expect(confirmRow()).toBeNull();

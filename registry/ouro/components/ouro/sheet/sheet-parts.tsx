@@ -478,7 +478,7 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  */
 export function SheetPopupUnchecked({ className, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
-  const handoff = useExitHandoff(props.finalFocus);
+  const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
   return (
     <Drawer.Popup
       data-slot="sheet-content"
