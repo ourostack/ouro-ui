@@ -1,0 +1,1 @@
+- Fixed: Ouro check splits a page with many painted surfaces into slices, each judged in a tab of its own with the same shots, so a heavy page no longer runs past its deadline in one tab.
