@@ -4668,13 +4668,12 @@ test("family drift keeps scheduled and Release checks strict, and dispatches syn
   assert.match(drift, /gh workflow run sync-brand\.yml --repo "\$GH_REPO" --ref main/);
 });
 
-test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, report-only and outside the required ci check", () => {
+test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, and reports in the merge queue, skipping by impact", () => {
   const text = readFileSync(join(root, ".github/workflows/lcd-text-windows.yml"), "utf8");
   assert.match(text, /^ {4}runs-on: windows-latest$/m);
-  assert.match(text, /^ {4}continue-on-error: true$/m);
+  assert.doesNotMatch(text, /continue-on-error/);
+  assert.match(text, /^ {2}merge_group:$/m);
   assert.match(text, /vitest run --config scripts\/lcd-text\/vitest\.config\.ts/);
-  const required = JSON.parse(readFileSync(join(root, ".github/required-checks.json"), "utf8"));
-  assert.ok(!JSON.stringify(required).includes("LCD text on Windows"));
   const config = readFileSync(join(root, "scripts/lcd-text/vitest.config.ts"), "utf8");
   assert.match(config, /"--enable-lcd-text", "--force-device-scale-factor=1"/);
   assert.match(config, /\{scroll-area,message\}\/\*\.surface\.test\.tsx/);
