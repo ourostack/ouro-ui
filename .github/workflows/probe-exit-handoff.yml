@@ -1,0 +1,42 @@
+name: Probe exit handoff
+# Probe: runs the Lightbox exit-handoff test in WebKit and Chromium with the hook (PR 5616) and without it, and reports each result in the step summary. Every job continues on error, so the run ends green.
+on:
+  push:
+    branches: ["probe/exit-handoff-red"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [without-fix, with-fix]
+        project: [ouro-webkit, ouro-chromium]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Remove the hook
+        if: matrix.variant == 'without-fix'
+        run: git checkout origin/main -- registry/ouro/components/ouro/dialog/dialog-parts.tsx registry/ouro/components/ouro/sheet/sheet-parts.tsx
+      - name: Run the test
+        continue-on-error: true
+        run: |
+          set +e
+          pnpm exec vitest run --project ${{ matrix.project }} registry/ouro/components/ouro/dialog/dialog.exit-handoff.test.tsx 2>&1 | grep -E "Tests |AssertionError"  | tee out.txt
+          echo "${{ matrix.variant }} ${{ matrix.project }}: exit ${PIPESTATUS[0]}" >> "$GITHUB_STEP_SUMMARY"
