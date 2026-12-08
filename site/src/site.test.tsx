@@ -936,12 +936,17 @@ describe("docs", () => {
       await userEvent.fill(filter, own);
       await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
     }
-    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line; a component one slip from the
-    // filter does: "panel" is a slip of PaneHeader's start, listed with Card, and no line sends you past it.
+    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line. Another kit's word typed
+    // whole is meant as typed, not a slip of a name: "panel" finds Card (and Sheet, "a side panel"), not PaneHeader, and
+    // "modal" Dialog, not ModelPicker.
     await userEvent.fill(filter, "panel");
-    expect(found()).toEqual(expect.arrayContaining(["PaneHeader", "Card"]));
+    expect(found()).toEqual(expect.arrayContaining(["Card", "Sheet"]));
+    expect(found()).not.toContain("PaneHeader");
     expect(found()).not.toContain("ResizablePanel");
-    await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
+    await expect.element(nav.getByRole("status")).toHaveTextContent("Looking for a panel? Here it's Card.");
+    // A slip that is no other kit's word still finds the name it slips from.
+    await userEvent.fill(filter, "paneheder");
+    expect(found()).toContain("PaneHeader");
     // Never from the middle of a word: "own" is in "dropdown", but nobody means Menu by it.
     await userEvent.fill(filter, "own");
     expect(found()).not.toContain("Menu");
