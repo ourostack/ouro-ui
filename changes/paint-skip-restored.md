@@ -1,0 +1,1 @@
+- Ouro check's corner paint scan skips the restored shot of an element with no backdrop-filter or filter layer.

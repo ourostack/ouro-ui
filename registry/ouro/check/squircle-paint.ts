@@ -1295,12 +1295,13 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             }
             let changed = false;
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            // Without one, nothing waits on the compositor and the restored frame equals the first.
+            if (differs || composited) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (differs) {
               const restored = await captureFrame();
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
               changed = !differs;
-            } else {
+            } else if (composited) {
               const restored = await captureFrame();
               if (restored !== actual) {
                 let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
