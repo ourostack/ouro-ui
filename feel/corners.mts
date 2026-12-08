@@ -227,6 +227,7 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
     if (crop.width <= 0 || crop.height <= 0) continue;
     // The other picture's own box for the corner where it reads one, else the same place (in one engine the boxes are the same).
     const cropB = other ? cropOf(other, scale, b) : crop;
+    if (reference.story === "theme-picker/Controlled" && corner.corner === "tr" && /button:3$/.test(corner.element)) console.log(`TPRECT ${reference.state} ${reference.scheme} own=${JSON.stringify(corner.box)} fallback=${JSON.stringify(other?.box)}`);
     const finding: CornerFinding = { story: reference.story, element: corner.element, corner: corner.corner, state: reference.state, scheme: reference.scheme, scale, ...compare(a, b, crop, cropB) };
     if (finding.pixels > 0) differing++;
     if (finding.gaps === 0) continue;
