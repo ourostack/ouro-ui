@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
-import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
+import { effectiveCeiling, gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
 import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
@@ -503,11 +503,11 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     const gzip = expected.reduce((sum, file) => sum + distGzip(file, hashes), 0);
     const css = [...new Set(styles)].reduce((sum, file) => sum + gzipSync(readFileSync(resolve("site/dist", file))).byteLength, 0);
     report[name] = { gzip, ceiling: CEILINGS[kind], files: expected.length, css, cssCeiling: CSS_CEILINGS[kind] };
-    console.log(`script-size ${name} ${gzip} of ${CEILINGS[kind]}`);
+    console.log(`script-size ${name} ${gzip} of ${effectiveCeiling(`${name} initial JavaScript, gzip bytes`, CEILINGS[kind])}`);
     sizes[`${name} initial JavaScript, gzip bytes`] = { bytes: gzip, ceiling: CEILINGS[kind], budget: MARGIN };
     expect(styles.length, `${name} loads its stylesheets`).toBeGreaterThan(0);
     sheets[name] = [...new Set(styles)];
-    console.log(`css-size ${name} ${css} of ${CSS_CEILINGS[kind]}`);
+    console.log(`css-size ${name} ${css} of ${effectiveCeiling(`${name} CSS, gzip bytes`, CSS_CEILINGS[kind])}`);
     cssSizes[`${name} CSS, gzip bytes`] = { bytes: css, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
   }
   // On a pull request, each page's JavaScript is judged by what the pull request added over its base (scripts/size-gate.mjs).
@@ -608,7 +608,7 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
   const shellDeclarations = declarationsOf(shellCss);
   const shellKeyframes = declarationsByRule(shellCss).keyframes;
   const shellGzip = gzip(shellCss);
-  console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
+  console.log(`css-size docs-shell ${shellGzip} of ${effectiveCeiling("docs-shell CSS, gzip bytes", CSS_CEILINGS.docsShell)}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
   const wholeCss = await fullDocsReferenceCss();
   const wholeClasses = classNames(wholeCss);
@@ -657,7 +657,7 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
     expect(sheets[0], `${name} links its Tailwind sheet first`).toMatch(new RegExp(`(^|/)docs-${sheet}-`));
     const bytes = sheets.reduce((sum, file) => sum + gzip(built(file)), 0) + (inline ? gzip(inline) : 0);
     // In the job's log on every run, so a raise is set from what CI measures (#2724).
-    console.log(`css-size ${name} ${bytes} of ${CSS_CEILINGS[kind]}`);
+    console.log(`css-size ${name} ${bytes} of ${effectiveCeiling(`${name} CSS, gzip bytes`, CSS_CEILINGS[kind])}`);
     cssSizes[`${name} CSS, gzip bytes`] = { bytes, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
     if (sheet !== "shell") continue;
     const own = declarationsOf(inline);
