@@ -166,7 +166,7 @@ export function DialogTrigger({ onPointerDown, onKeyDown, ...props }: BaseDialog
 export function DialogPortal(props: Omit<BaseDialog.Portal.Props, "className">): JSX.Element {
   useDialogPart("DialogPortal", "…");
   return (
-    <BaseDialog.Portal data-slot="dialog-portal" {...props} data-ouro="dialog-portal" className="relative isolate z-(--ouro-layer) has-[[data-ending-style]]:pointer-events-none in-[[data-ouro$='-portal']]:z-1001">
+    <BaseDialog.Portal data-slot="dialog-portal" {...props} data-ouro="dialog-portal" className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001">
       <PortalScope>{props.children}</PortalScope>
     </BaseDialog.Portal>
   );
