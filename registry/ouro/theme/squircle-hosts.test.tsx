@@ -25,4 +25,14 @@ describe("the compiled squircle fallback", () => {
     expect(getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim()).not.toBe("");
   });
 
+  it("lists hosts as one selector the browser can query, so the runtime finds them", () => {
+    cleanups.push(forceSquircleFallback());
+    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
+    expect(() => document.querySelectorAll(listed)).not.toThrow();
+    const host = document.createElement("div");
+    host.className = "rounded-ouro-control";
+    document.body.append(host);
+    cleanups.push(() => host.remove());
+    expect(host.matches(listed)).toBe(true);
+  });
 });
