@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { measureGestures, stopGestures, turnBack, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
+import { measureGestures, pauseClock, stopGestures, turnBack, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
 import { sliced } from "./slice.ts";
 import { cleanupStories, closeOverlay, openOverlay, openPopup, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
@@ -234,7 +234,8 @@ describe("gestures prove they can fail", () => {
   });
 
   it("reads a flick's speed up to the lift, as useDrag does: an 80ms pause between the last move and the lift slows the finger a component saw, and the settle it owes", async () => {
-    // The runner pauses 80ms after the flick's last move, before the lift: in the check's own first read after it.
+    // The page's clock goes 80ms on after the flick's last move, before the lift, as a busy runner's would: in the check's own first
+    // read after it.
     const getAnimations = document.getAnimations;
     let down = 0;
     let was = 0;
@@ -251,8 +252,7 @@ describe("gestures prove they can fail", () => {
     document.getAnimations = () => {
       if (armed) {
         armed = false;
-        const until = performance.now() + 80;
-        while (performance.now() < until);
+        pauseClock(80);
       }
       return getAnimations.call(document);
     };

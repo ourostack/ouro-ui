@@ -126,7 +126,16 @@ export function stopGestures(): void {
 }
 
 /** The page's clock while a flick's first frame is read: `requestAnimationFrame` and `performance.now`, which the check moves. */
-let held: { advance(ms: number): Promise<void>; waiting(): boolean; release(): void } | null = null;
+let held: ReturnType<typeof holdClock> | null = null;
+
+/**
+ * Moves the page's held clock `ms` on and runs no frame, as a page sees its main thread busy that long: for the check's own
+ * tests, which stand in for a busy runner. Only while the check holds the clock.
+ * @internal
+ */
+export function pauseClock(ms: number): void {
+  held!.pause(ms);
+}
 
 /**
  * Holds the page's frame clock, so the first frame after a lift is one 60 Hz frame of the page's own time however long the
@@ -134,7 +143,7 @@ let held: { advance(ms: number): Promise<void>; waiting(): boolean; release(): v
  * Frames the page asks for wait until `advance`, which runs them at the clock's new time, each followed by the work it
  * queued, as a browser does; `release` hands the ones left to the browser and puts the clock back.
  */
-function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; release(): void } {
+function holdClock(): { advance(ms: number): Promise<void>; pause(ms: number): void; waiting(): boolean; release(): void } {
   const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
   let now = performance.now();
   let next = 0;
@@ -155,6 +164,9 @@ function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; 
         callback(now);
         await Promise.resolve();
       }
+    },
+    pause(ms: number) {
+      now += ms;
     },
     waiting: () => waiting.size > 0,
     release() {
