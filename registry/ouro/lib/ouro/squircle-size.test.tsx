@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { watchSquircleHosts } from "@/registry/ouro/lib/ouro/squircle-size";
 
 function forceSquircleFallback(): () => void {
@@ -54,6 +54,26 @@ describe("watchSquircleHosts", () => {
     await frame();
     expect(first.style.getPropertyValue("--sq-m")).toBe("20px");
     expect(errors.filter((message) => message.includes("ResizeObserver loop"))).toEqual([]);
+  });
+
+  it("writes --sq-m only when the rounded value changes", async () => {
+    setup();
+    const host = document.createElement("div");
+    host.className = "sq-host";
+    host.style.cssText = "width:120px;height:24px";
+    document.body.append(host);
+    await frame();
+    const write = vi.spyOn(CSSStyleDeclaration.prototype, "setProperty");
+    try {
+      host.style.width = "200px";
+      await frame();
+      expect(write.mock.calls.filter(([name]) => name === "--sq-m")).toEqual([]);
+      host.style.height = "40px";
+      await frame();
+      expect(write.mock.calls.filter(([name]) => name === "--sq-m")).toEqual([["--sq-m", "20px"]]);
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it("leaves a box that no fallback rule clips alone", async () => {

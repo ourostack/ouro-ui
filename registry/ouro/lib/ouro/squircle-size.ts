@@ -16,7 +16,6 @@ function watchSquircleHosts(): () => void {
     for (const { target, borderBoxSize } of entries) {
       const value = `${Math.round(Math.min(borderBoxSize[0]!.inlineSize, borderBoxSize[0]!.blockSize) * 50) / 100}px`;
       const style = (target as HTMLElement).style;
-      // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: writing an unchanged value is a no-op the observer never sees again, so only the redundant write differs
       if (style.getPropertyValue("--sq-m") !== value) style.setProperty("--sq-m", value);
     }
   });
