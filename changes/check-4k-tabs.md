@@ -1,0 +1,1 @@
+- Changed: Ouro check runs two pages at once at 4K and wider, not four, so a shared runner is not left with a dozen 4K contexts that push a page past its deadline.
