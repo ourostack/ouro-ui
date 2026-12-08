@@ -344,16 +344,26 @@ async function clickExactly(element: HTMLElement): Promise<void> {
   element.setAttribute("data-testid", id);
   try {
     // The click lands at a point measured now: a late font or layout shift would move the trigger from under it,
-    // and the press would open nothing. Press only once the box has held still across two frames.
+    // and the press would open nothing. Press only once the box has held still across three frames.
     await document.fonts.ready;
+    // Playwright's own wait reads the box every frame, and a box that moves between two frames is never stable for it, so
+    // the press waits for the same: three equal frames in a row, with nothing animating in or around the opener (#5607).
     let last = "";
+    let held = 0;
     await vi.waitFor(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const { left, top, width, height } = element.getBoundingClientRect();
-      const now = [left, top, width, height].join();
-      const held = now === last;
-      last = now;
-      if (!held) throw new Error("the opener is still moving");
+      for (; held < 3; ) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const now = [left, top, width, height].join();
+        held = now === last ? held + 1 : 0;
+        last = now;
+        if (held === 0) throw new Error("the opener is still moving");
+      }
+      const moving = element.getAnimations({ subtree: true }).filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY);
+      if (moving.length > 0) {
+        held = 0;
+        throw new Error("the opener is still animating");
+      }
     }, waitOptions);
     // A node a re-render replaced would carry the click's test id where no click can find it, and Playwright would wait out
     // its whole timeout for it (Combobox/PhoneTags, #5485): name it at once, so the caller finds the opener again.
