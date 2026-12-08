@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { composerDrafts, composerShortcuts, formatEdit, isApple, loadRich, markFormats, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -653,6 +653,7 @@ function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: stri
       if (child === stop && child instanceof Text) at = text.length + stopAt;
       if (child instanceof Text) text += child.data;
       else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      else if (child instanceof HTMLElement && child.dataset.ouroMarkdown !== undefined) text += child.dataset.ouroMarkdown;
       else visit(child, false);
     });
     if (node === stop && at < 0) at = text.length;
@@ -671,7 +672,13 @@ function boxPoint(root: Node, offset: number): [Node, number] {
       if (text.length <= offset) point = [node, Math.min(offset - text.length, node.data.length)];
       text += node.data;
     } else if (node.nodeName === "BR") text += node.nextSibling ? "\n" : "";
-    else node.childNodes.forEach(visit);
+    else if (node instanceof HTMLElement && node.dataset.ouroMarkdown !== undefined) {
+      // A picture is one unit: an offset inside its Markdown is the caret before it, its end the caret after.
+      const markdown = node.dataset.ouroMarkdown;
+      const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);
+      if (text.length <= offset) point = [node.parentNode!, offset < text.length + markdown.length ? index : index + 1];
+      text += markdown;
+    } else node.childNodes.forEach(visit);
   };
   root.childNodes.forEach((block, i) => {
     if (i > 0) text += "\n";
@@ -681,15 +688,32 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   return point;
 }
 
-/** Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. */
+/**
+ * Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. A
+ * picture's Markdown draws as the editor draws the picture, in its slot, and reads back as that Markdown, so a line with a
+ * picture is as tall before the editor binds as after.
+ */
 function drawBox(root: HTMLElement, text: string): void {
   root.replaceChildren(
     ...text.split("\n").map((line) => {
       const paragraph = document.createElement("p");
-      const run = document.createElement(line ? "span" : "br");
-      if (line) run.setAttribute("data-lexical-text", "true");
-      run.textContent = line || null;
-      paragraph.append(run);
+      if (!line) paragraph.append(document.createElement("br"));
+      const run = (words: string) => {
+        if (!words) return;
+        const span = document.createElement("span");
+        span.setAttribute("data-lexical-text", "true");
+        span.textContent = words;
+        paragraph.append(span);
+      };
+      let at = 0;
+      for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
+        run(line.slice(at, match.index));
+        const picture = drawPicture(match[2]!, match[1]!);
+        picture.dataset.ouroMarkdown = match[0];
+        paragraph.append(picture);
+        at = match.index + match[0].length;
+      }
+      run(line.slice(at));
       return paragraph;
     }),
   );

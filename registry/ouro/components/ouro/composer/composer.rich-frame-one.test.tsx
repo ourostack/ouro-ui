@@ -63,6 +63,27 @@ describe("Composer rich mode, before its editor has loaded", () => {
     expect(seen.at(-1)).toBe("abcXdef");
   });
 
+  it("draws a picture in its slot from the first frame, reads it back as its Markdown, and keeps the line's height as the editor binds", async () => {
+    const src = "data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2740%27%20height=%27200%27%2F%3E";
+    const value = `a ![x](${src}) b`;
+    const host = draw({ defaultValue: value });
+    const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const control = box as unknown as HTMLTextAreaElement;
+    expect(bound(box)).toBe(false);
+    expect(box.querySelector("[data-ouro-picture]")!.getAttribute("aria-label")).toBe("x");
+    expect(control.value).toBe(value);
+    // A caret inside the picture's Markdown is the caret before the picture; its end is the caret after it.
+    const after = `a ![x](${src})`.length;
+    control.setSelectionRange(after, after);
+    expect(control.selectionStart).toBe(after);
+    control.setSelectionRange(4, 4);
+    expect(control.selectionStart).toBe(2);
+    const height = box.getBoundingClientRect().height;
+    await expect.poll(() => bound(box)).toBe(true);
+    await expect.poll(() => box.querySelector("[data-ouro-picture]:not([data-ouro-markdown])")).not.toBeNull();
+    expect(box.getBoundingClientRect().height).toBe(height);
+  });
+
   it("keeps a box that takes focus after the load settles but before the editor binds", async () => {
     const host = draw({ defaultValue: "abcdef" });
     const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;

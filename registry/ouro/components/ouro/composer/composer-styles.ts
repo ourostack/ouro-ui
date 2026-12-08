@@ -1,6 +1,6 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 
-export { clearComposerDrafts, forgetRichEditor, loadRich, preloadRichEditor, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
+export { clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
 export type { ComposerEdit, RichModule };
 
 // The text edits and keys Composer's formatting uses, apart from the component so its file
@@ -194,4 +194,28 @@ function pressed(event: Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "al
     event.shiftKey === keys.includes("shift") &&
     event.code === `Key${keys.at(-1)!.toUpperCase()}`
   );
+}
+
+/** `![alt](src)`: a picture of a `blob:` address, an image `data:` address or a web address, as the rich box reads one in. */
+const pictureMarkdown = /!\[([^\]\n]*)\]\(((?:blob:|data:image\/|https?:)[^()\s]*)\)/;
+
+/**
+ * A picture as the rich box draws it, before its editor has loaded and after: a labelled, undraggable frame around a
+ * decorative image, in a slot of a fixed size reserved from the first frame, so its line is as tall before the picture
+ * decodes as after. A picture of unknown size fills the slot and is cropped, as a thumbnail is.
+ */
+function drawPicture(src: string, alt: string): HTMLSpanElement {
+  const frame = document.createElement("span");
+  frame.dataset.ouroPicture = "";
+  frame.contentEditable = "false";
+  frame.setAttribute("role", "img");
+  frame.setAttribute("aria-label", alt || "picture");
+  frame.className = "inline-block h-ouro-20 w-ouro-40 max-w-full align-text-bottom rounded-ouro-lg outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
+  const picture = document.createElement("img");
+  picture.alt = "";
+  picture.src = src;
+  picture.draggable = false;
+  picture.className = "block size-full rounded-ouro-lg object-cover";
+  frame.append(picture);
+  return frame;
 }
