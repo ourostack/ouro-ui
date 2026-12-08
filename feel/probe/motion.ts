@@ -159,7 +159,9 @@ export function createMotionProbe(options: MotionOptions) {
       settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element) });
       return;
     }
-    // A settle that starts after the release: any change before its first moving frame came onto the release.
+    // A settle that starts after the release: any change before its first moving frame came onto the release. An element
+    // marked again with no release is read by the frames, where a scroll that carried it is left out.
+    if (!current.released) return;
     const now = box(element);
     const px = moved(current.last, now);
     if (px >= 0.01) current.steps.push({ px, ms: 0, release: current.released && !current.steps.some((step) => !step.release), span: 1 });
