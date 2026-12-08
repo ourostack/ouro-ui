@@ -237,6 +237,17 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
   if (worst) {
     worst.finding.crop = `crops/${slug(`${reference.story}-${reference.state}-${reference.scheme}-${scale}x-${worst.finding.corner}`)}.png`;
     await writeCrop(join(out, worst.finding.crop), a, b, worst.crop, worst.cropB);
+    if (reference.story.includes("time-grid/BackgroundEvents")) {
+      const c = reference.corners.find((k) => k.element === worst.finding.element && k.corner === worst.finding.corner);
+      const o = c && theirs.get(`${c.element} ${c.corner}`);
+      if (c) {
+        const boxOf = (k: Corner, image: Raw): Crop => {
+          const x = Math.max(0, Math.floor((k.box.x - OUTSIDE) * scale)), y = Math.max(0, Math.floor((k.box.y - OUTSIDE) * scale));
+          return { x, y, width: Math.min(image.width, Math.ceil((k.box.x + k.box.width + OUTSIDE) * scale)) - x, height: Math.min(image.height, Math.ceil((k.box.y + k.box.height + OUTSIDE) * scale)) - y };
+        };
+        await writeCrop(join(out, worst.finding.crop.replace(/\.png$/, "-box.png")), a, b, boxOf(c, a), boxOf(o ?? c, b));
+      }
+    }
   }
 }
 
