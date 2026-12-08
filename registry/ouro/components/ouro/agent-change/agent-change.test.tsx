@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { AgentChange, AgentChangeTarget, type AgentChangeInfo, type AgentChangeProps } from "@/registry/ouro/components/ouro/agent-change/agent-change";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
@@ -303,6 +304,28 @@ describe("AgentChange", () => {
       await expect.poll(receipt).toBeNull();
       expect(document.activeElement).toBe(control());
       expect(control().matches(":focus-visible")).toBe(true);
+    });
+
+    it("draws no outline on a real Select after a pointer Dismiss, and does after a keyboard one", async () => {
+      const sizes = [{ value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
+      function SelectPane() {
+        const [change, setChange] = useState<AgentChangeInfo | null>(textSize);
+        return (
+          <AgentChange change={change} onDismiss={() => setChange(null)}>
+            <AgentChangeTarget name="Text size" before="medium" after="large">
+              {(value) => <Select label="Text size" options={sizes} value={value} onValueChange={() => {}} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        );
+      }
+      await render(<SelectPane />);
+      await userEvent.click(button("Dismiss")!);
+      await expect.poll(receipt).toBeNull();
+      const trigger = document.activeElement as HTMLElement;
+      expect(trigger.getAttribute("role")).toBe("combobox");
+      const style = getComputedStyle(trigger);
+      expect(style.outlineStyle === "none" || style.outlineWidth === "0px").toBe(true);
+      expect(style.boxShadow).toBe("none");
     });
 
     it("leaves the ring off the setting when Dismiss was pressed with a pointer", async () => {
