@@ -61,6 +61,12 @@ function reachablePoint(element: HTMLElement): { x: number; y: number } | undefi
   return undefined;
 }
 
+/** The axis a drag moves along: a separator moves across its own line, a slider along it. */
+function axisOf(element: Element): "x" | "y" {
+  const vertical = element.getAttribute("aria-orientation") === "vertical";
+  return element.getAttribute("role") === "separator" ? (vertical ? "x" : "y") : vertical ? "y" : "x";
+}
+
 function targetInfo(element: HTMLElement) {
   const role = element.getAttribute("role") ?? "";
   const input = element instanceof HTMLInputElement ? element.type : "";
@@ -68,7 +74,8 @@ function targetInfo(element: HTMLElement) {
     (element instanceof HTMLInputElement && ["text", "search", "email", "url", "tel", "password", "number"].includes(input));
   const arrows = ["slider", "spinbutton", "combobox", "option", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "radio", "separator", "treeitem", "scrollbar"].includes(role) ||
     element instanceof HTMLSelectElement || ["range", "number", "radio"].includes(input);
-  const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider]') ? "drag" : undefined;
+  // A separator that takes focus is a splitter or a resize edge a pointer can drag (WAI-ARIA's window splitter).
+  const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider], [role=separator][tabindex]:not([tabindex="-1"])') ? "drag" : undefined;
   const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
   return { target: describe(element), typing, arrows, gesture, menu };
 }
@@ -116,7 +123,7 @@ const calls = {
     return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
       reachable: !!point,
       focused: document.activeElement === element,
-      axis: element.getAttribute("aria-orientation") === "vertical" ? "y" : "x" };
+      axis: axisOf(element) };
   },
   beginGesture(name: string, target: string) {
     const element = controls().find((control) => describe(control) === target);
@@ -125,7 +132,7 @@ const calls = {
     element.setAttribute("data-feel-motion-target", "");
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
-    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: element.getAttribute("aria-orientation") === "vertical" ? "y" : "x" });
+    feel.watchMotion({ case: name, gesture: "[data-feel-motion-target]", axis: axisOf(element) });
     return true;
   },
   async finish(): Promise<RunResult> {

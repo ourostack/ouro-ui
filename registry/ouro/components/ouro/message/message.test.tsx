@@ -364,6 +364,18 @@ describe("Message", () => {
     expect(dots.map((dot) => getComputedStyle(dot).animationDelay)).toEqual(["0s", "0.2s", "0.4s"]);
   });
 
+  it("stands the typing indicator's dots still under reduced motion, all three drawn", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { message } = await render(<Message role="assistant" name="Ouro" streaming />);
+      const dots = [...message.querySelectorAll("[data-ouro-message-typing] > [aria-hidden]")];
+      expect(dots).toHaveLength(3);
+      expect(dots.map((dot) => getComputedStyle(dot).animationName)).toEqual(["none", "none", "none"]);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   it("mounts in one commit, without drawing itself again once its element is there, in a list's layer too", async () => {
     const host = document.createElement("div");
     document.body.append(host);

@@ -12,7 +12,7 @@ import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import type { RunResult } from "./probe/probe.ts";
 
-const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption"] as const;
+const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
 type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean };
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; focused: boolean };
@@ -69,6 +69,7 @@ const available: { engine: string; stories: number }[] = [];
 function report() {
   const notApplicable = (a: Attempt, measure: Measure) =>
     (measure === "motionReduced" && a.motion === "normal") ||
+    (measure === "motionSettleJumps" && a.motion === "reduced") ||
     (measure === "motionKeyboard" && a.interaction !== "exercise") ||
     (measure === "motionFrequent" && a.interaction !== "frequent") ||
     ((measure === "motionGesture" || measure === "motionInterruption") && a.interaction !== "gesture");
@@ -110,7 +111,7 @@ function report() {
       const entry = group[measure];
       const interaction = measure === "motionFrequent" ? "frequent" :
         measure === "motionGesture" || measure === "motionInterruption" ? "gesture" : "exercise";
-      const modes = measure === "motionReduced" ? ["reduced"] : ["normal", "reduced"];
+      const modes = measure === "motionReduced" ? ["reduced"] : measure === "motionSettleJumps" ? ["normal"] : ["normal", "reduced"];
       const gestureMeasure = measure === "motionGesture" || measure === "motionInterruption";
       if (gestureMeasure ? storyAttempts.some((attempt) => attempt.error) || applicable.some((attempt) => attempt.error || attempt.incomplete.length || !attempt.result?.settled ||
           typeof attempt.result.measures[measure] !== "number" || attempt.result.unmeasured?.[measure]) :
@@ -433,20 +434,31 @@ for (const engine of engines) {
                 if (!position?.reachable) {
                   gesture.incomplete.push("gesture target is no longer reachable");
                 } else {
-                  await page.mouse.move(position.x, position.y);
-                  await page.mouse.down();
-                  for (const distance of [10, 20, 30]) {
-                    await page.mouse.move(position.x + (position.axis === "x" ? distance : 0), position.y + (position.axis === "y" ? distance : 0));
+                  const dragFrom = async (from: Located) => {
+                    await page.mouse.move(from.x, from.y);
+                    await page.mouse.down();
+                    for (const distance of [10, 20, 30]) {
+                      await page.mouse.move(from.x + (from.axis === "x" ? distance : 0), from.y + (from.axis === "y" ? distance : 0));
+                      await paint(page);
+                      await paint(page);
+                    }
+                    await page.mouse.up();
+                  };
+                  // The first release settles untouched, so the settle can be watched to rest.
+                  await dragFrom(position);
+                  await settle(page);
+                  const again = await call<Located | undefined>(service, "locate", target, false);
+                  if (!again?.reachable) gesture.incomplete.push("gesture target is not reachable after its first release");
+                  else {
+                    // The second is pressed again at once, to interrupt whatever the release started.
+                    await dragFrom(again);
                     await paint(page);
+                    await page.mouse.down();
                     await paint(page);
+                    await page.mouse.up();
+                    gesture.actions.interrupt = 1;
                   }
-                  await page.mouse.up();
-                  await paint(page);
-                  await page.mouse.down();
-                  await paint(page);
-                  await page.mouse.up();
-                  gesture.actions.drag = 1;
-                  gesture.actions.interrupt = 1;
+                  gesture.actions.drag = again?.reachable ? 2 : 1;
                 }
                 if (started) {
                   await settle(page);
