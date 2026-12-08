@@ -2047,8 +2047,8 @@ test("the full-suite fallback runs in shards, in the same Playwright image, runn
   assert.ok(count > shardCount(jobs.browser), "more fallback shards than browser shards");
   assert.match(block, new RegExp(`^ {4}name: browser fallback \\(\\$\\{\\{ matrix\\.shard \\}\\}/${count}\\)$`, "m"));
   assert.match(block, new RegExp(`^ {6}SHARD: \\$\\{\\{ matrix\\.shard \\}\\}/${count}$`, "m"));
-  assert.equal(stepScript(block, "Browser tests"), 'pnpm exec vitest run --coverage --shard="$SHARD"');
-  assert.match(stepScript(jobs.browser, "Browser tests"), /^ *pnpm exec vitest run --coverage --shard="\$SHARD"$/m);
+  assert.equal(stepScript(block, "Browser tests"), 'pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard');
+  assert.match(stepScript(jobs.browser, "Browser tests"), /^ *pnpm exec vitest run --coverage --shard="\$SHARD" \|\| node scripts\/quarantine\.mjs shard$/m);
   assert.match(block, /^ {10}name: coverage-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: coverage\/coverage-final\.json\n {10}if-no-files-found: error\n/m);
   // The coverage job decides, and only after every browser shard passed.
   const coverage = jobs.coverage;
@@ -2334,7 +2334,7 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.equal(runStep(changed, { EVENT: "merge_group" }).output.run, "false");
   const later = block.slice(block.indexOf("name: Is any runtime source changed?")).split(/\n {6}- /).slice(1);
   for (const step of later) assert.match(step, /^(?:if: always\(\) && steps\.changed\.outputs\.run == 'true'|if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '')? \}\})$/m, step);
-  assert.match(block, /^ {8}name: Mutation testing\n {8}run: pnpm mutation HEAD\^1 --shard "\$SHARD\/\$COUNT"$/m);
+  assert.match(block, /^ {8}name: Mutation testing\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {8}run: pnpm mutation HEAD\^1 --shard "\$SHARD\/\$COUNT"$/m);
   assert.match(block, /^ {4}needs: \[plan, mutation-plan\]$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.mutation-plan\.outputs\.shards\) \}\}$/m);
   assert.match(block, /^ {6}COUNT: \$\{\{ needs\.mutation-plan\.outputs\.count \}\}$/m);
@@ -2756,7 +2756,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   assert.deepEqual(browserJobs, ["browser", "browser-fallback"]);
   assert.match(
     jobs.browser,
-    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)? {8}run: \|\n(?: {10}.*\n)+(?: {6}#.*\n)*^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
+    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+(?: {6}#.*\n)*^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
     "the browser shards upload .tmp/motion/ as a motion-browser-* artifact right after their browser tests",
   );
   assert.equal(jobs["motion-coverage"], undefined, "the motion check is a step of the ci job");
@@ -2777,7 +2777,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   assert.match(coverage, /^ {10}REDUCED: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {10}STEMS: \$\{\{ needs\.coverage\.outputs\.stems \}\}$/m);
   assert.match(
     jobs["browser-fallback"],
-    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)? {8}run: \|\n(?: {10}.*\n)+^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
+    /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)?(?: {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n)? {8}run: \|\n(?: {10}.*\n)+^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
     "the fallback shards upload .tmp/motion/ as a motion-fallback-* artifact right after their browser tests",
   );
   // The expected partitions: each project vitest.config.ts runs (CI_VISUAL unset, as in the
@@ -4626,7 +4626,8 @@ test("browser and fallback shards upload a failed test's screenshots, so a timeo
 
 test("the browser shards hold each test to half its timeout: vitest.config.ts adds the headroom reporter to a browser shard only, and the browser job runs a shard", () => {
   const config = readFileSync(join(root, "vitest.config.ts"), "utf8");
-  assert.match(config, /\.\.\.\(browserShard \? \[new HeadroomReporter\(\)\] : \[\]\)/);
+  assert.match(config, /^const headroom = new HeadroomReporter\(\);$/m);
+  assert.match(config, /\.\.\.\(browserShard \? \[headroom, new QuarantineReporter\(\[headroom\]\)\] : \[\]\)/);
   assert.match(ciJobs().browser, /vitest run[^\n]*--shard=/);
   assert.ok(existsSync(join(root, ".github/headroom.json")));
   // A pull request judges only the tests in the files it changes: the plan lists them, the shards read them.
