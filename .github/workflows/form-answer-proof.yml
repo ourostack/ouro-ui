@@ -1,13 +1,19 @@
 name: Form answer proof
+# A required check: it reports on a pull request, in the merge queue and on main's own commit
+# (where Release reads it), and Release dispatches it where GITHUB_TOKEN starts no run
+# (scripts/required-producers.mjs).
 on:
   pull_request:
+  merge_group:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
-# A push to a pull request cancels that pull request's run in progress; a dispatched run is never cancelled.
+# A push to a pull request cancels that pull request's run in progress; every other run is in a group of its own.
 concurrency:
   group: form-answer-proof-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -26,15 +32,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm i --frozen-lockfile
-      # A pull request runs the proof only when its change can reach it: CI's plan selects form, link
-      # or radio-group, or runs everything for a path the proof loads (scripts/form-answer-impact.mjs).
+      # A pull request, a merge-queue entry and a push to main run the proof only when the change can
+      # reach it: CI's plan selects form, link or radio-group, or runs everything for a path the proof
+      # loads (scripts/form-answer-impact.mjs; HEAD^1 is the base of a merge commit and of a squash).
       # Otherwise the job passes here, before the fixture, the browsers and the tests.
       - id: impact
         name: Does the change reach the proof?
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
+          if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ] || [ "$EVENT" = push ]; then
             node scripts/form-answer-impact.mjs HEAD^1 HEAD || echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "The proof runs: $EVENT."
