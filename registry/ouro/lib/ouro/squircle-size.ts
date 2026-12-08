@@ -8,7 +8,7 @@ export { watchSquircleHosts };
  * Internal: loaded only by engines without `corner-shape`.
  *
  * @example
- * if (!CSS.supports("corner-shape", "squircle")) import("@/registry/ouro/lib/ouro/squircle-size").then((m) => m.watchSquircleHosts());
+ * if (!CSS.supports("corner-shape", "squircle")) import("./squircle-size").then((m) => m.watchSquircleHosts());
  */
 function watchSquircleHosts(): () => void {
   let selector = "";

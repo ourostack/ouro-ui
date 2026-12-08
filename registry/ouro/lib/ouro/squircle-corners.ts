@@ -556,7 +556,7 @@ const STROKE_CORNERS = ["tl", "tr", "br", "bl"] as const;
 // The stroke names its radii and widths once, as custom properties on the host, so its two long subpaths stay short.
 function strokeVars(): [string, string][] {
   return [
-    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), 50%)`]),
+    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), var(--sq-m))`]),
     ...STROKE_SIDES.map((side): [string, string] => [`--sq-s-${side}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
   ];
 }
