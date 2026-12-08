@@ -319,13 +319,7 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
         if (next !== null) onValueChange(next);
       }}
       inputValue={query}
-      onInputValueChange={(next) => {
-        // The list keeps the size it opened at as the search filters it, so the search stays where it is.
-        const popup = popupRef.current;
-        // Stryker disable next-line ConditionalExpression: the search sits in the list, so the list is there whenever its text changes.
-        if (popup) popup.style.minHeight ||= getComputedStyle(popup).height;
-        setQuery(next);
-      }}
+      onInputValueChange={setQuery}
       // Typing highlights the first match, so Enter picks it.
       autoHighlight
       // Off with a reason, it takes no press or key, so it opens nothing and typing on it chooses nothing; it still takes focus.
@@ -365,7 +359,20 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
               {sheet && sheetTitle(label)}
               <div data-slot="model-picker-search" className={searchClass}>
                 <SearchIcon />
-                <BaseCombobox.Input data-slot="model-picker-input" data-ouro-control="model-picker" data-ouro-part="search" aria-label={searchPlaceholder} placeholder={searchPlaceholder} className={searchInputClass} />
+                <BaseCombobox.Input
+                  data-slot="model-picker-input"
+                  data-ouro-control="model-picker"
+                  data-ouro-part="search"
+                  aria-label={searchPlaceholder}
+                  placeholder={searchPlaceholder}
+                  className={searchInputClass}
+                  // The list keeps the size it opened at as typing filters it, so the search stays where it is. The search
+                  // sits in the list, so the list is there for each keystroke.
+                  onInput={() => {
+                    const popup = popupRef.current!;
+                    popup.style.minHeight ||= getComputedStyle(popup).height;
+                  }}
+                />
               </div>
               <BaseCombobox.Empty data-slot="model-picker-empty" className={emptyClass}>
                 {emptyLabel}
