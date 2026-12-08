@@ -3778,7 +3778,8 @@ jobs:
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
       - name: The prepared app did not download
         if: steps.app2.outcome == 'failure'
-        run: echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
+        run: |
+          echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Install test
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
@@ -3931,7 +3932,8 @@ jobs:
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
       - name: The prepared app did not download
         if: steps.app2.outcome == 'failure'
-        run: echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
+        run: |
+          echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Check the app
         env:
           VARIANT: ${{ matrix.variant }}
