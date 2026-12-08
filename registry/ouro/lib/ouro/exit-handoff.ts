@@ -59,13 +59,15 @@ export function useExitHandoff(
     });
     observer.observe(popup, { attributes: true, attributeFilter: ["data-ending-style"] });
     return () => observer.disconnect();
-    // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps the callback the same for the popup's life.
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps the callback the same for the popup's life.
+  []);
   const asked = useCallback((...args: never[]) => {
     const answer = answered.current;
     answered.current = undefined;
     return answer ? answer.value : (latest.current as (...args: never[]) => unknown)(...args);
-    // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps the callback the same for the popup's life.
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps the callback the same for the popup's life.
+  []);
   return { ref, finalFocus: typeof finalFocus === "function" ? asked : finalFocus };
 }
