@@ -93,7 +93,7 @@ test("Ouro Feel's corner page draws a dashed or dotted border solid in both corn
     await page.waitForFunction(() => globalThis.ouroFeelCalls);
     const probeBorders = () =>
       page.evaluate(() => {
-        const styles = [...document.querySelectorAll("[data-ouro-part]")].map((el) => globalThis.getComputedStyle(el));
+        const styles = [...globalThis.document.querySelectorAll("[data-ouro-part]")].map((el) => globalThis.getComputedStyle(el));
         return styles.flatMap((s) => ["top", "right", "bottom", "left"].map((side) => `${s.getPropertyValue(`border-${side}-style`)}|${s.getPropertyValue(`border-${side}-width`)}|${s.getPropertyValue(`border-${side}-color`)}`));
       });
     await page.evaluate(() => globalThis.ouroFeelCalls.mount("time-grid/BackgroundEvents"));
