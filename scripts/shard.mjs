@@ -42,6 +42,7 @@ export const slicedSuites = [
   "test/feel-layers.test.tsx",
   "test/feel-modal-body.test.tsx",
   "test/first-frame.test.tsx",
+  "test/feel-gesture.test.tsx",
   "test/stories.test.tsx",
   "test/text-size.touch.test.tsx",
   "test/theme-tokens.test.tsx",
