@@ -3448,7 +3448,7 @@ const logLines = (job, lines) => lines.map((line) => `${job}\tUNKNOWN STEP\t2026
 // The same log as `gh api repos/<repo>/actions/jobs/<id>/logs` serves it: a byte-order mark, then
 // each line with its timestamp only. GitHub serves this once the job has ended, even while the rest
 // of its run is still going, where `gh run view --log` refuses.
-const apiLog = (log) => `﻿${log.split("\n").map((line) => line.replace(/^[^\t]*\t[^\t]*\t/, "")).join("\n")}`;
+const apiLog = (log) => `\uFEFF${log.split("\n").map((line) => line.replace(/^[^\t]*\t[^\t]*\t/, "")).join("\n")}`;
 const calendarTitle = "Calendar > range > picks a start and an end, in either order, and previews the range in between";
 const calendarLog = logLines("install (shadcn@latest, nova)", [
   "\x1b[31m❯\x1b[39m  ouro-webkit (webkit)  src/components/ouro/calendar/calendar.test.tsx (38 tests | 1 failed) 7350ms",
