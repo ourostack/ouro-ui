@@ -85,7 +85,13 @@ export interface ModelPickerProps {
   onEffortChange?: ((effort: string) => void) | undefined;
   /** The effort button's name, read aloud and shown over its list on phones. @default "Reasoning effort" */
   effortLabel?: string | undefined;
-  /** The search's prompt and name, at the top of the model list. Translate it with your app. @default "Search models" */
+  /**
+   * The search's prompt and name, at the top of the model list. Translate it with your app. A name
+   * with the label's word in it, such as `"Search models"` beside a `"Model"` label, is also found by
+   * `getByRole("combobox", { name: "Model" })` while the list is open, as that matches part of a name.
+   * @default "Search"
+   * @claim "is also found by" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > leaves the button the only combobox its label finds while the list is open)
+   */
   searchPlaceholder?: string | undefined;
   /** The line the model list shows when the search matches nothing. Translate it with your app. @default "No models match" */
   emptyLabel?: string | undefined;
@@ -550,7 +556,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     effort,
     onEffortChange,
     effortLabel = "Reasoning effort",
-    searchPlaceholder = "Search models",
+    searchPlaceholder = "Search",
     emptyLabel = "No models match",
     disabled = false,
     className,
