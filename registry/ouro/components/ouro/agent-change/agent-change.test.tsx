@@ -440,6 +440,26 @@ describe("AgentChange", () => {
     expect(document.querySelector('[data-slot="agent-change-fold"]')).toBeNull();
   });
 
+  it("leaves clear space between the receipt and a highlight, and between the highlights of settings that are 12px apart", async () => {
+    await render(
+      <AgentChange change={{ summary: "Text size and Reduce motion changed", by: "Your agent", targets: ["A", "B"] }} onDismiss={() => {}}>
+        <div style={{ display: "grid", gap: 12 }}>
+          {["A", "B"].map((name) => (
+            <AgentChangeTarget key={name} name={name} before="old" after="new">
+              {(value) => <Field label={name} value={value} />}
+            </AgentChangeTarget>
+          ))}
+        </div>
+      </AgentChange>,
+    );
+    await expect.poll(() => row("A").hasAttribute("data-highlighted") && row("B").hasAttribute("data-highlighted")).toBe(true);
+    const card = receipt()!.getBoundingClientRect();
+    const first = row("A").getBoundingClientRect();
+    const second = row("B").getBoundingClientRect();
+    expect(first.top - card.bottom).toBeGreaterThanOrEqual(4);
+    expect(second.top - first.bottom).toBeGreaterThanOrEqual(4);
+  });
+
   it.each(["light", "dark"] as const)("keeps the %s highlight clear of the row's content and readable under description text", async (scheme) => {
     document.documentElement.classList.toggle("dark", scheme === "dark");
     try {
@@ -454,7 +474,7 @@ describe("AgentChange", () => {
       const box = target.getBoundingClientRect();
       expect(content.left - box.left).toBeGreaterThanOrEqual(7.5);
       expect(box.right - content.right).toBeGreaterThanOrEqual(7.5);
-      expect(content.top - box.top).toBeGreaterThanOrEqual(7.5);
+      expect(content.top - box.top).toBeGreaterThanOrEqual(3.5);
       expect(getComputedStyle(target, "::before").borderRadius).toBe(getComputedStyle(target).borderRadius);
       const rgba = (css: string): number[] => {
         const canvas = document.createElement("canvas");

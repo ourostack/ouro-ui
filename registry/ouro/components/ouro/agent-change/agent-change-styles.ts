@@ -49,7 +49,7 @@ const actionsClass = "flex flex-wrap items-center gap-1 @max-sm:-ms-3 @max-sm:sm
  * @internal
  */
 const targetClass =
-  "relative isolate -mx-2 -my-2 min-w-0 rounded-ouro-control px-2 py-2 " +
+  "relative isolate -mx-2 -my-1 min-w-0 rounded-ouro-control px-2 py-1 " +
   "data-[highlighted]:before:pointer-events-none data-[highlighted]:before:absolute data-[highlighted]:before:inset-0 data-[highlighted]:before:-z-10 " +
   "data-[highlighted]:before:rounded-[inherit] data-[highlighted]:before:bg-primary/10 dark:data-[highlighted]:before:bg-primary/35 data-[highlighted]:before:content-[''] " +
   "data-[highlighted]:before:[animation:ouro-change-fade_1800ms_var(--ouro-ease-out)_forwards] " +
