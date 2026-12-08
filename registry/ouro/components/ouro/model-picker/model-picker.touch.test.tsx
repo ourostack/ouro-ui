@@ -94,6 +94,8 @@ it("puts the search at the top of the sheet, 44px tall with 16px text, and leave
   const box = search().closest('[data-slot="model-picker-search"]')!.getBoundingClientRect();
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect(getComputedStyle(search()).fontSize).toBe("16px");
+  // Dimmed behind, as the short list's sheet is.
+  expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
   // Under the sheet's heading, over the rows.
   expect(box.top).toBeGreaterThanOrEqual(sheet()!.querySelector('[data-slot="model-picker-title"]')!.getBoundingClientRect().bottom);
   expect(box.bottom).toBeLessThanOrEqual(page.getByRole("option").elements()[0]!.getBoundingClientRect().top);

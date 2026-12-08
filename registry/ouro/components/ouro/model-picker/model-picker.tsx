@@ -253,7 +253,7 @@ const modelRow = (model: ModelPickerModel): Row => ({
 });
 
 /** A list's rows under their headings: a model outside a group is a group without a heading. */
-type Groups = ReadonlyArray<{ key: string; label?: string | undefined; rows: readonly Row[] }>;
+type Groups = ReadonlyArray<{ key?: string | undefined; label?: string | undefined; rows: readonly Row[] }>;
 
 /** The models a search matches, under their headings; a heading left empty hides. */
 const groupRows = (models: ModelPickerModels, query: string): Groups =>
@@ -593,7 +593,7 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * @claim "A shorter list has no search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses from a short list with the keyboard: arrows, a name's first letter, Enter, and Escape) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from eight models, counting every group and the models that can't be chosen)
  * @claim "eight by default" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from eight models, counting every group and the models that can't be chosen)
  * @claim "The arrow keys move through the models from the search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives focus back to its button when Escape closes a list opened from the button)
- * @claim "the list gives focus back to the text when it closes, with the caret where it was" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > puts focus back in the Composer's text, caret where it was, after a pick made from the text)
+ * @claim "the list gives focus back to the text when it closes, with the caret where it was" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > puts focus back in the Composer's text, caret where it was, after a pick from %s made from the text)
  * @claim "which starts at the model's `defaultEffort`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort the new model runs at: the one chosen when it offers it, else its default, else its first)
  * @claim "Before the models load, pass `disabledReason`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > says why it is off before the models load: focusable, described by the reason, opening nothing)
  * @claim "opened otherwise, focus goes back to the button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > keeps focus on its button when it was opened from the button itself, in a Composer too)
@@ -685,7 +685,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   );
 
   // Enough models arriving to bring the search (or few enough to drop it) swap the model button for another. React lets go
-  // of the old button before it leaves the page, so one that had focus then hands it to the new one, if it fell to the page.
+  // of the old button before it leaves the page, so one that had focus then hands it to the new one.
   const refocus = useRef(false);
   const buttonRef = useRef<HTMLDivElement | null>(null);
   const [keepFocus] = useState(() => (button: HTMLDivElement) => {
@@ -696,9 +696,9 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   });
   const triggerRef = useMergedRef(ref, keepFocus);
   useLayoutEffect(() => {
-    const fell = refocus.current && document.activeElement === document.body;
+    if (!refocus.current) return;
     refocus.current = false;
-    if (fell) buttonRef.current!.focus();
+    buttonRef.current!.focus();
   });
 
   // The model button, the same with the search or without.
@@ -739,7 +739,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
             onEffortChange?.(next);
           }}
           disabled={disabled || reason.off}
-          groups={[{ key: "efforts", rows: efforts }]}
+          groups={[{ rows: efforts }]}
           shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{effortShown.name}</span>}
           returnTo={returnTo}
         />

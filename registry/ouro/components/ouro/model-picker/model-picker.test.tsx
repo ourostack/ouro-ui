@@ -495,9 +495,12 @@ describe("ModelPicker", () => {
     expect(popup()).toBeNull();
   });
 
-  it("puts focus back in the Composer's text, caret where it was, after a pick made from the text", async () => {
+  it.each([
+    ["a short list", 8],
+    ["a list with a search", 0],
+  ])("puts focus back in the Composer's text, caret where it was, after a pick from %s made from the text", async (_list, searchFrom) => {
     const onPick = vi.fn();
-    await render(<Composer label="Ask your agent" defaultValue="Fix the build" onSend={() => {}} actions={<Kept onPick={onPick} models={models} />} />);
+    await render(<Composer label="Ask your agent" defaultValue="Fix the build" onSend={() => {}} actions={<Kept onPick={onPick} models={models} searchFrom={searchFrom} />} />);
     const text = page.getByRole("textbox", { name: "Ask your agent" }).element() as HTMLTextAreaElement;
     text.focus();
     text.setSelectionRange(4, 4);
@@ -646,8 +649,12 @@ describe("ModelPicker search", () => {
     trigger().focus();
     await rerender(<ModelPicker label="Model" models={providers} defaultValue="sonnet" disabledReason={undefined} />);
     expect(document.activeElement).toBe(trigger());
+    // Once handed over, focus moves on as it would: into the search, where typing stays.
     await open(trigger());
-    expect(search()).not.toBeNull();
+    await expect.poll(() => document.activeElement).toBe(search());
+    await userEvent.keyboard("luna");
+    await expect.poll(() => shown()).toEqual(["GPT-6 Luna"]);
+    expect(document.activeElement).toBe(search());
   });
 
   it("puts focus in the search as the list opens, and starts it empty each time", async () => {
