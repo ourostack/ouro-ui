@@ -461,18 +461,29 @@ describe("Composer resizable edge spring", () => {
       }),
     ).toBe(false);
     const [x, y] = edgePoint(view.edge);
-    await commands.drag({ from: [x, y], to: [x, y - 0.6 * line(view.textarea)], steps: 4, durationMs: 120 });
-    expect(frame.hasAttribute("data-ouro-settling")).toBe(true);
-    // A press mid-spring, on the edge where it is now, stops the spring, and the drag goes on from the height on screen.
-    const [, now] = edgePoint(view.edge);
-    const onScreen = frame.getBoundingClientRect().height;
-    await commands.drag({ from: [x, now], to: [x, now - 0.5 * line(view.textarea)], steps: 4, durationMs: 120, hold: true });
+    // The page's frames and clock are held from before the release, so the spring moves only when the test lets it: the
+    // edge the second press aims at, and the height on screen it starts from, cannot move while the press is on its way.
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     try {
+      await commands.drag({ from: [x, y], to: [x, y - 0.6 * line(view.textarea)], steps: 4, durationMs: 120 });
+      expect(frame.hasAttribute("data-ouro-settling")).toBe(true);
+      const released = frame.getBoundingClientRect().height;
+      await act(async () => {
+        for (let step = 0; step < 3; step++) vi.advanceTimersToNextFrame();
+      });
+      // A press mid-spring, on the edge where it is now, stops the spring, and the drag goes on from the height on screen.
+      const onScreen = frame.getBoundingClientRect().height;
+      expect(frame.hasAttribute("data-ouro-settling")).toBe(true);
+      expect(onScreen).not.toBeCloseTo(released, 0);
+      const [, now] = edgePoint(view.edge);
+      await commands.drag({ from: [x, now], to: [x, now - 0.5 * line(view.textarea)], steps: 4, durationMs: 120, hold: true });
       expect(frame.hasAttribute("data-ouro-settling")).toBe(false);
-      // Half a line taller than it was on screen when pressed, give or take how far the spring moved before the press landed:
-      // taking the box from where it was landing instead puts it more than half a line out.
-      expect(Math.abs(frame.getBoundingClientRect().height - (onScreen + 0.5 * line(view.textarea)))).toBeLessThan(0.4 * line(view.textarea));
+      // Half a line taller than it was on screen when pressed: taking the box from where it was landing instead puts it
+      // out by however far the spring had left to go.
+      expect(frame.getBoundingClientRect().height).toBeCloseTo(onScreen + 0.5 * line(view.textarea), 0);
     } finally {
+      // The landing after this release runs on the page's own frames.
+      vi.useRealTimers();
       await commands.pointerPress({ action: "up" });
     }
     await expect.poll(() => frame.hasAttribute("data-ouro-settling")).toBe(false);
