@@ -191,10 +191,10 @@ describe("ModelPicker", () => {
     // No search: focus is on the list, at the chosen row.
     expect(search()).toBeNull();
     await expect.poll(() => option(/^GPT-6 mini/).element().hasAttribute("data-highlighted")).toBe(true);
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(() => option(/^Claude Haiku 5/).element().hasAttribute("data-highlighted")).toBe(true);
-    // A first letter moves to the next model whose name starts with it.
+    // A first letter moves to the next model whose name starts with it, after the chosen one.
     await userEvent.keyboard("c");
+    await expect.poll(() => option(/^Claude Haiku 5/).element().hasAttribute("data-highlighted")).toBe(true);
+    await userEvent.keyboard("{ArrowDown}");
     await expect.poll(() => option(/^Claude Sonnet 5/).element().hasAttribute("data-highlighted")).toBe(true);
     await userEvent.keyboard("{Enter}");
     expect(onPick).toHaveBeenLastCalledWith("sonnet-5", "medium");
