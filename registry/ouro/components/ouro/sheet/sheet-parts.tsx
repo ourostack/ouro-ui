@@ -10,6 +10,7 @@ import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor"
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
+import { springEasing } from "@/registry/ouro/lib/ouro/spring-easing";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import {
   iosBackdrop,
@@ -312,27 +313,6 @@ export function SheetScrim({
 }
 
 /**
- * The stiffest settle a release is carried into, in radians per ms: a critically damped spring with a 0.25 s response.
- * @claim "a critically damped spring with a 0.25 s response" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ 250;/)
- */
-const STIFFEST = (2 * Math.PI) / 250;
-
-/**
- * A settle that starts at `speed` (px/ms) and covers `distance` (px, signed like it), as a `linear()` easing and its duration in ms:
- * the stiffest spring a release is carried into, critically damped, which rests within that length. Its first step goes the way
- * the sheet was moving, so a sheet let go mid-flick keeps going that way before it turns back, rather than turning at once.
- * @claim "the stiffest spring a release is carried into" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ 250;/)
- */
-function carriedSettle(speed: number, distance: number): { easing: string; duration: number } {
-  // Progress from 0 to 1 at time t, in units of a settle `ms` long.
-  const at = (ms: number, t: number) => 1 + (-1 + ((speed / distance - STIFFEST) * ms) * t) * Math.exp(-STIFFEST * ms * t);
-  let ms = 100;
-  // Stryker disable next-line EqualityOperator: landing exactly on 0.001 from rest is no length a settle takes.
-  while (Math.abs(at(ms, 1) - 1) > 0.001) ms *= 1.1;
-  return { easing: `linear(${Array.from({ length: 41 }, (_, step) => at(ms, step / 40).toFixed(4)).join()}, 1)`, duration: ms };
-}
-
-/**
  * Keeps a sheet under the finger that catches it while it is still moving, and lets one that is let go while it moves settle
  * at the speed it had, where Base UI would start its settle back to rest, or to a snap point, from a standstill.
  *
@@ -409,7 +389,7 @@ function useSheetPress(side: SheetSide): (viewport: HTMLDivElement) => () => voi
         const position = fromRest(popup);
         // Stryker disable next-line ConditionalExpression,EqualityOperator: a release within a pixel of rest has under a pixel to settle, the same to see with either timing; at rest Base UI starts no settle at all.
         if (Math.abs(position) < 1) return;
-        const settle = carriedSettle((last.at - first.at) / (last.t - first.t || 1), -position);
+        const settle = springEasing((last.at - first.at) / (last.t - first.t || 1), -position);
         // As Base UI's drag ends (its first change to data-swiping since), before the page draws the settle it started: a sheet
         // that is leaving keeps Base UI's timing.
         const ended = new MutationObserver(() => {

@@ -16,6 +16,7 @@ const aliases: Readonly<Record<string, string>> = {
   "emoji-text": "emoji",
   "form-message": "form",
   "menu-bar": "menu",
+  "model-picker-popup": "model-picker",
   "navigation-menu-popup": "navigation-menu",
   "page-section": "page-shell",
   radio: "radio-group",
