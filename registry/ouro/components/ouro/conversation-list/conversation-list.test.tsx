@@ -99,6 +99,22 @@ describe("ConversationList", () => {
     expect(titles).toEqual(["The notes are ready", "Draft: On my way"]);
   });
 
+  it("gives a preview or draft that is an element no title", async () => {
+    const { host } = await render(
+      <ConversationList
+        label="Conversations"
+        items={[
+          { id: "a", title: "Ana", preview: <em>The notes are ready</em> },
+          { id: "b", title: "Ben", draft: <em>On my way</em>, preview: "Old" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const previews = [...host.querySelectorAll<HTMLElement>("[data-ouro-conversation-preview]")];
+    expect(previews).toHaveLength(2);
+    expect(previews.map((el) => el.hasAttribute("title"))).toEqual([false, false]);
+  });
+
   it("calls onSelect with the row's id on a click, Enter and Space", async () => {
     const onSelect = vi.fn();
     const { rows } = await render(<ConversationList label="Conversations" items={items} onSelect={onSelect} />);
