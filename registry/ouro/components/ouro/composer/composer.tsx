@@ -466,6 +466,9 @@ const frameClass =
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
   // set, mid-flight reversal included, which the turned-round-mid-way tests below measure directly.
   // The clip itself (moveClip) is set inline while a move runs, and only with motion.
+  // The frame's layout height eases with the clip: its top margin pulls the margin box up by the
+  // hidden part, so what sits around it moves with the visible edge rather than in one frame.
+  "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
@@ -1504,6 +1507,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const full = expanded ? px : Math.max(from, px);
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
+    frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
     if (!reduced) {
       ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
       // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
@@ -1554,6 +1558,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
       frame.style.removeProperty("--ouro-composer-gap");
+      frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
