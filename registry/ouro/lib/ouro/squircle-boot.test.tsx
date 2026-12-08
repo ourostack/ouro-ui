@@ -31,3 +31,20 @@ it("loads the squircle size watcher when the boot module loads, only where corne
   style.remove();
   host.remove();
 });
+
+it("runs the check by itself when the module loads", async () => {
+  const style = document.createElement("style");
+  style.textContent = ":root { --sq-hosts: .sq-probe }";
+  document.head.append(style);
+  const host = document.body.appendChild(document.createElement("div"));
+  host.className = "sq-probe";
+  host.style.cssText = "width:80px;height:20px";
+  const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
+  // A distinct query makes the browser evaluate the module again; the variable keeps the registry from reading it as a file.
+  const fresh = "?loaded";
+  await import(/* @vite-ignore */ `./squircle-boot${fresh}`);
+  supports.mockRestore();
+  await expect.poll(() => host.style.getPropertyValue("--sq-m")).toBe("10px");
+  style.remove();
+  host.remove();
+});

@@ -1,7 +1,7 @@
 export { bootSquircle };
 
 /**
- * Loads the squircle size watcher in an engine without `corner-shape`, which draws corners with `clip-path: shape()` and needs each host's size; engines with it load nothing.
+ * Starts the squircle size watcher in an engine without `corner-shape`, which draws corners with `clip-path: shape()` and needs the hosts' size.
  *
  * Internal: runs once when this module loads.
  *

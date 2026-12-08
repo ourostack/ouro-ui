@@ -143,4 +143,26 @@ describe("watchSquircleHosts", () => {
     first.remove();
     second.remove();
   });
+
+  it("stops writing and watching once its disposer runs", async () => {
+    const style = document.createElement("style");
+    style.textContent = ":root { --sq-hosts: .sq-stop }";
+    document.head.append(style);
+    cleanups.push(() => style.remove());
+    const stop = watchSquircleHosts();
+    const before = document.createElement("div");
+    before.className = "sq-stop";
+    before.style.cssText = "width:60px;height:30px";
+    document.body.append(before);
+    await frame();
+    stop();
+    before.style.height = "50px";
+    const after = document.createElement("div");
+    after.className = "sq-stop";
+    after.style.cssText = "width:60px;height:30px";
+    document.body.append(after);
+    await frame();
+    expect(before.style.getPropertyValue("--sq-m")).toBe("15px");
+    expect(after.style.getPropertyValue("--sq-m")).toBe("");
+  });
 });
