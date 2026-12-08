@@ -342,10 +342,18 @@ export function createMotionProbe(options: MotionOptions) {
       }
     }
   };
+  // Settles are read once the frame is painted, as a person sees them: a list that keeps the reader's place in a resize
+  // observer, after the frame's callbacks, has kept it by then, and a scroll and the list's answer to it land in one read.
+  // A frame's length is then from one paint to the next.
+  const painted = typeof MessageChannel === "function" ? new MessageChannel() : undefined;
+  if (painted) painted.port1.onmessage = () => {
+    if (active) sampleSettles(performance.now());
+  };
   const tick = (now: number) => {
     if (!active) return;
     sampled = true;
-    sampleSettles(now);
+    if (painted) painted.port2.postMessage(null);
+    else sampleSettles(now);
     scan();
     frame = requestAnimationFrame(tick);
   };
@@ -461,6 +469,7 @@ export function createMotionProbe(options: MotionOptions) {
       document.removeEventListener("animationstart", scan, true);
       document.removeEventListener("transitionrun", scan, true);
       marks?.disconnect();
+      painted?.port1.close();
       for (const [element, settle] of settles) judgeSettle(element, settle, "stopped");
       const applicable = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", ...(options.frequent ? ["motionFrequent"] : []), ...(reduced ? ["motionReduced"] : ["motionSettleJumps"])];
       if (!supportsAnimations) for (const key of [...applicable, "motionInterruption"]) unmeasured[key] = "browser animation inspection is unavailable";
