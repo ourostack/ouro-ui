@@ -486,6 +486,15 @@ export async function settle(): Promise<void> {
       continue;
     }
     quiet = 0;
+    // Drive each to its end state instead of waiting its duration out on the wall clock: a loaded runner stretches
+    // that wait (4.6x on Lightbox/MosaicWithMore, #5652), while what is read after is the same final state.
+    for (const animation of unsettled) {
+      try {
+        animation.finish();
+      } catch {
+        // Cannot finish (it was cancelled in the meantime): the next round reads the page again.
+      }
+    }
     await Promise.all(unsettled.map((animation) => animation.finished.catch(() => undefined)));
   }
   throw new Error("animations did not settle");
