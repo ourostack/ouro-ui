@@ -142,6 +142,7 @@ function springAt(
  * @example
  * const { easing, duration } = springEasing(1.2, -300);
  * element.animate(frames, { easing, duration });
+ * @claim "Every stop names its time, so the browser draws the spring where it is" registry/ouro/lib/ouro/spring.test.ts verify:testExists(registry/ouro/lib/ouro/spring.test.ts::springEasing > is drawn within a tenth of a pixel of Ouro's stiffest spring, from 90 to 800 px out and at a finger's speeds) verify:testExists(registry/ouro/lib/ouro/spring.test.ts::springEasing > names each stop's time, ends at rest, and uses more stops for a longer way) verify:fileLine(registry/ouro/lib/ouro/spring.ts, /response = STIFFEST_RESPONSE, tolerance = 0\.1/)
  * @internal
  */
 function springEasing(speed: number, distance: number, { response = STIFFEST_RESPONSE, tolerance = 0.1 }: { response?: number; tolerance?: number } = {}): { easing: string; duration: number } {
