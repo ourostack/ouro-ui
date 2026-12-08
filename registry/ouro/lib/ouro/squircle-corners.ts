@@ -629,8 +629,8 @@ function ringHost(): object[] {
 function paddingBox(): string {
   const [t, r, b, l] = DRAWN;
   const inner = (k: string, side: string) => `max(0px, ${held(`var(--sq-${k})`)} - ${side} - ${SEAM})`;
-  const x = (offset: string, far: boolean) => (far ? `calc(100% - ${r} - ${offset})` : `calc(${l} + ${offset})`);
-  const y = (offset: string, far: boolean) => (far ? `calc(100% - ${b} - ${offset})` : `calc(${t} + ${offset})`);
+  const x = (offset: string, far: boolean) => (far ? `calc(var(--sf, 100%) - ${r} - ${offset})` : `calc(${l} + ${offset})`);
+  const y = (offset: string, far: boolean) => (far ? `calc(var(--sf, 100%) - ${b} - ${offset})` : `calc(${t} + ${offset})`);
   const arc = (k: string, w: string, h: string) => `of ${inner(k, w)} ${inner(k, h)} cw`;
   return [
     `from ${x(inner("tl", l), false)} ${y("0px", false)}`,
@@ -650,7 +650,7 @@ function borderLayer(): object[] {
     { prop: "content", value: '""' }, { prop: "position", value: "absolute" }, { prop: "z-index", value: "-1" }, { prop: "pointer-events", value: "none" },
     { prop: "inset", value: `calc(-1 * ${t}) calc(-1 * ${r}) calc(-1 * ${b}) calc(-1 * ${l})` },
     { prop: "background", value: "var(--sq-bc, currentColor)" },
-    { prop: "clip-path", value: `shape(evenodd ${paddingBox()}, ${squircle(negate(DRAWN))})` },
+    { prop: "clip-path", value: `shape(evenodd ${paddingBox()}, ${squircle(negate(DRAWN), "0px", "move to", false, undefined, true)})` },
   ];
 }
 
