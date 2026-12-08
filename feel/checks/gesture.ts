@@ -193,6 +193,14 @@ function driveClock(): { clock: ReturnType<typeof holdClock>; step(): Promise<vo
   return {
     clock,
     async step() {
+      // Between frames a browser runs the page's queued tasks (React renders a move's update in one it posts): after what is
+      // queued now, as a message is.
+      await Promise.resolve();
+      await new Promise<void>((done) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => done();
+        channel.port2.postMessage(null);
+      });
       for (const animation of document.getAnimations()) {
         if (animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity) continue;
         if (!rates.has(animation)) {

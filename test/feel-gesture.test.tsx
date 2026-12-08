@@ -59,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "jumpOnCatchLate" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "jumpOnCatchLate" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed" | "posted";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -98,6 +98,8 @@ function mountSurface(fault: Fault): HTMLElement {
   let grab: { x: number; from: number } | null = null;
   let samples: { t: number; x: number }[] = [];
   let moving = false;
+  // A drag the page starts in a task it posts, as React renders a move's update: until that task runs, a lift finds no drag to end.
+  let started: "no" | "posted" | "yes" = "no";
   const draw = () => (card.style.transform = `translateX(${offset}px)`);
   surface.addEventListener("pointerdown", (event) => {
     if (settling) offset = settling.stop().value;
@@ -106,10 +108,21 @@ function mountSurface(fault: Fault): HTMLElement {
     draw();
     grab = { x: event.clientX, from: offset };
     moving = false;
+    started = "no";
     samples = [{ t: event.timeStamp, x: event.clientX }];
   });
   surface.addEventListener("pointermove", (event) => {
     if (!grab) return;
+    // From 10px, where useDrag starts.
+    if (fault === "posted" && started === "no" && Math.abs(event.clientX - grab.x) >= 10) {
+      started = "posted";
+      // As React schedules: in a microtask, which posts the task that renders.
+      queueMicrotask(() => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => (started = "yes");
+        channel.port2.postMessage(null);
+      });
+    }
     // A swipe that takes its origin from where the finger has got to after its first moves.
     const lag = fault === "behind" ? 4 : fault === "farBehind" ? 16 : 0;
     if (lag && !moving && Math.abs(event.clientX - grab.x) < lag) return;
@@ -135,6 +148,7 @@ function mountSurface(fault: Fault): HTMLElement {
   surface.addEventListener("pointerup", (event) => {
     if (!grab) return;
     grab = null;
+    if (fault === "posted" && started !== "yes") return;
     const recent = samples.filter((sample) => event.timeStamp - sample.t <= 100);
     const first = recent[0];
     const last = recent.at(-1);
@@ -264,6 +278,11 @@ describe("gestures prove they can fail", () => {
       removeEventListener("pointerdown", pressed, true);
       removeEventListener("pointermove", moved, true);
     }
+  });
+
+  it("lets the page's own tasks run between the frames it steps, as a browser does, so a drag the page starts in a posted task ends", async () => {
+    mountSurface("posted");
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 0, dropsVelocity: 0 });
   });
 
   it("judges a flick against the stiffest settle Ouro ships, Sheet's, so the limit moves with it", () => {
