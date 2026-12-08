@@ -31,7 +31,7 @@ jobs:
       - name: New
         continue-on-error: true
         run: |
-          sed -i 's/const PAINT_SLICE = [0-9_]*/const PAINT_SLICE = 40/' registry/ouro/check/run.ts
+          sed -i 's/const PAINT_SLICE = [0-9_]*/const PAINT_SLICE = 250/' registry/ouro/check/run.ts
           sed -i 's|const parts = Math.max(1, Math.ceil(surfaces / paintSlice));|&\n        console.log(`PAINTCOUNT ${target.page} ${width}x${height} ${theme} ${surfaces}`);|' registry/ouro/check/run.ts
           node registry/ouro/check/check.ts site/dist --sizes 390x844,1440x900 --shard ${{ matrix.shard }}/40 --config .github/ouro-check.json --out /tmp/new 2>&1 | tee /tmp/new.log; grep PAINTCOUNT /tmp/new.log | sort -k5 -n -r | head -5 >> "$GITHUB_STEP_SUMMARY"
       - name: Old
@@ -40,6 +40,9 @@ jobs:
           git fetch origin main
           git checkout origin/main -- registry/ouro/check
           node registry/ouro/check/check.ts site/dist --sizes 390x844,1440x900 --shard ${{ matrix.shard }}/40 --config .github/ouro-check.json --out /tmp/old
+      - name: Old again
+        continue-on-error: true
+        run: node registry/ouro/check/check.ts site/dist --sizes 390x844,1440x900 --shard ${{ matrix.shard }}/40 --config .github/ouro-check.json --out /tmp/old2
       - name: Diff
         continue-on-error: true
         run: |
@@ -47,6 +50,7 @@ jobs:
           jq "$f" /tmp/new/report.json > /tmp/new.json
           jq "$f" /tmp/old/report.json > /tmp/old.json
           echo "## shard ${{ matrix.shard }}: new $(jq length /tmp/new.json) old $(jq length /tmp/old.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq "$f" /tmp/old2/report.json > /tmp/old2.json
           diff /tmp/old.json /tmp/new.json > /tmp/diff.txt && echo "identical" | tee -a "$GITHUB_STEP_SUMMARY" || { echo "DIFFERENT"; head -c 3000 /tmp/diff.txt | tee -a "$GITHUB_STEP_SUMMARY"; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -54,6 +58,7 @@ jobs:
           name: paint-diff-${{ matrix.shard }}
           path: |
             /tmp/new.log
+            /tmp/old2.json
             /tmp/diff.txt
             /tmp/old.json
             /tmp/new.json
