@@ -694,12 +694,13 @@ describe("Combobox on a phone", () => {
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
   });
 
-  it.each([["2s", true], ["3600s", false]] as const)("probe: with a press duration of %s, a tap that outlasts 2s finds the exit gone: %s", async (duration, gone) => {
+  it.each([[false, true], [true, false]] as const)("probe: holding the exit with an animation is %s, a tap that outlasts 2s finds the exit gone: %s", async (held, gone) => {
     const host = await render(<Combobox label="Herb" items={herbs} defaultValue="Dill" />);
-    host.style.setProperty("--ouro-duration-press", duration);
+    const hold = held ? host.querySelector<HTMLElement>("button[data-ouro-combobox-clear]")!.animate({ opacity: [1, 1] }, { duration: 3_600_000 }) : null;
     await commands.tap("button[data-ouro-combobox-clear]");
     await new Promise((resolve) => setTimeout(resolve, 2500)); // real clock: models a tap that outlasts 2s on a loaded runner
     expect(host.querySelector("button[data-ouro-combobox-clear]") === null).toBe(gone);
+    hold?.finish();
   });
 
   it("clears a single pick with a clear button beside the field, by tap or from the keyboard", async () => {
