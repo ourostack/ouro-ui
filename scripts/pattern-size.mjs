@@ -72,12 +72,9 @@ const prefix = "ourostack/ouro-ui/";
 // pull request's tree (run 47578475334, scripts 3/3).
 // settings-page's JavaScript ceiling raised 4 bytes more, to 106,479 (#5312): Select's fade under reduced motion, measured by
 // the merge queue over main (run 47582507813, scripts 2/2).
-// A tooltip that opened at once also leaves at once: JavaScript ceilings rise by 1 and 5 bytes for dashboard-page and
-// list-detail-page, to 87,618 and 87,835 (15 and 13 over their base), measured by CI over this pull request's tree
-// (scripts 2/3, run 47892403276); the change keeps how it opened in one state value and is as small as it goes.
 export const CEILINGS = {
-  "dashboard-page": { js: 87_618, css: 11_127 + 256 },
-  "list-detail-page": { js: 87_835, css: 10_405 + 512 },
+  "dashboard-page": { js: 87_617, css: 11_127 + 256 },
+  "list-detail-page": { js: 87_830, css: 10_405 + 512 },
   "settings-page": { js: 106_479, css: 14_586 + 256 },
 };
 
