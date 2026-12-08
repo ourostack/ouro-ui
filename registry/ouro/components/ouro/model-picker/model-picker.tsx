@@ -257,6 +257,8 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
   const { sheet, presentation, portal } = useListShell();
   const [query, setQuery] = useState("");
   const popupRef = useRef<HTMLDivElement>(null);
+  // Whether the list has finished opening. The second press of a double click lands while it opens, and keeps it open.
+  const opened = useRef(false);
   // The rows the search matches, under their headings (a heading with none hides), and their values in list order.
   const [groups, matched] = useMemo(() => {
     const found = models
@@ -328,6 +330,10 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
       autoHighlight
       // Off with a reason, it takes no press or key, so it opens nothing and typing on it chooses nothing; it still takes focus.
       disabled={disabled || reason.off}
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === "trigger-press" && !opened.current) details.cancel();
+      }}
+      onOpenChangeComplete={(next) => void (opened.current = next)}
       inputRef={markInput}
     >
       {reason.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
@@ -497,7 +503,8 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * The list opens above the button, as a Composer sits at the bottom of a chat, with a search at
  * its top. Typing filters the models by name, provider and description, ignoring case and accents;
  * a heading with no model left hides, and a line says when none match. The arrow keys move
- * through the models from the search, Enter picks and Escape closes. On a phone the list is a
+ * through the models from the search, Enter picks and Escape closes. A double click on the button
+ * leaves the list open, as its second press lands while the list is still opening. On a phone the list is a
  * bottom sheet with the search at its top, and the keyboard stays down until the search is tapped.
  * Opened from the Composer's text, the list gives focus back to the text when it closes, with the
  * caret where it was, so the person goes on writing; opened otherwise, focus goes back to the button.
@@ -516,6 +523,7 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * @claim "Typing filters the models by name, provider and description" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > finds models by each word of their name, provider or description, ignoring case and accents) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > hides a heading with no match left, and says when nothing matches)
  * @claim "with a search at its top" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > puts focus in the search as the list opens, and starts it empty each time)
  * @claim "the keyboard stays down until the search is tapped" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped)
+ * @claim "A double click on the button leaves the list open" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > stays open for the second press of a double click, which lands while the list opens, and Escape still closes it) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > closes at a press of its button once the list has opened)
  * @claim "The arrow keys move through the models from the search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives focus back to its button when Escape closes a list opened from the button)
  * @claim "the list gives focus back to the text when it closes, with the caret where it was" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > puts focus back in the Composer's text, caret where it was, after a pick made from the text)
  * @claim "which starts at the model's `defaultEffort`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort the new model runs at: the one chosen when it offers it, else its default, else its first)

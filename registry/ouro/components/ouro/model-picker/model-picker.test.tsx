@@ -201,6 +201,33 @@ describe("ModelPicker", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
+  it("stays open for the second press of a double click, which lands while the list opens, and Escape still closes it", async () => {
+    // Opening takes ten seconds here, so the second press lands while the list still opens, however slow the runner.
+    document.documentElement.style.setProperty("--ouro-duration-base", "10s");
+    try {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      await userEvent.click(trigger());
+      await expect.poll(() => popup()).not.toBeNull();
+      await userEvent.click(trigger());
+      // The press asks to close a frame later (Base UI's useClick), so let two frames pass before reading.
+      await act(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(popup()).not.toBeNull();
+      expect(trigger().getAttribute("aria-expanded")).toBe("true");
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => popup()).toBeNull();
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-duration-base");
+    }
+  });
+
+  it("closes at a press of its button once the list has opened", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+    await open(trigger());
+    await userEvent.click(trigger());
+    await closed();
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("picks a model by its name's first letter on the closed button, as Select does", async () => {
     const onPick = vi.fn();
     const { trigger } = await render(<Kept onPick={onPick} models={models} />);
