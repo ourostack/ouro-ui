@@ -2515,6 +2515,46 @@ describe("Combobox in a Dialog", () => {
     // What is drawn at the option's middle is the option, not the dialog over it.
     await expect.poll(() => option.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))).toBe(true);
   });
+
+  it("keeps its pick on Escape over a closed list, and the dialog around it closes", async () => {
+    for (const multiple of [false, true]) {
+      const changed = vi.fn();
+      const title = multiple ? "Invite" : "New chat";
+      await render(
+        <Dialog title={title} trigger={<Button>{title}</Button>}>
+          {multiple
+            ? <Combobox label="To" multiple items={herbs} defaultValue={["Dill"]} onValueChange={changed} />
+            : <Combobox label="To" items={herbs} defaultValue="Dill" onValueChange={changed} />}
+        </Dialog>,
+      );
+      await userEvent.click(page.getByRole("button", { name: title }));
+      const dialog = page.getByRole("dialog", { name: title });
+      await expect.element(dialog).toBeVisible();
+      // The first Escape closes the open list and nothing else.
+      await userEvent.click(page.getByRole("combobox", { name: "To" }));
+      await expect.poll(popup).not.toBeNull();
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(popup).toBeNull();
+      await expect.element(dialog).toBeVisible();
+      // The second, over the closed list, leaves the pick alone and reaches the dialog.
+      await userEvent.keyboard("{Escape}");
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(changed).not.toHaveBeenCalled();
+    }
+  });
+
+  it("clears what was typed on Escape over a closed list when nothing is picked", async () => {
+    for (const multiple of [false, true]) {
+      const searched = vi.fn();
+      const { input } = await render(multiple
+        ? <Combobox label="Herbs" multiple items={herbs} inputValue="Ba" onInputChange={searched} />
+        : <Combobox label="Herb" items={herbs} inputValue="Ba" onInputChange={searched} />);
+      await act(async () => input.focus());
+      expect(popup()).toBeNull();
+      await userEvent.keyboard("{Escape}");
+      expect(searched).toHaveBeenLastCalledWith("");
+    }
+  });
 });
 
 describe("Combobox first frame", () => {
