@@ -652,10 +652,15 @@ jobs:
     # uploads its motion evidence, its coverage (the ci job merges it and holds it to 100%) and how
     # long each file took (`node scripts/shard.mjs refresh`). A shard also fails a test that takes more than half
     # its timeout unless .github/headroom.json names it (scripts/headroom-reporter.mts). Part of the ci check. A
-    # pull request that changes nothing they read skips them (the plan's `browser`).
+    # pull request that changes nothing they read skips them (the plan's `browser`). A shard whose run
+    # failed only on quarantined tests passes, warning of each (scripts/quarantine.mjs shard), so
+    # ci-fail-fast.mjs does not cancel the run for it (#5678).
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired)
     # Shards take about ten minutes (10.5 at most in recent runs), so a hang ends the job in minutes
     # rather than an hour (#671). The test step's limit below ends it first.
     timeout-minutes: 20
@@ -730,14 +735,18 @@ jobs:
       - *pnpm-install-retry
       # A hang ends this step in fifteen minutes, before the job's own limit, so the timings below
       # still upload and the log names what hung (#671).
+      # A run that failed is judged from its own report (scripts/quarantine-reporter.mts): it passes only when every failure
+      # is a test quarantined under an open issue and an unexpired entry, and nothing else failed (scripts/quarantine.mjs shard).
       - id: tests
         name: Browser tests
         timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$FULL" = true ]; then
-            pnpm exec vitest run --coverage --shard="$SHARD"
+            pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
           else
-            node scripts/test-impact.mjs vitest "$COMPONENTS" --shard "$SHARD"
+            node scripts/test-impact.mjs vitest "$COMPONENTS" --shard "$SHARD" || node scripts/quarantine.mjs shard
           fi
       # The motion evidence that run wrote, one partition per Vitest project and shard
       # (scripts/motion-reporter.mts), uploaded before the subset runs below rewrite it. The
@@ -1460,11 +1469,14 @@ jobs:
     # 100%, and its motion evidence, which the ci job's motion step reads in place of the browser shards'.
     # The headroom reporter judges it with the same HEADROOM_CHANGED scope as the browser shards, so
     # a test over half its timeout in a file the pull request did not touch only reports, never fails.
-    # Part of the ci check.
+    # A shard whose run failed only on quarantined tests passes, as a browser shard does (#5678). Part of the ci check.
     needs: [plan, coverage]
     if: ${{ !cancelled() && needs.coverage.outputs.fallback == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired)
     # In Playwright's image (see the note above jobs:), as the browser shards are.
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -1535,8 +1547,10 @@ jobs:
       - id: tests
         name: Browser tests
         timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pnpm exec vitest run --coverage --shard="$SHARD"
+          pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: motion-fallback-${{ matrix.shard }}
@@ -2449,6 +2463,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.mutation-plan.outputs.count != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read # read a quarantined test's issue state, to skip it while it applies (scripts/mutation/setup.ts)
     # In Playwright's image (see the note above jobs:).
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -2551,6 +2568,8 @@ jobs:
           restore-keys: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
       - if: steps.changed.outputs.run == 'true'
         name: Mutation testing
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT"
       - if: always() && steps.changed.outputs.run == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
