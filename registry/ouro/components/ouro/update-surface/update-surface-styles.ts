@@ -26,6 +26,7 @@ const stateInfo: Readonly<Record<UpdateState, { label: string; tone: "secondary"
 /** Root classes by presentation. */
 const root = {
   inline: "grid gap-3 text-sm text-foreground",
+  window: "grid max-w-sm gap-2 p-4 text-sm text-foreground",
   prominent: "grid gap-3 rounded-ouro-xl border border-border bg-card p-4 text-sm text-card-foreground ring-1 ring-border/60",
 } as const;
 
@@ -61,7 +62,7 @@ const updateSurfaceAx = defineComponentAx({
 /** The actions a state offers, by the rule the buttons follow. */
 function allowedUpdateActions(state: UpdateState, hasBack = false): UpdateAction[] {
   const out: UpdateAction[] = [];
-  if (state === "notChecked" || state === "current" || state === "failed") out.push("check");
+  if (state === "notChecked" || state === "current" || state === "installed" || state === "failed") out.push("check");
   if (state === "updateAvailable") out.push("download");
   if (state === "readyToRelaunch") out.push("relaunch");
   if (hasBack && state !== "installing") out.push("goBack");
