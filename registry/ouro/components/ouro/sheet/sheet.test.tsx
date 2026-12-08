@@ -255,6 +255,46 @@ async function springBack(sheet: HTMLElement, gesture: () => Promise<void>): Pro
 const springDuration = () => ms(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-sheet"));
 
 /** Drags the sheet by its handle area (outside Drawer.Content, so a mouse drag swipes). */
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/**
+ * A finger on the middle of the sheet, as Base UI hears one: its touch events, which follow the pointer events. Its moves come
+ * a frame apart and it lifts at once, so how fast it moved when it lifted does not hang on how busy the machine is.
+ */
+function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") {
+  const box = sheet.getBoundingClientRect();
+  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+  const target = document.elementFromPoint(x, y)!;
+  let at = 0;
+  const fire = (type: "down" | "move" | "up") => {
+    const point = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y + at };
+    target.dispatchEvent(new PointerEvent(`pointer${type}`, { ...point, pointerId: 9, pointerType, isPrimary: true, button: type === "move" ? -1 : 0, buttons: type === "up" ? 0 : 1 }));
+    if (pointerType === "mouse") return;
+    const touch = new Touch({ identifier: 9, target, clientX: x, clientY: y + at });
+    const held = type === "up" ? [] : [touch];
+    target.dispatchEvent(new TouchEvent({ down: "touchstart", move: "touchmove", up: "touchend" }[type], { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
+  };
+  return {
+    /** Presses, then moves `dy` px down in `steps` moves, a frame apart. */
+    async drag(dy: number, steps: number) {
+      fire("down");
+      await nextFrame();
+      for (let step = 1; step <= steps; step++) {
+        at = (dy * step) / steps;
+        fire("move");
+        await nextFrame();
+      }
+    },
+    /** Moves to `dy` px below where it pressed, and waits a frame. */
+    async to(dy: number) {
+      at = dy;
+      fire("move");
+      await nextFrame();
+    },
+    up: () => fire("up"),
+  };
+}
+
 async function dragSheet(dy: number, { durationMs = 600, steps = 12, hold = false } = {}) {
   const rect = popup()!.getBoundingClientRect();
   const x = rect.left + rect.width / 2;
@@ -691,6 +731,236 @@ describe("dragging (Chromium)", () => {
     expect(duration).toBeLessThanOrEqual(springDuration());
   });
 
+  chromiumOnly("keeps going the way it was dragged when let go short of closing, before it springs back to rest", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    // A tenth of the sheet's height down, a move a frame, and let go mid-move.
+    await finger.drag(sheet.offsetHeight * 0.1, 6);
+    const letGo = sheet.getBoundingClientRect().top;
+    finger.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
+    // A frame after the lift it is still going down at the speed it had, rather than turning back at once.
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("keeps going the way a finger flicked it, though a touch's release reads the layout first", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    await finger.drag(24, 3);
+    const letGo = sheet.getBoundingClientRect().top;
+    finger.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
+    // A frame after the lift it is still going down, at about the finger's speed: not turning back, and not flung off.
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    expect(sheet.getBoundingClientRect().top - letGo).toBeLessThan(24);
+    // Read a frame into the settle on the animation's own time, not the runner's: at the finger's speed it has gone a few
+    // pixels further, never the sheet's length in one frame.
+    const settle = sheet.getAnimations()[0]!;
+    settle.pause();
+    settle.currentTime = 1000 / 60;
+    expect(sheet.getBoundingClientRect().top - letGo).toBeGreaterThan(0);
+    expect(sheet.getBoundingClientRect().top - letGo).toBeLessThan(24);
+    settle.play();
+    // On a spring, which takes the time it takes to rest: longer than a fixed tenth of a second.
+    const timing = settle.effect!.getTiming();
+    expect(String(timing.easing)).toMatch(/^linear\(/);
+    expect(Number(timing.duration)).toBeGreaterThan(300);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("leaves a release from a still finger, and a dismiss, on Base UI's own timing, after a flick it carried", async () => {
+    const sheet = await openUncontrolled();
+    const easing = () => String(sheet.getAnimations()[0]?.effect?.getTiming().easing);
+    const flick = fingerOn(sheet);
+    await flick.drag(24, 3);
+    flick.up();
+    await nextFrame();
+    expect(easing()).toMatch(/^linear\(/);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+    // Held still before it lifts: the settle is the theme's.
+    const still = fingerOn(sheet);
+    await still.drag(40, 4);
+    await new Promise((done) => setTimeout(done, 150));
+    still.up();
+    await nextFrame();
+    expect(easing()).not.toMatch(/^linear\(/);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+    // Flicked far enough to close: Base UI's exit.
+    const away = fingerOn(sheet);
+    await away.drag(sheet.offsetHeight * 0.7, 3);
+    away.up();
+    await nextFrame();
+    expect(sheet.hasAttribute("data-ending-style")).toBe(true);
+    expect(easing()).not.toMatch(/^linear\(/);
+    await expect.poll(() => popup()).toBeNull();
+  });
+
+  chromiumOnly("settles a sheet moved once after a long hold on the carried spring, from a standstill", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    await finger.drag(16, 2);
+    // Held still past the window a release's speed is read over, then one move and the lift.
+    await new Promise((done) => setTimeout(done, 150));
+    await finger.to(24);
+    finger.up();
+    await nextFrame();
+    expect(String(sheet.getAnimations()[0]?.effect?.getTiming().easing)).toMatch(/^linear\(/);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("leaves an animation the app paused on the sheet paused through a press", async () => {
+    const sheet = await openUncontrolled();
+    const held = sheet.animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 60_000 });
+    held.pause();
+    // One running beside it, so the press measures and holds what is moving.
+    const moving = sheet.animate([{ opacity: 1 }, { opacity: 0.98 }], { duration: 60_000 });
+    try {
+      const finger = fingerOn(sheet);
+      await finger.drag(0, 0);
+      expect(moving.playState).toBe("paused");
+      finger.up();
+      expect(moving.playState).toBe("running");
+      expect(held.playState).toBe("paused");
+    } finally {
+      held.cancel();
+      moving.cancel();
+    }
+  });
+
+  chromiumOnly("keeps going the way a mouse flicked it", async () => {
+    const sheet = await openUncontrolled();
+    const mouse = fingerOn(sheet, "mouse");
+    await mouse.drag(24, 3);
+    const letGo = sheet.getBoundingClientRect().top;
+    mouse.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("keeps the speed of the finger's last moves, not of the whole drag, when it held still first", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    await finger.drag(8, 1);
+    // Held still a while, then flicked: over the whole drag the speed is a crawl.
+    await new Promise((done) => setTimeout(done, 400));
+    for (const dy of [16, 24, 32]) await finger.to(dy);
+    const letGo = sheet.getBoundingClientRect().top;
+    finger.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(letGo);
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("lets a settle that a finger catches and drags stay gone: the next release settles from where that finger let go", async () => {
+    const sheet = await openUncontrolled();
+    // A long settle from a standstill, so the next press lands while it runs.
+    document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
+    try {
+      const first = fingerOn(sheet);
+      await first.drag(100, 4);
+      await new Promise((done) => setTimeout(done, 150));
+      first.up();
+      await expect.poll(() => sheet.getAnimations().length).toBeGreaterThan(0);
+      // Caught: the press holds the settle, and the drag that follows ends it.
+      const second = fingerOn(sheet);
+      await second.drag(24, 3);
+      const letGo = sheet.getBoundingClientRect().top;
+      second.up();
+      await nextFrame();
+      // Read on the settle's own clock, not the runner's: a frame of the runner's is as long as its load makes it, and at the
+      // finger's speed the sheet goes further in a long one (#5323). It starts where the finger let go, not where the caught
+      // settle was headed, and a frame in it has gone only a few pixels on.
+      const settle = sheet.getAnimations().at(-1)!;
+      settle.pause();
+      settle.currentTime = 0;
+      expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(1);
+      settle.currentTime = 1000 / 60;
+      expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(8);
+      settle.play();
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-duration-sheet");
+    }
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("hears a finger's press that Base UI stops at the document, and measures the settle under it", async () => {
+    const sheet = await openUncontrolled();
+    document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
+    // Base UI begins a touch drag from a listener on the document that stops the event there.
+    const stop = (event: Event) => event.stopPropagation();
+    document.addEventListener("pointerdown", stop);
+    try {
+      const first = fingerOn(sheet);
+      await first.drag(100, 4);
+      await new Promise((done) => setTimeout(done, 150));
+      first.up();
+      await expect.poll(() => sheet.getAnimations().length).toBeGreaterThan(0);
+      // The press measures where the settling sheet shows, so Base UI's drag starts from there.
+      const finger = fingerOn(sheet);
+      await finger.drag(0, 0);
+      expect(parseFloat(sheet.style.getPropertyValue("--ouro-sheet-grab"))).toBeGreaterThan(10);
+      finger.up();
+    } finally {
+      document.removeEventListener("pointerdown", stop);
+      document.documentElement.style.removeProperty("--ouro-duration-sheet");
+    }
+  });
+
+  chromiumOnly("takes its window listeners away with the sheet, as it added them", async () => {
+    const added: string[] = [];
+    const removed: string[] = [];
+    const key = (type: string, options?: boolean | EventListenerOptions) => `${type} ${typeof options === "object" ? options.capture : options}`;
+    const watch = [vi.spyOn(window, "addEventListener"), vi.spyOn(window, "removeEventListener")];
+    watch[0]!.mockImplementation(function (this: Window, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+      if (type.startsWith("pointer")) added.push(key(type, options));
+      return EventTarget.prototype.addEventListener.call(this, type, listener, options);
+    });
+    watch[1]!.mockImplementation(function (this: Window, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+      if (type.startsWith("pointer")) removed.push(key(type, options));
+      return EventTarget.prototype.removeEventListener.call(this, type, listener, options);
+    });
+    try {
+      await openUncontrolled();
+      expect(added.filter((entry) => entry.endsWith("true")).length).toBeGreaterThan(0);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => popup()).toBeNull();
+      expect([...removed].sort()).toEqual([...added].sort());
+    } finally {
+      for (const spy of watch) spy.mockRestore();
+    }
+  });
+
+  chromiumOnly("lets go of a sheet dragged back to where it rests as Base UI does, with no settle to carry", async () => {
+    const sheet = await openUncontrolled();
+    const finger = fingerOn(sheet);
+    // Down and back up: Base UI follows from the first move, so the sheet is at rest as the finger lifts, still moving.
+    await finger.drag(24, 3);
+    await finger.to(16);
+    await finger.to(8);
+    expect(isIdentity(sheet)).toBe(true);
+    finger.up();
+    await nextFrame();
+    expect(popup()).toBe(sheet);
+    expect(isIdentity(sheet)).toBe(true);
+  });
+
+  chromiumOnly("holds a settling sheet where it shows under a press on its body, and lets it settle on when the press lifts", async () => {
+    const sheet = await openUncontrolled();
+    await dragSheet(sheet.offsetHeight * 0.1, { durationMs: 400, steps: 8 });
+    await commands.pointerPress({ selector: "[data-ouro-sheet-content]", action: "down" });
+    const caught = sheet.getBoundingClientRect().top;
+    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
+    expect(sheet.getBoundingClientRect().top).toBe(caught);
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => isIdentity(sheet)).toBe(true);
+  });
+
   chromiumOnly("dismisses on a quick flick even over a short distance", async () => {
     const sheet = await openUncontrolled();
     await flickSheet(sheet.offsetHeight * 0.2, 40);
@@ -793,10 +1063,13 @@ describe("dragging (Chromium)", () => {
 
   chromiumOnly("stays under the mouse when it is caught on its way back to rest, and follows from there", async () => {
     const sheet = await openUncontrolled();
-    // A long settle, stopped part-way: the sheet stands off its rest position, as it does for a moment after any release.
+    // A long settle, stopped part-way: the sheet stands off its rest position, as it does for a moment after any release. The
+    // mouse holds still before it lifts, so the settle is the theme's, from a standstill, not a release carried at its speed.
     document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
     try {
-      await dragSheet(100, { durationMs: 600, steps: 12 });
+      await dragSheet(100, { durationMs: 600, steps: 12, hold: true });
+      await new Promise((done) => setTimeout(done, 150));
+      await commands.pointerPress({ action: "up" });
       await expect.poll(() => getAnimations(sheet)).toBeGreaterThan(0);
       for (const animation of sheet.getAnimations()) animation.pause();
       const frozen = translation(sheet).y;

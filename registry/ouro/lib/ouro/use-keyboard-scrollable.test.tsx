@@ -181,6 +181,28 @@ it.each([true, false])("draws Ouro's scroll thumb beside the container while it 
   expect(thumb()).toBeNull();
 });
 
+it("observes new children in the next frame, once for a burst of mutations, and not after unmount", async () => {
+  // The hook's own frames: the scroll thumbs beside the container ask for frames of theirs too.
+  const request = window.requestAnimationFrame;
+  const frame = vi.fn();
+  const spied = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    if (!new Error().stack?.includes("scroll-thumb")) frame(callback);
+    return request.call(window, callback);
+  });
+  const { host } = await render(<Scroller lines={10} />);
+  await frames();
+  const body = scroller(host);
+  frame.mockClear();
+  for (let index = 0; index < 5; index += 1) body.append(document.createElement("p"));
+  await Promise.resolve();
+  expect(frame).toHaveBeenCalledTimes(1);
+  const cancel = vi.spyOn(window, "cancelAnimationFrame");
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  expect(cancel).toHaveBeenCalled();
+  spied.mockRestore();
+  cancel.mockRestore();
+});
+
 it("raises no ResizeObserver loop error when a child changes inside another observer's callback", async () => {
   const errors: string[] = [];
   const listen = (event: ErrorEvent) => errors.push(event.message);

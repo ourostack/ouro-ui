@@ -57,7 +57,9 @@
 @source not "../../../registry/ouro/components/ouro/markdown";
 @source not "../../../registry/ouro/components/ouro/mcp-app";
 @source not "../../../registry/ouro/components/ouro/media-tile";
+@source not "../../../registry/ouro/components/ouro/menu/menu-lazy.ts";
 @source not "../../../registry/ouro/components/ouro/message";
+@source not "../../../registry/ouro/components/ouro/model-picker";
 @source not "../../../registry/ouro/components/ouro/moment";
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
 @source not "../../../registry/ouro/components/ouro/number-field";
@@ -150,7 +152,6 @@
 @source not "../../../registry/ouro/lib/ouro/row-hover.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
 @source not "../../../registry/ouro/lib/ouro/size-observer.ts";
-@source not "../../../registry/ouro/lib/ouro/spring.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/stretched-link.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
