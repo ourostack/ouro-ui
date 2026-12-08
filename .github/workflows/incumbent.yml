@@ -1,14 +1,12 @@
 name: Incumbent
 # The fixture app in test/incumbent-fixture/ (Mantine's components, its own tokens, one page moved to Ouro HX
 # beside the rest): the source rule judges it against its baseline, then the app builds and Ouro check runs
-# over both pages, and the generated actions run behind Mantine's Button and Ouro HX's. Not a required check; it shows whether Ouro works behind another design system.
+# over both pages, and the generated actions run behind Mantine's Button and Ouro HX's. Runs on pull requests, in the merge queue and on main, and skips inside the job when a change reaches none of its paths; it shows whether Ouro works behind another design system.
 on:
   pull_request:
-    paths:
-      - "test/incumbent-fixture/**"
-      - "registry/ouro/source-rules/**"
-      - "registry/ouro/check/**"
-      - ".github/workflows/incumbent.yml"
+  merge_group:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,24 +24,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - id: impact
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || git -c safe.directory="$GITHUB_WORKSPACE" diff --name-only HEAD^1 HEAD | grep -Eq '^test/incumbent-fixture/.*|^registry/ouro/source-rules/.*|^registry/ouro/check/.*|^\.github/workflows/incumbent\.yml'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.impact.outputs.run == 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.impact.outputs.run == 'true'
         with:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
+        if: steps.impact.outputs.run == 'true'
       - name: Source rule over the fixture, against its baseline
+        if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture
         run: node ../../registry/ouro/source-rules/source-rules.mjs
       - name: Actions match their declaration
+        if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture
         run: node ../../scripts/ouro-actions/ouro-actions.mts check billing.actions.mts src/generated --targets web,mcp,webmcp,actions
       - name: Install and build the fixture
+        if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture
         run: |
           npm install --no-package-lock --no-audit --no-fund
           npx vite build
       - uses: ./.github/actions/check
+        if: steps.impact.outputs.run == 'true'
         with:
           targets: test/incumbent-fixture/dist
           sizes: 390x844,1440x900
@@ -52,6 +61,7 @@ jobs:
           artifact: incumbent-check
           install-browser: "false"
       - name: X-ray over the fixture
+        if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture
         run: |
           npx vite preview --port 4173 --strictPort &
@@ -59,6 +69,7 @@ jobs:
           for i in $(seq 30); do curl -sf http://localhost:4173 >/dev/null && break; sleep 1; done
           node xray.check.mjs http://localhost:4173
       - name: Actions over both pages
+        if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture
         run: |
           npx vite preview --port 4174 --strictPort &
