@@ -1,5 +1,6 @@
 // CI's Feel gate (.github/workflows/ci.yml, the feel-gate job, part of the ci check): Ouro Feel's layout-stability sweep
-// (feel/stability.mts) over the stories, failing only on findings for the measures in `gatedMeasures`.
+// (feel/stability.mts) over the stories, failing only on findings for the measures in `gatedMeasures`, then its motion
+// sweep (feel/motion.mts) over the stories of the components `gatedMotion` names for each motion measure.
 //
 //   node scripts/feel-gate.mjs plan <base> <head>   the plan job, on a pull request into main: writes `run`, `stories`,
 //                                                    `shards` and `matrix` to $GITHUB_OUTPUT
@@ -22,12 +23,43 @@ const componentsDir = "registry/ouro/components/ouro";
 /** The layout-stability measures the gate fails on. A measure joins once a full sweep reads 0 for it in both engines. */
 export const gatedMeasures = ["focusRingDrops"];
 
+/**
+ * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
+ * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
+ * reads 0, and none leaves. motionSettleJumps leaves out MessageList and ConversationFind until #5667 brings them to 0.
+ */
+export const gatedMotion = {
+  motionSettleJumps: [
+    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
+    "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "button",
+    "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
+    "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "command",
+    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover",
+    "description-list", "dialog", "edit-sheet", "emoji", "empty", "family-bar", "family-footer", "field", "fieldset",
+    "file-field", "form", "freshness", "heading", "hero", "image-cropper", "image-field", "item", "item-group", "kbd",
+    "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
+    "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "number-field",
+    "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
+    "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
+    "read-receipt", "relative-time", "reorderable", "resizable", "ring-card", "row", "scroll-area", "section-header",
+    "segmented-control", "select", "separator", "share-button", "sheet", "show-more", "sidebar", "skeleton",
+    "skip-link", "slider", "snap-pip", "spinner", "stack", "subagent-thread", "switch", "sync-status", "tab-bar",
+    "table", "tabs", "text", "text-area", "text-field", "theme-picker", "thinking-block", "thread-layout",
+    "thread-rail", "thread-summary", "time-grid", "timer", "toaster", "todo-list", "toggle", "toggle-group",
+    "tool-call", "tool-call-group", "toolbar", "typing-indicator", "unread-dot", "update-surface"
+  ],
+};
+
 /** The engines the gate sweeps, each in jobs of its own. */
 export const engines = ["chromium", "webkit"];
 
-/** Stories one job sweeps in one engine, about 4 minutes; a full sweep is `fullShards` jobs per engine over about 690 stories. */
-export const storiesPerShard = 90;
-export const fullShards = 8;
+/**
+ * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine over about 690
+ * stories. Each job also runs its share of the motion sweep, so the jobs are short enough to stay off the run's critical
+ * path, which the design shards set.
+ */
+export const storiesPerShard = 45;
+export const fullShards = 16;
 
 /**
  * Files every story reads, or that decide what the gate checks: a change to one sweeps every story, whatever
@@ -91,6 +123,43 @@ export function sweepArgs({ engine, shard, stories, out }) {
   return ["feel/stability.mts", "--engine", engine, "--shard", shard, ...selection, ...gatedMeasures.flatMap((measure) => ["--gate", measure]), "--out", out];
 }
 
+/**
+ * The components a gated motion measure does not cover yet, each with the issue that will bring it in, which the gate's
+ * job summary lists so nobody reads the gate as covering them.
+ */
+export const motionNotCovered = {
+  motionSettleJumps: {
+    "conversation-find": "#5667", "message-list": "#5667",
+    ...Object.fromEntries(["build-chip", "combobox", "date-picker", "emoji-picker", "hover-card", "inspector", "install-prompt", "navigation-rail",
+      "route-progress", "sidebar-layout", "stacked-layout", "swipe-actions", "timer-tray", "tooltip"].map((component) => [component, "#5671"])),
+  },
+};
+
+/** The job summary's list of what the motion gate does not cover. */
+export function notCoveredSummary() {
+  return Object.entries(motionNotCovered).flatMap(([measure, components]) => [
+    `### Not covered by the ${measure} gate`, "",
+    "| Component | Issue |", "| --- | --- |",
+    ...Object.entries(components).map(([component, issue]) => `| ${component} | ${issue} |`), "",
+  ]).join("\n");
+}
+
+/**
+ * feel/motion.mts's arguments for one job, one sweep per gated motion measure: this job's share of the components that
+ * measure gates, among the planned story files (every one when `stories` is empty). A component's stories all run in one
+ * job, so the gate can tell a component none of whose stories it could prove. None when this job's share is empty.
+ */
+export function motionSweepArgs({ engine, shard, stories, out }) {
+  sweepArgs({ engine, shard, stories, out });
+  const [index, count] = shard.split("/").map(Number);
+  return Object.entries(gatedMotion).flatMap(([measure, components]) => {
+    const planned = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
+    const selection = planned.filter((_, at) => at % count === index - 1);
+    if (selection.length === 0) return [];
+    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--out", `${out}/${measure}`]];
+  });
+}
+
 function changedBetween(base, head, root) {
   const diff = spawnSync("git", ["diff", "--name-only", base, head], { cwd: root, encoding: "utf8" });
   if (diff.status !== 0) throw new Error(`git diff ${base} ${head} failed: ${diff.stderr}`);
@@ -104,7 +173,7 @@ async function main(args) {
     const plan = args[1] === "--full"
       ? { run: true, full: true, stories: [], shards: fullShards, reasons: ["every story is swept outside a pull request into main"] }
       : await feelGatePlan(changedBetween(args[1], args[2], repoRoot));
-    console.log(plan.run ? `Feel gate (${gatedMeasures.join(", ")}): ${plan.full ? "every story" : plan.stories.join(", ")}, ${plan.shards} jobs per engine.` : "Feel gate: no story can render differently, so it does not run.");
+    console.log(plan.run ? `Feel gate (${[...gatedMeasures, ...Object.keys(gatedMotion)].join(", ")}): ${plan.full ? "every story" : plan.stories.join(", ")}, ${plan.shards} jobs per engine.` : "Feel gate: no story can render differently, so it does not run.");
     for (const reason of plan.reasons) console.log(`  ${reason}`);
     output(outputsFor(plan));
     return 0;
@@ -112,8 +181,12 @@ async function main(args) {
   if (args[0] === "run") {
     const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
     const stories = (option("--stories") ?? "").split(",").filter(Boolean);
-    const sweep = spawnSync(process.execPath, sweepArgs({ engine: option("--engine"), shard: option("--shard"), stories, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
-    return sweep.status ?? 1;
+    const job = { engine: option("--engine"), shard: option("--shard"), stories };
+    const sweep = spawnSync(process.execPath, sweepArgs({ ...job, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
+    // Every sweep runs, so a stability finding does not hide a motion one.
+    const motion = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" }).map((args) => spawnSync(process.execPath, args, { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
+    if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${notCoveredSummary()}\n`);
+    return [sweep.status ?? 1, ...motion].some((status) => status !== 0) ? 1 : 0;
   }
   console.error("Usage: node scripts/feel-gate.mjs plan <base> <head> | plan --full | run --engine <engine> --shard <index>/<count> [--stories <stems>]");
   return 2;
