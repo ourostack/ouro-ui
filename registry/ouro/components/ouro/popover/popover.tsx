@@ -312,7 +312,7 @@ export function Popover(props: PopoverProps): JSX.Element {
       }}
     >
       {trigger !== undefined && (
-        <PopoverTrigger render={trigger} ref={triggerRef} aria-expanded={isOpenNow} />
+        <PopoverTrigger render={trigger} ref={triggerRef} aria-expanded={isOpenNow} aria-busy={waiting || undefined} />
       )}
       <PopoverPortal
         onContextMenu={(event) => {
