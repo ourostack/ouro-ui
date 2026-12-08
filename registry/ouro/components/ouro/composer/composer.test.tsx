@@ -491,6 +491,17 @@ describe("Composer", () => {
     expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
   });
 
+  it("keeps icon-only Send and Stop square: their icon is Button's single child", async () => {
+    const { rerender } = await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.className).toContain("min-w-(--ouro-button-h)");
+    await rerender(<Composer label="Message" defaultValue="Hi" sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.className).toContain("min-w-(--ouro-button-h)");
+    await rerender(<Composer label="Message" showSendLabel onSend={() => {}} onStop={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="stop"]')?.className).toContain("min-w-(--ouro-button-h)");
+    await rerender(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.className).not.toContain("min-w-(--ouro-button-h)");
+  });
+
   it("draws Send and Stop plain, and Send solid when it carries its label", async () => {
     const { rerender } = await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
     expect(document.querySelector('[data-ouro-part="send"]')?.getAttribute("data-variant")).toBe("plain");

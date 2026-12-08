@@ -1573,6 +1573,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             {actions}
             {(() => {
               const askFirst = !(onStop || ready || sending) && !disabled && sendDisabledReason === undefined;
+              const icon = onStop ? <StopIcon /> : sendIcon ?? <SendIcon />;
               const sendButton = (
                 <Button
                   data-ouro-control="composer"
@@ -1587,8 +1588,8 @@ export function Composer(props: ComposerProps): JSX.Element {
                   loadingLabel={sendingLabel}
                   onClick={onStop ?? send}
                 >
-                  {onStop ? <StopIcon /> : sendIcon ?? <SendIcon />}
-                  {showSendLabel && !onStop ? sendLabel : null}
+                  {/* One child when icon-only: Button reads a single element as square. */}
+                  {showSendLabel && !onStop ? <>{icon}{sendLabel}</> : icon}
                 </Button>
               );
               // An empty Send says why through its own tooltip; a second "Send" one over it would overlap.
