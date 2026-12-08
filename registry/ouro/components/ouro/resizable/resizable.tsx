@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -257,9 +258,22 @@ export function ResizableGroupFrame({
     held.current.panels = panels;
     held.current.on = holdFirst && panels.length === 2;
   });
+  // A panel that gives way below a length has given way in the first frame drawn: the observer's first report comes after
+  // that frame is laid out, so the group's content length is read once before it, when a panel yields by length.
+  useLayoutEffect(() => {
+    if (!held.current.panels.some((panel) => panel.yieldBelow !== undefined)) return;
+    const element = frame.current!;
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    const [first, last] = orientation === "horizontal" ? (["Left", "Right"] as const) : (["Top", "Bottom"] as const);
+    const edges = [`padding${first}`, `padding${last}`, `border${first}Width`, `border${last}Width`] as const;
+    const content = (orientation === "horizontal" ? box.width : box.height) - edges.reduce((sum, edge) => sum + parseFloat(style[edge]), 0);
+    held.current.length = content;
+    setLength(content);
+  }, [orientation]);
   useEffect(() => {
     const element = frame.current!;
-    // The observer reports once on observe, so the mount reads no layout.
+    // The observer reports once on observe, so it follows the length from there.
     const observer = new ResizeObserver((entries) => {
       for (const { contentRect } of entries) {
         const next = orientation === "horizontal" ? contentRect.width : contentRect.height;
