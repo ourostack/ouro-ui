@@ -42,6 +42,9 @@ export interface AgentChangeInfo {
   id?: string | undefined;
   /** The names of the `AgentChangeTarget`s this change touched. Without it, the targets whose `before` and `after` differ. */
   targets?: readonly string[] | undefined;
+
+  /** Not a prop. What changed is `summary`: `change={{ summary: "Text size set to Large", by: "Your agent" }}`. */
+  text?: { 'Use change={{ summary, by }}': never };
 }
 
 /** Props for {@link AgentChange}. */
@@ -64,6 +67,9 @@ export interface AgentChangeProps {
   /** Layout only: margins, width (`mb-2`). Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLDivElement> | undefined;
+
+  /** Not a prop. Dismissing is `onDismiss`: `<AgentChange onDismiss={(kind) => setChange(null)}>`. */
+  onClose?: { 'Use <AgentChange onDismiss={(kind) => setChange(null)}>': never };
 }
 
 /** Props for {@link AgentChangeTarget}. */
@@ -128,7 +134,7 @@ function sameValue(a: unknown, b: unknown): boolean {
  * @claim "With `change` null it draws nothing of its own and reads nothing from the page" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > with no change draws no line and makes no layout read or observer)
  */
 export function AgentChange(props: AgentChangeProps): JSX.Element {
-  const { change, onDismiss, onUndo, showingLabel, labels, children, className, ref } = props;
+  const { change, onDismiss, onUndo, showingLabel, labels, children, className, ref, onClose } = props;
   useAppearanceClassNameCheck(
     "AgentChange",
     className,
@@ -141,7 +147,9 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     "AgentChange",
     process.env.NODE_ENV !== "production"
       ? () => [
-          change !== null && change.summary.trim() === "" && ["change.summary is empty; name the setting, as in 'Text size set to Large'", "<AgentChange change={{ summary: 'Text size set to Large', by: 'Your agent' }}>"],
+          onClose !== undefined && ["onClose is not a prop; dismissing is onDismiss", "<AgentChange onDismiss={(kind) => setChange(null)}>"],
+          change?.text !== undefined && ["change.text is not a field; what changed is summary", "change={{ summary, by }}"],
+          change !== null && change.text === undefined && change.summary.trim() === "" && ["change.summary is empty; name the setting, as in 'Text size set to Large'", "<AgentChange change={{ summary: 'Text size set to Large', by: 'Your agent' }}>"],
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
