@@ -1,1 +1,1 @@
-- Fixed: a page whose capture throws, such as a screenshot that waits 30 s, is a named not-ready finding for that page and the check goes on to the next page.
+- Fixed: a page whose capture throws, such as a screenshot that times out, is a named not-ready finding for that page and the check goes on to the next page.
