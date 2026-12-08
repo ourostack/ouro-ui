@@ -1124,7 +1124,8 @@ test("settle jumps: a scroll under a settling row, a row that lags it and a jump
       for (const mode of ["during", "after"]) {
         const jumped = await run(mode);
         assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()} ${mode}: ${JSON.stringify(jumped.motionDetails)}`);
-        assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, `${engine.name()} ${mode}`);
+        // The jump in the scroll's own frame is judged with the frame next to it, as two frames.
+        assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, mode === "during" ? /^settled 40\.0px with 40\.0px \(100%\) in two frames, \d+ms, over 1 moving step$/ : /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, `${engine.name()} ${mode}`);
       }
       await page.close();
     } finally {
