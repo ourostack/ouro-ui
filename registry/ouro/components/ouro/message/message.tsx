@@ -974,7 +974,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1097,6 +1097,7 @@ export function Message(props: MessageProps): JSX.Element {
   const contentBox = (
     <div
       data-ouro-message-content=""
+      data-ouro-arrival-target={worded ? "" : undefined}
       hidden={!worded}
       style={surfaceColors}
       className={cn(
@@ -1168,6 +1169,7 @@ export function Message(props: MessageProps): JSX.Element {
       <div
         ref={post ? slot : undefined}
         data-ouro-message-body=""
+        data-ouro-arrival-target={worded ? undefined : ""}
         className={cn(
           "relative flex min-w-0 gap-2",
           // A post's rows wrap in a row, so an unanswered post's Reply ends its name line and the rest take a line each.
@@ -1427,10 +1429,10 @@ function NotSentIcon(props: SVGProps<SVGSVGElement>): JSX.Element {
 }
 
 // Forced colours paint every background as the page, so the dots take the text's system colour there.
-const typingDot = "size-ouro-1_5 animate-[ouro-pulse_1.2s_ease-in-out_infinite] rounded-full bg-current forced-colors:bg-[CanvasText]";
+const typingDot = "size-ouro-1_5 animate-[ouro-pulse_1.2s_ease-in-out_infinite] motion-reduce:animate-none rounded-full bg-current forced-colors:bg-[CanvasText]";
 
 /**
- * Three dots that pulse in turn (opacity only, so reduced motion keeps them), with a spoken label.
+ * Three dots that pulse in turn (they stand still, all three drawn, under reduced motion), with a spoken label.
  *
  * @claim "Three dots that pulse in turn" registry/ouro/components/ouro/message/message.tsx verify:fileLine(registry/ouro/components/ouro/message/message.tsx, /animate-\[ouro-pulse_1\.2s_ease-in-out_infinite\]/)
  * @claim "Three dots that pulse in turn" registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /^@keyframes\souro-pulse\s\{/)

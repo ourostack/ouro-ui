@@ -440,6 +440,8 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/pane-edge-mismatch.ts",
   "feel/probe/chrome/text-off-center.ts",
   "feel/probe/chrome/index.ts",
+  // The settle-jump measure reads Ouro's own spring, so its thresholds follow the spring's defaults.
+  "registry/ouro/lib/ouro/spring.ts",
   "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];
@@ -525,7 +527,7 @@ export function itemForFile(path: string): string | null {
     const component = components.find(
       (entry) =>
         entry.folder === folder &&
-        (new RegExp(`^${entry.stem}(-parts|-styles|-loader)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
+        (new RegExp(`^${entry.stem}(-parts|-styles|-loader|-lazy)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
           // A test file of its own, for a case that needs fresh module state: dialog.first-mount.touch.test.tsx.
           new RegExp(`^${entry.stem}\\.[a-z][a-z-]*\\.(test|touch\\.test)\\.tsx$`).test(file)),
     );
@@ -1053,6 +1055,7 @@ export function feelProbeScript(root: string): string {
   const source = FEEL_SOURCES.slice(1).map((path) => readFileSync(join(root, path), "utf8"))
     .join("\n")
     .replace(/^import .*;\s*$/gm, "")
+    .replace(/^export (?:type )?\{[^}]*\};\s*$/gm, "")
     .replace(/^export\s+/gm, "");
   const outputText = ts.transpile(source, { removeComments: false });
   const body = outputText.replace(/^export \{\};\n?/m, "").trimEnd();

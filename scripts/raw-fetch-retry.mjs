@@ -34,9 +34,11 @@ function urlOf(input) {
  * GitHub's API and reads the branch lookup (commits/heads/<ref>) first, reading the tag only after a 404. GitHub
  * answers 422, not 404, for a tag looked up as a branch, so that lookup failed for every tag whatever GitHub's
  * state. A 422 on a branch lookup is therefore answered by the tag lookup. A ref that is neither still gets 422.
+ * The tag lookup is tried again, with a logged warning each time, after a network error, a 429, a 5xx or a 422,
+ * because GitHub answered that lookup with 422 for a tag that exists (ourostack/ouro-ui run 47829979066).
  * Every other request and answer passes through.
  */
-export function withTagFallback(fetchImpl) {
+export function withTagFallback(fetchImpl, { delays = RETRY_DELAYS_MS, log = () => {}, sleep = sleepFor } = {}) {
   return async function tagFallbackFetch(input, init) {
     const response = await fetchImpl(input, init);
     const url = urlOf(input);
@@ -44,7 +46,21 @@ export function withTagFallback(fetchImpl) {
     response.body?.cancel().catch(() => {});
     const tag = new URL(url.href);
     tag.pathname = url.pathname.replace("/commits/heads/", "/commits/tags/");
-    return fetchImpl(tag.href, init);
+    const tries = delays.length + 1;
+    for (let attempt = 1; ; attempt++) {
+      let reason;
+      try {
+        const answer = await fetchImpl(tag.href, init);
+        if (attempt === tries || !(answer.status === 422 || retriableStatus(answer.status))) return answer;
+        reason = `HTTP ${answer.status}`;
+        answer.body?.cancel().catch(() => {});
+      } catch (error) {
+        if (attempt === tries || init?.signal?.aborted) throw error;
+        reason = reasonOf(error);
+      }
+      log(`raw-fetch-retry: ${tag.pathname} failed (${reason}); try ${attempt + 1} of ${tries} in ${delays[attempt - 1] / 1000}s`);
+      await sleep(delays[attempt - 1]);
+    }
   };
 }
 
