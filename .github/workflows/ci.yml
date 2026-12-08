@@ -2827,10 +2827,14 @@ jobs:
       - run: pnpm controls:matrix
       # npm and npx resolve each range as the registry stood a day ago (npm's `before`): a package published minutes ago
       # can name a dependency version the registry doesn't serve yet (ETARGET for @babel/parser, run 44782575757), and the
-      # day is a minimum release age for anything a range would pull in fresh. scripts/install-test.sh sets the same.
+      # day is a minimum release age for anything a range would pull in fresh. scripts/install-test.sh sets the same. Every npm
+      # and npx runs through scripts/npm-cutoff.mjs, which steps the cutoff back past a family's publish window (#5129).
       - &npm-day-old
         name: npm resolves packages as published a day ago
-        run: echo "npm_config_before=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+        run: |
+          echo "npm_config_before=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "OURO_NPM_BEFORE_FILE=$RUNNER_TEMP/npm-before" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/scripts/npm-cutoff" >> "$GITHUB_PATH"
       - run: npx --yes $SHADCN registry validate ./registry.json
       # The registry as GitHub serves it at this commit, when the commit has one: the CLI fetches
       # each of its few hundred files, and now and then one fetch fails (a different file each
