@@ -93,31 +93,31 @@ test("Ouro Feel's corner page draws a dashed or dotted border solid in both corn
     await page.waitForFunction(() => globalThis.ouroFeelCalls);
     const probeBorders = () =>
       page.evaluate(() => {
-        const styles = [...document.querySelectorAll("[data-ouro-part]")].map((el) => getComputedStyle(el));
+        const styles = [...document.querySelectorAll("[data-ouro-part]")].map((el) => globalThis.getComputedStyle(el));
         return styles.flatMap((s) => ["top", "right", "bottom", "left"].map((side) => `${s.getPropertyValue(`border-${side}-style`)}|${s.getPropertyValue(`border-${side}-width`)}|${s.getPropertyValue(`border-${side}-color`)}`));
       });
     await page.evaluate(() => globalThis.ouroFeelCalls.mount("time-grid/BackgroundEvents"));
     await page.evaluate(() => {
-      const bar = document.createElement("div");
+      const bar = globalThis.document.createElement("div");
       bar.id = "dash-probe";
       bar.style.cssText = "border-left: 3px dashed rgb(0, 100, 200); border-top: 2px dotted rgb(0, 100, 200); width: 20px; height: 20px";
-      document.body.append(bar);
+      globalThis.document.body.append(bar);
     });
-    const before = await page.locator("#dash-probe").evaluate((el) => ({ left: getComputedStyle(el).borderLeftStyle, top: getComputedStyle(el).borderTopStyle }));
+    const before = await page.locator("#dash-probe").evaluate((el) => ({ left: globalThis.getComputedStyle(el).borderLeftStyle, top: globalThis.getComputedStyle(el).borderTopStyle }));
     assert.deepEqual(before, { left: "dashed", top: "dotted" });
     for (const mode of ["own", "fallback"]) {
       await page.evaluate((mode) => globalThis.ouroFeelCalls.set("rest", "light", mode), mode);
       await page.evaluate(() => {
-        if (!document.getElementById("dash-probe")) {
-          const bar = document.createElement("div");
+        if (!globalThis.document.getElementById("dash-probe")) {
+          const bar = globalThis.document.createElement("div");
           bar.id = "dash-probe";
           bar.style.cssText = "border-left: 3px dashed rgb(0, 100, 200); border-top: 2px dotted rgb(0, 100, 200); width: 20px; height: 20px";
-          document.body.append(bar);
+          globalThis.document.body.append(bar);
         }
         globalThis.ouroFeelCalls.solidBorders();
       });
       const after = await page.locator("#dash-probe").evaluate((el) => {
-        const s = getComputedStyle(el);
+        const s = globalThis.getComputedStyle(el);
         return [s.borderLeftStyle, s.borderLeftWidth, s.borderLeftColor, s.borderTopStyle, s.borderTopWidth, s.borderTopColor];
       });
       assert.deepEqual(after, ["solid", "3px", "rgb(0, 100, 200)", "solid", "2px", "rgb(0, 100, 200)"], mode);
