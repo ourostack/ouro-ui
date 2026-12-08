@@ -25,25 +25,17 @@ jobs:
         continue-on-error: true
       - run: pnpm site:build
         continue-on-error: true
-      - name: Repeat both sides
+      - name: Time the heaviest pages
         continue-on-error: true
         run: |
-          git fetch origin main
-          git checkout -q origin/main -- registry/ouro/check
-          cp -r registry/ouro/check /tmp/check-old
-          git checkout -q HEAD -- registry/ouro/check
           git fetch origin slices
           git checkout -q origin/slices -- registry/ouro/check
-          cp -r registry/ouro/check /tmp/check-new
-          for i in 1 2 3 4 5 6 7 8; do
-            for side in old new; do
-              rm -rf registry/ouro/check && cp -r /tmp/check-$side registry/ouro/check
+          for pg in /docs/ /docs/updating/ /docs/message/ /docs/composer/ /docs/testing/ /docs/page-header/; do
+            for sz in 1440x900 3840x2160; do
               s=$(date +%s)
-              node registry/ouro/check/check.ts site/dist --pages '/docs/call-demo/' --sizes 1440x900 --config .github/ouro-check.json --out /tmp/$side-$i > /tmp/$side-$i.log 2>&1
+              node registry/ouro/check/check.ts site/dist --pages "$pg" --sizes $sz --config .github/ouro-check.json --out /tmp/t-$RANDOM > /tmp/t.log 2>&1
               e=$(date +%s)
-              n=$(jq '[.findings[]|select(.page|test("call-demo"))]|length' /tmp/$side-$i/report.json)
-              p=$(jq -c '[.findings[]|select(.page|test("call-demo"))|.rule]|group_by(.)|map({(.[0]):length})|add' /tmp/$side-$i/report.json)
-              echo "$side run $i: $((e-s))s, $n findings $p" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "TIME $pg $sz $((e-s))s (both themes)" | tee -a "$GITHUB_STEP_SUMMARY"
             done
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
