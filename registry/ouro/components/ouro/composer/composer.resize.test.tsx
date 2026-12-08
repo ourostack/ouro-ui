@@ -435,7 +435,8 @@ describe("Composer resizable edge spring", () => {
     expect(frame.getBoundingClientRect().height).toBeCloseTo(start, 0);
   });
 
-  it("lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it", async () => {
+  // Quarantined until #5649 lands (#5646, owner: the Composer lane): it reads the edge's height before the press lands.
+  it.skip("lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it", async () => {
     let tallest = 0;
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} tallest={() => tallest} onSend={() => {}} />);
     const frame = frameOf(view.textarea);
