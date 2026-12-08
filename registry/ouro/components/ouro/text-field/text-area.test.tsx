@@ -474,13 +474,18 @@ describe("TextArea autoGrow", () => {
 
     it("refits when the width changes, with the rows it has now", async () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
-      const long = "word ".repeat(40);
+      const long = "word ".repeat(80);
       const { host, textarea, rerender } = await render(<TextArea label="Notes" autoGrow rows={1} maxRows={20} defaultValue={long} />);
       await rerender(<TextArea label="Notes" autoGrow rows={4} maxRows={20} defaultValue={long} />);
-      host.style.width = "900px";
-      await expect.poll(() => height(textarea)).toBeLessThan(linesHeight(textarea, 10));
       host.style.width = "360px";
-      await expect.poll(() => height(textarea)).toBeGreaterThan(linesHeight(textarea, 3));
+      await frames(4);
+      const narrow = height(textarea);
+      expect(narrow).toBeGreaterThan(linesHeight(textarea, 6));
+      // Each width change moves the height: wider, the text takes fewer lines; narrow again, the same as before.
+      host.style.width = "900px";
+      await expect.poll(() => height(textarea)).toBeLessThan(narrow - linesHeight(textarea, 1) / 2);
+      host.style.width = "360px";
+      await expect.poll(() => height(textarea)).toBeCloseTo(narrow, 0);
     });
 
     it("does not watch the width when the browser does the sizing, or when the field does not grow", async () => {
