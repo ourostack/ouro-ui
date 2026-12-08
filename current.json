@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-08T06:41:05.757Z",
+  "generatedAt": "2026-12-08T07:01:34.329Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -323,7 +323,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -342,15 +342,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 5001676",
+          "current": "commit ead5fd1",
           "latest": "v1.3.917",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2197,
-        "url": "https://github.com/ourostack/ouroboros/pull/2197"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
