@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, type RefCallback } from "react";
+import { useCallback, useLayoutEffect, useRef, type RefCallback } from "react";
 
 type InitialFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLElement | null } | undefined;
 type FinalFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLElement | null } | undefined;
@@ -16,9 +16,12 @@ type FinalFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLEle
  */
 export function useExitHandoff(finalFocus: FinalFocus, initialFocus?: InitialFocus): RefCallback<HTMLElement> {
   const latest = useRef(finalFocus);
-  latest.current = finalFocus;
   const initial = useRef(initialFocus);
-  initial.current = initialFocus;
+  // Synced after each commit, not during render, so the observer reads the props the popup last rendered with.
+  useLayoutEffect(() => {
+    latest.current = finalFocus;
+    initial.current = initialFocus;
+  });
   return useCallback((popup: HTMLElement) => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const observer = new MutationObserver(() => {
