@@ -191,6 +191,7 @@ type TriggerProps = {
   "aria-haspopup"?: string;
   "aria-expanded"?: boolean;
   "aria-busy"?: boolean | undefined;
+  "data-ouro-waiting"?: string | undefined;
 };
 
 /**
@@ -491,6 +492,7 @@ export function DialogFrame({
       "aria-expanded": isOpenNow,
       // A tap that beat the sheet's code shows busy until the sheet opens.
       "aria-busy": waiting || undefined,
+      "data-ouro-waiting": waiting ? "" : undefined,
     });
   // Focus returns to the trigger on close, in either presentation, unless a dialog opened since has it. The
   // sheet's frame makes that check for its own popup; the centered popup makes it here.

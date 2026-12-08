@@ -77,10 +77,14 @@ export const sheetWaitMs = 3000;
  * The form an overlay draws in, and whether it should hold its opening. A phone that opens an overlay before the sheet's
  * code is here waits for it (`waiting`) and opens as the sheet, rather than as a popover it would then have to keep.
  * The wait ends when the code fails to load or `sheetWaitMs` passes; the overlay then opens in its wide form and keeps it
- * until it closes. A caller draws itself closed while `waiting`.
+ * until it closes. A caller draws itself closed while `waiting`. With `typedIn`, for a field the person is typing in,
+ * nothing waits and nothing is replaced: an overlay that opened before the code came keeps the wide form until it closes.
  */
-export function useLatchedSheet(wanted: boolean, isOpen: boolean): { sheet: SheetModule | undefined; asSheet: boolean; waiting: boolean } {
+export function useLatchedSheet(wanted: boolean, isOpen: boolean, typedIn = false): { sheet: SheetModule | undefined; asSheet: boolean; waiting: boolean } {
   const { sheet, failed } = useLoadedSheet(wanted);
+  const [held, setHeld] = useState<boolean | null>(null);
+  const heldNow = isOpen ? (held ?? (wanted && sheet === undefined)) : null;
+  if (heldNow !== held) setHeld(heldNow);
   const [gaveUp, setGaveUp] = useState(false);
   if (!isOpen && gaveUp) setGaveUp(false);
   if (isOpen && failed && sheet === undefined && !gaveUp) setGaveUp(true);
@@ -90,5 +94,6 @@ export function useLatchedSheet(wanted: boolean, isOpen: boolean): { sheet: Shee
     const timer = setTimeout(() => setGaveUp(true), sheetWaitMs);
     return () => clearTimeout(timer);
   }, [waiting]);
+  if (typedIn) return { sheet, asSheet: wanted && sheet !== undefined && heldNow !== true, waiting: false };
   return { sheet, asSheet: wanted && sheet !== undefined && !gaveUp, waiting };
 }

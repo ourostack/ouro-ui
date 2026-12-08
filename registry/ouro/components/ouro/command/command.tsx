@@ -391,6 +391,8 @@ type TriggerProps = {
   onKeyDown?: ((event: KeyboardEvent<HTMLElement>) => void) | undefined;
   "aria-haspopup"?: string;
   "aria-expanded"?: boolean;
+  "aria-busy"?: boolean | undefined;
+  "data-ouro-waiting"?: string | undefined;
 };
 
 /**
@@ -681,6 +683,8 @@ export function Command(props: CommandProps): JSX.Element {
       },
       "aria-haspopup": "dialog",
       "aria-expanded": isOpenNow,
+      "aria-busy": waiting || undefined,
+      "data-ouro-waiting": waiting ? "" : undefined,
     });
   // Focus returns to the trigger on close; Safari does not focus a button on click.
   // A command with restoreFocus: false, or one that navigates and says nothing else, leaves focus where its onSelect put it.
