@@ -465,7 +465,9 @@ export async function settle(): Promise<void> {
   // the page must read as quiet twice in a row.
   let quiet = 0;
   let before = scrollPositions();
-  for (let round = 0; round < 20; round++) {
+  // A smooth scroll takes real time and a round is only a frame or two now that animations are finished, not waited out:
+  // rounds that only watched a scroll move do not count toward the limit (the scroll ends on its own).
+  for (let round = 0, scrolling = 0; round < 20 && scrolling < 600; ) {
     // Base UI clears the starting style in a deferred React update. Before that
     // commit a sheet is offscreen but has no running transition to await, and a toast (which has
     // no data-open) is still drawn in its starting colours: axe read one at 4.11:1 mid-fade (#3934).
@@ -481,6 +483,8 @@ export async function settle(): Promise<void> {
     const after = scrollPositions();
     const scrolled = after !== before;
     before = after;
+    if (scrolled && unsettled.length === 0) scrolling++;
+    else round++;
     if (unsettled.length === 0 && !scrolled && !document.querySelector("[data-starting-style]")) {
       if (++quiet === 2) return;
       continue;
