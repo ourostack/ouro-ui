@@ -20,6 +20,7 @@ import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 import { ariaKeyShortcuts } from "@/registry/ouro/lib/ouro/key-shortcuts";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useResize, type ResizeRange } from "@/registry/ouro/lib/ouro/use-resize";
+import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { attachRef, useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { usePlatform } from "@/registry/ouro/lib/ouro/use-platform";
@@ -276,6 +277,10 @@ export interface ComposerOwnProps {
    * ArrowDown move it by a line, Home takes it to the `rows` height and End to its ceiling. It lands on whole lines, counts the
    * text's padding and border, and the box keeps the height after a send. Name it with `resizeLabel`, and keep the height with
    * `height` and `onHeightChange`, or start it with `defaultHeight`.
+   * Dragged, the box follows the pointer between lines and gives less and less past its floor and ceiling, as a rubber band
+   * does; let go, it springs to the whole lines it lands on, and with reduced motion it lands at once.
+   * @claim "Dragged, the box follows the pointer between lines and gives less and less past its floor and ceiling" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release)
+   * @claim "with reduced motion it lands at once" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it)
    *
    * @example
    * <Composer resizable resizeLabel="Resize the reply box" onHeightChange={(px) => save(px)} />
@@ -489,8 +494,8 @@ function textMetrics(frame: HTMLElement | null): { line: number; offset: number;
   return { line, offset, now: text.getBoundingClientRect().height };
 }
 
-function ComposerEdge({ label, read, onResize }: { label: string; read: () => ResizeRange; onResize: (px: number, settled: boolean) => void }): JSX.Element {
-  const { props } = useResize({ label, read, onResize });
+function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: () => ResizeRange; onResize: (px: number, settled: boolean) => void; onPull: (px: number, range: ResizeRange) => void }): JSX.Element {
+  const { props } = useResize({ label, read, onResize, onPull });
   // A drag that ends with the pointer off the edge drops the highlight at once, not in a fade that a
   // look right after the drag finds half-lit; the next pointer entry brings the fade back.
   const [released, setReleased] = useState(false);
@@ -1130,7 +1135,36 @@ export function Composer(props: ComposerProps): JSX.Element {
     const most = room !== null ? Math.max(least, Math.floor(m.now + room - frameRef.current!.getBoundingClientRect().height)) : Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
     return { least, most, step: m.line, offset: m.offset, now: Math.round(m.now) };
   };
+  // A drag of the edge: the frame follows the pointer between whole lines and gives past the floor and the ceiling, as a
+  // rubber band does, and on release springs from where the pointer left it to the whole lines it lands on.
+  const held = useRef<{ chrome: number } | null>(null);
+  const settling = useRef<SpringHandle | null>(null);
+  // Stryker disable next-line BooleanLiteral: a landing with no drag before it finds the frame at its own height, so its spring has nowhere to go.
+  const landing = useRef(false);
+  // A release that lands on the lines the box already has still renders once, so the spring below runs.
+  const [, setLandings] = useState(0);
+  const pullTo = (px: number, range: ResizeRange) => {
+    const frame = frameRef.current!;
+    // Stryker disable next-line ConditionalExpression: taking the frame's measure again on each move reads the same chrome, its own height cleared first.
+    if (!held.current) {
+      settling.current?.stop();
+      settling.current = null;
+      // Measured as it is on screen, a spring's height included, so a press mid-spring takes the box from where it is.
+      held.current = { chrome: frame.getBoundingClientRect().height - edgeMetrics().now };
+      frame.style.overflow = "hidden";
+      frame.style.justifyContent = "flex-end";
+    }
+    // Between the floor and the ceiling the frame is where the pointer is; past either, it gives by the rubber band.
+    const within = Math.min(Math.max(px, range.least), range.most);
+    const shown = within + rubberband(px - within, range.most);
+    frame.style.height = `${held.current.chrome + shown}px`;
+  };
   const resizeTo = (px: number, settled: boolean) => {
+    if (settled && held.current) {
+      landing.current = true;
+      // Stryker disable next-line ArithmeticOperator: any change of the count renders once.
+      setLandings((count) => count + 1);
+    }
     const m = edgeMetrics();
     const lines = Math.round((px - m.offset) / m.line);
     if (!settled) {
@@ -1208,6 +1242,29 @@ export function Composer(props: ComposerProps): JSX.Element {
     // The remove button goes with the quote, so focus goes back to the text, scrolling no box around it.
     focusText();
   };
+
+  // A released drag lands here, once the text has taken its whole lines: the frame springs from where the pointer left it.
+  useLayoutEffect(() => {
+    if (!landing.current) return;
+    landing.current = false;
+    const frame = frameRef.current!;
+    const from = frame.getBoundingClientRect().height;
+    frame.style.height = "";
+    const to = frame.getBoundingClientRect().height;
+    held.current = null;
+    const done = () => {
+      settling.current = null;
+      frame.style.height = "";
+      frame.style.overflow = "";
+      frame.style.justifyContent = "";
+    };
+    // Stryker disable next-line StringLiteral: the spring writes its first height in the next animation frame, before the browser paints, so no frame shows the box without this one.
+    frame.style.height = `${from}px`;
+    settling.current = spring({ from, to, element: frame, onUpdate: (value) => void (frame.style.height = `${value}px`), onRest: done });
+  });
+  // An unmount mid-spring stops it, so no frame writes to a box that has gone.
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: a spring left running on a box that has gone writes to nothing a test can read.
+  useEffect(() => () => void settling.current?.stop(), []);
 
   // After every render, once TextArea has fitted the box: a render that expands or collapses it
   // gives the frame its new height at once and clips it from the old one, the clip running to
@@ -1404,7 +1461,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   return (
     <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("relative box-border flex min-w-0 flex-col gap-2", className)}>
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
-        {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
+        {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
           <div data-ouro-composer-context="" data-slot="composer-context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
             {context}
