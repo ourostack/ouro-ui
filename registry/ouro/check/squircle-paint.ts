@@ -521,12 +521,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   });
   if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
   const [part, parts] = options.slice ?? [0, 1];
-  const stats: [number, number, string, number][] = [];
-  const turn = { at: performance.now(), name: "", reached: 0 };
+  const stats: [number, number, string, number, number, number, number, number][] = [];
+  const turn = { at: performance.now(), name: "", reached: 0, shots: 0, shotMs: 0, pixels: 0, bytes: 0 };
   const lap = (next: string) => {
     const now = performance.now();
-    if (turn.name) stats.push([Math.round(now - turn.at), turn.reached, turn.name, document.getElementsByTagName("*").length]);
-    turn.at = now; turn.name = next; turn.reached = 0;
+    if (turn.name) stats.push([Math.round(now - turn.at), turn.reached, turn.name, document.getElementsByTagName("*").length, turn.shots, Math.round(turn.shotMs), Math.round(turn.pixels / 1e6), Math.round(turn.bytes / 1e3)]);
+    turn.at = now; turn.name = next; turn.reached = 0; turn.shots = 0; turn.shotMs = 0; turn.pixels = 0; turn.bytes = 0;
   };
   for (const el of painted.slice(Math.floor(part * painted.length / parts), Math.floor((part + 1) * painted.length / parts))) {
     lap(describe(el));
@@ -748,7 +748,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           };
           const shoot = async (area: PaintClip) => {
             try {
-              return await capture(area);
+              const t0 = performance.now();
+              const shot = await capture(area);
+              turn.shots += 1; turn.shotMs += performance.now() - t0; turn.pixels += area.width * area.height * devicePixelRatio * devicePixelRatio; turn.bytes += shot.length;
+              return shot;
             } catch (error) {
               throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : /* istanbul ignore next @preserve -- the host's exposed function always rejects the page with an Error */ String(error)}`, { cause: error });
             }

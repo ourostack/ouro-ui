@@ -1240,12 +1240,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               await reach(tab, target);
               const found = await scanPaint(tab, { slice: [part, parts] });
               took(part);
-              const stats = (await tab.evaluate(() => (window as unknown as { __paintStats: [number, number, string, number][] }).__paintStats)) ?? [];
+              const stats = (await tab.evaluate(() => (window as unknown as { __paintStats: [number, number, string, number, number, number, number, number][] }).__paintStats)) ?? [];
               const reached = stats.filter((s) => s[1]);
               const third = Math.max(1, Math.floor(reached.length / 3));
               const mean = (rows: typeof reached) => Math.round(rows.reduce((sum, s) => sum + s[0], 0) / Math.max(1, rows.length));
               const top = [...reached].sort((x, y) => y[0] - x[0]).slice(0, 4).map((s) => `${s[2]} ${s[0]}ms`).join("; ");
-              log(`  paint cost ${pageOf(target)} slice ${part + 1}: ${stats.length} looked at, ${reached.length} shot, ${reached.reduce((sum, s) => sum + s[0], 0)} ms shooting, mean first third ${mean(reached.slice(0, third))} ms, last third ${mean(reached.slice(-third))} ms, nodes ${stats[0]?.[3]}→${stats.at(-1)?.[3]}; slowest ${top}`);
+              log(`  paint cost ${pageOf(target)} slice ${part + 1}: ${stats.length} looked at, ${reached.length} shot, ${reached.reduce((sum, s) => sum + s[0], 0)} ms shooting, mean first third ${mean(reached.slice(0, third))} ms, last third ${mean(reached.slice(-third))} ms, shots ${reached.reduce((sum, s) => sum + s[4], 0)}, in-shot ${reached.reduce((sum, s) => sum + s[5], 0)} ms, Mpx ${reached.reduce((sum, s) => sum + s[6], 0)}, KB ${reached.reduce((sum, s) => sum + s[7], 0)}, nodes ${stats[0]?.[3]}→${stats.at(-1)?.[3]}; slowest ${top}`);
               const refs = [...new Set(found.map((issue) => issue.ref))];
               const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
               for (const issue of found.filter((one) => !hidden.has(one.ref))) {
