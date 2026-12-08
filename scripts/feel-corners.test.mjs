@@ -12,12 +12,13 @@ import { serveWithProbe } from "../feel/service.mts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
 import { scratchDir } from "./scratch.mjs";
 
-const corners = async (...args) => {
+const corners = (...args) => cornersOf("button/Playground", ...args);
+const cornersOf = async (story, ...args) => {
   // The measure opens Playwright's WebKit; importing it here also runs this file where CI has browsers (scripts/shard.mjs).
   assert.ok(existsSync(webkit.executablePath()), `Playwright's WebKit is not installed at ${webkit.executablePath()}: run pnpm exec playwright install webkit.`);
   const out = scratchDir("feel-corners-");
   const run = await new Promise((resolve) => {
-    const child = spawn(process.execPath, ["feel/corners.mts", "--story", "button/Playground", "--scale", "1", "--out", out, ...args], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-corners-work-") } });
+    const child = spawn(process.execPath, ["feel/corners.mts", "--story", story, "--scale", "1", "--out", out, ...args], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-corners-work-") } });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
@@ -126,6 +127,17 @@ test("Ouro Feel's corner page draws a dashed or dotted border solid in both corn
     await browser.close();
     service.close();
   }
+});
+
+test("Ouro Feel's corner measure reads a dashed box with the right fallback radius as 0 and still fails one with a wrong fallback radius", { timeout: 300_000 }, async () => {
+  const none = join(scratchDir("feel-corners-known-"), "known.json");
+  writeFileSync(none, JSON.stringify({ reason: "", issue: 0, budgets: {} }));
+  const [right, wrong] = await Promise.all([cornersOf("fixture/DashedRight", "--fixtures", "--known", none), cornersOf("fixture/DashedWrongRadius", "--fixtures", "--known", none)]);
+  assert.ok(right.report?.measured > 0, right.output);
+  assert.deepEqual(right.report.findings, [], "a dashed box whose corner is right reads 0");
+  assert.ok(wrong.report?.measured > 0, wrong.output);
+  assert.ok(wrong.report.findings.some((f) => f.gaps > 0), "a dashed box with a wrong fallback radius has gaps");
+  assert.equal(wrong.status, 1, wrong.output);
 });
 
 test("Ouro Feel's corner measure sees no difference between two pictures of the same corners, so every difference it reports is paint", { timeout: 300_000 }, async () => {

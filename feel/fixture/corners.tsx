@@ -26,6 +26,19 @@ for (const [path, module] of Object.entries(modules).sort(([a], [b]) => (a < b ?
   for (const [name, Story] of Object.entries(composeStories(module))) stories.set(`${file}/${name}`, Story as unknown as ComponentType);
 }
 
+// Fixtures for the measure's own tests (scripts/feel-corners.test.mjs), pictured only when the page is opened with ?fixtures so no
+// real run measures them: a dashed box with the right fallback radius, and one whose fallback radius is deliberately wrong.
+if (location.search.includes("fixtures")) {
+  const box = (wrong: boolean) => () => (
+    <div
+      className="rounded-ouro-md border border-s-3 border-dashed"
+      style={{ width: 96, height: 72, borderColor: "#0a64c8", background: "#e8f1fb", ...(wrong ? ({ "--sq-tl": "2px", "--sq-tr": "2px", "--sq-br": "2px", "--sq-bl": "2px" } as object) : {}) }}
+    />
+  );
+  stories.set("fixture/DashedRight", box(false));
+  stories.set("fixture/DashedWrongRadius", box(true));
+}
+
 export type CornerMode = "own" | "fallback" | "again";
 
 // The compiled stylesheet, as text, so a state and the fallback are each one rewrite of it. Nothing moves while it is pictured.
