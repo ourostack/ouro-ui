@@ -70,23 +70,16 @@ describe("watchSquircleHosts", () => {
     expect(plain.style.getPropertyValue("--sq-m")).toBe("");
   });
 
-  it("does nothing for a host list this engine cannot parse, or when no list exists", async () => {
+  it("throws for a host list this engine cannot parse, so a bad selector never hides", () => {
     const style = document.createElement("style");
     style.textContent = ":root { --sq-hosts: .sq-bad:ouro-not-a-class(x) }";
     document.head.append(style);
     cleanups.push(() => style.remove());
-    const errors: string[] = [];
-    const onError = (event: ErrorEvent) => errors.push(event.message);
-    addEventListener("error", onError);
-    cleanups.push(() => removeEventListener("error", onError));
-    cleanups.push(watchSquircleHosts());
-    const node = document.createElement("div");
-    node.className = "sq-bad";
-    node.style.cssText = "width:60px;height:30px";
-    document.body.append(node);
-    await frame();
-    expect(node.style.getPropertyValue("--sq-m")).toBe("");
-    expect(errors).toEqual([]);
+    expect(() => watchSquircleHosts()).toThrow();
+  });
+
+  it("stays quiet when no list exists", () => {
+    expect(() => cleanups.push(watchSquircleHosts())).not.toThrow();
   });
 
   it("picks up a list that arrives after it started watching", async () => {

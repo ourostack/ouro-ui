@@ -22,13 +22,8 @@ function watchSquircleHosts(): () => void {
   const take = (element: Element) => sizes.observe(element);
   const read = (): void => {
     const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
-    // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: only an empty list equals the empty selector, and querying it throws into the catch below, the same outcome as returning
-    if (listed === selector) return;
-    try {
-      document.querySelectorAll(listed).forEach(take);
-    } catch {
-      return;
-    }
+    if (!listed || listed === selector) return;
+    document.querySelectorAll(listed).forEach(take);
     selector = listed;
   };
   const added = new MutationObserver((records) => {
