@@ -235,6 +235,14 @@ describe("ConversationFind", () => {
       await act(async () => root.render(find(12, 10, partial, "None")));
       expect(width(), `partial ${partial}`).toBe(first);
     }
+    // No wider than the widest it says: at the last of nine, the words fill it.
+    await act(async () => root.render(find(9, 8, false, "None")));
+    const result = document.querySelector<HTMLElement>('[data-slot="conversation-find-result"]')!;
+    const padding = parseFloat(getComputedStyle(result).paddingInlineStart) + parseFloat(getComputedStyle(result).paddingInlineEnd);
+    expect(result.getBoundingClientRect().width - padding).toBeCloseTo(document.querySelector('[data-slot="conversation-find-result-text"]')!.getBoundingClientRect().width, 1);
+    // With no match, more history doesn't widen it: no count to mark.
+    await act(async () => root.render(find(0, null, true)));
+    expect(width()).toBe(none);
   });
 
   it("marks a count that more history may add to, and keeps its buttons off while there is nothing to step to", async () => {

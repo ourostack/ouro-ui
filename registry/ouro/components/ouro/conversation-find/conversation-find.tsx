@@ -196,7 +196,7 @@ export function ConversationFind({
           {said}
         </span>
         <span data-slot="conversation-find-result-reserve" className="invisible [grid-area:1/1]">{noMatchesLabel}</span>
-        <span data-slot="conversation-find-result-reserve" className="invisible [grid-area:1/1]">{count > 0 ? `${resultWords(count - 1, count, noMatchesLabel, resultLabel)}${partial ? "+" : ""}` : ""}</span>
+        <span data-slot="conversation-find-result-reserve" className="invisible [grid-area:1/1]">{`${resultWords(count - 1, count, noMatchesLabel, resultLabel)}${partial && count > 0 ? "+" : ""}`}</span>
       </span>
       <Button data-ouro-control="conversation-find" data-ouro-part="previous-match" variant="plain" tone="secondary" size="sm" aria-label={previousLabel} disabledReason={count === 0 ? noMatchesLabel : undefined} onClick={() => step(-1)}>
         <ChevronIcon className="rotate-180" />
