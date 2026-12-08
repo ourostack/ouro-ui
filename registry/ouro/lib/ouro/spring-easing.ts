@@ -43,9 +43,11 @@ function springEasing(speed: number, distance: number, { response = STIFFEST_RES
     // The longest piece that stays within the tolerance, to a thousandth of the duration.
     // Stryker disable next-line ArithmeticOperator: a search past the end ends its piece at rest, where the curve is already within half the tolerance, so the stops are the same.
     let [short, long] = [0, 1 - from];
+    // Stryker disable next-line EqualityOperator: a width halved down from the rest of the way lands on exactly 0.001 by no length a settle takes.
     while (long - short > 0.001) {
       const mid = (short + long) / 2;
       // A hair under the tolerance, for the five places each stop's value is written to.
+      // Stryker disable next-line EqualityOperator: a piece that strays exactly the tolerance less a hair is no curve a settle draws.
       if (strays(from, from + mid) <= tolerance - 0.00001 * size) short = mid;
       else long = mid;
     }
