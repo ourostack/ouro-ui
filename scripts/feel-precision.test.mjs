@@ -438,6 +438,31 @@ test("a panel's wrappers and followers reflow with it without being panel-toggle
   }
 });
 
+test("a panel that leaves the layout moves what follows it without that being a panel-toggle jump", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #panel { height:80px; background:#ccc } #after { height:20px; background:#999 }</style><div id="panel"></div><div id="after"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.display = "none";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
+    assert.deepEqual(jumps, [], "the element after a closed panel follows it up");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel's wrapper counts as a jump when it shifts sideways as well as growing", async () => {
   const browser = await chromium.launch();
   try {
