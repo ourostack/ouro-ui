@@ -8,6 +8,8 @@ test("picks a model in a compose box and puts the caret back in the text", async
   const model = page.getByRole("combobox", { name: "Model" });
   await expect(model).toHaveText("Claude Sonnet 5");
   await model.click();
+  // Six models are a short list, with no search.
+  await expect(page.getByRole("combobox", { name: "Search" })).toHaveCount(0);
   await page.getByRole("option", { name: /^Claude Haiku 5/ }).click();
   await expect(model).toHaveText("Claude Haiku 5");
   await expect(text).toBeFocused();

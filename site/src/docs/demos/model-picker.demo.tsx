@@ -22,6 +22,7 @@ export default function ModelPickerDemo(): JSX.Element {
           models: [
             { value: "auto", name: "Auto", provider: "Copilot", description: "Picks a model for each request", badge: "0.9x" },
             { value: "gpt-6-mini", name: "GPT-6 mini", provider: "OpenAI", description: "Fast for everyday tasks", badge: "0x" },
+            { value: "claude-haiku-5", name: "Claude Haiku 5", provider: "Anthropic", description: "Quick edits and questions", badge: "0.33x" },
             { value: "gemini-4-flash", name: "Gemini 4 Flash", provider: "Google", badge: "0.33x" },
           ],
         },

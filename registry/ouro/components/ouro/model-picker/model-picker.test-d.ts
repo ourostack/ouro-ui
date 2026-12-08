@@ -18,6 +18,11 @@ expectTypeOf<ModelPickerModel["mark"]>().toEqualTypeOf<ReactNode>();
 expectTypeOf<{ label: "Model"; models: [{ value: "gpt-6"; name: "GPT-6"; provider: "OpenAI"; mark: ReactNode }]; searchPlaceholder: "Modelle suchen"; emptyLabel: "Keine Modelle" }>().toExtend<ModelPickerProps>();
 expectTypeOf<{ label: "Model"; models: [{ value: "gpt-6"; name: "GPT-6"; provider: 1 }] }>().not.toExtend<ModelPickerProps>();
 
+// The search shows from searchFrom models; the flags agents guess name it.
+expectTypeOf<ModelPickerProps["searchFrom"]>().toEqualTypeOf<number | undefined>();
+expectTypeOf<{ label: "Model"; models: typeof models; searchable: true }>().not.toExtend<ModelPickerProps>();
+expectTypeOf<{ label: "Model"; models: typeof models; showSearch: true }>().not.toExtend<ModelPickerProps>();
+
 // Every control needs a name, and a list.
 expectTypeOf<{ models: typeof models }>().not.toExtend<ModelPickerProps>();
 expectTypeOf<{ label: "Model" }>().not.toExtend<ModelPickerProps>();

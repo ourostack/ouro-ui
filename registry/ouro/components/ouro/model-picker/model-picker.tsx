@@ -2,7 +2,7 @@
 
 import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -44,6 +44,7 @@ import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
@@ -93,6 +94,16 @@ export interface ModelPickerProps {
    * @claim "is also found by" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > leaves the button the only combobox its label finds while the list is open)
    */
   searchPlaceholder?: string | undefined;
+  /**
+   * The number of models (in every group, those that can't be chosen too) from which the list has a search at its
+   * top. A shorter list is quicker to scan than to search, as a menu takes typing only once it is long; without the
+   * search, typing a name's first letters still moves to it. `0` always shows it, `Infinity` never.
+   * @default 8
+   * @claim "from which the list has a search at its" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from eight models, counting every group and the models that can't be chosen)
+   * @claim "without the search, typing a name's first letters still moves to it" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses from a short list with the keyboard: arrows, a name's first letter, Enter, and Escape)
+   * @claim "always shows it, `Infinity` never" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from the searchFrom it is given, and never with Infinity)
+   */
+  searchFrom?: number | undefined;
   /** The line the model list shows when the search matches nothing. Translate it with your app. @default "No models match" */
   emptyLabel?: string | undefined;
   /** Turns the picker off, as while a reply is streaming. */
@@ -119,6 +130,10 @@ export interface ModelPickerProps {
   selected?: { 'Use value={model} onValueChange={setModel}': never };
   /** Not a prop. ModelPicker calls `onValueChange` with the model's value: `onValueChange={(value) => setModel(value)}`. */
   onChange?: { 'Use onValueChange={(value) => setModel(value)}': never };
+  /** Not a prop. The search shows from `searchFrom` models: `<ModelPicker searchFrom={0} />` shows it whatever the length. */
+  searchable?: { 'Use searchFrom={0} to always search, or searchFrom={Infinity} to never': never };
+  /** Not a prop. The search shows from `searchFrom` models: `<ModelPicker searchFrom={0} />` shows it whatever the length. */
+  showSearch?: { 'Use searchFrom={0} to always search, or searchFrom={Infinity} to never': never };
   /** Not a prop. The effort is `effort`, from the chosen model's `efforts`: `<ModelPicker effort={effort} onEffortChange={setEffort} />`. */
   reasoningEffort?: { 'Use effort={effort} onEffortChange={setEffort}': never };
 }
@@ -237,6 +252,18 @@ const modelRow = (model: ModelPickerModel): Row => ({
   mark: model.mark,
 });
 
+/** A list's rows under their headings: a model outside a group is a group without a heading. */
+type Groups = ReadonlyArray<{ key: string; label?: string | undefined; rows: readonly Row[] }>;
+
+/** The models a search matches, under their headings; a heading left empty hides. */
+const groupRows = (models: ModelPickerModels, query: string): Groups =>
+  models
+    .map((entry, index) => {
+      const { label: heading, models: list } = isModelGroup(entry) ? entry : { label: undefined, models: [entry] };
+      return { key: `${index}:${heading}`, label: heading, rows: list.filter((model) => matchesModel(model, query)).map(modelRow) };
+    })
+    .filter((group) => group.rows.length > 0);
+
 interface ModelListProps {
   label: string;
   models: ModelPickerModels;
@@ -259,14 +286,9 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
   const popupRef = useRef<HTMLDivElement>(null);
   // Whether the list has finished opening. The second press of a double click lands while it opens, and keeps it open.
   const opened = useRef(false);
-  // The rows the search matches, under their headings (a heading with none hides), and their values in list order.
+  // The rows the search matches, and their values in list order.
   const [groups, matched] = useMemo(() => {
-    const found = models
-      .map((entry, index) => {
-        const { label: heading, models: list } = isModelGroup(entry) ? entry : { label: undefined, models: [entry] };
-        return { key: `${index}:${heading}`, label: heading, rows: list.filter((model) => matchesModel(model, query)).map(modelRow) };
-      })
-      .filter((group) => group.rows.length > 0);
+    const found = groupRows(models, query);
     return [found, found.flatMap((group) => group.rows.map((entry) => entry.value))] as const;
   }, [models, query]);
   const row = (entry: Row) => (
@@ -399,46 +421,85 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
   );
 }
 
-interface EffortListProps {
+interface SelectListProps {
+  /** Which button: the model's (a list short enough to skip the search) or the effort's. */
+  part: "trigger" | "effort";
   label: string;
-  value: string;
+  value: string | null;
   onValueChange: (value: string) => void;
   disabled: boolean;
-  rows: readonly Row[];
+  /** The reason wiring, for the model button only. */
+  reason?: DisabledReasonWiring | undefined;
+  groups: Groups;
   /** What the button shows. */
   shown: ReactNode;
+  triggerRef?: Ref<HTMLDivElement> | undefined;
   returnTo: ReturnTo;
 }
 
-/** The effort button and its short list, a Select. */
-function EffortList({ label, value, onValueChange, disabled, rows, shown, returnTo }: EffortListProps): JSX.Element {
+/**
+ * A button and a list without a search, a Select: the effort's, and the models' while there are too few to search. Arrow
+ * keys, a name's first letters, Enter and Escape work as in Select.
+ */
+function SelectList({ part, label, value, onValueChange, disabled, reason, groups, shown, triggerRef, returnTo }: SelectListProps): JSX.Element {
   const { sheet, presentation, portal } = useListShell();
+  const row = (entry: Row) => (
+    <BaseSelect.Item
+      key={entry.value}
+      data-slot="model-picker-option"
+      value={entry.value}
+      label={entry.name}
+      disabled={entry.off}
+      data-ouro-control="model-picker"
+      data-ouro-part={part === "trigger" ? "option" : "effort-option"}
+      className={cn(itemClass, optionClass)}
+    >
+      <BaseSelect.ItemIndicator data-slot="model-picker-check" className={cn(itemIndicatorClass, "h-5")}>
+        <CheckIcon />
+      </BaseSelect.ItemIndicator>
+      {rowText(entry, <BaseSelect.ItemText data-slot="model-picker-name" className={optionNameClass}>{entry.name}</BaseSelect.ItemText>)}
+    </BaseSelect.Item>
+  );
+  const trigger = (
+    <BaseSelect.Trigger
+      render={<div />}
+      nativeButton={false}
+      // Base UI types the trigger as a button; rendered as a div (as Select's is, for VoiceOver), it is one.
+      ref={triggerRef as Ref<HTMLButtonElement> | undefined}
+      data-slot={part === "trigger" ? "model-picker-trigger" : "model-picker-effort"}
+      data-ouro-control="model-picker"
+      data-ouro-part={part === "trigger" ? "trigger" : "effort"}
+      aria-label={label}
+      aria-describedby={reason?.describedBy}
+      {...(reason?.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
+      className={triggerClass}
+      {...holdPageAtPress.listButton}
+      onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
+    >
+      <TouchTarget />
+      {shown}
+      <ChevronIcon />
+    </BaseSelect.Trigger>
+  );
   return (
     <BaseSelect.Root<string, false>
       value={value}
       onValueChange={(next) => {
+        // Off with a reason, typing on the button (which Select takes as a choice) chooses nothing.
+        if (reason?.off) return;
         // Stryker disable next-line ConditionalExpression: a Select of one value never clears it, so Base UI never passes null here.
         /* istanbul ignore else @preserve -- a Select of one value never clears it, so Base UI never passes null here */
         if (next !== null) onValueChange(next);
       }}
-      disabled={disabled}
+      // Off with a reason, Select's button would leave the Tab order, so it stays on and opens nothing.
+      disabled={reason?.off ? false : disabled}
+      onOpenChange={(_open, details) => {
+        if (reason?.off) details.cancel();
+      }}
       inputRef={markInput}
     >
-      <BaseSelect.Trigger
-        render={<div />}
-        nativeButton={false}
-        data-slot="model-picker-effort"
-        data-ouro-control="model-picker"
-        data-ouro-part="effort"
-        aria-label={label}
-        className={triggerClass}
-        {...holdPageAtPress.listButton}
-        onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
-      >
-        <TouchTarget />
-        {shown}
-        <ChevronIcon />
-      </BaseSelect.Trigger>
+      {reason?.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
+      {reason?.note}
       {/* Above a Dialog's or Sheet's layers, as Select's list is. */}
       <BaseSelect.Portal data-slot="model-picker-portal" {...portal} data-ouro="model-picker-portal" className="relative isolate z-[calc(var(--ouro-layer)+1000)]">
         <PortalScope>
@@ -464,22 +525,18 @@ function EffortList({ label, value, onValueChange, disabled, rows, shown, return
             >
               {sheet && sheetTitle(label)}
               <BaseSelect.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                {rows.map((entry) => (
-                  <BaseSelect.Item
-                    key={entry.value}
-                    data-slot="model-picker-option"
-                    value={entry.value}
-                    label={entry.name}
-                    data-ouro-control="model-picker"
-                    data-ouro-part="effort-option"
-                    className={cn(itemClass, optionClass)}
-                  >
-                    <BaseSelect.ItemIndicator data-slot="model-picker-check" className={cn(itemIndicatorClass, "h-5")}>
-                      <CheckIcon />
-                    </BaseSelect.ItemIndicator>
-                    {rowText(entry, <BaseSelect.ItemText data-slot="model-picker-name" className={optionNameClass}>{entry.name}</BaseSelect.ItemText>)}
-                  </BaseSelect.Item>
-                ))}
+                {groups.map((group) =>
+                  group.label === undefined ? (
+                    group.rows.map(row)
+                  ) : (
+                    <BaseSelect.Group key={group.key} data-slot="model-picker-group" className="block py-0.5">
+                      <BaseSelect.GroupLabel data-slot="model-picker-label" className={groupLabelClass}>
+                        {group.label}
+                      </BaseSelect.GroupLabel>
+                      {group.rows.map(row)}
+                    </BaseSelect.Group>
+                  ),
+                )}
               </BaseSelect.List>
             </BaseSelect.Popup>
           </BaseSelect.Positioner>
@@ -507,12 +564,14 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * reasoning effort, which starts at the model's `defaultEffort`. Before the models load, pass
  * `disabledReason`: the button says its label, stays focusable and says why it is off.
  *
- * The list opens above the button, as a Composer sits at the bottom of a chat, with a search at
- * its top. Typing filters the models by name, provider and description, ignoring case and accents;
- * a heading with no model left hides, and a line says when none match. The arrow keys move
- * through the models from the search, Enter picks and Escape closes. A double click on the button
- * leaves the list open, as its second press lands while the list is still opening. On a phone the list is a
- * bottom sheet with the search at its top, and the keyboard stays down until the search is tapped.
+ * The list opens above the button, as a Composer sits at the bottom of a chat. A long list (from
+ * `searchFrom` models, eight by default) has a search at its top. Typing filters the models by name,
+ * provider and description, ignoring case and accents; a heading with no model left hides, and a line
+ * says when none match. The arrow keys move through the models from the search, Enter picks and
+ * Escape closes. A double click on the button leaves the list open, as its second press lands while
+ * the list is still opening. A shorter list has no search: the arrow keys, a name's first letters,
+ * Enter and Escape work as in `Select`. On a phone the list is a bottom sheet, with the search at its
+ * top when it has one, and the keyboard stays down until the search is tapped.
  * Opened from the Composer's text, the list gives focus back to the text when it closes, with the
  * caret where it was, so the person goes on writing; opened otherwise, focus goes back to the button.
  *
@@ -528,9 +587,11 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * @claim "On a phone the list is a bottom sheet" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::opens as a bottom sheet headed by its label, with 44px rows, and a tap chooses and closes)
  * @claim "an optional `provider`, drawn as a small round mark with its first letter" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row)
  * @claim "Typing filters the models by name, provider and description" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > finds models by each word of their name, provider or description, ignoring case and accents) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > hides a heading with no match left, and says when nothing matches)
- * @claim "with a search at its top" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > puts focus in the search as the list opens, and starts it empty each time)
+ * @claim "has a search at its top" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > puts focus in the search as the list opens, and starts it empty each time)
  * @claim "the keyboard stays down until the search is tapped" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped)
  * @claim "A double click on the button leaves the list open" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > stays open for the second press of a double click, which lands while the list opens, and Escape still closes it) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > closes at a press of its button once the list has opened)
+ * @claim "A shorter list has no search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses from a short list with the keyboard: arrows, a name's first letter, Enter, and Escape) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from eight models, counting every group and the models that can't be chosen)
+ * @claim "eight by default" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > shows the search from eight models, counting every group and the models that can't be chosen)
  * @claim "The arrow keys move through the models from the search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives focus back to its button when Escape closes a list opened from the button)
  * @claim "the list gives focus back to the text when it closes, with the caret where it was" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > puts focus back in the Composer's text, caret where it was, after a pick made from the text)
  * @claim "which starts at the model's `defaultEffort`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort the new model runs at: the one chosen when it offers it, else its default, else its first)
@@ -569,6 +630,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     effortLabel = "Reasoning effort",
     searchPlaceholder = "Search",
     emptyLabel = "No models match",
+    searchFrom = 8,
     disabled = false,
     className,
     ref,
@@ -579,6 +641,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     selected,
     onChange,
     reasoningEffort,
+    searchable,
+    showSearch,
   } = props;
   const [ownValue, setOwnValue] = useState<string | null>(defaultValue ?? null);
   const [ownEffort, setOwnEffort] = useState<string | null>(null);
@@ -609,6 +673,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           selected !== undefined && ["selected is not a prop; the chosen model is value", "<ModelPicker value={model} onValueChange={setModel} />"],
           onChange !== undefined && ["onChange is not a prop; ModelPicker calls onValueChange with the model's value", "<ModelPicker onValueChange={(value) => setModel(value)} />"],
           reasoningEffort !== undefined && ["reasoningEffort is not a prop", "<ModelPicker effort={effort} onEffortChange={setEffort} />"],
+          searchable !== undefined && ["searchable is not a prop; the search shows from searchFrom models", "<ModelPicker searchFrom={0} />"],
+          showSearch !== undefined && ["showSearch is not a prop; the search shows from searchFrom models", "<ModelPicker searchFrom={0} />"],
           all.length === 0 &&
             !reason.off && ["there are no models to choose from; while they load, say why",  `<ModelPicker label="${label}" models={[]} disabledReason="Models appear once you're signed in" />`],
           all.length > 0 &&
@@ -618,33 +684,54 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
+  // Enough models arriving to bring the search (or few enough to drop it) swap the model button for another. React lets go
+  // of the old button before it leaves the page, so one that had focus then hands it to the new one, if it fell to the page.
+  const refocus = useRef(false);
+  const buttonRef = useRef<HTMLDivElement | null>(null);
+  const keepFocus = useCallback((button: HTMLDivElement) => {
+    buttonRef.current = button;
+    return () => {
+      refocus.current = button === button.ownerDocument.activeElement;
+    };
+  }, []);
+  const triggerRef = useMergedRef(ref, keepFocus);
+  useLayoutEffect(() => {
+    const fell = refocus.current && document.activeElement === document.body;
+    refocus.current = false;
+    if (fell) buttonRef.current!.focus();
+  });
+
+  // The model button, the same with the search or without.
+  const modelButton = {
+    label,
+    value: chosen ? chosen.value : null,
+    onValueChange: (next: string) => {
+      const model = all.find((entry) => entry.value === next);
+      // The effort carries over when the new model offers it; else the new model's own.
+      const kept = effortsOf(model).find((entry) => entry.value === effortShown?.value);
+      const nextEffort = (kept ?? defaultEffortOf(model))?.value ?? null;
+      setOwnValue(next);
+      setOwnEffort(nextEffort);
+      onValueChange?.(next, nextEffort);
+    },
+    disabled,
+    reason,
+    shown: <span data-slot="model-picker-value" className="min-w-0 truncate">{chosen?.name ?? label}</span>,
+    triggerRef,
+    returnTo,
+  };
   return (
     <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center gap-0.5", className)}>
-      <ModelList
-        label={label}
-        models={models}
-        value={chosen ? chosen.value : null}
-        onValueChange={(next) => {
-          const model = all.find((entry) => entry.value === next);
-          // The effort carries over when the new model offers it; else the new model's own.
-          const kept = effortsOf(model).find((entry) => entry.value === effortShown?.value);
-          const nextEffort = (kept ?? defaultEffortOf(model))?.value ?? null;
-          setOwnValue(next);
-          setOwnEffort(nextEffort);
-          onValueChange?.(next, nextEffort);
-        }}
-        disabled={disabled}
-        reason={reason}
-        shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{chosen?.name ?? label}</span>}
-        searchPlaceholder={searchPlaceholder}
-        emptyLabel={emptyLabel}
-        triggerRef={ref}
-        returnTo={returnTo}
-      />
+      {all.length >= searchFrom ? (
+        <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
+      ) : (
+        <SelectList {...modelButton} part="trigger" groups={groupRows(models, "")} />
+      )}
       {effortShown && (
-        <EffortList
+        <SelectList
           // A model's efforts are its own list: a new model gets a new one, so Base UI never carries a choice from the last.
           key={chosen!.value}
+          part="effort"
           label={effortLabel}
           value={effortShown.value}
           onValueChange={(next) => {
@@ -652,7 +739,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
             onEffortChange?.(next);
           }}
           disabled={disabled || reason.off}
-          rows={efforts}
+          groups={[{ key: "efforts", rows: efforts }]}
           shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{effortShown.name}</span>}
           returnTo={returnTo}
         />

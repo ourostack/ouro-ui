@@ -167,9 +167,9 @@ describe("ModelPicker", () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
     await open(trigger());
     await expect.poll(() => popup()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(trigger().getBoundingClientRect().top);
-    // At the button's start, 22rem wide; a sheet spans the screen.
+    // At the button's start, as wide as its widest row, up to a cap; a sheet has none.
     expect(Math.abs(popup()!.getBoundingClientRect().left - trigger().getBoundingClientRect().left)).toBeLessThan(1);
-    expect(popup()!.getBoundingClientRect().width).toBeCloseTo(352, 0);
+    expect(getComputedStyle(popup()!).maxWidth).not.toBe("none");
   });
 
   it("chooses a model with a click, calls onValueChange with its value, shows its name and closes", async () => {
@@ -182,9 +182,35 @@ describe("ModelPicker", () => {
     await closed();
   });
 
-  it("chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks", async () => {
+  it("chooses from a short list with the keyboard: arrows, a name's first letter, Enter, and Escape", async () => {
     const onPick = vi.fn();
     const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    trigger().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => popup()).not.toBeNull();
+    // No search: focus is on the list, at the chosen row.
+    expect(search()).toBeNull();
+    await expect.poll(() => option(/^GPT-6 mini/).element().hasAttribute("data-highlighted")).toBe(true);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => option(/^Claude Haiku 5/).element().hasAttribute("data-highlighted")).toBe(true);
+    // A first letter moves to the next model whose name starts with it.
+    await userEvent.keyboard("c");
+    await expect.poll(() => option(/^Claude Sonnet 5/).element().hasAttribute("data-highlighted")).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenLastCalledWith("sonnet-5", "medium");
+    await closed();
+    expect(document.activeElement).toBe(trigger());
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => popup()).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    expect(document.activeElement).toBe(trigger());
+    expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it("chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} searchFrom={0} />);
     trigger().focus();
     await userEvent.keyboard("{ArrowDown}");
     await expect.poll(() => document.activeElement).toBe(search());
@@ -205,7 +231,7 @@ describe("ModelPicker", () => {
     // Opening takes ten seconds here, so the second press lands while the list still opens, however slow the runner.
     document.documentElement.style.setProperty("--ouro-duration-base", "10s");
     try {
-      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" searchFrom={0} />);
       await userEvent.click(trigger());
       await expect.poll(() => popup()).not.toBeNull();
       await userEvent.click(trigger());
@@ -221,16 +247,19 @@ describe("ModelPicker", () => {
   });
 
   it("closes at a press of its button once the list has opened", async () => {
-    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" searchFrom={0} />);
     await open(trigger());
     await userEvent.click(trigger());
     await closed();
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("picks a model by its name's first letter on the closed button, as Select does", async () => {
+  it.each([
+    ["a short list", 8],
+    ["a list with a search", 0],
+  ])("picks a model by its name's first letter on the closed button of %s, as Select does", async (_list, searchFrom) => {
     const onPick = vi.fn();
-    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    const { trigger } = await render(<Kept onPick={onPick} models={models} searchFrom={searchFrom} />);
     trigger().focus();
     await userEvent.keyboard("c");
     await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
@@ -365,8 +394,11 @@ describe("ModelPicker", () => {
     expect(page.getByRole("option").elements().map((row) => row.textContent)).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Minimal"]);
   });
 
-  it("marks its parts by name: the buttons, their chevrons, the chosen row's check and the hidden input", async () => {
-    const { trigger, effort, picker } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" />);
+  it.each([
+    ["a short list", 8],
+    ["a list with a search", 0],
+  ])("marks the parts of %s by name: the buttons, their chevrons, the chosen row's check and the hidden input", async (_list, searchFrom) => {
+    const { trigger, effort, picker } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" searchFrom={searchFrom} />);
     expect(trigger().getAttribute("data-slot")).toBe("model-picker-trigger");
     expect(effort()!.getAttribute("data-slot")).toBe("model-picker-effort");
     expect(trigger().querySelector('svg[data-slot="model-picker-icon"]')).not.toBeNull();
@@ -382,8 +414,10 @@ describe("ModelPicker", () => {
     expect(document.querySelector('[data-slot="model-picker-backdrop"]')).toBeNull();
     expect(popup()!.querySelector('[data-slot="model-picker-title"]')).toBeNull();
     expect(popup()!.closest('[data-ouro="model-picker-portal"]')?.getAttribute("data-slot")).toBe("model-picker-portal");
-    expect([search()!.getAttribute("data-ouro-control"), search()!.getAttribute("data-ouro-part")]).toEqual(["model-picker", "search"]);
-    expect(search()!.closest('[data-slot="model-picker-search"]')!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    // Only a list with a search has one, marked as the search.
+    expect(search() && [search()!.getAttribute("data-ouro-control"), search()!.getAttribute("data-ouro-part"), search()!.closest('[data-slot="model-picker-search"]')!.querySelector("svg")!.getAttribute("aria-hidden")]).toEqual(
+      searchFrom === 0 ? ["model-picker", "search", "true"] : null,
+    );
   });
 
   it("shows the effort the app keeps", async () => {
@@ -415,9 +449,12 @@ describe("ModelPicker", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("chooses nothing when a person types on its button while it says why it is off", async () => {
+  it.each([
+    ["a short list", 8],
+    ["a list with a search", 0],
+  ])("chooses nothing from %s when a person types on its button while it says why it is off", async (_list, searchFrom) => {
     const onValueChange = vi.fn();
-    const { trigger } = await render(<ModelPicker label="Model" models={models} value="gpt-6-mini" onValueChange={onValueChange} disabledReason="Wait for the reply to finish" />);
+    const { trigger } = await render(<ModelPicker label="Model" models={models} value="gpt-6-mini" onValueChange={onValueChange} disabledReason="Wait for the reply to finish" searchFrom={searchFrom} />);
     trigger().focus();
     await userEvent.keyboard("c");
     await act(async () => {});
@@ -561,7 +598,49 @@ describe("ModelPicker", () => {
   });
 });
 
+/** Models to count to the search's threshold: `n` of them, the first plain, the rest under two headings, the last off. */
+const counted = (n: number): ModelPickerModels => {
+  const list = Array.from({ length: n }, (_, index) => ({ value: `m${index}`, name: `Model ${index}`, ...(index === n - 1 ? { disabledReason: "Needs a Pro plan" } : {}) }));
+  const half = Math.ceil((n - 1) / 2);
+  return [list[0]!, { label: "Standard", models: list.slice(1, 1 + half) }, { label: "Premium", models: list.slice(1 + half) }];
+};
+
 describe("ModelPicker search", () => {
+  it("shows the search from eight models, counting every group and the models that can't be chosen", async () => {
+    const { trigger, rerender } = await render(<ModelPicker label="Model" models={counted(7)} defaultValue="m0" />);
+    await open(trigger());
+    expect(search()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    await rerender(<ModelPicker label="Model" models={counted(8)} defaultValue="m0" />);
+    await open(trigger());
+    expect(search()).not.toBeNull();
+    // The list keeps one width as its search filters it: 22rem, or the room there is.
+    expect(popup()!.getBoundingClientRect().width).toBeCloseTo(352, 0);
+  });
+
+  it("shows the search from the searchFrom it is given, and never with Infinity", async () => {
+    const shows = async (models: ModelPickerModels, searchFrom: number) => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="m0" searchFrom={searchFrom} />);
+      await open(trigger());
+      const found = search() !== null;
+      await userEvent.keyboard("{Escape}");
+      await closed();
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      return found;
+    };
+    expect([await shows(counted(3), 3), await shows(counted(2), 3), await shows(counted(1), 0), await shows(providers, Infinity)]).toEqual([true, false, true, false]);
+  });
+
+  it("keeps focus on its button when enough models arrive to bring the search", async () => {
+    const { trigger, rerender } = await render(<ModelPicker label="Model" models={[]} disabledReason="Loading models" />);
+    trigger().focus();
+    await rerender(<ModelPicker label="Model" models={providers} defaultValue="sonnet" disabledReason={undefined} />);
+    expect(document.activeElement).toBe(trigger());
+    await open(trigger());
+    expect(search()).not.toBeNull();
+  });
+
   it("puts focus in the search as the list opens, and starts it empty each time", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" />);
     await open(trigger());
@@ -636,7 +715,7 @@ describe("ModelPicker search", () => {
 
   it("carries the effort over to a model found by a search, as a click does", async () => {
     const onPick = vi.fn();
-    const { trigger } = await render(<Kept start="sonnet-5" startEffort="high" models={models} onPick={onPick} />);
+    const { trigger } = await render(<Kept start="sonnet-5" startEffort="high" models={models} onPick={onPick} searchFrom={0} />);
     await open(trigger());
     await userEvent.fill(search()!, "gpt-6");
     await expect.poll(() => shown()).toEqual(["GPT-6 mini", "GPT-6"]);
@@ -736,6 +815,8 @@ describe("ModelPicker dev messages", () => {
     ["selected", "<ModelPicker value={model} onValueChange={setModel} />"],
     ["onChange", "<ModelPicker onValueChange={(value) => setModel(value)} />"],
     ["reasoningEffort", "<ModelPicker effort={effort} onEffortChange={setEffort} />"],
+    ["searchable", "<ModelPicker searchFrom={0} />"],
+    ["showSearch", "<ModelPicker searchFrom={0} />"],
   ])("names the fix for the guessed prop %s", async (prop, fix) => {
     await render(<ModelPicker label="Model" models={models} {...({ [prop]: "x" } as object)} />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`[ouro-ui] ModelPicker: ${prop} is not a prop`));

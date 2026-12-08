@@ -30,9 +30,12 @@ const models: ModelPickerModels = [
   { value: "sonnet", name: "Claude Sonnet 5", description: "Best for code", badge: "1x" },
 ];
 
-function Kept() {
+/** Eight models: enough for the search. */
+const eight: ModelPickerModels = [...models, ...["Auto", "GPT-6", "Claude Opus 5", "Gemini 4", "Grok 4", "MAI Code 2"].map((name) => ({ value: name.toLowerCase(), name }))];
+
+function Kept({ list = models }: { list?: ModelPickerModels }) {
   const [model, setModel] = useState("mini");
-  return <ModelPicker label="Model" models={models} value={model} onValueChange={setModel} />;
+  return <ModelPicker label="Model" models={list} value={model} onValueChange={setModel} />;
 }
 
 it("gives its button a 44px target to a finger, and is 44px tall in a Composer", async () => {
@@ -69,8 +72,17 @@ it("opens as a bottom sheet headed by its label, with 44px rows, and a tap choos
   await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
 });
 
+it("has no search row in the sheet of a list of seven models", async () => {
+  await render(<Kept list={eight.slice(0, 7)} />);
+  await commands.tap('[data-ouro-part="trigger"]');
+  const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+  await expect.poll(() => sheet()).not.toBeNull();
+  expect(page.getByRole("option").elements()).toHaveLength(7);
+  expect(sheet()!.querySelector('[data-slot="model-picker-search"]')).toBeNull();
+});
+
 it("puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped", async () => {
-  await render(<Kept />);
+  await render(<Kept list={eight} />);
   await commands.tap('[data-ouro-part="trigger"]');
   const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
   const search = () => document.querySelector<HTMLInputElement>('[data-ouro-part="search"]')!;

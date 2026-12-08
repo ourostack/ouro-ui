@@ -99,7 +99,7 @@ type Story = StoryObj<typeof meta>;
 /** Try every prop. */
 export const Playground: Story = {};
 
-/** A Copilot compose box: the model picker in the actions row, before attach and Send. Picking a model puts the caret back in the text. */
+/** A Copilot compose box: the model picker in the actions row, before attach and Send. Its six models are a short list, with no search. Picking a model puts the caret back in the text. */
 export const InComposer: Story = {
   render: function InComposerStory(args) {
     const [model, setModel] = useState("claude-sonnet-5");
@@ -162,7 +162,7 @@ export const InAutopilot: Story = {
   ),
 };
 
-/** A long list from six providers, each with a round mark: type in the search at its top to find a model by its name, provider or line. */
+/** A long list from six providers, each with a round mark: from eight models the list has a search at its top, which finds a model by its name, provider or line. */
 export const ManyModels: Story = {
   args: { label: "Model", models: manyModels, defaultValue: "claude-sonnet-5-5" },
   render: (args) => (
