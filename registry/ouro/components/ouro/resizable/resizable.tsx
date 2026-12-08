@@ -260,7 +260,9 @@ export function ResizableGroupFrame({
   });
   // A panel that gives way below a length has given way in the first frame drawn: the observer's first report comes after
   // that frame is laid out, so the group's content length is read once before it, when a panel yields by length.
+  // The observer's reports stay the only length holdFirst rescales from, so this read is one nothing else follows.
   useLayoutEffect(() => {
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: with no panel that yields, nothing is drawn by the length, so the guard only skips a layout read.
     if (!held.current.panels.some((panel) => panel.yieldBelow !== undefined)) return;
     const element = frame.current!;
     const style = getComputedStyle(element);
@@ -268,7 +270,6 @@ export function ResizableGroupFrame({
     const [first, last] = orientation === "horizontal" ? (["Left", "Right"] as const) : (["Top", "Bottom"] as const);
     const edges = [`padding${first}`, `padding${last}`, `border${first}Width`, `border${last}Width`] as const;
     const content = (orientation === "horizontal" ? box.width : box.height) - edges.reduce((sum, edge) => sum + parseFloat(style[edge]), 0);
-    held.current.length = content;
     setLength(content);
   }, [orientation]);
   useEffect(() => {

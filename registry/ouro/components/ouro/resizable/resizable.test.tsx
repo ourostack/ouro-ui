@@ -153,6 +153,12 @@ describe("Resizable layout", () => {
         const exact = mount(tree(orientation, yieldBelow - 1));
         expect(exact.panels.map((panel) => panel.hasAttribute("data-yielded")), orientation).toEqual([false, false]);
       }
+      // Turned on its side, it reads its new axis in the first frame drawn too.
+      const host = mounted.at(-1)!;
+      flushSync(() => roots.at(-1)!.render(tree("horizontal", 186)));
+      expect(host.querySelector('[data-ouro="resizable-panel"]')!.hasAttribute("data-yielded")).toBe(false);
+      flushSync(() => roots.at(-1)!.render(tree("vertical", 186)));
+      expect(host.querySelector('[data-ouro="resizable-panel"]')!.hasAttribute("data-yielded")).toBe(true);
     } finally {
       edges.remove();
     }
