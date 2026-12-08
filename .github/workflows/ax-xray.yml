@@ -4,24 +4,10 @@ name: AX X-ray
 # projections. Both reports are artifacts (xray, actions-xray); the adoption ledger reads them from the newest run.
 on:
   pull_request:
-    paths:
-      - "actions/**"
-      - "scripts/ouro-actions/**"
-      - "scripts/ouro-actions.test.mjs"
-      - "registry/ouro/ax/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/ax-xray.yml"
+  merge_group:
   push:
     branches: [main]
-    paths:
-      - "actions/**"
-      - "scripts/ouro-actions/**"
-      - "scripts/ouro-actions.test.mjs"
-      - "registry/ouro/ax/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/ax-xray.yml"
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -35,14 +21,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          fetch-depth: 2
+      # Always reports, so it can be a required check; a change outside these paths passes here, before the install.
+      - id: impact
+        name: Does the change reach the X-ray?
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] || git diff --name-only HEAD^1 HEAD | grep -Eq '^(actions/|scripts/ouro-actions/|scripts/ouro-actions\.test\.mjs$|registry/ouro/ax/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ax-xray\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The change does not reach the X-ray."
+          fi
+      - if: steps.impact.outputs.run == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.impact.outputs.run == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
       # The install writes registry.json (pnpm registry), which the registry door answers from.
-      - run: pnpm i --frozen-lockfile
+      - if: steps.impact.outputs.run == 'true'
+        run: pnpm i --frozen-lockfile
       - name: Ouro AX X-ray over the registry door
+        if: steps.impact.outputs.run == 'true'
         run: |
           set -euo pipefail
           printf '{"mcp": %s}\n' "$(node actions/server/registry-mcp.mts --tools)" > "$RUNNER_TEMP/inventory.json"
@@ -52,14 +54,14 @@ jobs:
             --home "$RUNNER_TEMP/xray-home" --commit "$GITHUB_SHA" \
             --json --md xray/xray.md > xray/report.json
       - name: Upload the X-ray
-        if: always()
+        if: always() && steps.impact.outputs.run == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xray
           path: xray/
           if-no-files-found: error
       - name: Action claims
-        if: always()
+        if: always() && steps.impact.outputs.run == 'true'
         run: |
           set -euo pipefail
           mkdir -p xray-actions
@@ -67,7 +69,7 @@ jobs:
             --report xray-actions/report.json --app "Ouro UI" --commit "$GITHUB_SHA"
           node -e "const s = require('./xray-actions/report.json').summary; if (!s) process.exit(1); if (s.mustHolding !== s.must) { console.error('Action claims: ' + s.mustHolding + ' of ' + s.must + ' must claims hold'); process.exit(1); }"
       - name: Upload the action claims
-        if: always()
+        if: always() && steps.impact.outputs.run == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: actions-xray
