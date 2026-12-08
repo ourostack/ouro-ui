@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, type JSX, type Ref } from "reac
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+import { useExitHandoff } from "@/registry/ouro/lib/ouro/exit-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -477,10 +478,12 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  */
 export function SheetPopupUnchecked({ className, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
+  const handoff = useExitHandoff(props.finalFocus);
   return (
     <Drawer.Popup
       data-slot="sheet-content"
       {...props}
+      ref={useMergedRef(props.ref, handoff)}
       className={cn(
         popupBase,
         popupSides[side],
