@@ -132,13 +132,12 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     // clears data-ouro-moving, so the DOM is already static by the read above. Under this story's
     // backdrop-filter, Chromium keeps delivering screencast frames of a page that has stopped
     // changing rather than ever falling idle (a 20s wait for a 300ms-quiet window never once saw
-    // one here), so wait for new captures to arrive instead of for the stream to go quiet: once a
-    // second new frame lands after the DOM is already static, the first of the two can only be the
-    // final paint, not one still in flight when the DOM settled.
-    const start = shots.length;
-    await expect.poll(() => shots.length).toBeGreaterThan(start);
-    const afterFirst = shots.length;
-    await expect.poll(() => shots.length).toBeGreaterThan(afterFirst);
+    // one here), so wait for new captures instead of for the stream to go quiet. Counting frames
+    // delivered is not enough: on a loaded runner CDP can still be delivering frames it captured
+    // during the move, so the batch could end before the final paint. Each frame carries the time
+    // it was captured, so wait for one captured after the DOM was read static: that is the final paint.
+    const settled = await page.evaluate(() => Date.now() / 1000);
+    await expect.poll(() => shots.some((shot) => shot.at > settled)).toBe(true);
   };
   const measure = (
     images: string[],

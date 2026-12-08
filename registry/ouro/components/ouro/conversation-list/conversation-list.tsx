@@ -434,7 +434,7 @@ function place(keys: readonly string[], heights: ReadonlyMap<string, number>, es
   for (const key of keys) {
     offsets.push(total);
     const { sum, count } = known[kindOf(key)];
-    total += heights.get(key) ?? (count ? sum / count : kindOf(key) === "section" ? headerEstimate : estimate);
+    total += heights.get(key) ?? (count ? Math.round(sum / count) : kindOf(key) === "section" ? headerEstimate : estimate);
   }
   return { offsets, total };
 }
