@@ -898,25 +898,31 @@ test("settle jumps: Ouro's spring moves under a fifth of a settle in any one fra
           const item = document.getElementById("item");
           const read = () => item.getBoundingClientRect().left;
           item.style.transform = "";
-          const seen = [read()];
-          let resting = false;
           await new Promise((done) => requestAnimationFrame(done));
-          const sample = () => {
+          const seen = [read()];
+          const times = [performance.now()];
+          let resting = false;
+          spring({ from: 0, to: distance, element: item, onUpdate: (value) => { item.style.transform = `translateX(${value}px)`; }, onRest: () => { resting = true; } });
+          // Read after the spring's own frame callback, so each read pairs the frame's move with the frame's time.
+          const sample = (now) => {
             seen.push(read());
+            times.push(now);
             if (!resting || seen.length < 3) requestAnimationFrame(sample);
           };
           requestAnimationFrame(sample);
-          spring({ from: 0, to: distance, element: item, onUpdate: (value) => { item.style.transform = `translateX(${value}px)`; }, onRest: () => { resting = true; } });
           while (!resting) await new Promise((done) => requestAnimationFrame(done));
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-          return seen.slice(1).map((value, index) => Math.abs(value - seen[index]));
+          return seen.slice(1).map((value, index) => ({ px: Math.abs(value - seen[index]), ms: times[index + 1] - times[index] }));
         }, distance);
-        const path = steps.reduce((sum, step) => sum + step, 0);
-        const moving = steps.filter((step) => step > 0.01);
+        const path = steps.reduce((sum, step) => sum + step.px, 0);
+        // The spring moves by the time a frame took, so a frame a loaded runner delayed holds as much of it as the 60 Hz
+        // frames it stood for: each step is read per 60 Hz frame.
+        const perFrame = steps.map((step) => step.px / Math.max(1, step.ms / (1000 / 60)));
+        const moving = perFrame.filter((_, index) => steps[index].px > 0.01);
         const label = `${engine.name()} ${distance}px`;
         assert.ok(Math.abs(path - distance) < 0.01, label);
-        assert.ok(moving[0] / path < 0.1, `${label}: first frame ${moving[0] / path}`);
-        assert.ok(Math.max(...steps) / path < 0.2, `${label}: largest frame ${Math.max(...steps) / path}`);
+        assert.ok(moving[0] / path < 0.1, `${label}: first frame ${moving[0] / path} ${JSON.stringify(steps.slice(0, 4))}`);
+        assert.ok(Math.max(...perFrame) / path < 0.2, `${label}: largest frame ${Math.max(...perFrame) / path} ${JSON.stringify(steps)}`);
         assert.ok(moving.length >= 10, `${label}: ${moving.length} moving frames`);
       }
       await page.close();
@@ -1054,6 +1060,53 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
       const long = await run("long");
       assert.equal(long.measures.motionSettleJumps, undefined, engine.name());
       assert.match(long.unmeasured.motionSettleJumps, /in a \d+ms frame, which could hold most of a real spring/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: a frame a loaded machine delays is judged by the time it could have taken, so a spring through it is clean and a jump in it is a finding, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const run = (mode) => page.evaluate(async (mode) => {
+        const item = document.getElementById("item");
+        const busy = (ms) => {
+          for (const end = performance.now() + ms; performance.now() < end;);
+        };
+        item.style.transform = "";
+        await new Promise((done) => requestAnimationFrame(done));
+        ouroFeel.watchMotion({ case: mode });
+        await new Promise((done) => requestAnimationFrame(done));
+        let resting = false;
+        if (mode === "spring") {
+          // A spring a little stiffer than Ouro's stiffest, under a fifth of the way in any 60 Hz frame, so a frame held for
+          // about two covers more than a quarter of it.
+          spring({ from: 0, to: 200, response: 0.2, element: item, onUpdate: (value) => { item.style.transform = `translateX(${value}px)`; }, onRest: () => { resting = true; } });
+        } else item.setAttribute("data-ouro-settling", "");
+        // Its second frame runs 25 ms of other work, so the frame after it comes late: the spring's fastest two in one.
+        await new Promise((done) => requestAnimationFrame(done));
+        await new Promise((done) => requestAnimationFrame(() => {
+          busy(25);
+          if (mode === "jump") {
+            item.style.transform = "translateX(200px)";
+            item.removeAttribute("data-ouro-settling");
+            resting = true;
+          }
+          done();
+        }));
+        while (!resting) await new Promise((done) => requestAnimationFrame(done));
+        for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+        return ouroFeel.stopMotion(true);
+      }, mode);
+      const sprung = await run("spring");
+      assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()}: ${JSON.stringify(sprung.motionDetails)}`);
+      assert.equal(sprung.unmeasured.motionSettleJumps, undefined, engine.name());
+      const jumped = await run("jump");
+      assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()}: ${JSON.stringify(jumped.unmeasured)}`);
       await page.close();
     } finally {
       await browser.close();
