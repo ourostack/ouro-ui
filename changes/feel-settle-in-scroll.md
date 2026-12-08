@@ -1,0 +1,1 @@
+- Ouro Feel: `motionSettleJumps` reads a settling element where it sits in what scrolls, so a scroll that carries it, such as MessageList's rows, is no longer counted as a settle that jumped.

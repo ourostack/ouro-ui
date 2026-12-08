@@ -998,3 +998,56 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
     }
   }
 });
+
+test("settle jumps: a scroll that carries a settling element is no finding, and its own jump inside a scrolled box is, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const run = (mode) => page.evaluate(async (mode) => {
+        document.getElementById("scroller")?.remove();
+        document.getElementById("spacer")?.remove();
+        window.scrollTo(0, 0);
+        // A box that scrolls, with a row inside it, and a page taller than the window.
+        const scroller = document.body.appendChild(document.createElement("div"));
+        scroller.id = "scroller";
+        scroller.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px; height: 200px; overflow: auto;";
+        const row = scroller.appendChild(document.createElement("div"));
+        row.id = "row";
+        row.style.cssText = "height: 40px; margin-top: 400px; margin-bottom: 1600px;";
+        const spacer = document.body.appendChild(document.createElement("div"));
+        spacer.id = "spacer";
+        spacer.style.cssText = "position: absolute; top: 0; width: 1px; height: 3000px;";
+        await new Promise((done) => requestAnimationFrame(done));
+        ouroFeel.watchMotion({ case: mode });
+        await new Promise((done) => requestAnimationFrame(done));
+        row.setAttribute("data-ouro-settling", "");
+        await new Promise((done) => requestAnimationFrame(done));
+        await new Promise((done) => requestAnimationFrame(() => {
+          if (mode === "box") scroller.scrollTop = 300;
+          else if (mode === "page") window.scrollTo(0, 300);
+          else {
+            scroller.scrollTop = 300;
+            row.style.transform = "translateY(40px)";
+          }
+          done();
+        }));
+        await new Promise((done) => requestAnimationFrame(done));
+        row.removeAttribute("data-ouro-settling");
+        for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+        return ouroFeel.stopMotion(true);
+      }, mode);
+      for (const mode of ["box", "page"]) {
+        const scrolled = await run(mode);
+        assert.equal(scrolled.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(scrolled.motionDetails)}`);
+        assert.equal(scrolled.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);
+      }
+      const jumped = await run("jump");
+      assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()}: ${JSON.stringify(jumped.motionDetails)}`);
+      assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});

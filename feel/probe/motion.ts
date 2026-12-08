@@ -108,9 +108,18 @@ export function createMotionProbe(options: MotionOptions) {
     return options.axis === "y" ? box.y : box.x;
   };
   const target = () => options.gesture ? document.querySelector(options.gesture) : null;
+  // A scroll carries an element across the screen without moving it where it sits, so a settle is read in what scrolls:
+  // its box plus the scroll offset of every box around it, up to a fixed box, which no scroll outside it carries.
   const box = (element: Element): Box => {
     const { left, top, right, bottom } = element.getBoundingClientRect();
-    return { left, top, right, bottom };
+    let x = 0;
+    let y = 0;
+    for (let node = element; getComputedStyle(node).position !== "fixed" && node.parentElement;) {
+      node = node.parentElement;
+      x += node.scrollLeft;
+      y += node.scrollTop;
+    }
+    return { left: left + x, top: top + y, right: right + x, bottom: bottom + y };
   };
   const moved = (a: Box, b: Box) => Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom));
   const watchSettle = (element: Element, released: boolean) => {
