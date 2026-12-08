@@ -1,2 +1,2 @@
 - Ouro Feel: `motionSettleJumps` leaves out a move of the element a key moved focus to, or of the settling element around it, so a list row that lands at once on keyboard focus reads clean; another element's jump in that frame still counts.
-- Ouro Feel: `motionSettleJumps` judges a step that spans two frames, one paired with a scroll, by its share per frame.
+- Ouro Feel: `motionSettleJumps` judges a step paired with a scroll by its share per frame it spans.
