@@ -3,8 +3,8 @@ import { TimeGrid, type TimeGridEvent } from "@/registry/ouro/components/ouro/ti
 
 // The live demo at the top of docs/time-grid/: the component as an app would use it, with its props, nothing else.
 
-/** A made-up team's week, in the week the reader opens the page, so the now line shows. */
-function week(): { date: string; events: TimeGridEvent[] } {
+/** A made-up team's week, in the week the reader opens the page, so the now line shows, held at 10:20 so the page reads the same on every visit. */
+function week(): { date: string; now: Date; events: TimeGridEvent[] } {
   const today = new Date();
   const monday = new Date(today);
   // The grid's en-US week starts on Sunday.
@@ -15,6 +15,7 @@ function week(): { date: string; events: TimeGridEvent[] } {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   };
   return {
+    now: new Date(today.getFullYear(), today.getMonth(), today.getDate(), 10, 20),
     date: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`,
     events: [
       { id: "offsite", title: "Team offsite", start: iso(1), end: iso(2), tone: "success", description: "Harbour Hall" },
@@ -46,11 +47,11 @@ export default function TimeGridDemo(): JSX.Element {
 }
 
 function Week(): JSX.Element {
-  const [{ date, events }] = useState(week);
+  const [{ date, now, events }] = useState(week);
   const [selected, setSelected] = useState<string | null>(null);
   return (
     <div className="w-full">
-      <TimeGrid label="Team calendar" date={date} view="work-week" locale="en-US" events={events} selectedId={selected} onEventSelect={(event) => setSelected(event.id)} className="h-[32rem]" />
+      <TimeGrid label="Team calendar" date={date} now={now} view="work-week" locale="en-US" events={events} selectedId={selected} onEventSelect={(event) => setSelected(event.id)} className="h-[32rem]" />
     </div>
   );
 }
