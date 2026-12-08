@@ -15,6 +15,8 @@ function Boot({ shifts }: { shifts: boolean }) {
   return <div><div style={{ height: moved ? 80 : 20 }} /><p data-testid="boot-target">Boot target</p></div>;
 }
 
+const words = ["Soften the peppers", ", add the tomatoes", ", then crack in the eggs", " and cover the pan", " until they set."];
+
 /**
  * Words arriving a few frames after boot, as a streamed answer or a live caption does. `end`: at the end of the last
  * paragraph, so the page only grows downward. `push`: in a paragraph above a line already drawn, which they push down.
@@ -22,7 +24,6 @@ function Boot({ shifts }: { shifts: boolean }) {
  * lines already drawn.
  */
 function Stream({ arrives }: { arrives: "end" | "push" | "rewrap" | "rise" }) {
-  const words = ["Soften the peppers", ", add the tomatoes", ", then crack in the eggs", " and cover the pan", " until they set."];
   const [shown, setShown] = useState(1);
   useEffect(() => {
     let active = true;
