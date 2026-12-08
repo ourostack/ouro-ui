@@ -73,22 +73,6 @@
   },
   {
     "project": "ouro-chromium",
-    "file": "registry/ouro/components/ouro/composer/composer.resize.test.tsx",
-    "title": "Composer resizable edge spring > lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5646",
-    "owner": "lane-composer-81dbb553",
-    "expiry": "2026-12-09T09:30:00Z"
-  },
-  {
-    "project": "ouro-webkit",
-    "file": "registry/ouro/components/ouro/composer/composer.resize.test.tsx",
-    "title": "Composer resizable edge spring > lands at once with reduced motion and from the keys, and a new drag takes the box from where a spring left it",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5646",
-    "owner": "lane-composer-81dbb553",
-    "expiry": "2026-12-09T09:30:00Z"
-  },
-  {
-    "project": "ouro-chromium",
     "file": "test/feel-gesture.test.tsx",
     "title": "*",
     "issue": "https://github.com/ourostack/ouro-ui/issues/5618",
