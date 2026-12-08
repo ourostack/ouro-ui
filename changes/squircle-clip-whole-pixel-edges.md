@@ -1,0 +1,1 @@
+- Fixed: squircle-cornered boxes clip their far edges where the engine draws the box edge, on a device pixel, so a fractional width no longer opens a gap at the corner in WebKit.

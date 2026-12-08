@@ -33,6 +33,10 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), 50%\)\)\), curve to/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
+  // The clip's far edges are the box edge rounded to a device pixel, as the engine puts the host's own edge, not the fractional 100%.
+  const clip = out.match(/--sq-clip:shape\([^;]*;/)[0];
+  assert.match(clip, /calc\(var\(--sf, 100%\) - /);
+  assert.doesNotMatch(clip, /calc\(100% - /);
   // A solid border's inner corners and the focus ring are each a layer of their own, clipped to its squircle, while the host
   // draws them and its own classes leave that pseudo-element free; the host's own outline then goes transparent.
   const free = (p) => `:where\\(\\.card\\):not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\], \\[class\\*="overflow-auto"\\][^)]*\\)`;

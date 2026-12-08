@@ -499,7 +499,7 @@ type Sides = [string, string, string, string];
  * edges sit `shift` outside the host's. A corner keeps its curve's centre: its box runs from `out` outside the edge to the
  * radius inside it, as an engine grows a squircle for an outline and shrinks it for a border's inner edge.
  */
-function squircle(out: Sides, shift = "0px", start = "move to", reverse = false, radiusOf?: (corner: string) => string, snap = false): string {
+function squircle(out: Sides, shift = "0px", start = "move to", reverse = false, radiusOf?: (corner: string) => string): string {
   const [top, right, bottom, left] = out;
   // Each corner as [key, its vertical side's growth, its horizontal side's growth, right?, bottom?, the order of its own axes].
   const corners = [["tl", left, top, false, false], ["tr", right, top, true, false], ["br", right, bottom, true, true], ["bl", left, bottom, false, true]] as const;
@@ -507,8 +507,8 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   const zero = (v: string) => v === "0px";
   const at = (offset: string, far: boolean) => {
     const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [offset] : [])];
-    // The stroke's far edges land on whole device pixels (--sf is the box edge rounded to one device pixel), where the engine puts the host's own border, so a fractional box has no seam.
-    if (far) return `calc(${snap ? "var(--sf, 100%)" : "100%"} - ${terms.join(" - ") || "0px"})`;
+    // The far edges land on whole device pixels (--sf is the box edge rounded to one device pixel), where the engine puts the host's own border and clip, so a fractional box has no seam or gap there.
+    if (far) return `calc(var(--sf, 100%) - ${terms.join(" - ") || "0px"})`;
     return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
@@ -562,7 +562,7 @@ function strokeVars(): [string, string][] {
 function strokePath(): string {
   const radius = (k: string) => `var(--sq-r-${k})`;
   const widths = STROKE_SIDES.map((side) => `var(--sq-s-${side})`) as Sides;
-  return `shape(evenodd ${squircle(uniform("0px"), "0px", "from", false, radius, true)}, ${squircle(widths, "0px", "move to", false, radius, true)})`;
+  return `shape(evenodd ${squircle(uniform("0px"), "0px", "from", false, radius)}, ${squircle(widths, "0px", "move to", false, radius)})`;
 }
 
 // The host's clip, nonzero: everything outside its box (a shadow, an outline, overflow), the squircle inside it, and the focus
@@ -629,8 +629,8 @@ function ringHost(): object[] {
 function paddingBox(): string {
   const [t, r, b, l] = DRAWN;
   const inner = (k: string, side: string) => `max(0px, ${held(`var(--sq-${k})`)} - ${side} - ${SEAM})`;
-  const x = (offset: string, far: boolean) => (far ? `calc(100% - ${r} - ${offset})` : `calc(${l} + ${offset})`);
-  const y = (offset: string, far: boolean) => (far ? `calc(100% - ${b} - ${offset})` : `calc(${t} + ${offset})`);
+  const x = (offset: string, far: boolean) => (far ? `calc(var(--sf, 100%) - ${r} - ${offset})` : `calc(${l} + ${offset})`);
+  const y = (offset: string, far: boolean) => (far ? `calc(var(--sf, 100%) - ${b} - ${offset})` : `calc(${t} + ${offset})`);
   const arc = (k: string, w: string, h: string) => `of ${inner(k, w)} ${inner(k, h)} cw`;
   return [
     `from ${x(inner("tl", l), false)} ${y("0px", false)}`,
