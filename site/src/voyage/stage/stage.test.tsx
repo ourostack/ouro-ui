@@ -380,10 +380,16 @@ describe("the stage's controls", () => {
     for (const name of TANK_NAMES) await userEvent.click(page.getByRole("switch", { name }));
     expect(stage.hasAttribute("data-paced")).toBe(true);
     await expect.element(page.getByRole("button", { name: STAGE_COPY.dive, exact: true })).toBeEnabled();
+    // The crew's lines and the picture are transitions that render the stage a frame after the press that changed them, each
+    // from its own task: wait for both, or the later lands inside the window below and reads as a render the press caused.
+    await expect.poll(lastLog).toContain(LOG.allFull.text);
+    await expect.poll(() => scene().dataset.tanks).toBe("3");
     vi.mocked(bandAt).mockClear();
     await act(() => stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
     expect(bandAt).not.toHaveBeenCalled();
     await userEvent.click(page.getByRole("switch", { name: STAGE_COPY.lights }));
+    await expect.poll(lastLog).toContain(LOG.lightsOn.text);
+    await expect.poll(() => scene().hasAttribute("data-lights")).toBe(true);
     vi.mocked(bandAt).mockClear();
     await act(() => stage.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })));
     expect(bandAt).not.toHaveBeenCalled();

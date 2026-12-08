@@ -38,6 +38,29 @@ function Split() {
   );
 }
 
+/**
+ * A splitter whose focused ring an `overflow: hidden` box around it cuts (`cut`: a 1px line with its outline 3px outside it,
+ * past the box's top and bottom edges), or keeps whole (an 11px handle whose outline is drawn inside it).
+ */
+function RingClip({ cut }: { cut: boolean }) {
+  const [width, setWidth] = useState(80);
+  return (
+    <div data-ouro="resizable" style={{ display: "flex", width: 200, height: 40, overflow: "hidden" }}>
+      <div data-ouro="resizable-panel" style={{ width }} />
+      <div
+        role="separator"
+        tabIndex={0}
+        aria-orientation="vertical"
+        aria-valuenow={width}
+        data-ouro-control="fixture"
+        data-ouro-part="split"
+        style={{ width: cut ? 1 : 11, flexShrink: 0, background: "currentColor", outline: "2px solid", outlineOffset: cut ? 3 : -2 }}
+        onKeyDown={(event) => event.key === "ArrowRight" && setWidth(100)}
+      />
+    </div>
+  );
+}
+
 const PanelShift = Object.assign(() => <Panel shifts requiresPlay />, {
   async play({ canvasElement }: { canvasElement: HTMLElement }) {
     canvasElement.querySelector<HTMLElement>("[data-fixture-setup]")!.click();
@@ -72,4 +95,6 @@ export const stabilityFixtures: Record<string, ComponentType> = {
   "feel-fixture/Split": Split,
   "feel-fixture/DelayedFinite": () => <AnimatedPanel />,
   "feel-fixture/LongFinite": () => <AnimatedPanel duration={6000} animateBoot={false} />,
+  "feel-fixture/RingCut": () => <RingClip cut />,
+  "feel-fixture/RingWhole": () => <RingClip cut={false} />,
 };
