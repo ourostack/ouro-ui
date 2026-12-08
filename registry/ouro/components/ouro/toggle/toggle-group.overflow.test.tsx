@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Activity, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page } from "vitest/browser";
@@ -142,6 +142,28 @@ describe("ToggleGroup overflow scroll", () => {
         <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value="drafts" onValueChange={() => {}} />,
       );
       expect(spy).toHaveBeenCalledWith({ inline: "nearest", block: "nearest" });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("does not scroll again when Activity shows the row with the value it already scrolled to", async () => {
+    const spy = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = spy;
+    try {
+      await page.viewport(320, 400);
+      const row = (mode: "visible" | "hidden") => (
+        <Activity mode={mode}>
+          <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value="drafts" onValueChange={() => {}} />
+        </Activity>
+      );
+      const { rerender } = await render(row("visible"));
+      expect(spy).toHaveBeenCalledTimes(1);
+      await rerender(row("hidden"));
+      await rerender(row("visible"));
+      expect(spy).toHaveBeenCalledTimes(1);
     } finally {
       HTMLElement.prototype.scrollIntoView = original;
     }
