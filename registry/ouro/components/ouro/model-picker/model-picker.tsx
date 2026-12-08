@@ -173,6 +173,9 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
  * (mui/base-ui#6479): a Tab and a letter queued behind a busy page can. Held letters are typed again two turns after the
  * focus, after Base UI's own whichever ran first; a blur drops them. Keys that aren't a character, such as the arrows,
  * and keys with a modifier pass at once.
+ *
+ * @claim "Held letters are typed again two turns after the focus" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > picks from a first letter typed as the closed button of %s takes focus, which Base UI alone would drop)
+ * @claim "Held letters are typed again two turns after the focus" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > drops a letter held for the closed button when focus leaves it first)
  */
 function useEarlyLetters() {
   const held = useRef<string[] | null>(null);
