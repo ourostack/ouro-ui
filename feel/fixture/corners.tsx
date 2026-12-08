@@ -36,7 +36,7 @@ if (location.search.includes("fixtures")) {
       style={{ width: 96, height: 72, borderColor: "#0a64c8", background: "#e8f1fb", ...(wrong ? ({ "--sq-tl": "2px", "--sq-tr": "2px", "--sq-br": "2px", "--sq-bl": "2px" } as object) : {}) }}
     />
   );
-  stories.set("fixture/DashedRight", box(false));
+  stories.set("fixture/DashedRight", box(true));
   stories.set("fixture/DashedWrongRadius", box(true));
 }
 
