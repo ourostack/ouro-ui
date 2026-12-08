@@ -499,11 +499,24 @@ function textMetrics(frame: HTMLElement | null): { line: number; offset: number;
 
 function ComposerEdge({ label, read, onResize }: { label: string; read: () => ResizeRange; onResize: (px: number, settled: boolean) => void }): JSX.Element {
   const { props } = useResize({ label, read, onResize });
+  // A drag that ends with the pointer off the edge drops the highlight at once, not in a fade that a
+  // look right after the drag finds half-lit; the next pointer entry brings the fade back.
+  const [released, setReleased] = useState(false);
   return (
-    <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
+    <div
+      {...props}
+      data-released={released ? "" : undefined}
+      onPointerEnter={() => setReleased(false)}
+      onPointerUp={(event) => {
+        // Stryker disable next-line OptionalChaining: useResize always returns this handler, so the call reads the same without the guard.
+        props.onPointerUp?.(event);
+        const rect = event.currentTarget.getBoundingClientRect();
+        setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
+      }}
+      data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
       <TouchTarget />
       <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
-      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
+      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
     </div>
   );
 }
