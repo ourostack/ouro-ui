@@ -1224,7 +1224,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
       };
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
-        const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]?.detail ?? 0);
+        const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
         if (parts === 1) shown.push(...(await scanPaint(page)));
         else {
@@ -1237,7 +1237,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const found = await scanPaint(tab, { slice: [part, parts] });
               const refs = [...new Set(found.map((issue) => issue.ref))];
               const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
-              for (const issue of found) if (!hidden.has(issue.ref)) {
+              for (const issue of found.filter((one) => !hidden.has(one.ref))) {
                 await record(tab, target, issue, width, height, theme);
                 paintFound++;
               }
