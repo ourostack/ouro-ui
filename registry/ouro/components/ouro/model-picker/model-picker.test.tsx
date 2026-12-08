@@ -388,6 +388,17 @@ describe("ModelPicker", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("chooses nothing when a person types on its button while it says why it is off", async () => {
+    const onValueChange = vi.fn();
+    const { trigger } = await render(<ModelPicker label="Model" models={models} value="gpt-6-mini" onValueChange={onValueChange} disabledReason="Wait for the reply to finish" />);
+    trigger().focus();
+    await userEvent.keyboard("c");
+    await act(async () => {});
+    expect(onValueChange).not.toHaveBeenCalled();
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("GPT-6 mini");
+    expect(popup()).toBeNull();
+  });
+
   it("keeps a reasoned picker in the Tab order", async () => {
     const { trigger } = await render(
       <>

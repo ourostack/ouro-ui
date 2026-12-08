@@ -327,11 +327,8 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
       }}
       // Typing highlights the first match, so Enter picks it.
       autoHighlight
-      disabled={reason.off ? false : disabled}
-      // A reasoned picker stays focusable, so it opens nothing.
-      onOpenChange={(_open, details) => {
-        if (reason.off) details.cancel();
-      }}
+      // Off with a reason, it takes no press or key, so it opens nothing and typing on it chooses nothing; it still takes focus.
+      disabled={disabled || reason.off}
       inputRef={markInput}
     >
       {reason.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
