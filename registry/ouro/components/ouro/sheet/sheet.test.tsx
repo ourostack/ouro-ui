@@ -873,7 +873,16 @@ describe("dragging (Chromium)", () => {
       const letGo = sheet.getBoundingClientRect().top;
       second.up();
       await nextFrame();
+      // Read on the settle's own clock, not the runner's: a frame of the runner's is as long as its load makes it, and at the
+      // finger's speed the sheet goes further in a long one (#5323). It starts where the finger let go, not where the caught
+      // settle was headed, and a frame in it has gone only a few pixels on.
+      const settle = sheet.getAnimations().at(-1)!;
+      settle.pause();
+      settle.currentTime = 0;
+      expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(1);
+      settle.currentTime = 1000 / 60;
       expect(Math.abs(sheet.getBoundingClientRect().top - letGo)).toBeLessThan(8);
+      settle.play();
     } finally {
       document.documentElement.style.removeProperty("--ouro-duration-sheet");
     }
