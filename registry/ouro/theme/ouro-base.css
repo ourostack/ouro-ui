@@ -257,7 +257,7 @@
   --ouro-row-selected-hover: color-mix(in oklab, var(--accent) 86%, var(--foreground));
   --ouro-row-selected-pressed: color-mix(in oklab, var(--accent) 75%, var(--foreground));
   --ouro-row-hover-shadow: 0 0 0 1px var(--border);
-  --ouro-ring-hover: color-mix(in srgb, var(--ring) 60%, var(--background));
+  --ouro-rh: color-mix(in srgb, var(--ring) 60%, var(--background));
   --ouro-state-hover: 5%;
   --ouro-state-pressed: 12%;
   /* How far Avatar's tint leans to its hue from the background, and its letters from the foreground (see below). */
@@ -274,7 +274,7 @@
    */
   --ouro-row-hover: color-mix(in oklab, var(--foreground) 6%, var(--background));
   /* Select's trigger fills with the input color at 30% in dark, and its border draws over that fill. */
-  --ouro-ring-hover: color-mix(in srgb, var(--ring) 60%, color-mix(in srgb, var(--input) 30%, var(--background)));
+  --ouro-rh: color-mix(in srgb, var(--ring) 60%, color-mix(in srgb, var(--input) 30%, var(--background)));
   --ouro-row-pressed: color-mix(in oklab, var(--foreground) 12%, var(--background));
   --ouro-floating-tint: 8%;
   --ouro-state-hover: 8%;
