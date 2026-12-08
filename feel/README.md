@@ -174,7 +174,7 @@ The probe API is opt-in: start `const layout = window.ouroFeel.layoutStability()
 
 | Measure | What it counts |
 | --- | --- |
-| `bootGeometryJumps` | Distinct visible elements whose box changes by at least 0.5 CSS px in one sampled frame after first paint, once the document has loaded and its fonts are ready; first paint's own layout is excluded.[^stability-api] |
+| `bootGeometryJumps` | Distinct visible elements whose box changes by at least 0.5 CSS px in one sampled frame after first paint, once the document has loaded and its fonts are ready; first paint's own layout is excluded.[^stability-api] [An element whose text only gained words at its end, and whose box kept its start edges and grew, is words arriving, not a jump; what they move that is already drawn still counts](scripts/feel-stability.test.mjs "verify:testExists(scripts/feel-stability.test.mjs::layout stability sweeps the first painted boot and panel inputs in both browser engines)"). |
 | `panelToggleGeometryJumps` | The same count during the `panel-toggle` phase, leaving out the panel's own transition: its subtree, the elements that wrap it, when they only grow with it, and the ones after it that only move by the panel's height change (the toggle's `aria-controls` target, or the scope passed to `layout.phase`).[^stability-api] |
 | `splitContainerMotion` | Split containers (`[data-ouro="resizable"]` and resizable Composer roots) whose box moves by at least 0.5 CSS px in a sampled `split` frame.[^stability-api] |
 | `splitContentMotion` | Split panels (`[data-ouro="resizable-panel"]` and resizable Composer editors) whose box moves by at least 0.5 CSS px in a sampled `split` frame.[^stability-api] |
