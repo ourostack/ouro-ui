@@ -510,11 +510,14 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   return popup;
 }
 
-/** Closes the open overlay with Escape and waits for it to unmount. */
+/** Closes the open overlay with Escape and waits for it to unmount: while it exits, its portal still takes the next press (#5607). */
 export async function closeOverlay(): Promise<void> {
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => {
     if (openPopup()) throw new Error("Escape did not close the overlay");
+    if (document.querySelector('[data-ouro$="-portal"] [data-ending-style], [data-ouro$="-portal"] [role="dialog"], [data-ouro$="-portal"] [role="alertdialog"]')) {
+      throw new Error("the overlay is still leaving the page");
+    }
   }, waitOptions);
   await settle();
 }
