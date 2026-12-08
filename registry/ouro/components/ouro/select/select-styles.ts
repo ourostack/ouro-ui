@@ -110,14 +110,14 @@ const sheetQuery = "(max-width: 639.98px) and (pointer: coarse)";
  * @claim "The trigger: Field's control look (44px" registry/ouro/components/ouro/select/select.test.tsx verify:testExists(registry/ouro/components/ouro/select/select.test.tsx::Select > is 36px tall with a fine pointer from sm up, with 32px options)
  */
 const triggerClass =
-  "relative m-0 box-border flex w-full min-w-0 items-center justify-between gap-2 h-(--ouro-control-h) px-3 py-0 " +
+  "relative m-0 box-border flex w-full min-w-0 items-center justify-between gap-2 h-(--ouro-control-h) px-3 " +
   "[--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-5 " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-start text-base text-foreground sm:pointer-fine:text-sm " +
   "font-[inherit] cursor-pointer select-none [-webkit-tap-highlight-color:transparent] " +
-  "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
+  "outline-ring outline-offset-2 focus-visible:outline-2 " +
   "transition-[border-color,background-color] duration-(--ouro-duration-fast) ease-[ease] " +
-  "pointer-fine:hover:not-data-disabled:border-(--ouro-rh) not-data-disabled:active:bg-accent/60 aria-invalid:border-destructive " +
+  "pointer-fine:hover:not-data-disabled:border-(--rh) not-data-disabled:active:bg-accent/60 aria-invalid:border-destructive " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50 dark:bg-input/30 " +
   "[&_[data-placeholder]]:text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
 
