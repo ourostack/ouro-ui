@@ -371,7 +371,9 @@ describe("Composer resizable edge spring", () => {
     return { heights, stop: () => void (on = false) };
   }
   /** Holds the page's frames and clock, so the spring the next release starts moves only when `landHeld` runs it. */
-  const holdFrames = () => vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const holdFrames = () => {
+    if (!vi.isFakeTimers()) vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  };
   /**
    * Proves the held release's settle is running, runs the page's frames one at a time until it lands (each frame's own
    * tasks with it), then gives the page its clock back. However loaded the runner, the spring cannot end before it is looked for.
@@ -425,6 +427,8 @@ describe("Composer resizable edge spring", () => {
       expect(Math.abs(pulled - rubberband(120, ceiling - chrome))).toBeLessThan(2);
       expect(pulled).toBeLessThan(120 * 0.6);
       showsItsFoot(frame);
+      // The watch reads on the held frames from its first, so it sees every frame of the settle.
+      holdFrames();
       watch = watchHeights(frame);
     } finally {
       holdFrames();
