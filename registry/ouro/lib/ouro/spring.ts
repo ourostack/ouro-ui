@@ -156,8 +156,7 @@ function springEasing(speed: number, distance: number, { response = STIFFEST_RES
   while (Math.abs(at(duration) - 1) > Math.min(0.001, tolerance / 2 / size)) duration *= 1.1;
   // The furthest a straight piece from `from` to `to` (fractions of the duration) strays from the curve, in px.
   const strays = (from: number, to: number) => {
-    // The last stop is rest itself.
-    const [a, b] = [at(from * duration), to < 1 ? at(to * duration) : 1];
+    const [a, b] = [at(from * duration), at(to * duration)];
     let worst = 0;
     for (let step = 1; step < 32; step++) {
       const x = from + ((to - from) * step) / 32;
@@ -165,6 +164,8 @@ function springEasing(speed: number, distance: number, { response = STIFFEST_RES
     }
     return worst * size;
   };
+  // The search never reaches the end, so the last piece, at most a thousandth of the duration, runs to rest itself, which is
+  // within half the tolerance of the curve by the duration above.
   const stops = ["0 0%"];
   for (let from = 0; from < 1; ) {
     // The longest piece that stays within the tolerance, to a thousandth of the duration.
