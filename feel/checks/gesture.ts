@@ -175,10 +175,11 @@ function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; 
  * frames neither speed nor slow a stroke (#5664). An animation the page pauses (a settle caught under the finger) stays where it
  * is; one it starts joins at its next step. `release` puts back each rate and hands the frames left to the browser.
  */
-function driveClock(): { step(): Promise<void>; release(): void } {
+function driveClock(): { clock: ReturnType<typeof holdClock>; step(): Promise<void>; release(): void } {
   const clock = holdClock();
   const rates = new Map<Animation, number>();
   return {
+    clock,
     async step() {
       for (const animation of document.getAnimations()) {
         if (animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity) continue;
@@ -506,16 +507,18 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input, atRest: { carrier: Element; home: number }): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
+  // The flick on the page's own clock, as the stroke: its speed is its moves a 60 Hz frame apart, however slow the runner (#5618).
+  const drive = driveClock();
   const press = finger(start.x, start.y, input);
   // When the finger was where, as a component samples it, by each event's own time: the press, then each move.
   const path = [{ t: press.pressedAt, at: 0 }];
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
-  await frame();
+  await drive.step();
   const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
   // A finger lifts as it moves, not a frame after its last move: one that stood still first would slow the release itself.
   for (let step = 1; step <= FLICK.frames; step++) {
-    if (step > 1) await frame();
+    if (step > 1) await drive.step();
     const t = press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
     path.push({ t, at: step * FLICK.step });
   }
@@ -529,11 +532,12 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const distance = fromRest > 0 ? fromRest : TRAVEL;
   if (carrier === null) {
     press.up();
+    drive.release();
     await rest(surface);
     return null;
   }
   const earlier = new Set(document.getAnimations());
-  const clock = holdClock();
+  const clock = drive.clock;
   let back: number;
   let liftAt: number;
   try {
@@ -553,7 +557,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
     for (const animation of fresh) animation.finish();
     for (let step = 0; step < 600 && clock.waiting(); step++) await clock.advance(FRAME_MS);
   } finally {
-    clock.release();
+    drive.release();
   }
   await rest(carrier);
   // Half as far on as the stiffest settle Ouro ships, had it kept the speed, so a softer spring or a stepwise one passes and a settle that
