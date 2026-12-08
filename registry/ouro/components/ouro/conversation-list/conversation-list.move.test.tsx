@@ -311,7 +311,7 @@ describe("ConversationList row move", () => {
 
   it("with outsideDrops, takes no element inside the list, and none with no width or no height, so with only those a row does not lift", async () => {
     const onItemMove = vi.fn();
-    const inside = items.map((item) => (item.id === "notes" ? { ...item, icon: <span data-drop-id="inside" style={{ display: "inline-block", width: 16, height: 16 }} /> } : item));
+    const inside = items.map((item) => (item.id === "notes" ? { ...item, status: <span data-drop-id="inside" style={{ display: "inline-block", width: 16, height: 16 }} /> } : item));
     const { host } = await render(
       <div style={{ display: "flex" }}>
         <nav style={{ width: 120 }}>
