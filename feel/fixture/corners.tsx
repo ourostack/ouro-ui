@@ -60,6 +60,22 @@ function mark(state: CornerState): void {
   }
 }
 
+const sides = ["top", "right", "bottom", "left"] as const;
+
+/**
+ * Draws dashed and dotted borders solid, in the same width and colour, so both corner pictures compare one stroke path: where a
+ * dash starts along a rounded corner is the engine's to choose, and a dash offset is no gap in the shape.
+ */
+export function solidBorders(root: ParentNode = document.body): void {
+  for (const element of root.querySelectorAll<HTMLElement>("*")) {
+    const style = getComputedStyle(element);
+    for (const side of sides) {
+      const kind = style.getPropertyValue(`border-${side}-style`);
+      if (kind === "dashed" || kind === "dotted") element.style.setProperty(`border-${side}-style`, "solid");
+    }
+  }
+}
+
 /** Waits for two frames, so what was set is painted. */
 const painted = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
@@ -135,6 +151,7 @@ function corners(): Corner[] {
 
 const calls = {
   /** The stories the page can render, and whether this engine draws corner-shape itself. */
+  solidBorders,
   info: () => ({ stories: [...stories.keys()], native: CSS.supports("corner-shape", "squircle"), dpr: devicePixelRatio }),
   /** Renders one story alone in the page, at rest, light, native. */
   async mount(name: string) {
@@ -166,6 +183,8 @@ const calls = {
     forced = mode === "fallback";
     if (forced) sheet.textContent = fallbackCss(styled);
     await settled(state);
+    solidBorders();
+    await painted();
     return { corners: corners(), controls: document.querySelectorAll("[data-ouro-control]").length };
   },
 };
