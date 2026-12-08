@@ -59,7 +59,7 @@ describe("gestures in every story", () => {
 });
 
 /** How a made-up drag surface goes wrong, or `clean` when it does not. */
-type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed";
+type Fault = "clean" | "chase" | "half" | "jumpOnCatch" | "jumpOnCatchLate" | "settleFromRest" | "lateStart" | "lines" | "notches" | "behind" | "farBehind" | "redrawn" | "scrolledAway" | "liftSpeed";
 
 /**
  * A card a finger drags sideways (`touch-action: pan-y`), springing back when let go, written the way a component should be,
@@ -102,7 +102,7 @@ function mountSurface(fault: Fault): HTMLElement {
   surface.addEventListener("pointerdown", (event) => {
     if (settling) offset = settling.stop().value;
     settling = undefined;
-    if (fault === "jumpOnCatch") offset = 0;
+    if (fault === "jumpOnCatch" || fault === "jumpOnCatchLate") offset = 0;
     draw();
     grab = { x: event.clientX, from: offset };
     moving = false;
@@ -148,7 +148,13 @@ function mountSurface(fault: Fault): HTMLElement {
       } }));
     // Kept speed, but a frame late: it waits for the next frame to start, so it stands still for its first.
     if (fault === "lateStart") requestAnimationFrame(go);
-    else go();
+    else {
+      // A lift whose handler is busy, as on a loaded runner: the settle starts late in its frame (on the wall clock, which the
+      // check does not hold).
+      const until = Date.now() + (fault === "jumpOnCatchLate" ? 14 : 0);
+      while (Date.now() < until);
+      go();
+    }
   });
   return surface;
 }
@@ -191,6 +197,11 @@ describe("gestures prove they can fail", () => {
 
   it("finds a card that jumps back to rest when caught mid-settle", async () => {
     mountSurface("jumpOnCatch");
+    expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 2, dropsVelocity: 0 });
+  });
+
+  it("finds a card that jumps when caught, though its settle starts late in its frame", async () => {
+    mountSurface("jumpOnCatchLate");
     expect(measures((reports = await measureGestures())), found(reports)).toEqual({ chase: 0, notOneToOne: 0, catchJump: 2, dropsVelocity: 0 });
   });
 
