@@ -303,6 +303,34 @@ describe("audit", () => {
     expect(pictures.filter((element) => !element.contains(list))).toEqual([]);
   });
 
+  it("measures the separate blocks of text on a held page from one picture of the screen, and still fails the faint one", async () => {
+    // Under a popup's scroll lock the picture is the screen whichever block is measured: three blocks
+    // in a page taller than the screen took a picture each, and a dialog of captions and counts ran
+    // a loaded runner out of time (ourostack/ouro-ui#5550).
+    const gradient = "margin:0;padding:8px;background:linear-gradient(90deg,#fff,#ddd)";
+    mountPage(
+      `<p id="one" style="${gradient};color:#111">First block</p><p id="two" style="${gradient};color:#111">Second block</p><p id="faint" style="${gradient};color:#999">Faint block</p><div style="height:3000px"></div>`,
+    );
+    document.documentElement.style.overflow = "hidden";
+    const take = page.screenshot.bind(page);
+    const pictures: unknown[] = [];
+    const shots = vi.spyOn(page, "screenshot").mockImplementation((options) =>
+      take(options).then((data) => {
+        pictures.push(options);
+        return data;
+      }),
+    );
+    try {
+      const findings = await scanPage();
+      expect(findings.map((finding) => `${finding.rule} ${finding.target}`)).toEqual(["color-contrast #faint"]);
+    } finally {
+      shots.mockRestore();
+      document.documentElement.style.overflow = "";
+    }
+    // One picture of the screen for the three blocks, and one of the faint block alone to confirm its failure.
+    expect(pictures).toHaveLength(2);
+  });
+
   it("measures every label in one SVG from one screenshot of it, and fails the faint one once it is measured alone too", async () => {
     mountPage(
       '<svg role="img" aria-label="Plan" width="300" height="80"><defs><linearGradient id="paper"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#eee" /></linearGradient></defs>' +
