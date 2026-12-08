@@ -786,6 +786,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   useLayoutEffect(() => {
     const viewport = rootRef.current!.querySelector<HTMLElement>("[data-scroll-viewport]")!;
     const body = rootRef.current!.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
+    // The viewport takes no scroll anchoring, so a header that grows after open leaves the resting row under it. Set here,
+    // not as a class, so the docs' stylesheets carry no rule for it.
+    viewport.style.overflowAnchor = "none";
     // The observer's first callback runs after layout and before the first paint, so the grid opens scrolled and the commit reads nothing.
     const open = () => {
       // Today's events arriving after the grid opened (fetched after mount) move it once more, unless the reader has scrolled since.
@@ -1343,7 +1346,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       }
       onKeyDown={onKeyDown}
     >
-      <ScrollArea label={label} className="min-h-0 flex-1 [&_[data-scroll-viewport]]:[overflow-anchor:none]">
+      <ScrollArea label={label} className="min-h-0 flex-1">
         <div data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
           <div aria-hidden="true" data-slot="time-grid-corner" className="flex min-w-0 items-center justify-end bg-background pe-2">
             {coveredCursor ? (
@@ -1396,7 +1399,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
               {allDay.filter((span) => span.lane < lanes).map((span) => (
-                <li key={span.key} className={cn("min-w-0 px-2", overflows && span.lane === lanes - 1 && foldedAllDay(span.last).length > 0 && "pe-[6.5rem]")} data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
+                <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1, paddingInlineEnd: overflows && span.lane === lanes - 1 && foldedAllDay(span.last).length > 0 ? "6.5rem" : undefined }}>
                   {renderEvent(pieces.find((piece) => piece.key === span.key)!)}
                 </li>
               ))}
