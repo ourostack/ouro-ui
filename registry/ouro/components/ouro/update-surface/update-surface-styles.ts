@@ -27,7 +27,7 @@ const stateInfo: Readonly<Record<UpdateState, { label: string; tone: "secondary"
 const root = {
   inline: "grid gap-3 text-sm text-foreground",
   window: "grid max-w-sm gap-2 p-4 text-sm text-foreground",
-  prominent: "grid gap-3 rounded-ouro-xl border border-border bg-card p-4 text-sm text-card-foreground ring-1 ring-border/60",
+  prominent: "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-ouro-xl border border-border bg-card px-4 py-3 text-sm text-card-foreground ring-1 ring-border/60",
 } as const;
 
 /** An action the surface can offer, named as its callbacks are: `check`, `download`, `relaunch`, `goBack`. */

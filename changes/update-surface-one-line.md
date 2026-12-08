@@ -1,0 +1,1 @@
+- `UpdateSurface` with `presentation="prominent"` is now one line: the status, its detail and the one action to take. Facts, last-checked time, What's New, Go Back and release notes show in `inline` and `window`.

@@ -10,6 +10,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { updatePlacementMessages, updatePlacementProblem } from "@/registry/ouro/lib/ouro/update-placement";
+import { StatusRow } from "@/registry/ouro/lib/ouro/status-row";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -82,7 +83,7 @@ export interface UpdateSurfaceProps {
   /** An earlier version the person can go back to; with `onGoBack` it adds the button. */
   back?: { version: string } | undefined;
   /**
-   * `inline` is an About or settings row; `prominent` is a non-modal banner; `window` fills a compact
+   * `inline` is an About or settings row; `prominent` is one line (status, detail and the one action to take) and drops the facts, last-checked time, What's New, Go Back and release notes, which belong to `inline` and `window`; `window` fills a compact
    * utility window whose height fits the content, for a shell that opens updates in a window of its own.
    * `installed` renders inline even when prominent is requested; use `announceUpdated` after restart.
    * @default "inline"
@@ -275,6 +276,8 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     (element.querySelector<HTMLElement>("button:not([disabled])") ?? element).focus({ preventScroll: true });
   }, [state]);
 
+  const toneAccent = { secondary: "text-foreground", success: "text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))]", warning: "text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))]", destructive: "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]" } as const;
+  const oneLine = presentation === "prominent";
   const checking = state === "checking";
   const installing = state === "installing";
   const buttons = [
@@ -301,18 +304,18 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
         {word.relaunch}
       </Button>
     ),
-    onGoBack && back && !installing && (
+    onGoBack && back && !installing && !oneLine && (
       <Button key="back" data-ouro-control="update-surface" data-ouro-part="go-back" data-ax-action="go-back" size="sm" variant="outline" onClick={onGoBack}>
         {`${word.goBack} to ${back.version}`}
       </Button>
     ),
-    onOpenRelease && (
+    onOpenRelease && !oneLine && (
       <Button key="release" data-ouro-control="update-surface" data-ouro-part="release-notes" size="sm" variant="outline" onClick={onOpenRelease}>
         {word.releaseNotes}
       </Button>
     ),
   ].filter(Boolean);
-  const facts = [
+  const facts = oneLine ? [] : [
     current !== undefined && ["Current", current],
     version !== undefined && state !== "current" && state !== "notChecked" && ["Latest", version],
     channel !== undefined && ["Channel", channel],
@@ -344,6 +347,28 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: the wash tint is a decorative class, asserted by the prominent story baseline
       className={cn(root[presentation], presentation === "prominent" && info.wash, className)}
     >
+      {oneLine ? (
+        <>
+          <StatusRow
+            dot
+            slot="update-surface"
+            accent={toneAccent[info.tone]}
+            title={<span data-ouro-update-line="">{line}</span>}
+            description={text === undefined ? undefined : <span data-ouro-update-detail="">{text}</span>}
+            action={buttons.length > 0 ? buttons : undefined}
+          />
+          {info.progress && (
+            <Progress
+              className="basis-full"
+              label={checking ? "Checking for updates" : "Installing update"}
+              hideLabel
+              value={installing && progress !== undefined ? Math.min(Math.max(progress, 0), 1) * 100 : null}
+              indeterminateText={checking ? "Checking for updates" : "Installing update"}
+            />
+          )}
+        </>
+      ) : (
+        <>
       <div data-slot="update-surface-header" className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Badge tone={info.tone} variant="soft" dot>
           {info.label}
@@ -383,6 +408,8 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
         </div>
       )}
       {buttons.length > 0 && <div data-slot="update-surface-actions" className="flex flex-wrap items-center gap-2">{buttons}</div>}
+        </>
+      )}
     </section>
   );
 }

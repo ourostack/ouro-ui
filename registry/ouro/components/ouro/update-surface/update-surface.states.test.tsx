@@ -60,10 +60,22 @@ describe("UpdateSurface states", () => {
       expect(bare!.querySelector("[data-ouro-update-line]")!.textContent).toBe(row.without);
       if (row.wash === null) expect(surface!.className).not.toContain("color-mix(in_oklab,var(--");
       else expect(surface!.className).toContain(`var(${row.wash})_8%`);
-      expect(names(surface!)).toEqual(row.buttons);
+      expect(names(surface!)).toEqual(state === "installed" ? row.buttons : row.buttons.filter((name) => !/^(Go Back|View Release)/.test(name)));
       expect(stateInfo[state].label).toBe(row.label);
       expect(stateInfo[state].tone).toBe(row.tone);
     }
+  });
+
+  it("keeps a prominent surface to one line, and leaves the facts and What's New to inline", async () => {
+    const props = { ...base, state: "updateAvailable" as const, version: "1.4", current: "1.3", channel: "Stable", checkedAt: "Checked today", whatsNew: { text: "Faster" }, message: "Ready when you are.", onDownload: () => {}, onOpenRelease: () => {} };
+    const view = await render(<UpdateSurface {...props} presentation="prominent" />);
+    const root = view.host.querySelector<HTMLElement>('[data-ouro="update-surface"]')!;
+    expect(names(root)).toEqual(["Download Update"]);
+    expect(root.querySelector("[data-ouro-update-detail]")!.textContent).toBe("Ready when you are.");
+    expect(root.querySelector("[data-slot='update-surface-header'] [data-slot='update-surface-actions']")).not.toBeNull();
+    for (const slot of ["facts", "checked", "whats-new"]) expect(root.querySelector(`[data-slot='update-surface-${slot}']`)).toBeNull();
+    await view.rerender(<UpdateSurface {...props} presentation="inline" />);
+    for (const slot of ["facts", "checked", "whats-new"]) expect(root.querySelector(`[data-slot='update-surface-${slot}']`)).not.toBeNull();
   });
 
   it("says what an install without a version says", async () => {
