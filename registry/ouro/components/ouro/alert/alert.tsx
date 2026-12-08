@@ -278,7 +278,7 @@ export function Alert(props: AlertProps): JSX.Element {
           so a row of buttons in it wraps or scrolls inside the alert. */}
       <div data-slot="alert-body" className={cn("flex min-w-0 flex-1 [overflow-wrap:anywhere]", action === undefined ? "flex-col gap-1" : description === undefined ? "flex-row flex-wrap items-center gap-x-3 gap-y-[18px] pb-1.5" : "flex-row flex-wrap items-center gap-x-4 gap-y-3")}>
         {description !== undefined && action !== undefined ? (
-          <div data-slot="alert-text" className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-baseline gap-x-1.5 gap-y-1">
+          <div data-slot="alert-text" className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-baseline gap-1.5">
             <div data-slot="alert-title" data-ouro-alert-title="" data-ouro-text="" className={cn("max-w-full text-base/6 font-medium sm:pointer-fine:text-sm/5", accent)}>
               {title}
             </div>
