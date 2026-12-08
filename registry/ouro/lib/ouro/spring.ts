@@ -158,6 +158,7 @@ function springEasing(speed: number, distance: number, { response = STIFFEST_RES
   const strays = (from: number, to: number) => {
     const [a, b] = [at(from * duration), at(to * duration)];
     let worst = 0;
+    // Stryker disable next-line EqualityOperator: step 32 is the piece's own end, which lies on the curve, so it never raises the worst.
     for (let step = 1; step < 32; step++) {
       const x = from + ((to - from) * step) / 32;
       worst = Math.max(worst, Math.abs(a + ((b - a) * step) / 32 - at(x * duration)));
