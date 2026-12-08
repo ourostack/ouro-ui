@@ -186,8 +186,9 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   );
 
   // The receipt leaves when a press removes it: focus goes to the first changed setting's control, not to whatever
-  // the page holds before it, and the page stays where it is.
-  const handBack = () => {
+  // the page holds before it, and the page stays where it is. The ring follows how the button was pressed.
+  const handBack = (pressed: HTMLElement) => {
+    const keyboard = pressed.matches(":focus-visible");
     const rows = [...entries.current.values()]
       .filter((entry) => entry.changed && entry.element.isConnected)
       .map((entry) => entry.element)
@@ -195,7 +196,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     for (const row of rows) {
       const control = [...row.querySelectorAll<HTMLElement>(tabbable)].find(reachable);
       if (control !== undefined) {
-        control.focus({ preventScroll: true });
+        control.focus({ preventScroll: true, focusVisible: keyboard } as FocusOptions);
         return;
       }
     }
@@ -249,8 +250,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
                 data-ouro-part="undo"
                 variant="plain"
                 size="sm"
-                onClick={() => {
-                  handBack();
+                onClick={(event) => {
+                  handBack(event.currentTarget);
                   onUndo();
                 }}
               >
@@ -263,8 +264,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
               variant="plain"
               tone="secondary"
               size="sm"
-              onClick={() => {
-                handBack();
+              onClick={(event) => {
+                handBack(event.currentTarget);
                 onDismiss("dismiss");
               }}
             >

@@ -282,6 +282,38 @@ describe("AgentChange", () => {
     expect(window.scrollY).toBe(scrolled);
   });
 
+  describe("focus ring on Dismiss", () => {
+    function ButtonPane() {
+      const [change, setChange] = useState<AgentChangeInfo | null>(textSize);
+      return (
+        <AgentChange change={change} onDismiss={() => setChange(null)}>
+          <AgentChangeTarget name="Text size" before="medium" after="large">
+            {(value) => <button type="button">{value}</button>}
+          </AgentChangeTarget>
+        </AgentChange>
+      );
+    }
+    const pane = () => render(<ButtonPane />);
+    const control = () => row("Text size").querySelector("button")!;
+
+    it("shows the ring on the setting when Dismiss was pressed with the keyboard", async () => {
+      await pane();
+      button("Dismiss")!.focus({ focusVisible: true } as FocusOptions);
+      await userEvent.keyboard("{Enter}");
+      await expect.poll(receipt).toBeNull();
+      expect(document.activeElement).toBe(control());
+      expect(control().matches(":focus-visible")).toBe(true);
+    });
+
+    it("leaves the ring off the setting when Dismiss was pressed with a pointer", async () => {
+      await pane();
+      await userEvent.click(button("Dismiss")!);
+      await expect.poll(receipt).toBeNull();
+      expect(document.activeElement).toBe(control());
+      expect(control().matches(":focus-visible")).toBe(false);
+    });
+  });
+
   it("hands focus to the changed setting's control on Undo too", async () => {
     await render(<Pane before={<input aria-label="Suggestions" />} onUndo={() => {}} />);
     await userEvent.click(button("Undo")!);
