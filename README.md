@@ -701,6 +701,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-dev`,
 `lib-disabled-reason`,
 `lib-env`,
+`lib-exit-handoff`,
 `lib-feedback`,
 `lib-find-messages`,
 `lib-find-text`,
