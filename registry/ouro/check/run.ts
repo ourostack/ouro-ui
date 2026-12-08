@@ -1226,8 +1226,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
         const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
-        if (parts === 1) shown.push(...(await scanPaint(page)));
-        else {
+        const scanStart = Date.now();
+        const took = (part: number) => (parts > 1 || Date.now() - scanStart >= 20_000) && log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: ${surfaces} surfaces, slice ${part + 1} of ${parts}, ${Math.round((Date.now() - scanStart) / 1000)} s`);
+        if (parts === 1) {
+          shown.push(...(await scanPaint(page)));
+          took(0);
+        } else {
           // Each slice loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split.
           await Promise.all(Array.from({ length: parts }, async (_, part) => {
             const own = await contextFor(width, height, theme);
@@ -1235,6 +1239,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const tab = await own.newPage();
               await reach(tab, target);
               const found = await scanPaint(tab, { slice: [part, parts] });
+              took(part);
               const refs = [...new Set(found.map((issue) => issue.ref))];
               const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
               for (const issue of found.filter((one) => !hidden.has(one.ref))) {
