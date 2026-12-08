@@ -271,58 +271,16 @@
   },
   "ourostack/ouro-md": {
     "OuroButton": {
-      "commit": "c9dbec488336df27c24a6363b58090252d5e24f9",
-      "at": "2026-12-08T04:21:21.150Z",
+      "commit": "45c3aa59f840a0d4358f39a8e15a7c823f314a2d",
+      "at": "2026-12-08T20:17:49.984Z",
       "total": 1,
       "paths": [
         "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroToast": {
-      "commit": "c9dbec488336df27c24a6363b58090252d5e24f9",
-      "at": "2026-12-08T04:21:39.224Z",
-      "total": 0,
-      "paths": []
-    },
-    "OuroBanner": {
-      "commit": "c9dbec488336df27c24a6363b58090252d5e24f9",
-      "at": "2026-12-08T04:22:15.185Z",
-      "total": 1,
-      "paths": [
-        "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroSheet": {
-      "commit": "c9dbec488336df27c24a6363b58090252d5e24f9",
-      "at": "2026-12-08T04:22:21.608Z",
-      "total": 0,
-      "paths": []
-    },
-    "OuroEmptyState": {
-      "commit": "c9dbec488336df27c24a6363b58090252d5e24f9",
-      "at": "2026-12-08T05:21:44.611Z",
-      "total": 1,
-      "paths": [
-        "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroHX": {
-      "commit": "c9dbec488336df27c24a6363b58090252d5e24f9",
-      "at": "2026-12-08T05:21:51.107Z",
-      "total": 7,
-      "paths": [
-        "Package.swift",
-        "Sources/OuroMD/Themes.swift",
-        "Sources/OuroMD/Sidebar.swift",
-        "Sources/OuroMD/EditorWebView.swift",
-        "Sources/OuroMD/ChangeHighlightTest.swift",
-        "Tests/OuroMDTests/EditorWebViewTests.swift",
-        "Tests/OuroMDTests/NativeAccessibilityPreferenceTests.swift"
       ]
     },
     "\"import OuroAX\"": {
-      "commit": "c9dbec488336df27c24a6363b58090252d5e24f9",
-      "at": "2026-12-08T05:23:28.061Z",
+      "commit": "45c3aa59f840a0d4358f39a8e15a7c823f314a2d",
+      "at": "2026-12-08T20:21:33.233Z",
       "total": 6,
       "paths": [
         "Sources/OuroMD/DocumentActionHandlers.swift",
@@ -384,6 +342,26 @@
         "Gatefold/Library/LibraryView.swift"
       ]
     },
+    "OuroHX": {
+      "commit": "4e5773a317fafdb9e9b2011c2cbab669c7a7ff63",
+      "at": "2026-12-08T20:21:55.860Z",
+      "total": 13,
+      "paths": [
+        "GatefoldTests/OuroThemeTests.swift",
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "Gatefold/Library/AddBooks.swift",
+        "GatefoldTests/CoverCornerTests.swift",
+        "Gatefold/App/GatefoldApp.swift",
+        "Gatefold/Reader/ReaderChrome.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "project.yml",
+        "Gatefold/Reader/SettingsPanel.swift",
+        "Gatefold/Library/LibraryView.swift",
+        "GatefoldUITests/HitchUITests.swift",
+        "GatefoldUITests/FeelReaderUITests.swift",
+        "Packages/GatefoldCore/Tests/GatefoldCoreTests/CornerStyleTests.swift"
+      ]
+    },
     "\"import OuroAX\"": {
       "commit": "4e5773a317fafdb9e9b2011c2cbab669c7a7ff63",
       "at": "2026-12-08T16:23:04.107Z",
@@ -392,9 +370,40 @@
     }
   },
   "ourostack/ouroboros": {
+    "components/ouro/": {
+      "commit": "65e38b2fb6083c633cafceb173cc7d6a67017df9",
+      "at": "2026-12-08T20:22:09.734Z",
+      "total": 4,
+      "paths": [
+        "deploy/eval/u/build/kit-config.mjs",
+        "deploy/eval/u/results/k1-package.json",
+        "deploy/eval/u/results/ouro-baseline-summary.json",
+        "deploy/eval/u/results/ouro-rewrite.json"
+      ]
+    },
+    "\"ouro-ui-core\"": {
+      "commit": "65e38b2fb6083c633cafceb173cc7d6a67017df9",
+      "at": "2026-12-08T20:22:22.368Z",
+      "total": 13,
+      "paths": [
+        "docs/bundle-declared-tools.md",
+        "src/repertoire/mcp-declared-tools.ts",
+        "engine/crates/ouro-cli/src/ax.rs",
+        "docs/audits/2026-12-07-owned-dependencies-audit.md",
+        "engine/actions/package.json",
+        "docs/rfc/0001-ouroboros-v2-rust-engine.md",
+        "engine/crates/ouro-cli/src/lib.rs",
+        "engine/crates/ouro-daemon/src/composed_ui.rs",
+        "tools/ouro-actions/actions.claims.json",
+        "deploy/eval/u/results/ouro-rewrite.json",
+        "src/__tests__/repertoire/fixtures/declared-tools/SOURCE.md",
+        "engine/crates/ouro-cli/tests/ax_conformance.rs",
+        "engine/actions/package-lock.json"
+      ]
+    },
     "defineCommand": {
-      "commit": "92262579312211af673416c02bfec5dde3afc422",
-      "at": "2026-12-08T18:32:14.883Z",
+      "commit": "65e38b2fb6083c633cafceb173cc7d6a67017df9",
+      "at": "2026-12-08T20:22:43.340Z",
       "total": 11,
       "paths": [
         "src/ouro-ax/ax-command.ts",
@@ -411,8 +420,8 @@
       ]
     },
     "bindAx": {
-      "commit": "92262579312211af673416c02bfec5dde3afc422",
-      "at": "2026-12-08T18:32:27.882Z",
+      "commit": "65e38b2fb6083c633cafceb173cc7d6a67017df9",
+      "at": "2026-12-08T20:22:56.578Z",
       "total": 5,
       "paths": [
         "src/ouro-ax/component.ts",
@@ -423,12 +432,83 @@
       ]
     },
     "ax-mcp": {
-      "commit": "92262579312211af673416c02bfec5dde3afc422",
-      "at": "2026-12-08T18:32:40.827Z",
+      "commit": "65e38b2fb6083c633cafceb173cc7d6a67017df9",
+      "at": "2026-12-08T20:25:09.941Z",
       "total": 1,
       "paths": [
         "src/ouro-ax/ax-claims.ts"
       ]
+    }
+  },
+  "ourostack/desk": {
+    "defineCommand": {
+      "commit": "2c4881842d85542bb98d265f38cbfa8634a472a6",
+      "at": "2026-12-08T20:25:46.358Z",
+      "total": 26,
+      "paths": [
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
+        "plugins/desk/mcp/scripts/lfs.js",
+        "ax/walkers/cli.mts",
+        "plugins/desk/mcp/src/runtime/runtime-deps-cli.js",
+        "plugins/desk/mcp/scripts/crew.js",
+        "plugins/desk/mcp/scripts/resolve-desk-root.js",
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.kit.mts",
+        "plugins/desk/mcp/scripts/private-view.js",
+        "plugins/desk/mcp/src/util/finish-commit.js",
+        "plugins/desk/mcp/src/desk/tidy.js",
+        "plugins/desk/mcp/scripts/factory.js",
+        "plugins/desk/mcp/src/runtime/drains-cli.js",
+        "plugins/desk/mcp/src/runtime/session-sync.js",
+        "plugins/desk/mcp/src/runtime/boot.js",
+        "plugins/desk/mcp/src/runtime/sessions-cli.js",
+        "plugins/desk/mcp/scripts/local-recovery.js",
+        "plugins/desk/mcp/src/factory/desk-problem-file.js",
+        "plugins/desk/mcp/src/runtime/sync-worker.js",
+        "plugins/desk/mcp/src/runtime/pending-migrations.js",
+        "plugins/desk/mcp/src/runtime/session-retention.js",
+        "plugins/desk/mcp/src/lib/ouro-actions/ouro-actions.mts",
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.ts",
+        "tests/ax/fixtures/cli/plug/src/lib/ouro-ui/ax-command.ts",
+        "tests/ax/fixtures/cli/dup/a.js",
+        "tests/ax/fixtures/cli/plug/src/one-cli.js",
+        "tests/ax/fixtures/cli/plug/src/tasks-cli.js"
+      ]
+    },
+    "bindAx": {
+      "commit": "2c4881842d85542bb98d265f38cbfa8634a472a6",
+      "at": "2026-12-08T20:25:59.464Z",
+      "total": 5,
+      "paths": [
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
+        "plugins/desk/mcp/src/actions/generated/desk-web/web.ts",
+        "plugins/desk/mcp/src/actions/generated/desk/web.ts",
+        "plugins/desk/mcp/src/lib/ouro-actions/ouro-actions.mts",
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.ts"
+      ]
+    },
+    "ax-mcp": {
+      "commit": "2c4881842d85542bb98d265f38cbfa8634a472a6",
+      "at": "2026-12-08T20:26:12.682Z",
+      "total": 3,
+      "paths": [
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
+        "xray/report.json",
+        "xray-desk-web/report.json"
+      ]
+    }
+  },
+  "ourostack/factory": {
+    "components/ouro/": {
+      "commit": "e7a4bcf8be11b229cf5f4cbf20da94eee5703246",
+      "at": "2026-12-08T20:26:31.734Z",
+      "total": 0,
+      "paths": []
+    },
+    "\"ouro-ui-core\"": {
+      "commit": "e7a4bcf8be11b229cf5f4cbf20da94eee5703246",
+      "at": "2026-12-08T20:28:14.701Z",
+      "total": 0,
+      "paths": []
     }
   },
   "ourostack/ouroboros-website": {
@@ -501,6 +581,18 @@
         "src/pages/lab/model-reviews.astro",
         "src/pages/blog/build-ai-agent-from-scratch.astro",
         ".github/ouro-hx-installed.json"
+      ]
+    },
+    "\"ouro-ui-core\"": {
+      "commit": "62a084f23fe008c1ba968f96c9781d2b4fdfe73b",
+      "at": "2026-12-08T20:29:06.274Z",
+      "total": 5,
+      "paths": [
+        "src/data/scenes.mjs",
+        "src/pages/og/[...slug].jpg.ts",
+        "src/data/scene-paint.json",
+        ".superpowers/byline-baseline/what-is-agent-experience.html",
+        "tests/storybook.test.mjs"
       ]
     }
   },
@@ -586,6 +678,54 @@
       "at": "2026-12-08T08:31:04.457Z",
       "total": 0,
       "paths": []
+    }
+  },
+  "ourostack/ouro-ui": {
+    "defineCommand": {
+      "commit": "de19d31cca01623e3dbd9d231da5379300b975d9",
+      "at": "2026-12-08T20:30:05.776Z",
+      "total": 39,
+      "paths": [
+        "registry/ouro/ax/ax-command.ts",
+        "registry/ouro/ax/xray.kit.mts",
+        "registry/ouro/ax/flows.kit.mts",
+        "registry/ouro/ax/example-cli.ts",
+        "registry/ouro/check/run.kit.mts",
+        "registry/ouro/ax/fixtures/call.mts",
+        "registry/ouro/ax/fixtures/tasks.mts",
+        "registry/ouro/images/images.kit.mts",
+        "registry/ouro/ax/fixtures/peer-cli.mts",
+        "registry/ouro/ax/fixtures/doctor-cli.mts",
+        "registry/ouro/ax/fixtures/images-cli.mts",
+        "docs/ax/ax-command.md",
+        "docs/guides/ax.md",
+        "docs/guides/ax-adopt.md",
+        "registry/ouro/ax/lint.ts",
+        "scripts/adoption/README.md",
+        "registry/ouro/images/images.ts",
+        "registry/ouro/ax/flows.ts",
+        "registry/ouro/ax/xray.ts",
+        "registry/ouro/check/run.ts",
+        "scripts/adoption/ledger.mjs",
+        "docs/guides/evidence/part-pages/core-actions-guide.txt",
+        "scripts/ouro-actions/ouro-actions.mts",
+        "scripts/adoption/ledger.config.json",
+        "site/src/adoption/ledger.json",
+        "scripts/model-reviews/results/2026-11-14-rerun--run-1/run.json",
+        "scripts/model-reviews/results/2026-11-14-rerun--run-1/transcripts/grok-4-7.json",
+        "scripts/model-reviews/interviews-results/2026-11-19-interviews--run-1/transcripts/gpt-6-1-terra--open--product-team.json",
+        "scripts/model-reviews/interviews-results/2026-11-19-interviews--run-1/transcripts/gpt-6-1-terra--open--large-company.json",
+        "registry/ouro/ax/lint.test.mts",
+        "registry/ouro/ax/help.test.mts",
+        "scripts/check-vite-types.test.mjs",
+        "registry/ouro/ax/mcp.test.mts",
+        "registry/ouro/ax/cli.test.mts",
+        "registry/ouro/ax/ax-command.test.mts",
+        "scripts/adoption/ledger.test.mjs",
+        "registry/ouro/components/ouro/agent-presence/agent-presence.test.tsx",
+        "registry/ouro/ax/ax-moved.d.ts",
+        "scripts/agent-benchmark/vendor/ouro-actions/ouro-actions.mts"
+      ]
     }
   },
   "ourostack/ouro-native-apple-app-shell": {
