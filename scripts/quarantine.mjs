@@ -369,8 +369,26 @@ function gh(args, { allowFail = false } = {}) {
   return result.status === 0 ? result.stdout : undefined;
 }
 
+/**
+ * A failed job's log. The log of a job that just ended can be unreadable for a moment (the stream is
+ * cancelled, or it comes back empty or cut short before its test failures), and an empty log reads as "failed without a test failure", which
+ * the judge never forgives. So an unreadable log is read again, each try logged, and still unreadable
+ * after the last one is said so, never taken for a log with nothing in it.
+ */
+export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log = console.log, sleep = wait } = {}) {
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    const text = read(job);
+    const seen = failedTests(text ?? "");
+    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0)) return text;
+    log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}.`);
+    if (attempt < tries) await sleep(delayMs);
+  }
+  log(`::warning::The log of ${job.name} (job ${job.id}) stayed unreadable, so its failures cannot be judged.`);
+  return "";
+}
+
 /** Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. */
-function buildRun(repo, id) {
+async function buildRun(repo, id) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
   const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
@@ -379,7 +397,7 @@ function buildRun(repo, id) {
   for (const job of jobs) {
     // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
     // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
-    if (job.conclusion === "failure") job.log = gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`], { allowFail: true }) ?? "";
+    if (job.conclusion === "failure") job.log = await readJobLog(job, () => gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`], { allowFail: true }));
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
@@ -419,7 +437,7 @@ async function retry(args, { dryRun = false } = {}) {
       .filter(Boolean),
     ...also,
   ];
-  const runs = args.map((id) => buildRun(repo, id));
+  const runs = await Promise.all(args.map((id) => buildRun(repo, id)));
   // A test is quarantined only while its issue is open and its expiry has not passed.
   prepareEntries(entries, runs);
   const plan = retryPlan({ runs, contexts, entries });
@@ -478,7 +496,7 @@ async function retry(args, { dryRun = false } = {}) {
  * rerun and nothing is commented, so `ci.yml` may call this on every failure with no duplicate
  * record of the same test's quarantine.
  */
-function judge(id, ids) {
+async function judge(id, ids) {
   const repo = process.env["GITHUB_REPOSITORY"];
   const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
   const problems = entryProblems(entries);
@@ -486,7 +504,7 @@ function judge(id, ids) {
     console.log(`::error::.github/quarantine.json: ${problems.join("; ")}`);
     return 1;
   }
-  const run = buildRun(repo, id);
+  const run = await buildRun(repo, id);
   prepareEntries(entries, [run]);
   const plan = judgeOwnRun({ run, ids, entries });
   const summary = process.env["GITHUB_STEP_SUMMARY"];
@@ -551,7 +569,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if ((command === "retry" || command === "plan") && args.length > 0) {
     process.exit(await retry(args, { dryRun: command === "plan" }));
   } else if (command === "judge" && args.length > 1) {
-    process.exit(judge(args[0], args.slice(1)));
+    process.exit(await judge(args[0], args.slice(1)));
   } else {
     console.error("usage: quarantine.mjs check | stale | rehearsed <run id> | retry|plan [--also <check>]... <run id>... | judge <run id> <job id>...");
     process.exit(2);
