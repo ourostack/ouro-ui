@@ -920,7 +920,16 @@ describe("SegmentedControl revealOnHover", () => {
     expect(menu).toHaveBeenLastCalledWith({ x: 11, y: 12 });
     await act(async () => void b!.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
     expect(menu).toHaveBeenLastCalledWith(b);
-    await act(async () => void b!.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true })));
+    const key = new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true });
+    await act(async () => void b!.dispatchEvent(key));
+    expect(key.defaultPrevented).toBe(true);
+    expect(menu).toHaveBeenCalledTimes(3);
+    // Neither F10 alone, nor Shift with another key, nor any other key opens the menu or keeps its default.
+    for (const init of [{ key: "F10" }, { key: "x", shiftKey: true }, { key: "x" }]) {
+      const other = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+      await act(async () => void b!.dispatchEvent(other));
+      expect(other.defaultPrevented, init.key).toBe(false);
+    }
     expect(menu).toHaveBeenCalledTimes(3);
     await act(async () => void b!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
     expect(twice).toHaveBeenCalledTimes(1);
