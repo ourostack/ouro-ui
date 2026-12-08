@@ -95,6 +95,7 @@
 @source not "../../../registry/ouro/census";
 @source not "../../../registry/ouro/check";
 @source not "../../../registry/ouro/e2e";
+@source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/celebration-cap.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme-script.ts";
@@ -163,6 +164,7 @@
 @source not "../docs/pages.ts";
 @source not "../docs/ship-components.json";
 @source not "../docs/ships.ts";
+@source not "../docs/sources.json";
 @source not "../docs/spoonjoy.json";
 @source not "../docs/spot-art.tsx";
 @source not "../docs/tray-art.tsx";
