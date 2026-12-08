@@ -38,5 +38,5 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          pnpm exec vitest run --project ${{ matrix.project }} registry/ouro/components/ouro/lightbox/lightbox.test.tsx -t "lets a press through" 2>&1 | grep -E "CHAIN|Tests "  | tee out.txt
+          pnpm exec vitest run --project ${{ matrix.project }} registry/ouro/components/ouro/lightbox/lightbox.test.tsx -t "lets a press through" 2>&1 | grep -E "Tests |AssertionError"  | tee out.txt
           echo "${{ matrix.variant }} ${{ matrix.project }}: exit ${PIPESTATUS[0]}" >> "$GITHUB_STEP_SUMMARY"
