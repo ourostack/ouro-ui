@@ -4780,6 +4780,8 @@ test("when every download of the prepared app fails, the install shard builds th
   const shard = jobs["install-shard"];
   assert.match(shard, /OURO_REUSE_APP: \$\{\{ steps\.app2\.outcome == 'failure' && '' \|\| '1' \}\}/);
   assert.match(shard, /timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 25 \|\| 12 \}\}/);
+  assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /workflow_dispatch:\n {4}inputs:\n {6}fail_prepared_app_download:\n {8}description: .*\n {8}type: boolean\n {8}default: false/);
+  for (const job of ["install-shard", "install-checks"]) assert.equal(jobs[job].split("inputs.fail_prepared_app_download && '-forced-missing'").length - 1, 2, `${job}: both tries ask for a missing artifact when the dispatch input forces a failure`);
   const checks = jobs["install-checks"];
   assert.match(checks, /OURO_CHECK_ONLY: \$\{\{ steps\.app2\.outcome == 'failure' && '' \|\| '1' \}\}/);
   assert.match(checks, /OURO_PREPARE_ONLY: \$\{\{ steps\.app2\.outcome == 'failure' && '1' \|\| '' \}\}/);

@@ -7,6 +7,11 @@ on:
   # release.yml runs CI on its release branch this way: pushes made with GITHUB_TOKEN
   # trigger no workflows.
   workflow_dispatch:
+    inputs:
+      fail_prepared_app_download:
+        description: Make every download of the prepared install app fail, to run the shards' and checks job's in-place build (#5542).
+        type: boolean
+        default: false
 permissions:
   contents: read
 # A push to a pull request cancels that pull request's run in progress, and a run waiting for it:
@@ -3758,7 +3763,7 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - id: app2
         if: steps.app.outcome == 'failure'
@@ -3766,7 +3771,7 @@ jobs:
         timeout-minutes: 3
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
         if: steps.app2.outcome != 'failure'
@@ -3911,7 +3916,7 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - id: app2
         if: steps.app.outcome == 'failure'
@@ -3919,7 +3924,7 @@ jobs:
         timeout-minutes: 3
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
         if: steps.app2.outcome != 'failure'
