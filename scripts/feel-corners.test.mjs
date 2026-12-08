@@ -137,6 +137,7 @@ test("Ouro Feel's corner measure reads a dashed box with the right fallback radi
   assert.ok(wrong.report?.measured > 0, wrong.output);
   // A right radius leaves only the sliver along the curve that antialiasing leaves (a few pixels a corner); a wrong radius leaves several times that, which is what the budgets count.
   const gaps = (run) => run.report.findings.reduce((sum, f) => sum + f.gaps, 0);
+  console.log(`FIXTURE COUNTS: DashedRight ${gaps(right)} gap px, exit ${right.status}; DashedWrongRadius ${gaps(wrong)} gap px, exit ${wrong.status}`);
   assert.ok(gaps(right) <= 10, `a dashed box whose fallback radius is right has only the antialiasing sliver (${gaps(right)} gap pixels)`);
   assert.ok(gaps(wrong) > 2 * gaps(right), `a dashed box with a wrong fallback radius has several times as many (${gaps(wrong)} against ${gaps(right)})`);
   assert.equal(wrong.status, 1, wrong.output);
