@@ -84,6 +84,21 @@ describe("ConversationList", () => {
     expect(ink.getBoundingClientRect().top - picture.bottom).toBeGreaterThanOrEqual(4);
   });
 
+  it("carries a text preview's whole text, and a text draft's with its label, in a title", async () => {
+    const { host } = await render(
+      <ConversationList
+        label="Conversations"
+        items={[
+          { id: "a", title: "Ana", preview: "The notes are ready" },
+          { id: "b", title: "Ben", draft: "On my way", preview: "Old" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const titles = [...host.querySelectorAll<HTMLElement>("[data-ouro-conversation-preview]")].map((el) => el.title);
+    expect(titles).toEqual(["The notes are ready", "Draft: On my way"]);
+  });
+
   it("calls onSelect with the row's id on a click, Enter and Space", async () => {
     const onSelect = vi.fn();
     const { rows } = await render(<ConversationList label="Conversations" items={items} onSelect={onSelect} />);
