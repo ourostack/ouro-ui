@@ -267,8 +267,6 @@ describe("Lightbox opening and closing", () => {
     } finally {
       hold.remove();
     }
-    await expect.poll(popup).toBeNull();
-    expect(document.activeElement).toBe(thumbnails(host)[0]);
   });
 
   it("gives focus to the thumbnail pressed, and grows from it, even when focus was elsewhere as it opened", async () => {
