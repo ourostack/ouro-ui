@@ -495,6 +495,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 Components:
 `a2ui-surface`,
 `accordion`,
+`agent-change`,
 `agent-handoff`,
 `agent-presence`,
 `alert`,
@@ -888,6 +889,8 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 ### Feedback
 
+- **AgentChange** — The line above a pane's settings that says what the agent changed and who changed it, with Dismiss, and Undo when you pass `onUndo`. [Docs](docs/AgentChange.md)
+- **AgentChangeTarget** — One setting an agent can change, inside an `AgentChange`. [Docs](docs/AgentChangeTarget.md)
 - **AgentPresence** — The person's always-visible sign of which of their agents are listening to something on their behalf, such as a meeting, with Stop one click away. [Docs](docs/AgentPresence.md)
 - **announceUpdated** — Confirms an app update after restart with a small, self-dismissing toast. [Docs](docs/announceUpdated.md)
 - **BuildChip** — A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the build the window runs ("Official 1.2.3", or "branch · sha" with "+ edits" for local changes not yet in any build), and opens a picker of the official build plus the builds serving now so a person can switch to the official build from the trigger. [Docs](docs/BuildChip.md)

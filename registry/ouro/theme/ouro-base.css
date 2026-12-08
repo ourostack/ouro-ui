@@ -801,6 +801,16 @@
   }
 }
 
+/* A setting an agent changed: the wash over its row starts at full strength and fades away. Opacity only, so reduced motion keeps it. */
+@keyframes ouro-change-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 /* A moment's art arrives: it fades in, rising 10px and growing from 96% (Moment's motion-safe arrival class). */
 @keyframes ouro-moment-arrive {
   from {

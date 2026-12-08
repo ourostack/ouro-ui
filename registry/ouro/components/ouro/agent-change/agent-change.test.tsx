@@ -1,0 +1,402 @@
+import { useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { AgentChange, AgentChangeTarget, type AgentChangeInfo, type AgentChangeProps } from "@/registry/ouro/components/ouro/agent-change/agent-change";
+import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+
+const roots: Root[] = [];
+let mounted: Element[] = [];
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  host.style.width = "420px";
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  return { host, rerender: (next: ReactNode) => act(async () => root.render(next)) };
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const node of mounted) node.remove();
+  mounted = [];
+});
+
+const textSize: AgentChangeInfo = { summary: "Text size set to Large", by: "Your agent" };
+const row = (name: string) => document.querySelector<HTMLElement>(`[data-slot="agent-change-target"][data-name="${name}"]`)!;
+const field = (name: string) => row(name).querySelector("input")!;
+const receipt = () => document.querySelector<HTMLElement>('[data-slot="agent-change-receipt"]');
+const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("[data-ouro-control=agent-change]")].find((candidate) => candidate.textContent === name);
+
+/** A text field standing for a setting, showing the value it is given. */
+function Field({ label, value, onChange }: { label: string; value: string; onChange?: (value: string) => void }) {
+  return <input aria-label={label} value={value} onChange={(event) => onChange?.(event.target.value)} />;
+}
+
+/** A pane as an app writes it: Text size already holds "large", and the app clears the receipt when told. */
+function Pane({ initial = textSize, before, onDismiss, ...rest }: { initial?: AgentChangeInfo | null; before?: ReactNode } & Partial<AgentChangeProps>) {
+  const [change, setChange] = useState<AgentChangeInfo | null>(initial);
+  const [size, setSize] = useState("large");
+  return (
+    <AgentChange
+      {...rest}
+      change={change}
+      onDismiss={(kind) => {
+        setChange(null);
+        onDismiss?.(kind);
+      }}
+    >
+      {before}
+      <AgentChangeTarget name="Text size" before="medium" after={size}>
+        {(value) => <Field label="Text size" value={value} onChange={setSize} />}
+      </AgentChangeTarget>
+    </AgentChange>
+  );
+}
+
+const spacer = <div style={{ height: 900 }} />;
+/** A pane that scrolls, with the setting below the fold. */
+const scroller = (children: ReactNode) => <div data-testid="scroller" style={{ height: 120, overflowY: "auto" }}>{children}</div>;
+
+describe("AgentChange", () => {
+  it("shows the before value until the setting is in view, then the after value", async () => {
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    await render(scroller(<Pane before={spacer} />));
+    const scrolled = document.querySelector<HTMLElement>("[data-testid=scroller]")!;
+    expect(field("Text size").value).toBe("medium");
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(field("Text size").value).toBe("medium");
+    expect(row("Text size").hasAttribute("data-highlighted")).toBe(false);
+    scrolled.scrollTop = scrolled.scrollHeight;
+    await expect.poll(() => field("Text size").value).toBe("large");
+    expect(row("Text size").hasAttribute("data-highlighted")).toBe(true);
+  });
+
+  it("holds the old value long enough to read, then fades a highlight over the row", async () => {
+    const start = performance.now();
+    await render(<Pane />);
+    expect(field("Text size").value).toBe("medium");
+    await expect.poll(() => field("Text size").value).toBe("large");
+    expect(performance.now() - start).toBeGreaterThanOrEqual(750);
+    expect(getComputedStyle(row("Text size"), "::before").animationName).toBe("ouro-change-fade");
+  });
+
+  it("scrolls a changed setting into view without moving focus", async () => {
+    await render(scroller(<Pane before={spacer} />));
+    const scrolled = document.querySelector<HTMLElement>("[data-testid=scroller]")!;
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    outside.focus();
+    await expect.poll(() => scrolled.scrollTop).toBeGreaterThan(0);
+    await expect.poll(() => field("Text size").value).toBe("large");
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("shows the after value at once under reduced motion, and still fades the highlight", async () => {
+    await render(
+      <OuroProvider motion="reduced">
+        <Pane />
+      </OuroProvider>,
+    );
+    expect(field("Text size").value).toBe("large");
+    expect(row("Text size").hasAttribute("data-highlighted")).toBe(true);
+    expect(getComputedStyle(row("Text size"), "::before").animationName).toBe("ouro-change-fade");
+  });
+
+  it("names the setting and who in the line, and keeps the line the same throughout the replay", async () => {
+    await render(<Pane initial={{ ...textSize, reason: "so the page is easier to read" }} />);
+    const line = receipt()!.querySelector('[data-slot="agent-change-text"]')!;
+    const before = line.textContent;
+    expect(before).toBe("Text size set to Large · Your agent so the page is easier to read");
+    await expect.poll(() => field("Text size").value).toBe("large");
+    expect(line.textContent).toBe(before);
+  });
+
+  it("shows a line of the app's own while the settings replay, when it passes one", async () => {
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    await render(scroller(<Pane before={spacer} showingLabel="Showing the Text size change" />));
+    expect(receipt()!.textContent).toContain("Showing the Text size change");
+    const scrolled = document.querySelector<HTMLElement>("[data-testid=scroller]")!;
+    scrolled.scrollTop = scrolled.scrollHeight;
+    await expect.poll(() => receipt()!.textContent).toContain("Text size set to Large · Your agent");
+  });
+
+  it("announces a receipt once, politely, with who and why, even when its text updates", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const heard = watchAnnouncements();
+    try {
+      const change = { ...textSize, id: "r1", reason: "so it is easier to read" };
+      const view = await render(<AgentChange change={change} onDismiss={() => {}} />);
+      await act(async () => vi.advanceTimersByTime(2000));
+      expect(heard.count("Text size set to Large. Your agent. so it is easier to read")).toBe(1);
+      expect(document.querySelector('[data-ouro-announcer][aria-live="polite"]')).not.toBeNull();
+      // The same receipt with new text is not news.
+      await view.rerender(<AgentChange change={{ ...change, summary: "Text size set to Large (14pt)" }} onDismiss={() => {}} />);
+      await act(async () => vi.advanceTimersByTime(2000));
+      expect(heard.changes.filter((announcement) => announcement.text !== "")).toHaveLength(1);
+      // A new receipt is.
+      await view.rerender(<AgentChange change={{ ...change, id: "r2" }} onDismiss={() => {}} />);
+      await act(async () => vi.advanceTimersByTime(2000));
+      expect(heard.changes.filter((announcement) => announcement.text !== "")).toHaveLength(2);
+    } finally {
+      heard.stop();
+    }
+  });
+
+  it("Dismiss clears the line and the highlight and keeps the setting changed", async () => {
+    const onDismiss = vi.fn();
+    await render(<Pane onDismiss={onDismiss} />);
+    await expect.poll(() => row("Text size").hasAttribute("data-highlighted")).toBe(true);
+    await userEvent.click(button("Dismiss")!);
+    expect(onDismiss).toHaveBeenCalledWith("dismiss");
+    expect(receipt()).toBeNull();
+    expect(row("Text size").hasAttribute("data-highlighted")).toBe(false);
+    expect(field("Text size").value).toBe("large");
+  });
+
+  it("offers Undo only with onUndo, and runs it", async () => {
+    const view = await render(<Pane />);
+    expect(button("Undo")).toBeUndefined();
+    const onUndo = vi.fn();
+    await view.rerender(<Pane onUndo={onUndo} />);
+    await userEvent.click(button("Undo")!);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes its words in another language", async () => {
+    await render(<Pane onUndo={() => {}} labels={{ dismiss: "Cerrar", undo: "Deshacer" }} />);
+    expect([...receipt()!.querySelectorAll("button")].map((each) => each.textContent)).toEqual(["Deshacer", "Cerrar"]);
+  });
+
+  it("with no change draws no line and makes no layout read or observer", async () => {
+    const observed = vi.fn();
+    class Observer {
+      constructor() {
+        observed();
+      }
+      observe = observed;
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", Observer);
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    const clientRects = vi.spyOn(Element.prototype, "getClientRects");
+    try {
+      await render(<Pane initial={null} />);
+      expect(receipt()).toBeNull();
+      expect(field("Text size").value).toBe("large");
+      expect(row("Text size").hasAttribute("data-highlighted")).toBe(false);
+      expect([observed.mock.calls.length, scroll.mock.calls.length, rects.mock.calls.length, clientRects.mock.calls.length]).toEqual([0, 0, 0, 0]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("treats arrays as equal entry by entry, and uses isEqual for other values", async () => {
+    const dismissed = vi.fn();
+    await render(
+      <AgentChange change={textSize} onDismiss={dismissed}>
+        <AgentChangeTarget name="Days" before={["Mon", "Tue"]} after={["Mon", "Tue"]}>
+          {(value) => <Field label="Days" value={value.join()} />}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="Hours" before={{ from: 9 }} after={{ from: 9 }} isEqual={(a, b) => a.from === b.from}>
+          {(value) => <Field label="Hours" value={String(value.from)} />}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="Zone" before={{ id: "a" }} after={{ id: "b" }} isEqual={(a, b) => a.id === b.id}>
+          {(value) => <Field label="Zone" value={value.id} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    expect(["Days", "Hours", "Zone"].map((name) => row(name).hasAttribute("data-highlighted"))).toEqual([false, false, false]);
+    await expect.poll(() => field("Zone").value).toBe("b");
+    expect(row("Zone").hasAttribute("data-highlighted")).toBe(true);
+    expect(row("Days").hasAttribute("data-highlighted")).toBe(false);
+  });
+
+  it("replays only the targets the receipt names, and every one it names", async () => {
+    await render(
+      <AgentChange change={{ ...textSize, targets: ["A", "C"] }} onDismiss={() => {}}>
+        {["A", "B", "C"].map((name) => (
+          <AgentChangeTarget key={name} name={name} before="old" after="new">
+            {(value) => <Field label={name} value={value} />}
+          </AgentChangeTarget>
+        ))}
+      </AgentChange>,
+    );
+    await expect.poll(() => ["A", "B", "C"].map((name) => row(name).hasAttribute("data-highlighted"))).toEqual([true, false, true]);
+  });
+
+  it("replays a setting that arrives after the others have finished", async () => {
+    const children = (late: boolean) => (
+      <AgentChange change={{ ...textSize, targets: ["A", "B"] }} onDismiss={() => {}}>
+        <AgentChangeTarget name="A" before="old" after="new">
+          {(value) => <Field label="A" value={value} />}
+        </AgentChangeTarget>
+        {late ? (
+          <AgentChangeTarget name="B" before="old" after="new">
+            {(value) => <Field label="B" value={value} />}
+          </AgentChangeTarget>
+        ) : null}
+      </AgentChange>
+    );
+    const view = await render(children(false));
+    await expect.poll(() => field("A").value).toBe("new");
+    await view.rerender(children(true));
+    expect(field("B").value).toBe("old");
+    await expect.poll(() => field("B").value).toBe("new");
+  });
+
+  it("tells the app when a setting it names changes again, and not when another does", async () => {
+    const onDismiss = vi.fn();
+    const Probe = ({ a, b }: { a: string; b: string }) => (
+      <AgentChange change={{ ...textSize, targets: ["A"] }} onDismiss={onDismiss}>
+        <AgentChangeTarget name="A" before="old" after={a}>
+          {(value) => <Field label="A" value={value} />}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="B" before="old" after={b}>
+          {(value) => <Field label="B" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(<Probe a="new" b="new" />);
+    await view.rerender(<Probe a="new" b="newer" />);
+    expect(onDismiss).not.toHaveBeenCalled();
+    await view.rerender(<Probe a="newer" b="newer" />);
+    expect(onDismiss).toHaveBeenCalledExactlyOnceWith("changed");
+  });
+
+  it("hands focus to the changed setting's control on Dismiss, not to a setting before it", async () => {
+    await render(<Pane before={<input aria-label="Suggestions" />} onUndo={() => {}} />);
+    const scrolled = window.scrollY;
+    await userEvent.click(button("Dismiss")!);
+    expect(receipt()).toBeNull();
+    expect(document.activeElement).toBe(field("Text size"));
+    expect(window.scrollY).toBe(scrolled);
+  });
+
+  it("hands focus to the changed setting's control on Undo too", async () => {
+    await render(<Pane before={<input aria-label="Suggestions" />} onUndo={() => {}} />);
+    await userEvent.click(button("Undo")!);
+    expect(document.activeElement).toBe(field("Text size"));
+  });
+
+  it("leaves focus where it is when the app clears the receipt itself", async () => {
+    const view = await render(
+      <>
+        <input aria-label="Suggestions" />
+        <Pane />
+      </>,
+    );
+    const suggestions = document.querySelector<HTMLInputElement>('input[aria-label="Suggestions"]')!;
+    suggestions.focus();
+    await view.rerender(
+      <>
+        <input aria-label="Suggestions" />
+        <Pane initial={null} />
+      </>,
+    );
+    expect(document.activeElement).toBe(suggestions);
+  });
+
+  it("hands focus to the first changed setting whose control a person can reach, in page order", async () => {
+    const Order = ({ first }: { first: boolean }) => (
+      <AgentChange change={{ ...textSize, targets: ["A", "B", "C"] }} onDismiss={() => {}}>
+        {first ? (
+          <AgentChangeTarget name="A" before="old" after="new">
+            {(value) => <Field label="A" value={value} />}
+          </AgentChangeTarget>
+        ) : null}
+        <AgentChangeTarget name="B" before="old" after="new">
+          {(value) => (
+            <div aria-hidden="true">
+              <Field label="B" value={value} />
+            </div>
+          )}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="C" before="old" after="new">
+          {(value) => <Field label="C" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>
+    );
+    // A mounts after B and C, so page order, not mounting order, says who is first; B is on screen but hidden from assistive tech.
+    const view = await render(<Order first={false} />);
+    await view.rerender(<Order first />);
+    await userEvent.click(button("Dismiss")!);
+    expect(document.activeElement).toBe(field("A"));
+  });
+
+  it("skips a control that is on screen but hidden from assistive tech", async () => {
+    await render(
+      <AgentChange change={{ ...textSize, targets: ["B", "C"] }} onDismiss={() => {}}>
+        <AgentChangeTarget name="B" before="old" after="new">
+          {(value) => (
+            <div aria-hidden="true">
+              <Field label="B" value={value} />
+            </div>
+          )}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="C" before="old" after="new">
+          {(value) => <Field label="C" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    await userEvent.click(button("Dismiss")!);
+    expect(document.activeElement).toBe(field("C"));
+  });
+
+  it("does not report a selected radio as changed when it is pressed during the replay", async () => {
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const onDismiss = vi.fn();
+    const onChange = vi.fn();
+    const Radios = () => {
+      const [choice, setChoice] = useState("on");
+      return (
+        <AgentChange change={textSize} onDismiss={onDismiss}>
+          {scroller(
+            <>
+              {spacer}
+              <AgentChangeTarget name="Reduce motion" before="off" after={choice}>
+                {(value) => (
+                  <fieldset>
+                    {["off", "on"].map((option) => (
+                      <label key={option}>
+                        <input
+                          type="radio"
+                          name="motion"
+                          value={option}
+                          checked={value === option}
+                          onChange={() => {
+                            onChange(option);
+                            setChoice(option);
+                          }}
+                        />
+                        {option}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+              </AgentChangeTarget>
+            </>,
+          )}
+        </AgentChange>
+      );
+    };
+    await render(<Radios />);
+    const scrolled = document.querySelector<HTMLElement>("[data-testid=scroller]")!;
+    scrolled.scrollTop = scrolled.scrollHeight;
+    const on = document.querySelector<HTMLInputElement>('input[value="on"]')!;
+    expect(on.checked).toBe(false);
+    await userEvent.click(on);
+    expect(on.checked).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+});
