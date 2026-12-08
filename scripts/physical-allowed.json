@@ -8,11 +8,6 @@
   "registry/ouro/components/ouro/inspector/inspector-styles.ts": {
     "left-0": "an outline is moved onto its component by a transform from the component's measured screen position"
   },
-  "registry/ouro/components/ouro/tabs/tabs-styles.ts": {
-    "data-[orientation=horizontal]:left-0": "the indicator moves by Base UI's --active-tab-left, the tab's measured distance from the list's left edge",
-    "data-[orientation=horizontal]:origin-left": "the indicator scales from the list's left edge, where Base UI measures --active-tab-left from",
-    "data-[orientation=horizontal]:translate-x-(--active-tab-left)": "Base UI's --active-tab-left is the tab's measured distance from the list's left edge, in either direction"
-  },
   "registry/ouro/components/ouro/dialog/dialog-parts.tsx": {
     "pr-[max(1rem,env(safe-area-inset-right,0px))]": "keeps the dialog clear of the screen's right-hand cut-out, which is physical",
     "pl-[max(1rem,env(safe-area-inset-left,0px))]": "keeps the dialog clear of the screen's left-hand cut-out, which is physical"
