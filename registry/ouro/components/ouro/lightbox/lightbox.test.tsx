@@ -256,9 +256,9 @@ describe("Lightbox opening and closing", () => {
     const { host } = await render(lightbox({ images: kitchen }), 900);
     const hold = document.createElement("style");
     hold.textContent = '[data-ouro-lightbox-figure], [data-ouro="dialog"], [data-ouro="dialog-backdrop"] { transition-duration: 60s !important; }';
-    document.head.append(hold);
     try {
       await openAt(host, 0);
+      document.head.append(hold);
       await userEvent.keyboard("{Escape}");
       await expect.poll(() => document.querySelector("[data-ending-style]") !== null).toBe(true);
       const { left, top, width, height } = thumbnails(host)[1]!.getBoundingClientRect();
