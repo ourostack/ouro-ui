@@ -78,8 +78,17 @@ describe("watchSquircleHosts", () => {
     expect(() => watchSquircleHosts()).toThrow();
   });
 
-  it("stays quiet when no list exists", () => {
-    expect(() => cleanups.push(watchSquircleHosts())).not.toThrow();
+  it("stays quiet when no list exists, even as nodes arrive", async () => {
+    const errors: string[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.message);
+    addEventListener("error", onError);
+    cleanups.push(() => removeEventListener("error", onError));
+    cleanups.push(watchSquircleHosts());
+    const node = document.createElement("div");
+    document.body.append(node);
+    cleanups.push(() => node.remove());
+    await frame();
+    expect(errors).toEqual([]);
   });
 
   it("picks up a list that arrives after it started watching", async () => {
