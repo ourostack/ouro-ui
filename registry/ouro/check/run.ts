@@ -492,10 +492,11 @@ const TABS = 4;
 const PAGE_DEADLINE_MS = 280_000;
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
-// browser refuses.
+// browser refuses. That error is the config's, not the page's, so it stops the run rather than naming one page.
+class ConfigError extends Error {}
 const anyListed = (press: string[], all: boolean) => `document.querySelector(${JSON.stringify([...press, "[data-ouro-check-press]", ...(all ? [AUTO_PRESS] : [])].join(", "))}) !== null`;
 const refused = (problem: Error): never => {
-  throw new Error(`ouro-check.json's "press" has a selector the browser refuses: ${problem.message}`);
+  throw new ConfigError(`ouro-check.json's "press" has a selector the browser refuses: ${problem.message}`);
 };
 // The 75th percentile of some numbers, 0 for none.
 const p75 = (samples: number[]) => [...samples].sort((a, b) => a - b)[Math.ceil(samples.length * 0.75) - 1] ?? 0;
@@ -1333,6 +1334,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 // so the shard goes on to the pages after it instead of stopping.
                 let stopped: string | undefined;
                 const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
+                  if (problem instanceof ConfigError) throw problem;
                   stopped = (problem as Error).message.split("\n")[0];
                   return hung;
                 });
