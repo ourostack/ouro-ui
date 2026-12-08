@@ -263,10 +263,10 @@ export const CrowdedDay: Story = {
   args: { view: "week", events: crowded },
 };
 
-/** A week whose Thursday has three all-day events and an all-day row held at one lane: the two past it fold into a "+2 more events" menu at the end of that lane. */
+/** A Thursday with three all-day events and an all-day row held at one lane: the two past it fold into a "+2 more events" menu at the end of that lane. */
 export const AllDayLaneLimit: Story = {
   args: {
-    view: "week",
+    view: "day",
     allDayLaneLimit: 1,
     events: [
       { id: "trip", title: "Trip to Lisbon", start: "2026-03-12" },
