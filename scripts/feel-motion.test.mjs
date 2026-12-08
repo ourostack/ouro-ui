@@ -493,6 +493,31 @@ test("Feel motion samples the latest pointer move in a frame and detects a laggi
   } finally { await page.close(); }
 });
 
+test("Feel motion leaves a drag that starts at a separator's bound unmeasured, and judges one that starts between", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      el.setAttribute("role", "separator");
+      el.setAttribute("aria-valuemin", "40");
+      el.setAttribute("aria-valuemax", "200");
+      const run = async (now) => {
+        el.setAttribute("aria-valuenow", String(now));
+        ouroFeel.watchMotion({ case: "edge", gesture: "#item" });
+        el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, clientX: 0, bubbles: true }));
+        el.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 30, bubbles: true }));
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        el.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+        return ouroFeel.stopMotion(true);
+      };
+      return [await run(40), await run(100)];
+    });
+    assert.equal(results[0].measures.motionGesture, undefined);
+    assert.match(results[0].unmeasured.motionGesture, /least or most size/);
+    assert.equal(results[1].measures.motionGesture, 1);
+  } finally { await page.close(); }
+});
+
 test("Feel motion observes a running animation that survives a pointer interruption", async () => {
   const page = await pageWithProbe();
   try {
