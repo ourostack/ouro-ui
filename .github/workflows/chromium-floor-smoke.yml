@@ -37,7 +37,15 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - run: pnpm i --frozen-lockfile
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      # A failed install is run once more, as ci.yml's is (ourostack/ouro-ui#1914).
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
         if: steps.impact.outputs.run == 'true'
       - run: node --test scripts/chromium-floor-smoke.mjs
         if: steps.impact.outputs.run == 'true'
