@@ -353,9 +353,9 @@ export function Tooltip(props: TooltipProps): JSX.Element {
                   : /* istanbul ignore next @preserve -- production only */ {})}
                 data-ouro="tooltip"
                 // An instant one has no entrance, as Base UI does, and no exit, so the next one never draws over it as it fades.
-                // Inline, so the docs stylesheet carries no rule for it.
+                // Inline, so the docs stylesheet carries no rule for it; the shorthand, as Base UI sets while it mounts.
                 data-instant={instant}
-                {...(instant ? { style: { transitionDuration: "0s" } } : {})}
+                {...(instant ? { style: { transition: "none" } } : {})}
                 // The pointer may cross from the trigger onto the tooltip and stay.
                 onPointerEnter={() => clearTimeout(timer.current)}
                 onPointerLeave={() => after(CLOSE_DELAY, () => setOpen(false))}
