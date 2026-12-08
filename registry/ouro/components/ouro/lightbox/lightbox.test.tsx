@@ -264,6 +264,7 @@ describe("Lightbox opening and closing", () => {
       const { left, top, width, height } = thumbnails(host)[1]!.getBoundingClientRect();
       const hit = document.elementFromPoint(left + width / 2, top + height / 2);
       expect(hit?.closest('[data-ouro-part="thumbnail"]')).toBe(thumbnails(host)[1]);
+      expect(document.activeElement).toBe(thumbnails(host)[0]);
     } finally {
       hold.remove();
     }
