@@ -747,6 +747,9 @@ describe("EditSheet's discard guard keeps the opening's values (review fix round
     await act(async () => trigger().click());
     await settled();
     expect(popup()!.querySelector("form")).not.toBe(firstForm);
+    // The reopened popup is live again: not inert, with focus back inside it rather than on the opener.
+    expect(popup()!.inert).toBe(false);
+    await expect.poll(() => popup()!.contains(document.activeElement)).toBe(true);
     await userEvent.click(dialogButton("Cancel"));
     await expect.poll(() => popup()).toBeNull();
     expect(confirmRow()).toBeNull();
