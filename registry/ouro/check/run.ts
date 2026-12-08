@@ -490,7 +490,7 @@ const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
 // The most painted surfaces one tab judges: a page with more is split into slices of about this many, each in a tab of its own, so no one tab carries a heavy page's whole paint scan.
-const PAINT_SLICE = 400;
+const PAINT_SLICE = 250;
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
