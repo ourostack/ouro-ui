@@ -63,8 +63,10 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       const root = input as Node;
       // The elements whose own rules set an outline the ring's layer redraws: only those hide their native outline.
       const ringed = new Set<string>();
+      let stroked = false;
       root.walkDecls?.((decl) => {
         if (decl.value?.includes("squircle-stroke()")) {
+          stroked = true;
           decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
           for (const [prop, value] of strokeVars()) decl.parent!.insertBefore!(decl, { prop, value });
         }
@@ -134,7 +136,11 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
         parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }] }] });
       }
-      if (selectors.size + lone.size + native.size + nativeLone.size === 0) return;
+      if (selectors.size + lone.size + native.size + nativeLone.size === 0) {
+        // A stroke alone still reads --sq-m, so it needs the property's initial value.
+        if (stroked) root.prepend({ name: "property", params: "--sq-m", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "50%" }] });
+        return;
+      }
       // A selector list is dropped whole by an engine that cannot parse one of its selectors (WebKit on ::-moz-color-swatch), so a vendor pseudo-element gets a rule of its own.
       const lists = [...(selectors.size ? [[...selectors].join(",\n")] : []), ...lone];
       const nativeOnly = [...native].filter((s) => !selectors.has(s));
