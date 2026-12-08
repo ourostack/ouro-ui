@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-08T20:02:23.572Z",
+  "generatedAt": "2026-12-08T20:31:32.149Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -155,7 +155,7 @@
     },
     {
       "repo": "ourostack/gatefold",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Packages/GatefoldCloud/Package.resolved",
@@ -174,15 +174,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.14.2",
+          "current": "v1.14.3",
           "latest": "v1.14.3",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1193,
-        "url": "https://github.com/ourostack/gatefold/pull/1193"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/hackamore",
