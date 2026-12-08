@@ -299,9 +299,9 @@ describe("ModelPicker", () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it.each([" ", "ArrowDown"])("opens at %j as the closed button takes focus, holding nothing back", async (key) => {
+  it("opens at an arrow key as the closed button takes focus, holding nothing back", async () => {
     const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
-    keyOnFocus(trigger(), { key });
+    keyOnFocus(trigger(), { key: "ArrowDown" });
     await act(async () => {});
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
   });

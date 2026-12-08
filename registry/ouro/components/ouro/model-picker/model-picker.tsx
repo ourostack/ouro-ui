@@ -171,8 +171,8 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
  * Letters typed on a closed list's button before Base UI can match them, held and then typed again. Base UI readies a closed
  * list's labels for typeahead one timer turn after its button takes focus, and drops a letter that comes sooner
  * (mui/base-ui#6479): a Tab and a letter queued behind a busy page can. Held letters are typed again two turns after the
- * focus, after Base UI's own whichever ran first; a blur drops them. Space, which opens the list, and keys with a
- * modifier pass at once.
+ * focus, after Base UI's own whichever ran first; a blur drops them. Keys that aren't a character, such as the arrows,
+ * and keys with a modifier pass at once.
  */
 function useEarlyLetters() {
   const held = useRef<string[] | null>(null);
@@ -194,7 +194,7 @@ function useEarlyLetters() {
         held.current = null;
       },
       onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
-        if (!held.current || event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (!held.current || event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
         event.preventDefault();
         event.stopPropagation();
         held.current.push(event.key);
