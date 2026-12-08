@@ -263,6 +263,9 @@ describe("Lightbox opening and closing", () => {
       await expect.poll(() => document.querySelector("[data-ending-style]") !== null).toBe(true);
       const { left, top, width, height } = thumbnails(host)[1]!.getBoundingClientRect();
       const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+      const chain: string[] = [];
+      for (let e: Element | null = hit; e; e = e.parentElement) chain.push(`${e.tagName}[${e.getAttribute("data-ouro") ?? e.getAttribute("data-ouro-part") ?? ""}]${getComputedStyle(e).pointerEvents}${e.hasAttribute("inert") ? " inert" : ""}${e.hasAttribute("data-ending-style") ? " ending" : ""}`);
+      console.log("CHAIN " + chain.join(" < ") + " RECT " + [left, top, width, height].join(","));
       expect(hit?.closest('[data-ouro-part="thumbnail"]')).toBe(thumbnails(host)[1]);
       expect(document.activeElement).toBe(thumbnails(host)[0]);
     } finally {
