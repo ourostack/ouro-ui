@@ -489,6 +489,9 @@ const INP_SIZE = "1440x900";
 const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
+// Pages at once at 4K or wider: each paints four times the pixels of a 1080p page and its slices take tabs of their own, so four pages at once left a runner with a dozen contexts (probe run 48132461175: two pages alone take 45 s, in a merge group one passed 280 s).
+const TABS_4K = 2;
+const tabsAt = (width: number, height: number) => (width * height >= 3840 * 2160 ? TABS_4K : TABS);
 // How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
 const PAINT_SLICE = 250;
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
@@ -1348,7 +1351,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
         // banner) reaches no other and no state starts from another's.
         await Promise.all(
-          Array.from({ length: Math.min(TABS, active.length) }, async () => {
+          Array.from({ length: Math.min(tabsAt(width, height), active.length) }, async () => {
             for (let target = queue.shift(); target; target = queue.shift()) {
               log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
               const context = await contextFor(width, height, theme);
