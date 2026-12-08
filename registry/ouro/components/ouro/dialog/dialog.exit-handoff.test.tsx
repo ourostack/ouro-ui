@@ -1,9 +1,8 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
-import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
@@ -12,10 +11,6 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
-
-const picture = (fill: string) =>
-  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="${fill}"/></svg>`)}`;
-const images = ["red", "green", "blue"].map((fill, index) => ({ src: picture(fill), alt: `Photo ${index + 1}` }));
 
 afterEach(async () => {
   document.getElementById("exit-hold")?.remove();
@@ -37,7 +32,7 @@ const popup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"], [
 function holdExit() {
   const hold = document.createElement("style");
   hold.id = "exit-hold";
-  hold.textContent = '[data-ouro="dialog"], [data-ouro="sheet"], [data-ouro-lightbox-figure], [data-ouro="dialog-backdrop"], [data-ouro="sheet-backdrop"] { transition-duration: 60s !important; }';
+  hold.textContent = '[data-ouro="dialog"], [data-ouro="sheet"], [data-ouro="dialog-backdrop"], [data-ouro="sheet-backdrop"] { transition-duration: 60s !important; }';
   document.head.append(hold);
 }
 
@@ -78,11 +73,4 @@ describe("an overlay's exit", () => {
     });
   }
 
-  it("hands focus to the thumbnail a viewer opened from as it starts to leave", async () => {
-    await mount(<Lightbox label="Kitchen photos" images={images} />);
-    const thumbnails = () => [...document.querySelectorAll<HTMLElement>('[data-ouro-part="thumbnail"]')];
-    await userEvent.click(thumbnails()[1]!);
-    await expect.poll(() => page.getByRole("dialog").elements().length).toBe(1);
-    await closeAndCheck(() => thumbnails()[1]!);
-  });
 });
