@@ -117,7 +117,7 @@ test("a stand-in npm ahead of the shim on the PATH that runs the shim (install-t
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
   child.stderr.on("data", (chunk) => (out += chunk));
-  const ended = await Promise.race([new Promise((done) => child.on("close", (status) => done({ status }))), wait(10_000, null)]);
+  const ended = await Promise.race([new Promise((done) => child.on("close", (status) => done({ status }))), wait(10_000, null, { ref: false })]);
   if (!ended) child.kill("SIGKILL");
   assert.deepEqual(ended, { status: 0 }, out.slice(0, 400));
   assert.equal(out, "real npm ran\n");
