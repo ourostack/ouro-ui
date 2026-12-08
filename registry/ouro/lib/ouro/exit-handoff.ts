@@ -5,6 +5,9 @@ import { useCallback, useLayoutEffect, useRef, type RefCallback } from "react";
 type InitialFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLElement | null } | undefined;
 type FinalFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLElement | null } | undefined;
 
+// What a focus prop points at: a function's answer, a ref's element, or the prop itself.
+const pick = (choice: FinalFocus) => (typeof choice === "function" ? choice() : choice && typeof choice === "object" ? choice.current : choice);
+
 /**
  * Hands an overlay's focus back the moment it starts to leave. Once a person closes an overlay it is gone to
  * them, so while its exit transition runs the popup turns `inert` and focus goes to where `finalFocus` says
@@ -31,8 +34,7 @@ export function useExitHandoff(finalFocus: FinalFocus, initialFocus?: InitialFoc
         popup.inert = false;
         // A reopen lands focus where a normal open does: the popup's own initialFocus target.
         if (!popup.contains(document.activeElement)) {
-          const choice = initial.current;
-          const picked = typeof choice === "function" ? choice() : choice && typeof choice === "object" ? choice.current : choice;
+          const picked = pick(initial.current);
           if (picked !== false) {
             const first = popup.querySelector<HTMLElement>("input,select,textarea,button,a[href],[tabindex]:not([tabindex='-1'])");
             (picked instanceof HTMLElement ? picked : first ?? popup).focus({ preventScroll: true });
@@ -41,9 +43,8 @@ export function useExitHandoff(finalFocus: FinalFocus, initialFocus?: InitialFoc
         return;
       }
       if (popup.inert) return;
-      const choice = latest.current;
-      const target = typeof choice === "function" ? choice() : choice && typeof choice === "object" ? choice.current : choice === false ? null : opener;
-      const element = target === true ? opener : target;
+      const target = pick(latest.current);
+      const element = target === true || latest.current === undefined ? opener : target;
       // Another dialog took over focus (finalFocus says undefined), so there is nothing to hand back.
       if (!(element instanceof HTMLElement) || !element.isConnected) return;
       if (popup.contains(document.activeElement)) element.focus({ preventScroll: true });
