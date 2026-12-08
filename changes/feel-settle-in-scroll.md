@@ -1,1 +1,1 @@
-- Ouro Feel: `motionSettleJumps` starts a settle afresh when a box around the element scrolls, so a scroll that carries it, such as MessageList's rows, is no longer counted as a settle that jumped.
+- Ouro Feel: `motionSettleJumps` starts a settle afresh when a box around the element scrolls, so a scroll that carries it, such as MessageList's rows, is no longer counted as a settle that jumped; and a step that starts and ends out of sight is not counted.

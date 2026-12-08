@@ -999,7 +999,7 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
   }
 });
 
-test("settle jumps: a scroll under a settling element starts its settle afresh, so the scroll is no finding and its own jump after it is, in Chromium and WebKit", async () => {
+test("settle jumps: a scroll under a settling element starts its settle afresh and a jump out of sight is none, while its own jump in view is a finding, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
@@ -1023,14 +1023,15 @@ test("settle jumps: a scroll under a settling element starts its settle afresh, 
         await new Promise((done) => requestAnimationFrame(done));
         row.setAttribute("data-ouro-settling", "");
         await new Promise((done) => requestAnimationFrame(done));
-        await new Promise((done) => requestAnimationFrame(() => {
+        // The row sits below the box's view until the box scrolls it in.
+        if (mode !== "hidden") await new Promise((done) => requestAnimationFrame(() => {
           if (mode === "page") window.scrollTo(0, 300);
           else scroller.scrollTop = 300;
           done();
         }));
         await new Promise((done) => requestAnimationFrame(done));
-        // After the scroll, the row's own jump, inside the scrolled box.
-        if (mode === "jump") await new Promise((done) => requestAnimationFrame(() => {
+        // After the scroll, the row's own jump, inside the scrolled box; or, with no scroll, out of sight below it.
+        if (mode === "jump" || mode === "hidden") await new Promise((done) => requestAnimationFrame(() => {
           row.style.transform = "translateY(40px)";
           done();
         }));
@@ -1039,7 +1040,7 @@ test("settle jumps: a scroll under a settling element starts its settle afresh, 
         for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
         return ouroFeel.stopMotion(true);
       }, mode);
-      for (const mode of ["box", "page"]) {
+      for (const mode of ["box", "page", "hidden"]) {
         const scrolled = await run(mode);
         assert.equal(scrolled.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(scrolled.motionDetails)}`);
         assert.equal(scrolled.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);

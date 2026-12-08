@@ -124,6 +124,22 @@ export function createMotionProbe(options: MotionOptions) {
     }
     return offsets;
   };
+  // What of the page an element can be seen in: the window, cut by every box around it that clips, up to a fixed one.
+  const view = (element: Element): Box => {
+    const seen: Box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    for (let node = element; getComputedStyle(node).position !== "fixed" && node.parentElement;) {
+      node = node.parentElement;
+      const style = getComputedStyle(node);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const clip = node.getBoundingClientRect();
+      seen.left = Math.max(seen.left, clip.left);
+      seen.top = Math.max(seen.top, clip.top);
+      seen.right = Math.min(seen.right, clip.right);
+      seen.bottom = Math.min(seen.bottom, clip.bottom);
+    }
+    return seen;
+  };
+  const inView = (a: Box, seen: Box) => a.right > seen.left && a.left < seen.right && a.bottom > seen.top && a.top < seen.bottom;
   const moved = (a: Box, b: Box) => Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom));
   const watchSettle = (element: Element, released: boolean) => {
     if (reduced || !active) return;
@@ -181,7 +197,8 @@ export function createMotionProbe(options: MotionOptions) {
         continue;
       }
       const current = box(element);
-      const px = moved(settle.last, current);
+      const previous = settle.last;
+      const px = moved(previous, current);
       settle.last = current;
       const scrolled = carried(element);
       if (scrolled !== settle.carried) {
@@ -196,6 +213,11 @@ export function createMotionProbe(options: MotionOptions) {
       // the first frame shows where it starts. A change in that frame came with the release.
       const release = settle.released && settle.frames === 0;
       settle.frames++;
+      // A step out of sight, before and after, is one nobody sees: a list resting a row that has left its view.
+      if (px >= 0.01 && !inView(previous, view(element)) && !inView(current, view(element))) {
+        settle.still = 0;
+        continue;
+      }
       if (px >= 0.01) {
         settle.steps.push({ px, ms, release });
         settle.still = 0;
