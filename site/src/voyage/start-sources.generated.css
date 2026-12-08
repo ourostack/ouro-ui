@@ -116,6 +116,7 @@
 @source not "../../../registry/ouro/lib/ouro/share.ts";
 @source not "../../../registry/ouro/lib/ouro/size-observer.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
+@source not "../../../registry/ouro/lib/ouro/status-row.tsx";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/update-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
