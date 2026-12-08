@@ -252,6 +252,23 @@ describe("Lightbox opening and closing", () => {
     expect(document.activeElement).toBe(thumbnails(host)[0]);
   });
 
+  it("lets a press through to the next thumbnail while the viewer is still leaving", async () => {
+    const { host } = await render(lightbox({ images: kitchen }), 900);
+    const hold = document.createElement("style");
+    hold.textContent = '[data-ouro-lightbox-figure], [data-ouro="dialog"], [data-ouro="dialog-backdrop"] { transition-duration: 60s !important; }';
+    document.head.append(hold);
+    try {
+      await openAt(host, 0);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => document.querySelector("[data-ending-style]") !== null).toBe(true);
+      const { left, top, width, height } = thumbnails(host)[1]!.getBoundingClientRect();
+      const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+      expect(hit?.closest('[data-ouro-part="thumbnail"]')).toBe(thumbnails(host)[1]);
+    } finally {
+      hold.remove();
+    }
+  });
+
   it("gives focus to the thumbnail pressed, and grows from it, even when focus was elsewhere as it opened", async () => {
     const { host } = await render(
       <>
