@@ -1,15 +1,17 @@
 export { findSquirclePaint };
-export type { PaintCapture, PaintClip };
+export type { PaintCapture, PaintClip, PaintSlice };
 
 import type { PageIssue } from "./size-check.ts";
 
+/** Which part of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
+interface PaintSlice { count?: boolean; slice?: [number, number] }
 /** A rectangle in viewport CSS pixels. */
 interface PaintClip { x: number; y: number; width: number; height: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
 type PaintCapture = (clip: PaintClip) => Promise<string>;
 
 // Runs in the page. The host supplies __ouroPaintCapture, which returns a PNG of the requested viewport rectangle.
-async function findSquirclePaint(): Promise<PageIssue[]> {
+async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]> {
   type Corner = { x: number; y: number; squircle: boolean };
   type Saved = { value: string; priority: string };
   type InlineElement = Element & { style: CSSStyleDeclaration };
@@ -513,9 +515,14 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   const targets = [document.documentElement, document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
     .filter((el) => !el.closest("svg, script, style, template") && !optedOut(el) && visible(el));
   const svgLayers = [...document.querySelectorAll<SVGSVGElement>("svg")].filter((svg) => visible(svg) && !optedOut(svg));
-  for (const el of targets) {
+  const painted = targets.filter((el) => {
     const initial = geometry(el);
-    if (!initial || inverseCutout(el, initial)) continue;
+    return initial && !inverseCutout(el, initial);
+  });
+  if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
+  const [part, parts] = options.slice ?? [0, 1];
+  for (const el of painted.slice(Math.floor(part * painted.length / parts), Math.floor((part + 1) * painted.length / parts))) {
+    const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
     const transform = style.transform;
