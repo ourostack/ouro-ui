@@ -2741,6 +2741,32 @@ describe("TimeGrid", () => {
     expect(getComputedStyle(grid.querySelector<HTMLElement>("[data-scroll-viewport]")!).overflowAnchor).toBe("none");
   });
 
+  it("leaves room for +N more only on the held row's last lane, in a day that folds events", async () => {
+    const view = await render({
+      view: "week",
+      allDayLaneLimit: 2,
+      events: [
+        { id: "a", title: "Trip", start: "2026-03-12" },
+        { id: "b", title: "Offsite", start: "2026-03-12" },
+        { id: "c", title: "Retreat", start: "2026-03-12" },
+        { id: "d", title: "Launch", start: "2026-03-10" },
+        { id: "e", title: "Review", start: "2026-03-10" },
+      ],
+    });
+    const band = view.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!;
+    const more = band.querySelector<HTMLElement>("li:has([data-ouro-part='all-day-more'])")!;
+    const folding = more.style.gridColumnStart;
+    const shown = [...band.querySelectorAll<HTMLElement>("li:not(:has([data-ouro-part='all-day-more']))")];
+    expect(shown).toHaveLength(4);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    for (const item of shown) {
+      const roomy = item.style.gridColumnStart === folding && item.style.gridRowStart === "2";
+      const style = getComputedStyle(item);
+      expect(style.paddingInlineEnd, item.textContent ?? "").toBe(roomy ? `${7 * rem}px` : style.paddingInlineStart);
+    }
+    expect(shown.filter((item) => item.style.gridColumnStart === folding && item.style.gridRowStart === "2")).toHaveLength(1);
+  });
+
   it("holds the all-day row at allDayLaneLimit lanes with no all-day events, and folds the lanes past it into a menu", async () => {
     const empty = await render({ view: "week", events: [], allDayLaneLimit: 1 });
     const band = empty.grid.querySelector<HTMLElement>("[data-ouro-time-grid-head] ul")!;
