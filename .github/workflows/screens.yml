@@ -42,7 +42,7 @@ jobs:
         continue-on-error: true
         with:
           targets: site/dist
-          pages: docs/switching-from-shadcn,docs/lightbox
+          pages: /docs/switching-from-shadcn/,/docs/lightbox/
           sizes: 3840x2160
           themes: dark
           script: registry/ouro/check/check.ts
