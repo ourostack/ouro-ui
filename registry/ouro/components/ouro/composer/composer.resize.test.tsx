@@ -12,6 +12,7 @@ const roots: Root[] = [];
 let hosts: HTMLElement[] = [];
 
 afterEach(() => {
+  vi.useRealTimers();
   for (const root of roots.splice(0)) root.unmount();
   for (const host of hosts) host.remove();
   hosts = [];
@@ -369,6 +370,24 @@ describe("Composer resizable edge spring", () => {
     requestAnimationFrame(loop);
     return { heights, stop: () => void (on = false) };
   }
+  /** Holds the page's frames and clock, so the spring the next release starts moves only when `landHeld` runs it. */
+  const holdFrames = () => vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  /**
+   * Proves the held release's settle is running, runs the page's frames one at a time until it lands (each frame's own
+   * tasks with it), then gives the page its clock back. However loaded the runner, the spring cannot end before it is looked for.
+   */
+  async function landHeld(frame: HTMLElement) {
+    try {
+      const settled = expectGestureSettle(frame, { stem: "composer", gesture: "resize" });
+      for (let step = 0; step < 600 && frame.hasAttribute("data-ouro-settling"); step++) {
+        await act(async () => void vi.advanceTimersToNextFrame());
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
   /** While the frame is held shorter or taller than its words, it shows its foot, the send button in it, and none of its words past its edges. */
   function showsItsFoot(frame: HTMLElement) {
     const box = frame.getBoundingClientRect();
@@ -393,9 +412,10 @@ describe("Composer resizable edge spring", () => {
       // Between two lines the frame is where the pointer is, not on the line below it.
       await expect.poll(() => frame.getBoundingClientRect().height).toBeCloseTo(start + 1.5 * line(view.textarea), 0);
     } finally {
+      holdFrames();
       await commands.pointerPress({ action: "up" });
     }
-    await expectGestureSettle(frame, { stem: "composer", gesture: "resize" });
+    await landHeld(frame);
     expect(frame.getBoundingClientRect().height).toBeCloseTo(start + line(view.textarea), 0);
     const [, top] = edgePoint(view.edge);
     try {
@@ -407,9 +427,10 @@ describe("Composer resizable edge spring", () => {
       showsItsFoot(frame);
       watch = watchHeights(frame);
     } finally {
+      holdFrames();
       await commands.pointerPress({ action: "up" });
     }
-    await expectGestureSettle(frame, { stem: "composer", gesture: "resize" });
+    await landHeld(frame);
     watch!.stop();
     expect(frame.getBoundingClientRect().height).toBeCloseTo(ceiling, 0);
     expect(wholeLines(view.textarea)).toBeCloseTo(3, 1);
@@ -429,9 +450,10 @@ describe("Composer resizable edge spring", () => {
       expect(Math.abs(under - rubberband(40, ceiling - chrome))).toBeLessThan(2);
       showsItsFoot(frame);
     } finally {
+      holdFrames();
       await commands.pointerPress({ action: "up" });
     }
-    await expectGestureSettle(frame, { stem: "composer", gesture: "resize" });
+    await landHeld(frame);
     expect(frame.getBoundingClientRect().height).toBeCloseTo(start, 0);
   });
 
