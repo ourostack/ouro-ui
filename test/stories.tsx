@@ -70,7 +70,7 @@ export interface OuroStoryParameters {
   mode?: string;
   /** Storybook's layout: the frame Ouro check gives the story (`fullscreen` none, the others 1rem of padding). */
   layout?: string;
-  /** Hold a continuously updating story's intervals while checking its shown state. */
+  /** Hold a continuously updating story's intervals while checking its shown state: Ouro check, and Ouro Feel's motion sweep once it waits for the story to rest. */
   ouroCheck?: { holdIntervals?: boolean };
   conformance?: ConformanceParameters;
 }
