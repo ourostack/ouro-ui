@@ -75,6 +75,9 @@ export function createMotionProbe(options: MotionOptions) {
   const supportsAnimations = typeof document.getAnimations === "function" && typeof KeyframeEffect !== "undefined";
   let keyboard = false;
   const keyboardTargets = new Set<Element>();
+  // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
+  // lands at once, as keyboard navigation should, in the read after the key or, paired with a scroll, the one after that.
+  const keyedFocus = new Map<Element, number>();
   let keyGeneration = 0;
   let drag: { pointer: number; start: number; origin: number; distance: number; pending: boolean; bounded: boolean } | undefined;
   let active = true;
@@ -239,12 +242,18 @@ export function createMotionProbe(options: MotionOptions) {
       const px = moved(previous, current);
       // A step out of sight, before and after, is one nobody sees: a list resting a row that has left its view.
       const hidden = px >= 0.01 && !inView(previous, view(element)) && !inView(current, view(element));
-      const edges = hidden ? [0, 0, 0, 0] : [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
+      // The element a key moved focus to, or the one around it that moves it, lands at once: no step of a settle.
+      const keyed = px >= 0.01 && [...keyedFocus.keys()].some((focused) => element === focused || element.contains(focused));
+      const edges = hidden || keyed ? [0, 0, 0, 0] : [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
       takeStep(settle, { edges, across, down, ms, release });
       if (px >= 0.01) settle.still = 0;
       else settle.still++;
       // Still: data-ouro-settling gone, then two frames unchanged.
       if (!element.hasAttribute("data-ouro-settling") && settle.still >= 2) judgeSettle(element, settle, "still");
+    }
+    for (const [focused, reads] of keyedFocus) {
+      if (reads > 1) keyedFocus.set(focused, reads - 1);
+      else keyedFocus.delete(focused);
     }
   };
   const marks = typeof MutationObserver === "function" ? new MutationObserver((records) => {
@@ -387,7 +396,10 @@ export function createMotionProbe(options: MotionOptions) {
     }));
   };
   const focus = (event: FocusEvent) => {
-    if (keyboard && event.target instanceof Element) keyboardTargets.add(event.target);
+    if (keyboard && event.target instanceof Element) {
+      keyboardTargets.add(event.target);
+      keyedFocus.set(event.target, 2);
+    }
   };
   const down = (event: PointerEvent) => {
     scan();

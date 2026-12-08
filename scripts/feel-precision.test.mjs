@@ -1132,3 +1132,54 @@ test("settle jumps: a scroll under a settling row, a row that lags it and a jump
     }
   }
 });
+
+test("settle jumps: a row a key moves focus to lands at once with no finding, while another row's jump in the same frame is a finding, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const run = async (mode) => {
+        await page.evaluate((mode) => {
+          document.getElementById("rows")?.remove();
+          // Two rows of a list, each held 20 px off its place by a spring under way; a key moves focus to the first.
+          const rows = document.body.appendChild(document.createElement("div"));
+          rows.id = "rows";
+          rows.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px;";
+          const [first, second] = [0, 1].map(() => {
+            const row = rows.appendChild(document.createElement("div"));
+            row.tabIndex = 0;
+            row.style.cssText = "height: 40px; transform: translateY(20px);";
+            return row;
+          });
+          document.addEventListener("keydown", () => {
+            first.focus();
+            // The focused row lands at once, as keyboard navigation should.
+            first.style.transform = "";
+            first.removeAttribute("data-ouro-settling");
+            if (mode === "other") {
+              second.style.transform = "";
+              second.removeAttribute("data-ouro-settling");
+            }
+          }, { once: true });
+          ouroFeel.watchMotion({ case: mode });
+          // Marked once the watch has begun, so it watches them.
+          for (const row of [first, second]) row.setAttribute("data-ouro-settling", "");
+        }, mode);
+        await frames(page, 3);
+        await page.keyboard.press("ArrowDown");
+        await frames(page, 6);
+        return page.evaluate(() => ouroFeel.stopMotion(true));
+      };
+      const focused = await run("focus");
+      assert.equal(focused.measures.motionSettleJumps, 0, `${engine.name()}: ${JSON.stringify(focused.motionDetails)}`);
+      const other = await run("other");
+      assert.equal(other.measures.motionSettleJumps, 1, `${engine.name()}: ${JSON.stringify(other.motionDetails)}`);
+      const [detail] = other.motionDetails.filter((d) => d.measure === "motionSettleJumps");
+      assert.match(detail.element, /div#rows > div:nth-child\(2\)$/, engine.name());
+      assert.match(detail.detail, /^settled 20\.0px with 20\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});

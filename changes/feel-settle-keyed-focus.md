@@ -1,0 +1,1 @@
+- Ouro Feel: `motionSettleJumps` leaves out a move of the element a key moved focus to, or of the settling element around it, so a list row that lands at once on keyboard focus reads clean; another element's jump in that frame still counts.
