@@ -5,6 +5,7 @@ import { commands } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
+import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
@@ -43,6 +44,10 @@ async function opened() {
 
 describe("Popover on a phone", () => {
   it("opens as a bottom sheet from a tap with presentation auto, and the sheet scrolls without closing", async () => {
+    void loadSheet(async () => {
+      await new Promise((r) => setTimeout(r, 1500)); // real clock: probe holds the sheet's code
+      return import("@/registry/ouro/components/ouro/sheet/sheet-lazy");
+    });
     await mount(
       <Popover title="Filters" presentation="auto" trigger={<Button>Filters</Button>}>
         <div style={{ height: 2000 }}>Long list</div>
