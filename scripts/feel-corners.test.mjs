@@ -129,7 +129,19 @@ test("Ouro Feel's corner page draws a dashed or dotted border solid in both corn
   }
 });
 
-test("Ouro Feel's corner measure reads a dashed box with the right fallback radius as 0 and still fails one with a wrong fallback radius", { timeout: 300_000 }, async () => {
+// The measure compares the fallback with the engine's own corner-shape, so an engine without corner-shape (Playwright's WebKit on
+// Linux) has nothing to compare and measures no corner; the test runs where the engine draws corner-shape.
+const nativeCorners = async () => {
+  const browser = await webkit.launch();
+  try {
+    return await (await browser.newPage()).evaluate(() => globalThis.CSS.supports("corner-shape", "squircle"));
+  } finally {
+    await browser.close();
+  }
+};
+
+test("Ouro Feel's corner measure reads a dashed box with the right fallback radius as 0 and still fails one with a wrong fallback radius", { timeout: 300_000 }, async (t) => {
+  if (!(await nativeCorners())) return t.skip("this WebKit has no corner-shape, so the fallback has no reference to be compared with");
   const none = join(scratchDir("feel-corners-known-"), "known.json");
   writeFileSync(none, JSON.stringify({ reason: "", issue: 0, budgets: {} }));
   const [right, wrong] = await Promise.all([cornersOf("fixture/DashedRight", "--fixtures", "--known", none), cornersOf("fixture/DashedWrongRadius", "--fixtures", "--known", none)]);
