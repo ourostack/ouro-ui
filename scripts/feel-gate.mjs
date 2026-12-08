@@ -50,6 +50,36 @@ export const gatedMotion = {
   ],
 };
 
+/**
+ * The layout-stability measures the gate fails on for some story files only, each with those files: the ones that read 0 for
+ * the measure in both engines on a full sweep. It is a ratchet, as gatedMotion is: a story file joins once it reads 0, and
+ * none leaves. bootGeometryJumps leaves out the story files that read findings on main's full sweep (run 48124540122) or on
+ * the one after it (48127961678, Porthole's text a pixel wider a frame late) until #5695 brings them to 0.
+ */
+export const gatedStability = {
+  bootGeometryJumps: [
+    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
+    "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip",
+    "button", "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox",
+    "checkbox-group", "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle",
+    "combobox", "command", "composed-surface", "confirm-dialog", "context-meter", "conversation-list", "copy-button",
+    "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty",
+    "family-bar", "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero",
+    "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
+    "level-meter", "lightbox", "link", "local-date", "media-tile", "menu", "message", "message-list-row",
+    "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
+    "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
+    "plan-approval", "popover", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
+    "read-receipt", "relative-time", "reorderable", "ring-card", "route-progress", "row", "scroll-area",
+    "section-header", "segmented-control", "select", "separator", "share-button", "sheet", "show-more", "sidebar",
+    "sidebar-layout", "skeleton", "skip-link", "slider", "snap-pip", "spinner", "stack", "stacked-layout",
+    "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar", "table", "tabs", "text", "text-area",
+    "text-field", "theme-picker", "thinking-block", "thread-layout", "thread-rail", "thread-summary", "time-grid",
+    "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group", "tool-call", "tool-call-group",
+    "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
+  ],
+};
+
 /** The engines the gate sweeps, each in jobs of its own. */
 export const engines = ["chromium", "webkit"];
 
@@ -120,7 +150,12 @@ export function sweepArgs({ engine, shard, stories, out }) {
   if (!engines.includes(engine)) throw new Error(`--engine must be ${engines.join(" or ")}, not "${engine}".`);
   if (!/^[1-9]\d*\/[1-9]\d*$/.test(shard ?? "")) throw new Error(`--shard takes <index>/<count>, not "${shard}".`);
   const selection = stories.length > 0 ? stories.flatMap((stem) => ["--story", stem]) : ["--all"];
-  return ["feel/stability.mts", "--engine", engine, "--shard", shard, ...selection, ...gatedMeasures.flatMap((measure) => ["--gate", measure]), "--out", out];
+  return [
+    "feel/stability.mts", "--engine", engine, "--shard", shard, ...selection,
+    ...gatedMeasures.flatMap((measure) => ["--gate", measure]),
+    ...Object.entries(gatedStability).flatMap(([measure, files]) => ["--gate-for", `${measure}=${files.join(",")}`]),
+    "--out", out,
+  ];
 }
 
 /**
@@ -135,9 +170,14 @@ export const motionNotCovered = {
   },
 };
 
-/** The job summary's list of what the motion gate does not cover. */
+/** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
+export const stabilityNotCovered = {
+  bootGeometryJumps: Object.fromEntries(["composer", "conversation-find", "live-captions", "markdown", "message-list", "porthole", "resizable"].map((file) => [file, "#5695"])),
+};
+
+/** The job summary's list of what the gate's per-component measures do not cover. */
 export function notCoveredSummary() {
-  return Object.entries(motionNotCovered).flatMap(([measure, components]) => [
+  return Object.entries({ ...stabilityNotCovered, ...motionNotCovered }).flatMap(([measure, components]) => [
     `### Not covered by the ${measure} gate`, "",
     "| Component | Issue |", "| --- | --- |",
     ...Object.entries(components).map(([component, issue]) => `| ${component} | ${issue} |`), "",
@@ -173,7 +213,7 @@ async function main(args) {
     const plan = args[1] === "--full"
       ? { run: true, full: true, stories: [], shards: fullShards, reasons: ["every story is swept outside a pull request into main"] }
       : await feelGatePlan(changedBetween(args[1], args[2], repoRoot));
-    console.log(plan.run ? `Feel gate (${[...gatedMeasures, ...Object.keys(gatedMotion)].join(", ")}): ${plan.full ? "every story" : plan.stories.join(", ")}, ${plan.shards} jobs per engine.` : "Feel gate: no story can render differently, so it does not run.");
+    console.log(plan.run ? `Feel gate (${[...gatedMeasures, ...Object.keys(gatedStability), ...Object.keys(gatedMotion)].join(", ")}): ${plan.full ? "every story" : plan.stories.join(", ")}, ${plan.shards} jobs per engine.` : "Feel gate: no story can render differently, so it does not run.");
     for (const reason of plan.reasons) console.log(`  ${reason}`);
     output(outputsFor(plan));
     return 0;

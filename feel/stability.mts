@@ -1,6 +1,8 @@
 // Measures a story's first painted layout and each available panel control with the Feel probe.
 // node feel/stability.mts --all --shard 1/4 --out .tmp/feel/stability-1
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
+// With --gate-for <measure>=<story file>,... (repeatable), it also fails on that measure's findings in those story files only:
+// a measure the gate holds for the components that read 0, as they come to.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -16,6 +18,7 @@ const { values } = parseArgs({
     shard: { type: "string", default: "1/1" },
     fixtures: { type: "boolean", default: false },
     gate: { type: "string", multiple: true },
+    "gate-for": { type: "string", multiple: true },
     "reuse-build": { type: "boolean", default: false },
     out: { type: "string", default: join(work, "stability") },
     width: { type: "string", default: "900" },
@@ -31,6 +34,13 @@ const width = Number(values.width);
 const height = Number(values.height);
 if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new Error("--width and --height must be positive integers.");
 const gate = values.gate ?? [];
+// Each measure gated for some story files only, by the story file a story id starts with ("composer/RichPictures").
+const gateFor = new Map((values["gate-for"] ?? []).map((spec) => {
+  const [measure, files] = spec.split("=");
+  if (!measure || !files) throw new Error(`--gate-for takes <measure>=<story file>,..., not "${spec}".`);
+  return [measure, new Set(files.split(","))];
+}));
+const gating = [...gate, ...gateFor.keys()];
 const out = resolve(values.out);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -65,18 +75,18 @@ function report(): { pass: boolean; md: string } {
   // The gate fails closed: on a gated measure no run reports, measured or unmeasured (a name the probe does not know), and on
   // an error, which leaves a story unmeasured.
   const reported = new Set(runs.flatMap((run) => [...Object.keys(run.result.measures), ...Object.keys(run.result.unmeasured ?? {})]));
-  const unknown = gate.filter((measure) => !reported.has(measure));
-  const gated = findings.filter((f) => gate.includes(f.measure));
-  const pass = gate.length > 0
+  const unknown = gating.filter((measure) => !reported.has(measure));
+  const gated = findings.filter((f) => gate.includes(f.measure) || gateFor.get(f.measure)?.has(f.story.split("/")[0]));
+  const pass = gating.length > 0
     ? completed && selected > 0 && unknown.length === 0 && errors.length === 0 && gated.length === 0
     : completed && selected > 0 && findings.length === 0 && errors.length === 0 && unsettled.length === 0 && unmeasuredRequired.length === 0;
   const line = (f: (typeof findings)[number]) => `- ${f.engine} ${f.story} ${f.phase}${f.target ? ` on \`${f.target}\`` : ""}: \`${f.element}\` ${f.measure}, ${f.measurement}, ${f.valuePx}px (frame ${f.frame}, ${f.atMs}ms)`;
   const md = [
-    `## Ouro Feel ${gate.length > 0 ? `gate (${gate.join(", ")})` : "layout stability"}: ${!completed ? "incomplete" : pass ? "pass" : "fail"}`,
+    `## Ouro Feel ${gating.length > 0 ? `gate (${gating.join(", ")})` : "layout stability"}: ${!completed ? "incomplete" : pass ? "pass" : "fail"}`,
     "",
-    ...(gate.length > 0
+    ...(gating.length > 0
       ? [
-          `${versions.join(", ")}: ${selected} story-engine selections, ${runs.length} observations, ${gated.length} gated findings, ${errors.length} errors. Only findings for ${gate.join(", ")} and errors fail this run; its other ${findings.length - gated.length} findings and ${unsettled.length} unsettled interactions are in the JSON report.`,
+          `${versions.join(", ")}: ${selected} story-engine selections, ${runs.length} observations, ${gated.length} gated findings, ${errors.length} errors. Only findings for ${[...gate, ...[...gateFor].map(([measure, files]) => `${measure} in ${files.size} story files`)].join(", ")} and errors fail this run; its other ${findings.length - gated.length} findings and ${unsettled.length} unsettled interactions are in the JSON report.`,
           ...unknown.map((measure) => `- No run reported ${measure}, measured or unmeasured: it is not a layout-stability measure.`),
           ...(selected === 0 ? ["- No story was selected."] : []),
           ...gated.map(line),
@@ -89,7 +99,7 @@ function report(): { pass: boolean; md: string } {
           ...unsettled.map((u) => `- ${u.engine} ${u.story} ${u.phase}: did not settle before input (${u.target}).`),
         ]),
   ].join("\n");
-  writeFileSync(join(out, "stability-report.json"), `${JSON.stringify({ versions, selected, gate, gated, runs, findings, unmeasured, unmeasuredRequired, errors, unsettled, completed, pass }, null, 2)}\n`);
+  writeFileSync(join(out, "stability-report.json"), `${JSON.stringify({ versions, selected, gate, gateFor: Object.fromEntries([...gateFor].map(([measure, files]) => [measure, [...files]])), gated, runs, findings, unmeasured, unmeasuredRequired, errors, unsettled, completed, pass }, null, 2)}\n`);
   writeFileSync(join(out, "stability-report.md"), `${md}\n`);
   return { pass, md };
 }
