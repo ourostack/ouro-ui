@@ -121,7 +121,6 @@ function Segment(props: {
   locale: string | undefined;
 }): JSX.Element {
   const { item, selected, tabStop, disabled, arrowedRef, choose, glass, locale } = props;
-  const { onContextMenu: menu, onDoubleClick: twice } = item;
   const reason = useDisabledReason(item);
   const fullCount = item.count?.toString();
   // Stryker disable next-line OptionalChaining: an absent count cannot pass the magnitude check and is not rendered.
@@ -147,21 +146,23 @@ function Segment(props: {
       // The checked segment is the one Tab lands on, as in a radio group.
       tabIndex={tabStop ? 0 : -1}
       onContextMenu={
-        menu &&
-        ((e) => {
-          e.preventDefault();
-          menu({ x: e.clientX, y: e.clientY });
-        })
+        item.onContextMenu
+          ? (e) => {
+              e.preventDefault();
+              item.onContextMenu!({ x: e.clientX, y: e.clientY });
+            }
+          : undefined
       }
-      onDoubleClick={twice && (() => twice())}
+      onDoubleClick={item.onDoubleClick ? () => item.onDoubleClick!() : undefined}
       onKeyDown={
-        menu &&
-        ((e) => {
-          if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
-            e.preventDefault();
-            menu(e.currentTarget);
-          }
-        })
+        item.onContextMenu
+          ? (e) => {
+              if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+                e.preventDefault();
+                item.onContextMenu!(e.currentTarget);
+              }
+            }
+          : undefined
       }
       onFocus={() => {
         if (!arrowedRef.current) return;
