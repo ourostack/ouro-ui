@@ -21,8 +21,8 @@ import { reachable, tabbable, useFocusHandoff } from "@/registry/ouro/lib/ouro/f
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
-/** How long a changed setting shows its old value, once it is in view, before it moves to the new one. */
-const HOLD_MS = 800;
+/** How long a changed setting shows its old value, once it is in view, before it moves to the new one. Corner pictures drop timers of a second or more, so a still picture never catches the replay half done. */
+const HOLD_MS = 1000;
 
 /** How long a dismissed receipt takes to fold away: the theme's base duration, with a little slack for the animation to end first. */
 const LEAVE_MS = 260;

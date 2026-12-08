@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ReactNode } from "react";
 import { AgentChange, AgentChangeTarget, type AgentChangeInfo } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
-import { RadioGroup } from "@/registry/ouro/components/ouro/radio-group/radio-group";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 
@@ -27,12 +26,10 @@ interface PaneProps {
   undoable?: boolean;
   /** Also change Reduce motion, in the same receipt. */
   both?: boolean;
-  /** Text size as a list (the default) or as a group of radios. */
-  radios?: boolean;
 }
 
 /** A settings pane the agent has just written to: Text size (and Reduce motion) already hold their new values. */
-function Pane({ initial, undoable = false, both = false, radios = false }: PaneProps) {
+function Pane({ initial, undoable = false, both = false }: PaneProps) {
   const [change, setChange] = useState<AgentChangeInfo | null>(initial);
   const [size, setSize] = useState<string | null>("large");
   const [reduce, setReduce] = useState(both);
@@ -53,13 +50,7 @@ function Pane({ initial, undoable = false, both = false, radios = false }: PaneP
       >
         <div style={{ display: "grid", gap: 12 }}>
           <AgentChangeTarget name="Text size" before="medium" after={size}>
-            {(value) =>
-              radios ? (
-                <RadioGroup legend="Text size" name="text-size" orientation="horizontal" options={sizes} value={value ?? undefined} onValueChange={setSize} />
-              ) : (
-                <Select label="Text size" options={sizes} value={value} onValueChange={setSize} />
-              )
-            }
+            {(value) => <Select label="Text size" options={sizes} value={value} onValueChange={setSize} />}
           </AgentChangeTarget>
           <AgentChangeTarget name="Reduce motion" before={false} after={reduce}>
             {(value) => <Switch label="Reduce motion" checked={value} onCheckedChange={setReduce} />}
@@ -82,7 +73,7 @@ type Story = StoryObj<typeof meta>;
 
 /** The agent set Text size. The line says what and who beside Dismiss; the setting shows Medium, moves to Large, and its row's highlight fades. */
 export const Changed: Story = {
-  render: () => <Pane initial={textSize} radios />,
+  render: () => <Pane initial={textSize} />,
 };
 
 /** An optional `reason` follows `summary · by`, and is announced with them. */
