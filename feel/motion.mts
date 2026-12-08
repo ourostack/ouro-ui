@@ -2,6 +2,7 @@
 // Examples: node feel/motion.mts --engine chromium
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
+// With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -35,6 +36,7 @@ const { values } = parseArgs({
     story: { type: "string", multiple: true },
     fixtures: { type: "boolean", default: false },
     shard: { type: "string", default: "1/1" },
+    gate: { type: "string", multiple: true },
     workers: { type: "string", default: "1" },
     "story-timeout": { type: "string", default: "120" },
     out: { type: "string", default: join(work, "motion") },
@@ -55,6 +57,7 @@ if (!match || Number(match[1]) > Number(match[2])) throw new Error(`--shard take
 const shardIndex = Number(match[1]), shardCount = Number(match[2]);
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
+const gate = values.gate ?? [];
 
 async function call<T>(service: ProbeService, name: string, ...args: unknown[]): Promise<T> {
   const reply = await service.send({ type: "call", name, args });
@@ -141,6 +144,23 @@ function report() {
     selected.length > 0 && storySets.every((stories) => stories === storySets[0]) &&
     exercises.length === selected.length * 2 && incomplete.length === 0 &&
     measures.every((measure) => totals[measure].findings === 0 && unmeasuredStories[measure] === 0);
+  // With --gate, only findings for the gated measures fail the run, and so does a gated name that is no motion measure. An
+  // attempt that errored leaves its story unproven: it is listed, not failed, because the sweep's own harness errs now and
+  // then with no finding to show, and a gate that failed on that would fail on nothing a change did.
+  const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
+  const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
+  const gated = attempts.filter((a) => gatedOf(a).length > 0);
+  const errored = attempts.filter((a) => a.error);
+  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0;
+  const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
+  const gateMd = [
+    `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${errored.length} errored. Only findings for ${gate.join(", ")} fail this run; its other findings are in the JSON report.`,
+    ...unknown.map((m) => `- ${m} is not a motion measure.`),
+    ...(selected.length === 0 ? ["- No story was selected."] : []),
+    ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
+    ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
+  ].join("\n");
   const rows = measures.map((m) => `| ${m} | ${totals[m].observed} | ${totals[m].clean} | ${totals[m].failed} | ${totals[m].findings} | ${totals[m].unmeasured} | ${totals[m].notApplicable} | ${unmeasuredStories[m]} |`);
   const details = attempts.flatMap((a) => {
     const prefix = `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
@@ -170,10 +190,10 @@ function report() {
     "### Findings and unmeasured attempts", "", ...details,
   ].join("\n");
   if (!values["internal-discover"] && !values["internal-story"]) {
-    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass }, null, 2)}\n`);
-    writeFileSync(join(out, "motion-report.md"), `${md}\n`);
+    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, gated: gated.length, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
+    writeFileSync(join(out, "motion-report.md"), `${gate.length > 0 ? gateMd : md}\n`);
   }
-  return { pass, md };
+  return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
 }
 
 const internal = values["internal-discover"] || values["internal-story"];

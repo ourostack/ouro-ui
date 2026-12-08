@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { engines, feelGatePlan, fullShards, gatedMeasures, outputsFor, shardsFor, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
+import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, motionSweepArgs, outputsFor, shardsFor, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -74,4 +74,28 @@ test("the Feel gate plans a full run with nothing installed, as on a push whose 
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test("the Feel gate's motion sweep gates each motion measure on its components among the planned story files", () => {
+  assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps"]);
+  const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "2/3", stories: ["composer", "message-list", "time-grid"], out: "o" });
+  assert.deepEqual(more, []);
+  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "2/3", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--out", "o/motionSettleJumps"]);
+  // A planned story file no motion measure gates starts no motion sweep.
+  assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["message-list", "conversation-find"], out: "o" }), []);
+  // Every story planned: every gated component's.
+  const [full] = motionSweepArgs({ engine: "chromium", shard: "1/8", stories: [], out: "o" });
+  assert.deepEqual(full.filter((_, index) => full[index - 1] === "--story"), gatedMotion.motionSettleJumps);
+  assert.throws(() => motionSweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
+});
+
+test("each gated motion component is a story file, named once and in order, and MessageList and ConversationFind wait for #5667", () => {
+  const dir = join(root, "registry/ouro/components/ouro");
+  const stems = new Set(readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, ""))));
+  for (const [measure, components] of Object.entries(gatedMotion)) {
+    assert.deepEqual(components, [...new Set(components)].sort(), measure);
+    assert.deepEqual(components.filter((component) => !stems.has(component)), [], measure);
+  }
+  assert.ok(!gatedMotion.motionSettleJumps.includes("message-list") && !gatedMotion.motionSettleJumps.includes("conversation-find"));
 });

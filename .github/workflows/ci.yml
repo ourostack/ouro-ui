@@ -1771,13 +1771,14 @@ jobs:
   feel-gate:
     # Ouro Feel's layout-stability sweep (feel/stability.mts) over the stories, in Chromium and WebKit, in jobs side by
     # side, failing only on findings for the measures scripts/feel-gate.mjs gates (`gatedMeasures`, focusRingDrops), or
-    # on a story it could not measure. A pull request sweeps the stories its change can render differently, or starts
+    # on a story it could not measure; then its motion sweep (feel/motion.mts) over the stories of the components
+    # `gatedMotion` names for each motion measure (motionSettleJumps), failing only on findings for that measure. A pull request sweeps the stories its change can render differently, or starts
     # none of these jobs; anything shared, the gate's own files, the merge queue and main sweep every story (the plan's
     # feel_gate outputs). Part of the ci check, which passes its skip only when the plan asked for it.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.feel_gate != 'false' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 28
     # In Playwright's image (see the note above jobs:).
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -1841,7 +1842,7 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - name: Feel gate
-        timeout-minutes: 15
+        timeout-minutes: 22
         env:
           ENGINE: ${{ matrix.engine }}
           SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.feel_gate_shards }}

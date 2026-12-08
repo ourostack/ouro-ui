@@ -76,3 +76,40 @@ test("motion sweep accounts for each story and never treats unobserved measures 
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("--gate fails the motion sweep only on findings for the measures it names: a settle that jumps fails it, other findings do not", async () => {
+  const out = scratchDir("feel-motion-gate-");
+  const work = scratchDir("feel-motion-gate-work-");
+  const sweep = (args) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...args, "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, output }));
+  });
+  const read = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+  try {
+    // Width animates a property a motion must not, which an ungated sweep fails on; the gate leaves it alone.
+    const clean = await sweep(["--story", "feel-fixture/SettleSpring", "--story", "feel-fixture/Width", "--gate", "motionSettleJumps"]);
+    assert.equal(clean.status, 0, clean.output);
+    const passed = read();
+    assert.equal(passed.pass, true);
+    assert.equal(passed.gated, 0);
+    assert.ok(passed.totals.motionProperties.findings > 0, "a finding the gate leaves alone");
+    assert.match(clean.output, /Ouro Feel motion gate \(motionSettleJumps\): pass/);
+    const failing = await sweep(["--story", "feel-fixture/SettleJump", "--gate", "motionSettleJumps"]);
+    assert.equal(failing.status, 1, failing.output);
+    assert.equal(read().pass, false);
+    assert.ok(read().gated > 0);
+    assert.match(failing.output, /Ouro Feel motion gate \(motionSettleJumps\): fail/);
+    assert.match(failing.output, /feel-fixture\/SettleJump normal gesture.*motionSettleJumps = [1-9]/);
+    // A name that is no motion measure fails the gate: it can never be held to 0.
+    const unknown = await sweep(["--story", "feel-fixture/Static", "--gate", "motionSettleJump"]);
+    assert.equal(unknown.status, 1, unknown.output);
+    assert.match(unknown.output, /- motionSettleJump is not a motion measure\./);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
