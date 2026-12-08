@@ -697,7 +697,7 @@ describe("Toolbar overflow", () => {
     ];
     const edits: Record<string, (items: ToolbarEntry[]) => ToolbarEntry[]> = {
       "a type": (items) => [{ label: "Bold", icon: Icon, hideLabel: true }, ...items.slice(1)],
-      "a label": (items) => [items[0]!, { label: "Hyperlink", icon: Icon, hideLabel: true }, ...items.slice(2)],
+      "a label": (items) => [...items.slice(0, 3), { label: "Blockquote" }, items[4]!],
       "a label shown": (items) => [items[0]!, { label: "Link", icon: Icon }, ...items.slice(2)],
       "an icon": (items) => [items[0]!, { label: "Link", hideLabel: true }, ...items.slice(2)],
       "a separator for a control": (items) => [items[0]!, items[1]!, { label: "Divide" }, ...items.slice(3)],
@@ -717,6 +717,20 @@ describe("Toolbar overflow", () => {
       measured.mockRestore();
       expect(reads, name).toBeGreaterThan(0);
     }
+  });
+
+  it("lays nothing out when an icon-only control's hidden label changes, since its width does not", async () => {
+    const items = (label: string): ToolbarEntry[] => [
+      { type: "toggle", label: "Bold", icon: Icon, hideLabel: true },
+      { label, icon: Icon, hideLabel: true },
+      { label: "Quote" },
+    ];
+    const { rerender } = await render(<Toolbar label="Formatting" size="sm" items={items("Mute")} />, 400);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const reads = watchLayoutReads();
+    await rerender(<Toolbar label="Formatting" size="sm" items={items("Unmute")} />);
+    reads.stop();
+    expect(reads.names()).toEqual([]);
   });
 
   const fontFace = (name: string, adjust: string) =>
