@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 import { measureGestures, stopGestures, turnBack, type GestureMeasure, type GestureReport } from "../feel/checks/gesture.ts";
 import { sliced } from "./slice.ts";
@@ -53,11 +53,11 @@ describe("gestures in every story", () => {
     await cleanupStories();
   });
 
-  it.for(sliced(selectedStories, "feel: gestures"))("$id follows the finger and keeps its speed when let go", async (entry, { annotate }) => {
+  it.each(sliced(selectedStories, "feel: gestures"))("$id follows the finger and keeps its speed when let go", async (entry) => {
     const problems = await gesturesOf(entry);
     // Quarantined, reported and not failed, until #5651 lands: the catch's timing is the runner's (#5618, owner: the MC lane).
     const quarantined = problems.filter((line) => / catchJump /.test(line));
-    if (quarantined.length > 0) await annotate(quarantined.join("\n"), "quarantined #5618");
+    if (quarantined.length > 0) onTestFinished(({ annotate }) => annotate(quarantined.join("\n"), "quarantined #5618"));
     expect(problems.filter((line) => !/ catchJump /.test(line)).join("\n")).toBe("");
   });
 });
