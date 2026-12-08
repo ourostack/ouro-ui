@@ -114,6 +114,24 @@ ref=${3:-$(git -C "$root" rev-parse HEAD)}
 # so a release is tagged only when every item also installs with the newest shadcn).
 shadcn=(npx --yes shadcn@4.21.1)
 [ -z "${SHADCN_VERSION:-}" ] || shadcn=(npx --yes "shadcn@$SHADCN_VERSION")
+
+# An npm install that shadcn runs inside an add can fail on the registry alone: the packument fetch times out or ends
+# early and npm reports a version it never read (`storybook@undefined`, ERESOLVE, #5665) or the network error itself.
+# This reruns the add once or twice for that failure only, with a warning each time; any other failure stays red.
+# Usage: shadcn_add <shadcn add arguments>...
+shadcn_add() {
+  local log attempt=0 delays=(5 15)
+  log=$(mktemp)
+  while ! "${shadcn[@]}" add --yes "$@" 2>&1 | tee "$log"; do
+    grep -q 'Command failed with exit code 1: npm install' "$log" || { rm -f "$log"; return 1; }
+    grep -Eq 'ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|socket hang up|other side closed|@undefined' "$log" || { rm -f "$log"; return 1; }
+    [ "$attempt" -lt "${#delays[@]}" ] || { rm -f "$log"; return 1; }
+    echo "::warning::npm could not read the registry during shadcn add (attempt $((attempt + 1)) of $((${#delays[@]} + 1)) failed); retrying the same add in ${delays[$attempt]}s"
+    sleep "${delays[$attempt]}"
+    attempt=$((attempt + 1))
+  done
+  rm -f "$log"
+}
 # The README's init uses --preset nova. OURO_PRESET runs the same test with another of
 # shadcn's presets (CI runs vega too), so the docs can say which presets are verified.
 preset=${OURO_PRESET:-nova}
@@ -164,7 +182,7 @@ if [ "$variant" = next ]; then
   while IFS= read -r names; do
     step=()
     for name in $names; do step+=("$registry/r/$name.json"); done
-    "${shadcn[@]}" add --yes "${step[@]}"
+    shadcn_add "${step[@]}"
   done < <(node -e 'for (const names of JSON.parse(process.argv[1])) console.log(names.join(" "))' "$(node "$root/scripts/readme-steps.mjs")")
   test -f src/lib/ouro/ouro-provider.tsx || { echo "the README's steps did not install OuroProvider"; exit 1; }
   node "$root/scripts/readme-steps.mjs" write "$app"
@@ -176,7 +194,7 @@ if [ "$variant" = next ]; then
   # ouro-base is in the app already, from the README's steps above.
   items_json=()
   for item in "${items[@]}"; do items_json+=("$registry/r/$item.json"); done
-  "${shadcn[@]}" add --yes "${items_json[@]}"
+  shadcn_add "${items_json[@]}"
   # Core's A2UI module arrives as one file with no relative imports (scripts/core-bundle.mts), so the
   # type check and build below prove a default create-next-app, without allowImportingTsExtensions, takes it.
   node -e 'if (require("./tsconfig.json").compilerOptions.allowImportingTsExtensions) throw new Error("create-next-app now sets allowImportingTsExtensions, so this app no longer proves the default needs none")'
@@ -374,7 +392,7 @@ if [ "$variant" = current ]; then
   for file in "${radius_tests[@]}"; do test_files+=("${file##*/}"); done
   # shellcheck disable=SC2207 # item names have no spaces
   test_items=($(for file in "${radius_tests[@]}"; do dir="${file%/*}"; echo "$registry/r/${dir##*/}-tests.json"; done | sort -u))
-  "${shadcn[@]}" add --yes "${test_items[@]}"
+  shadcn_add "${test_items[@]}"
   node "$root/scripts/install-check.mjs" --sources "$app" "$root"
   npx playwright install ${CI:+--with-deps} chromium
   npx vitest run --project ouro-chromium "${test_files[@]}"
@@ -434,7 +452,7 @@ if [ "$variant" = namespace ]; then
   node -e 'const f = "components.json"; const c = JSON.parse(require("fs").readFileSync(f, "utf8"));
     c.registries = { "@ouro": "http://127.0.0.1:8765/r/{name}.json" };
     require("fs").writeFileSync(f, JSON.stringify(c, null, 2) + "\n");'
-  "${shadcn[@]}" add --yes @ouro/ouro-base @ouro/dialog
+  shadcn_add @ouro/ouro-base @ouro/dialog
   for item in "${closure[@]}"; do
     grep -q "GET /r/$item.json" "$registry/served.log" || { echo "$item did not resolve through @ouro"; exit 1; }
   done
@@ -601,7 +619,7 @@ if [ "$variant" = ouro ]; then
     add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/ouro-theme#$ref"
   else
     echo "::group::ouro-theme from this commit's registry ($ref commits no registry.json, as main does not)"
-    "${shadcn[@]}" add --yes "$registry/r/ouro-theme.json"
+    shadcn_add "$registry/r/ouro-theme.json"
   fi
   echo "::endgroup::"
 fi
@@ -611,7 +629,7 @@ if [ "$variant" = shadcn ]; then
   # A theme with no field border color and no radius scale: ouro-base must add them.
   node "$root/scripts/install-check.mjs" --strip-field-tokens src/index.css
 fi
-"${shadcn[@]}" add --yes "$registry/r/ouro-base.json"
+shadcn_add "$registry/r/ouro-base.json"
 echo "::endgroup::"
 
 echo "::group::Every component, runtime only"
@@ -619,14 +637,14 @@ echo "::group::Every component, runtime only"
 cp src/index.css "$registry/index.after-base.css"
 items_json=()
 for item in "${items[@]}"; do items_json+=("$registry/r/$item.json"); done
-"${shadcn[@]}" add --yes "${items_json[@]}"
+shadcn_add "${items_json[@]}"
 cmp src/index.css "$registry/index.after-base.css" || { echo "adding the components changed src/index.css"; diff "$registry/index.after-base.css" src/index.css || true; exit 1; }
 echo "::endgroup::"
 
 if [ "$variant" = shadcn ]; then
   echo "::group::Stock shadcn button beside Ouro's"
   # With the stock dialog, which the checks below read.
-  "${shadcn[@]}" add --yes button dialog
+  shadcn_add button dialog
   cat > src/App.tsx <<'EOF'
 import { Button as OuroButton } from "~/components/ouro/button/button";
 import { Button } from "~/components/ui/button";
@@ -703,7 +721,7 @@ node -e '
 npm install --no-audit --no-fund
 cp src/index.css "$registry/index.before.css"
 cp package.json "$registry/package.before.json"
-"${shadcn[@]}" add --yes --overwrite "$registry/r/sheet.json" "$registry/r/button-tests.json"
+shadcn_add --overwrite "$registry/r/sheet.json" "$registry/r/button-tests.json"
 cmp src/index.css "$registry/index.before.css" || { echo "a later add changed src/index.css"; diff "$registry/index.before.css" src/index.css || true; exit 1; }
 cmp package.json "$registry/package.before.json" || { echo "a later add changed package.json"; diff "$registry/package.before.json" package.json || true; exit 1; }
 test -f src/components/ouro/button/button.test.tsx || { echo "button-tests was not installed"; exit 1; }
@@ -819,7 +837,7 @@ echo "::group::The Node-only tools where the CLI puts them: a strict type check,
 # The check job restores the app without building a registry, so this builds this commit's, as the delta path does.
 node "$root/scripts/registry.mts" --out "$registry/registry.json" --deps "$registry/r/{name}.json"
 "${shadcn[@]}" build "$registry/registry.json" --output "$registry/r" --cwd "$root"
-"${shadcn[@]}" add --yes "$registry/r/ouro-check.json" "$registry/r/ouro-images.json" "$registry/r/ouro-ax.json" "$registry/r/ouro-ax-tests.json" "$registry/r/ouro-feel-probe.json"
+shadcn_add "$registry/r/ouro-check.json" "$registry/r/ouro-images.json" "$registry/r/ouro-ax.json" "$registry/r/ouro-ax-tests.json" "$registry/r/ouro-feel-probe.json"
 npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"
 if [ "$ax_first" = 1 ]; then
 node "$root/scripts/install-check.mjs" --node-tools "$app"
