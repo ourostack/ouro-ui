@@ -15,6 +15,38 @@ function Boot({ shifts }: { shifts: boolean }) {
   return <div><div style={{ height: moved ? 80 : 20 }} /><p data-testid="boot-target">Boot target</p></div>;
 }
 
+/**
+ * Words arriving a few frames after boot, as a streamed answer or a live caption does. `end`: at the end of the last
+ * paragraph, so the page only grows downward. `push`: in a paragraph above a line already drawn, which they push down.
+ * `rewrap`: in the middle of what is already drawn. `rise`: at the end of a column anchored to its bottom, which lifts the
+ * lines already drawn.
+ */
+function Stream({ arrives }: { arrives: "end" | "push" | "rewrap" | "rise" }) {
+  const words = ["Soften the peppers", ", add the tomatoes", ", then crack in the eggs", " and cover the pan", " until they set."];
+  const [shown, setShown] = useState(1);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      for (let next = 2; next <= words.length && active; next++) {
+        await window.ouroFeel!.painted();
+        await window.ouroFeel!.painted();
+        if (active) setShown(next);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+  const said = words.slice(0, shown).join("");
+  const text = arrives === "rewrap" ? `${words.slice(1, shown).join("")} First: ${words[0]}.` : said;
+  const column = arrives === "rise" ? { display: "flex", flexDirection: "column" as const, justifyContent: "flex-end", height: 160 } : {};
+  return (
+    <div style={{ width: 160, ...column }}>
+      <p style={{ margin: 0 }}>Shakshuka</p>
+      <p style={{ margin: 0 }}>{text}</p>
+      {arrives === "push" && <p style={{ margin: 0 }}>Serve with bread.</p>}
+    </div>
+  );
+}
+
 function Panel({ shifts, requiresPlay = false }: { shifts: boolean; requiresPlay?: boolean }) {
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(!requiresPlay);
@@ -97,4 +129,8 @@ export const stabilityFixtures: Record<string, ComponentType> = {
   "feel-fixture/LongFinite": () => <AnimatedPanel duration={6000} animateBoot={false} />,
   "feel-fixture/RingCut": () => <RingClip cut />,
   "feel-fixture/RingWhole": () => <RingClip cut={false} />,
+  "feel-fixture/StreamStable": () => <Stream arrives="end" />,
+  "feel-fixture/StreamPush": () => <Stream arrives="push" />,
+  "feel-fixture/StreamRewrap": () => <Stream arrives="rewrap" />,
+  "feel-fixture/StreamRise": () => <Stream arrives="rise" />,
 };
