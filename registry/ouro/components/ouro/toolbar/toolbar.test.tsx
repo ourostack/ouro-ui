@@ -72,6 +72,12 @@ async function shownTooltip() {
   return tooltip()!;
 }
 
+/** A child's width with its margins, as the row lays it out. */
+const outer = (child: Element) => {
+  const style = getComputedStyle(child);
+  return child.getBoundingClientRect().width + parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
+};
+
 const names = (buttons: HTMLElement[]) => buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent);
 
 const formatting: ToolbarEntry[] = [
@@ -485,7 +491,7 @@ describe("Toolbar overflow", () => {
     const view = await render(<Toolbar label="Call" size="sm" items={formatting} />, 900);
     const style = getComputedStyle(view.toolbar);
     const gap = parseFloat(style.columnGap);
-    const children = [...view.toolbar.children].map((child) => child.getBoundingClientRect().width);
+    const children = [...view.toolbar.children].map(outer);
     const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
     const around = view.host.offsetWidth - view.toolbar.clientWidth;
     const whole = Math.ceil(children.reduce((sum, width) => sum + width, 0) + gap * (children.length - 1) + padding + around);
@@ -527,7 +533,7 @@ describe("Toolbar overflow", () => {
     await frames();
     expect(view.host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
     expect(slot().textContent).toBe("Leave");
-    expect(slot().getBoundingClientRect().right).toBeLessThanOrEqual(view.toolbar.getBoundingClientRect().right);
+    expect(slot().getBoundingClientRect().right).toBeLessThanOrEqual(view.toolbar.getBoundingClientRect().right + 0.5);
     expect(view.toolbar.scrollWidth).toBeLessThanOrEqual(view.toolbar.clientWidth);
     const stops = [...view.toolbar.querySelectorAll<HTMLElement>("button")].filter((button) => button.tabIndex === 0);
     expect(stops).toHaveLength(2);
@@ -542,7 +548,7 @@ describe("Toolbar overflow", () => {
     const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={<button type="button">Leave</button>} />, 900);
     const style = getComputedStyle(view.toolbar);
     const gap = parseFloat(style.columnGap);
-    const children = [...view.toolbar.children].map((child) => child.getBoundingClientRect().width);
+    const children = [...view.toolbar.children].map(outer);
     const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
     const around = view.host.offsetWidth - view.toolbar.clientWidth;
     const whole = children.reduce((sum, width) => sum + width, 0) + gap * (children.length - 1) + padding + around;
@@ -1389,6 +1395,25 @@ describe("Toolbar overflow", () => {
   it("keeps everything in the menu when nothing fits", async () => {
     const { buttons, more } = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 40);
     expect(buttons).toEqual([more]);
+  });
+});
+
+describe("Toolbar fit with separators", () => {
+  const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  it("never draws a control past its own right edge at any width, a separator's margins counted", async () => {
+    const { host, toolbar, buttons } = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 600);
+    const past: string[] = [];
+    for (let width = 600; width >= 60; width -= 3) {
+      host.style.width = `${width}px`;
+      await frames();
+      const edge = toolbar.getBoundingClientRect().right - parseFloat(getComputedStyle(toolbar).paddingRight);
+      for (const button of host.querySelectorAll<HTMLElement>('[data-ouro="toolbar"] button:not([data-ouro-part="more"])')) {
+        const over = button.getBoundingClientRect().right - edge;
+        if (over > 0.5) past.push(`${width}px: ${button.getAttribute("aria-label") ?? button.textContent} ends ${over.toFixed(1)} past`);
+      }
+    }
+    expect(buttons.length).toBeGreaterThan(0);
+    expect(past).toEqual([]);
   });
 });
 

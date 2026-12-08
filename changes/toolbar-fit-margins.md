@@ -1,0 +1,1 @@
+- Fixed: a Toolbar's fit counts each entry's margins, so a row with separators (their `mx-1`) that does not fit folds into More instead of drawing its last control past its own edge.
