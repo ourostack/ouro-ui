@@ -21,7 +21,12 @@ export function useExitHandoff(finalFocus: FinalFocus): RefCallback<HTMLElement>
     const observer = new MutationObserver(() => {
       // A popup reopened mid-exit keeps its element, so it must stop being inert.
       if (!popup.hasAttribute("data-ending-style")) {
+        if (!popup.inert) return;
         popup.inert = false;
+        if (!popup.contains(document.activeElement)) {
+          const first = popup.querySelector<HTMLElement>("input,select,textarea,button,a[href],[tabindex]:not([tabindex='-1'])");
+          (first ?? popup).focus({ preventScroll: true });
+        }
         return;
       }
       if (popup.inert) return;
