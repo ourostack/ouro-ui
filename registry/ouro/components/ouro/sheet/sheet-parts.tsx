@@ -10,7 +10,7 @@ import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor"
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
-import { springEasing } from "@/registry/ouro/lib/ouro/spring";
+import { springEasing } from "@/registry/ouro/lib/ouro/spring-easing";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import {
   iosBackdrop,
