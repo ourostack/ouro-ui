@@ -22,7 +22,7 @@ import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, 
 import { findOverlaps } from "./overlap-check.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
+import { findSquirclePaint, type PaintClip, type PaintSlice } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
@@ -34,6 +34,9 @@ import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-ch
 import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
+
+// A capture that has not returned by then fails by name, so one surface cannot hold a page.
+const PAINT_CAPTURE_MS = 10_000;
 
 // Ouro check: every page at every screen size from a 320px phone to a 3840px screen, plus the short landscape screens of
 // a dual-screen phone unfolded sideways, light and dark, at density 2 up to 3072px wide and 1 above. Pass and fail come from measurement, never from
@@ -242,6 +245,8 @@ interface CheckOptions {
   readyTimeout?: number;
   /** The time in milliseconds a page may take at a size and theme before it fails by name. */
   pageDeadline?: number;
+  /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
+  paintSlice?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
   fetch?: typeof fetch;
@@ -484,6 +489,8 @@ const INP_SIZE = "1440x900";
 const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
+// How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
+const PAINT_SLICE = 250;
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
@@ -757,7 +764,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, log = console.log, fetch: ask = fetch } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, log = console.log, fetch: ask = fetch } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -1156,6 +1163,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // (when measured), axe (at its sizes) and off-theme/fragment-focus (at inp's size and theme).
     let rulesRun = 0;
     let elements = 0;
+    let paintFound = 0;
     if (failed) issues.push({ ref: "", rule: "http-error", element: "the page", detail: failed });
     else {
       // Checked as it is, but never a pass: on a slower machine the same page could draw something else in time.
@@ -1200,16 +1208,45 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
+        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
-      try {
-        if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
-      /* node:coverage disable */
-      } catch {
-        // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
+      const scanPaint = async (tab: Page, slice?: PaintSlice) => {
+        try {
+          if (slice) await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
+            (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+          );
+          return await tab.evaluate(findSquirclePaint, slice ?? {});
+        } catch (error) {
+          // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
+          const reason = (error as Error).message.split("\n")[0]!;
+          return [{ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` }] as PageIssue[];
+        }
+      };
+      if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
+        const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
+        const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
+        if (parts === 1) shown.push(...(await scanPaint(page)));
+        else {
+          // Each slice loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split.
+          await Promise.all(Array.from({ length: parts }, async (_, part) => {
+            const own = await contextFor(width, height, theme);
+            try {
+              const tab = await own.newPage();
+              await reach(tab, target);
+              const found = await scanPaint(tab, { slice: [part, parts] });
+              const refs = [...new Set(found.map((issue) => issue.ref))];
+              const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
+              for (const issue of found.filter((one) => !hidden.has(one.ref))) {
+                await record(tab, target, issue, width, height, theme);
+                paintFound++;
+              }
+            } finally {
+              await own.close();
+            }
+          }));
+        }
       }
-      /* node:coverage enable */
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
@@ -1284,7 +1321,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)));
       await own.close();
     }
-    const count = issues.length + pressed + walked;
+    const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
   };
@@ -1932,7 +1969,10 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   const playwright = env.PLAYWRIGHT_MODULE ?? ["playwright", "playwright-core"].map((name) => load(name, from)).find(Boolean);
   if (!playwright) throw refusal("no-playwright", "check", "needs Playwright", "install playwright (npm i -D playwright), or set PLAYWRIGHT_MODULE to it");
   const browsers = createRequire(import.meta.url)(playwright) as { chromium: BrowserType; webkit: BrowserType };
-  const chromium = args.engine === "chromium" ? browsers.chromium : browsers.webkit;
+  // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
+  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
+  const awake = Object.create(browsers.chromium, { launch: { value: (options: Parameters<BrowserType["launch"]>[0]) => browsers.chromium.launch({ ...options, args: keepAwake }) } }) as BrowserType;
+  const chromium = args.engine === "chromium" ? awake : browsers.webkit;
   // A browser the app names is used as it is; otherwise a missing browser is downloaded on first run.
   const executable = env.BROWSER_EXECUTABLE ? { executablePath: env.BROWSER_EXECUTABLE } : { install: installer(playwright, cwd, log, args.engine) };
   const configFile = resolve(cwd, args.config ?? "ouro-check.json");

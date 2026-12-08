@@ -715,6 +715,8 @@ describe("MessageList", () => {
     const before = firstVisible(scroller);
     await rerender(<Chat items={[...history(10), ...items]} />);
     await settle(scroller);
+    // The reader's row is the same node, still in the page: a detached one reads a top of 0, which can pass for its place.
+    expect(before.message.isConnected).toBe(true);
     expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
     expect(firstVisible(scroller).message).toBe(before.message);
   });

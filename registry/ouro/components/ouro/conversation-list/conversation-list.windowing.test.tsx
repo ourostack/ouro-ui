@@ -784,6 +784,21 @@ describe("ConversationList windowing", () => {
     expect(titleOf(rows()[0]!)).toBe("newer");
   });
 
+  it("holds the rows in view to the pixel when a section and its row join above them, with rows of mixed heights not yet measured", async () => {
+    // Rows of two heights give the estimate for a slot not measured yet a fraction; a whole-pixel estimate keeps the scroll that holds the view exact.
+    const items = many(500, (index) => ({ section: "old", ...(index % 7 === 0 ? { subtitle: "A second line" } : {}) }));
+    const sections = (titles: string[]) => titles.map((id) => ({ id, title: id }));
+    const list = (rows: ConversationListItem[], titles: string[]) => <ConversationList label="Conversations" items={rows} sections={sections(titles)} onSelect={() => {}} />;
+    const { pane, rows, rerender } = await render(list(items, ["old"]));
+    await scrollPane(pane, 15000);
+    const first = () => rows().find((element) => element.getBoundingClientRect().top >= pane.getBoundingClientRect().top - 0.5)!;
+    const id = titleOf(first());
+    const top = () => rows().find((element) => titleOf(element) === id)!.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const before = top();
+    await rerender(list([{ ...items[0]!, id: "new", title: "new", section: "new" }, ...items], ["new", "old"]));
+    expect(Math.abs(top() - before)).toBeLessThan(0.25);
+  });
+
   it("holds the first row in view where it shows when the row before it leaves, and when that row itself moves to the top", async () => {
     const nameOf = (element: Element) => titleOf(element)!;
     const items = many(500);

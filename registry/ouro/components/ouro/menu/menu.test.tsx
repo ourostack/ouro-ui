@@ -210,6 +210,18 @@ describe("Menu dropdown", () => {
     expect(document.querySelector('[data-ouro="menu-backdrop"]')).toBeNull();
   });
 
+  it("keeps the popup inside collisionBoundary, short of its edge by collisionPadding, where the viewport would let it reach further", async () => {
+    const free = (await openDropdown({ className: "w-[320px]" })).getBoundingClientRect();
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted) node.remove();
+    mounted = [];
+    const element = await openDropdown({ className: "w-[320px]", collisionBoundary: new DOMRect(0, 0, 700, 800), collisionPadding: 40 });
+    const box = element.getBoundingClientRect();
+    expect(free.right).toBeGreaterThan(660);
+    expect(box.right).toBeLessThanOrEqual(660 + 1);
+    expect(box.left).toBeGreaterThanOrEqual(40 - 1);
+  });
+
   it("runs an item's onClick, closes and returns focus to the trigger after a mouse open", async () => {
     // Safari does not focus a button on click, so focus must go back to the trigger by name.
     const onClick = vi.fn();
