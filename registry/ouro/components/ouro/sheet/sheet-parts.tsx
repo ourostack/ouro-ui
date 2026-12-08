@@ -10,6 +10,7 @@ import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor"
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
+import { STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import {
   iosBackdrop,
@@ -312,16 +313,16 @@ export function SheetScrim({
 }
 
 /**
- * The stiffest settle a release is carried into, in radians per ms: a critically damped spring with a 0.25 s response.
- * @claim "a critically damped spring with a 0.25 s response" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ 250;/)
+ * The stiffest settle a release is carried into, in radians per ms: a critically damped spring at Ouro's stiffest response.
+ * @claim "a critically damped spring at Ouro's stiffest response" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ \(STIFFEST_RESPONSE \* 1000\);/)
  */
-const STIFFEST = (2 * Math.PI) / 250;
+const STIFFEST = (2 * Math.PI) / (STIFFEST_RESPONSE * 1000);
 
 /**
  * A settle that starts at `speed` (px/ms) and covers `distance` (px, signed like it), as a `linear()` easing and its duration in ms:
  * the stiffest spring a release is carried into, critically damped, which rests within that length. Its first step goes the way
  * the sheet was moving, so a sheet let go mid-flick keeps going that way before it turns back, rather than turning at once.
- * @claim "the stiffest spring a release is carried into" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ 250;/)
+ * @claim "the stiffest spring a release is carried into" registry/ouro/components/ouro/sheet/sheet-parts.tsx verify:fileLine(registry/ouro/components/ouro/sheet/sheet-parts.tsx, /const STIFFEST = \(2 \* Math\.PI\) \/ \(STIFFEST_RESPONSE \* 1000\);/)
  */
 function carriedSettle(speed: number, distance: number): { easing: string; duration: number } {
   // Progress from 0 to 1 at time t, in units of a settle `ms` long.
