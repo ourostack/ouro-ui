@@ -898,18 +898,28 @@ describe("Emoji helpers", () => {
   const withKeycap: EmojiCatalogue = { categories: [...catalogue.categories, { id: "keys", label: "Keys", items: [keycap] }] };
 
   it("initializes grapheme matching only for the first nonempty conversion and reuses it", async () => {
-    const construct = vi.spyOn(Intl, "Segmenter");
+    // Counted with a subclass rather than vi.spyOn: an app's Vitest 4 spy on this native class hands
+    // back an instance without `segment` (spoonjoy/spoonjoy-v2#1074), where Vitest 5's does not.
+    const intl = Intl as { Segmenter: typeof Intl.Segmenter };
+    const Native = intl.Segmenter;
+    let constructed = 0;
+    intl.Segmenter = class extends Native {
+      constructor(...args: ConstructorParameters<typeof Native>) {
+        super(...args);
+        constructed += 1;
+      }
+    };
     try {
       const fresh: typeof import("./emoji-styles") = await import(/* @vite-ignore */ new URL("./emoji-styles.ts?first-conversion", import.meta.url).href);
-      expect(construct).not.toHaveBeenCalled();
+      expect(constructed).toBe(0);
       expect(fresh.emojiTextToTokens("", catalogue)).toBe("");
-      expect(construct).not.toHaveBeenCalled();
+      expect(constructed).toBe(0);
       expect(fresh.emojiTextToTokens("hello", catalogue)).toBe("hello");
-      expect(construct).toHaveBeenCalledTimes(1);
+      expect(constructed).toBe(1);
       expect(fresh.emojiTextToTokens("👋🏽 🎉", catalogue)).toBe(":wave-tone3: :party:");
-      expect(construct).toHaveBeenCalledTimes(1);
+      expect(constructed).toBe(1);
     } finally {
-      construct.mockRestore();
+      intl.Segmenter = Native;
     }
   });
 
