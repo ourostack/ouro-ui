@@ -508,7 +508,8 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
     // The browsers and their system packages are in the image: nothing is installed from Ubuntu's mirror.
     // Its digest's tag names the version package.json pins; the runner's zstd lets actions/cache there
     // compress as on the runner, so the caches the runner saves (Stryker's) are found.
-    assert.match(jobs[id], new RegExp(`^ {4}container:\\n {6}image: mcr\\.microsoft\\.com/playwright@sha256:[0-9a-f]{64} # ${tag.replace(/[.]/g, "\\.")}\\n {6}options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro\\n {6}env:\\n {8}OURO_SYSTEM_PACKAGES: image\\n`, "m"), id);
+    // Pulled from the ghcr.io mirror with the job's own token: the runner's pull from mcr.microsoft.com timed out (#3923).
+    assert.match(jobs[id], new RegExp(`^ {4}container:\\n {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # ${tag.replace(/[.]/g, "\\.")}\\n {6}credentials:\\n {8}username: \\$\\{\\{ github\\.actor \\}\\}\\n {8}password: \\$\\{\\{ github\\.token \\}\\}\\n {6}options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro\\n {6}env:\\n {8}OURO_SYSTEM_PACKAGES: image\\n`, "m"), id);
     // The pnpm store's path differs in the image, so the runner's cache of it never matches: it is off.
     assert.match(jobs[id], /uses: actions\/setup-node@[^\n]*\n {8}with:\n {10}node-version: 24\n {10}cache: ""\n/, id);
     // The runner's zstd needs the libraries of the image's Ubuntu (24.04, noble).
@@ -1159,8 +1160,25 @@ test("the skeleton frame probe files a failed scheduled run in one issue, with i
   assert.match(probe, /^permissions:\n {2}contents: read\nconcurrency:/m);
 });
 
+test("CI's containers pull the ghcr.io mirror, which the mirror workflow copies from mcr.microsoft.com at the digest CI pins, before a pin's own run needs it", () => {
+  const ci = workflow("ci.yml");
+  const digests = new Set([...ci.matchAll(/^ {6}image: ghcr\.io\/ourostack\/ouro-ui-playwright@(sha256:[0-9a-f]{64}) # /gm)].map((match) => match[1]));
+  assert.equal(digests.size, 1);
+  assert.doesNotMatch(ci, /image: mcr\.microsoft\.com/);
+  assert.match(ci, /^permissions:\n {2}contents: read\n {2}packages: read/m);
+  for (const [id, job] of Object.entries(ciJobs())) {
+    if (/^ {4}container:/m.test(job) && /^ {4}permissions:/m.test(job)) assert.match(job, /^ {6}packages: read/m, id);
+  }
+  const mirror = workflow("mirror-playwright-image.yml");
+  assert.match(mirror, /grep -m1 -E '\^ \+image: ghcr\\\.io\/ourostack\/ouro-ui-playwright@sha256:' \.github\/workflows\/ci\.yml/);
+  assert.match(mirror, /docker buildx imagetools create --tag "\$target:\$tag" "mcr\.microsoft\.com\/playwright@\$digest"/);
+  assert.match(mirror, /^ {2}pull_request:\n {4}paths:\n {6}- \.github\/workflows\/ci\.yml$/m);
+  assert.match(mirror, /\[ "\$got" = "\$digest" \]/);
+});
+
 test("the skeleton frame probe runs in the image the e2e shards run in, and CI pins that image", () => {
-  const image = (text) => text.match(/^ {6}image: (mcr\.microsoft\.com\/playwright@sha256:[0-9a-f]{64} # v[\w.-]+)$/m)?.[1];
+  // The same image by its digest and tag, from mcr.microsoft.com or CI's ghcr.io mirror of it.
+  const image = (text) => text.match(/^ {6}image: (?:mcr\.microsoft\.com\/playwright|ghcr\.io\/ourostack\/ouro-ui-playwright)(@sha256:[0-9a-f]{64} # v[\w.-]+)$/m)?.[1];
   assert.ok(image(probe));
   assert.equal(image(probe), image(ciJobs()["e2e-shard"]));
 });
@@ -3235,6 +3253,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "lcd-text-windows.yml": "  group: lcd-text-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "feel-corners.yml": "  group: feel-corners-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "feel-stability.yml": "  group: feel-stability-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "mirror-playwright-image.yml": "  group: mirror-playwright-image-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
   };
   for (const { file, text } of workflows) {
     const on = text.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
