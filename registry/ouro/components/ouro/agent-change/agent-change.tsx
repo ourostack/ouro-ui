@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import {
   actionsClass,
@@ -206,20 +206,17 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const reducedMotion = useReducedMotion();
   // A receipt that goes folds its height away instead of snapping out, so the settings below it ease up, not jump.
   const [leaving, setLeaving] = useState<AgentChangeInfo | null>(null);
-  const last = useRef<AgentChangeInfo | null>(null);
-  useLayoutEffect(() => {
-    if (change !== null) {
-      last.current = change;
-      setLeaving(null);
-      return;
-    }
-    const gone = last.current;
-    last.current = null;
-    if (gone === null || reducedMotion) return;
-    setLeaving(gone);
+  const [previous, setPrevious] = useState<AgentChangeInfo | null>(change);
+  if (change !== previous) {
+    setPrevious(change);
+    if (change !== null) setLeaving(null);
+    else if (previous !== null && !reducedMotion) setLeaving(previous);
+  }
+  useEffect(() => {
+    if (leaving === null) return;
     const timer = setTimeout(() => setLeaving(null), LEAVE_MS);
     return () => clearTimeout(timer);
-  }, [change, reducedMotion]);
+  }, [leaving]);
   const shown = change ?? leaving;
   const replaying = pending.size > 0 && showingLabel !== undefined;
   return (
