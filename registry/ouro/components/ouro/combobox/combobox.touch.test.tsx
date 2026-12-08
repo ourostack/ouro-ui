@@ -694,6 +694,14 @@ describe("Combobox on a phone", () => {
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
   });
 
+  it.each([["2s", true], ["3600s", false]] as const)("probe: with a press duration of %s, a tap that outlasts 2s finds the exit gone: %s", async (duration, gone) => {
+    const host = await render(<Combobox label="Herb" items={herbs} defaultValue="Dill" />);
+    host.style.setProperty("--ouro-duration-press", duration);
+    await commands.tap("button[data-ouro-combobox-clear]");
+    await new Promise((resolve) => setTimeout(resolve, 2500)); // real clock: models a tap that outlasts 2s on a loaded runner
+    expect(host.querySelector("button[data-ouro-combobox-clear]") === null).toBe(gone);
+  });
+
   it("clears a single pick with a clear button beside the field, by tap or from the keyboard", async () => {
     const onValueChange = vi.fn();
     const host = await render(
