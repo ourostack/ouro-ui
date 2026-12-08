@@ -138,6 +138,7 @@ function parseMarkdown(source: string, options: { streaming?: boolean | undefine
  * when the link closes, its words stay where they are, and no link icon rides the end of a growing address.
  *
  * @claim "a link that has not closed shows its words alone" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a link that is still arriving at the end as its words, so nothing on screen moves when it closes)
+ * @claim "So when the link closes, its words stay where they are, and no link icon rides the end of a growing address" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > keeps a link's words where they are while its address arrives) verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a link that is still arriving at the end as its words, so nothing on screen moves when it closes)
  */
 function holdArriving(source: string): string {
   let text = source;
