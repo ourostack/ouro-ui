@@ -56,7 +56,7 @@ const commandSheetSearchClass =
  * @claim "The search input: borderless, 48px tall" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command > keeps its size while results filter, so the search input stays put)
  */
 const commandInputClass =
-  "m-0 box-border h-12 min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-base pointer-fine:text-sm text-popover-foreground caret-primary outline-none placeholder:text-muted-foreground";
+  "m-0 box-border h-12 min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-base pointer-fine:text-sm text-popover-foreground outline-none placeholder:text-muted-foreground";
 
 /**
  * "Searching…" at the end of the search row while results load; it never moves the input.
