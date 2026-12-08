@@ -271,6 +271,51 @@ describe("ModelPicker", () => {
     expect(popup()).toBeNull();
   });
 
+  // A key in the focus's own task comes before Base UI has its labels (mui/base-ui#6479).
+  const keyOnFocus = (button: HTMLElement, init: KeyboardEventInit) => {
+    button.focus();
+    return button.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+  };
+
+  it.each([
+    ["a short list", 8],
+    ["a list with a search", 0],
+  ])("picks from a first letter typed as the closed button of %s takes focus, which Base UI alone would drop", async (_list, searchFrom) => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} searchFrom={searchFrom} />);
+    expect(keyOnFocus(trigger(), { key: "c" })).toBe(false);
+    await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
+    expect(popup()).toBeNull();
+  });
+
+  it("drops a letter held for the closed button when focus leaves it first", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    keyOnFocus(trigger(), { key: "c" });
+    trigger().blur();
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(() => setTimeout(done))));
+    });
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it.each([" ", "ArrowDown"])("opens at %j as the closed button takes focus, holding nothing back", async (key) => {
+    const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
+    keyOnFocus(trigger(), { key });
+    await act(async () => {});
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { altKey: true }])("leaves a letter with %o to the page as the closed button takes focus", async (modifier) => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    expect(keyOnFocus(trigger(), { key: "c", ...modifier })).toBe(true);
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(() => setTimeout(done))));
+    });
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
   it("shows why a model is off on its row, which can't be chosen", async () => {
     const onPick = vi.fn();
     const { trigger } = await render(<Kept onPick={onPick} models={models} />);

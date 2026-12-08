@@ -2,7 +2,7 @@
 
 import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type JSX, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -167,6 +167,44 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
   return [root, returnTo];
 }
 
+/**
+ * Letters typed on a closed list's button before Base UI can match them, held and then typed again. Base UI readies a closed
+ * list's labels for typeahead one timer turn after its button takes focus, and drops a letter that comes sooner
+ * (mui/base-ui#6479): a Tab and a letter queued behind a busy page can. Held letters are typed again two turns after the
+ * focus, after Base UI's own whichever ran first; a blur drops them. Space, which opens the list, and keys with a
+ * modifier pass at once.
+ */
+function useEarlyLetters() {
+  const held = useRef<string[] | null>(null);
+  return useMemo(
+    () => ({
+      onFocusCapture: (event: FocusEvent<HTMLElement>) => {
+        const button = event.currentTarget;
+        const letters: string[] = [];
+        held.current = letters;
+        setTimeout(() =>
+          setTimeout(() => {
+            if (held.current !== letters) return;
+            held.current = null;
+            for (const key of letters) button.dispatchEvent(new globalThis.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+          }),
+        );
+      },
+      onBlurCapture: () => {
+        held.current = null;
+      },
+      onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
+        if (!held.current || event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        held.current.push(event.key);
+      },
+    }),
+    // Stryker disable next-line ArrayDeclaration: the handlers read a ref, so no value ever needs them remade.
+    [],
+  );
+}
+
 interface Row {
   value: string;
   name: string;
@@ -282,6 +320,7 @@ interface ModelListProps {
 /** The model button and its list, with the search at the top. */
 function ModelList({ label, models, value, onValueChange, disabled, reason, shown, searchPlaceholder, emptyLabel, triggerRef, returnTo }: ModelListProps): JSX.Element {
   const { sheet, presentation, portal } = useListShell();
+  const earlyLetters = useEarlyLetters();
   const [query, setQuery] = useState("");
   const popupRef = useRef<HTMLDivElement>(null);
   // Whether the list has finished opening. The second press of a double click lands while it opens, and keeps it open.
@@ -320,6 +359,7 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
       aria-describedby={reason.describedBy}
       className={triggerClass}
       {...holdPageAtPress.listButton}
+      {...earlyLetters}
       onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
     >
       <TouchTarget />
@@ -443,6 +483,7 @@ interface SelectListProps {
  */
 function SelectList({ part, label, value, onValueChange, disabled, reason, groups, shown, triggerRef, returnTo }: SelectListProps): JSX.Element {
   const { sheet, presentation, portal } = useListShell();
+  const earlyLetters = useEarlyLetters();
   const row = (entry: Row) => (
     <BaseSelect.Item
       key={entry.value}
@@ -474,6 +515,7 @@ function SelectList({ part, label, value, onValueChange, disabled, reason, group
       {...(reason?.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
       className={triggerClass}
       {...holdPageAtPress.listButton}
+      {...earlyLetters}
       onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
     >
       <TouchTarget />
