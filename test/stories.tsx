@@ -374,7 +374,31 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const style = getComputedStyle(element);
       position = { x: target.x - Number.parseFloat(style.borderLeftWidth), y: target.y - Number.parseFloat(style.borderTopWidth) };
     }
-    await userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    // The press is a round trip to Playwright. A re-render that replaces the node meanwhile (the sheet's code arriving swaps a
+    // phone Combobox's input) leaves the click's id on no element, and the press would wait out its whole timeout (#5579).
+    // So the press races the opener leaving the page before any pointer reached it, and names it gone at once; an opener
+    // its own press removes (a trigger the overlay replaces) was reached first, so it is never pressed twice.
+    let reached = false;
+    const reach = () => (reached = true);
+    element.addEventListener("pointerdown", reach, { capture: true });
+    let stop = () => {};
+    const gone = new Promise<never>((_, reject) => {
+      const observer = new MutationObserver(() => {
+        if (!reached && !element.isConnected) reject(new OpenerGoneError("the opener left the page while it was pressed"));
+      });
+      observer.observe(element.ownerDocument, { childList: true, subtree: true });
+      stop = () => observer.disconnect();
+    });
+    const press = userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
+    press.catch(() => {});
+    gone.catch(() => {});
+    try {
+      await Promise.race([press, gone]);
+    } finally {
+      stop();
+      element.removeEventListener("pointerdown", reach, { capture: true });
+    }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
     else element.setAttribute("data-testid", own);

@@ -1935,7 +1935,10 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   const playwright = env.PLAYWRIGHT_MODULE ?? ["playwright", "playwright-core"].map((name) => load(name, from)).find(Boolean);
   if (!playwright) throw refusal("no-playwright", "check", "needs Playwright", "install playwright (npm i -D playwright), or set PLAYWRIGHT_MODULE to it");
   const browsers = createRequire(import.meta.url)(playwright) as { chromium: BrowserType; webkit: BrowserType };
-  const chromium = args.engine === "chromium" ? browsers.chromium : browsers.webkit;
+  // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
+  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
+  const awake = Object.create(browsers.chromium, { launch: { value: (options: Parameters<BrowserType["launch"]>[0]) => browsers.chromium.launch({ ...options, args: keepAwake }) } }) as BrowserType;
+  const chromium = args.engine === "chromium" ? awake : browsers.webkit;
   // A browser the app names is used as it is; otherwise a missing browser is downloaded on first run.
   const executable = env.BROWSER_EXECUTABLE ? { executablePath: env.BROWSER_EXECUTABLE } : { install: installer(playwright, cwd, log, args.engine) };
   const configFile = resolve(cwd, args.config ?? "ouro-check.json");
