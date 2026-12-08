@@ -1,0 +1,1 @@
+- Fixed: ConversationFind: the find box keeps its width as the match count's words change, from no match to a match and from one count to the next, instead of jumping with them.

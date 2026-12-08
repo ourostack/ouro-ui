@@ -216,6 +216,27 @@ describe("ConversationFind", () => {
     }
   });
 
+  it("keeps the find box's width while what it says changes: no match, a match, another of more, and a count more history may add to", async () => {
+    const find = (count: number, current: number | null, partial = false, noMatchesLabel?: string) => (
+      <div style={{ width: 480 }}>
+        <ConversationFind label="Find in conversation" query="lunch" onQueryChange={() => {}} count={count} current={current} partial={partial} noMatchesLabel={noMatchesLabel} onCurrentChange={() => {}} onClose={() => {}} />
+      </div>
+    );
+    const { root } = await render(find(0, null));
+    const width = () => box().getBoundingClientRect().width;
+    // From no match to the first of three: the words get shorter, and the box stays as wide.
+    const none = width();
+    await act(async () => root.render(find(3, 0)));
+    expect(width()).toBe(none);
+    // With a short no-match label the count's words are the widest: the first of twelve leaves the box as the eleventh does.
+    for (const partial of [false, true]) {
+      await act(async () => root.render(find(12, 0, partial, "None")));
+      const first = width();
+      await act(async () => root.render(find(12, 10, partial, "None")));
+      expect(width(), `partial ${partial}`).toBe(first);
+    }
+  });
+
   it("marks a count that more history may add to, and keeps its buttons off while there is nothing to step to", async () => {
     await render(<Bar partial />);
     await expect.element(page.getByRole("status")).toHaveTextContent("1 of 3+");
