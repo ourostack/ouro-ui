@@ -219,7 +219,7 @@ async function auditOnce(context: axe.ElementContext, last: boolean): Promise<Ga
     byRoot.set(root, [...(byRoot.get(root) ?? []), { node: null, element: field, required: requiredRatio(field, undefined, "::placeholder"), placeholder: true }]);
   }
   const placeholderFindings: GateFinding[] = [];
-  for (const [root, items] of byRoot) {
+  for (const [root, items] of sharingPicture(byRoot)) {
     const verdicts = await measureTexts(root, items, last);
     for (const [index, item] of items.entries()) {
       // Scrolled for the group, a sticky part of the page can sit over the text: measured alone,
@@ -869,6 +869,25 @@ function overlappingText(measured: Element[]): Set<Element> {
     if (over) kept.add(parent);
   }
   return kept;
+}
+
+// A held page's picture is the screen, whichever box inside it is measured, and its scrolls do not
+// stick: the groups in one popup layer (or all outside any) share one measurement, of the box that
+// holds them all, so a dialog's separate blocks of text cost one picture, not one each.
+function sharingPicture(byRoot: Map<Element, Measured[]>): Map<Element, Measured[]> {
+  if (byRoot.size < 2 || !viewportHeld()) return byRoot;
+  const layers = new Map<Element | null, Element[]>();
+  for (const root of byRoot.keys()) {
+    const layer = root.closest("[data-base-ui-portal]");
+    layers.set(layer, [...(layers.get(layer) ?? []), root]);
+  }
+  const merged = new Map<Element, Measured[]>();
+  for (const roots of layers.values()) {
+    let around: Element = roots[0]!;
+    for (const root of roots.slice(1)) while (!around.contains(root)) around = around.parentElement!;
+    merged.set(around, roots.flatMap((root) => byRoot.get(root)!));
+  }
+  return merged;
 }
 
 // The element's largest ancestor (or itself) that fits on the screen, below <body> and within the

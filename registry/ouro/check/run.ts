@@ -35,6 +35,9 @@ import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
 
+// A capture that has not returned by then fails by name, so one surface cannot hold a page.
+const PAINT_CAPTURE_MS = 10_000;
+
 // Ouro check: every page at every screen size from a 320px phone to a 3840px screen, plus the short landscape screens of
 // a dual-screen phone unfolded sideways, light and dark, at density 2 up to 3072px wide and 1 above. Pass and fail come from measurement, never from
 // looking at pictures; the pictures are for the person who fixes what it finds.
@@ -1200,16 +1203,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
+        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       try {
         if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) shown.push(...(await page.evaluate(findSquirclePaint)));
-      /* node:coverage disable */
-      } catch {
-        // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
+      } catch (error) {
+        // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
+        const reason = (error as Error).message.split("\n")[0]!;
+        shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` });
       }
-      /* node:coverage enable */
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
@@ -1932,7 +1935,10 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   const playwright = env.PLAYWRIGHT_MODULE ?? ["playwright", "playwright-core"].map((name) => load(name, from)).find(Boolean);
   if (!playwright) throw refusal("no-playwright", "check", "needs Playwright", "install playwright (npm i -D playwright), or set PLAYWRIGHT_MODULE to it");
   const browsers = createRequire(import.meta.url)(playwright) as { chromium: BrowserType; webkit: BrowserType };
-  const chromium = args.engine === "chromium" ? browsers.chromium : browsers.webkit;
+  // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
+  const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"];
+  const awake = Object.create(browsers.chromium, { launch: { value: (options: Parameters<BrowserType["launch"]>[0]) => browsers.chromium.launch({ ...options, args: keepAwake }) } }) as BrowserType;
+  const chromium = args.engine === "chromium" ? awake : browsers.webkit;
   // A browser the app names is used as it is; otherwise a missing browser is downloaded on first run.
   const executable = env.BROWSER_EXECUTABLE ? { executablePath: env.BROWSER_EXECUTABLE } : { install: installer(playwright, cwd, log, args.engine) };
   const configFile = resolve(cwd, args.config ?? "ouro-check.json");
