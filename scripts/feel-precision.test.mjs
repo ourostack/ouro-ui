@@ -999,16 +999,21 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
   }
 });
 
-test("settle jumps: a scroll under a settling element starts its settle afresh and a jump out of sight is none, while its own jump in view is a finding, in Chromium and WebKit", async () => {
+test("settle jumps: a scroll under a settling row, a row that lags it and a jump out of sight are no finding, while the row's own jump in view is, during the scroll or after it, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
       const page = await settlePageIn(browser);
       const run = (mode) => page.evaluate(async (mode) => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const inFrame = (change) => new Promise((done) => requestAnimationFrame(() => {
+          change();
+          done();
+        }));
         document.getElementById("scroller")?.remove();
         document.getElementById("spacer")?.remove();
         window.scrollTo(0, 0);
-        // A box that scrolls, with a row inside it, and a page taller than the window.
+        // A list that scrolls, with a row below its view until it scrolls 300 px, and a page taller than the window.
         const scroller = document.body.appendChild(document.createElement("div"));
         scroller.id = "scroller";
         scroller.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px; height: 200px; overflow: auto;";
@@ -1018,36 +1023,48 @@ test("settle jumps: a scroll under a settling element starts its settle afresh a
         const spacer = document.body.appendChild(document.createElement("div"));
         spacer.id = "spacer";
         spacer.style.cssText = "position: absolute; top: 0; width: 1px; height: 3000px;";
-        await new Promise((done) => requestAnimationFrame(done));
+        const place = (value) => { row.style.transform = `translateY(${value}px)`; };
+        await frame();
         ouroFeel.watchMotion({ case: mode });
-        await new Promise((done) => requestAnimationFrame(done));
+        await frame();
         row.setAttribute("data-ouro-settling", "");
-        await new Promise((done) => requestAnimationFrame(done));
-        // The row sits below the box's view until the box scrolls it in.
-        if (mode !== "hidden") await new Promise((done) => requestAnimationFrame(() => {
-          if (mode === "page") window.scrollTo(0, 300);
-          else scroller.scrollTop = 300;
-          done();
-        }));
-        await new Promise((done) => requestAnimationFrame(done));
-        // After the scroll, the row's own jump, inside the scrolled box; or, with no scroll, out of sight below it.
-        if (mode === "jump" || mode === "hidden") await new Promise((done) => requestAnimationFrame(() => {
-          row.style.transform = "translateY(40px)";
-          done();
-        }));
-        await new Promise((done) => requestAnimationFrame(done));
+        await frame();
+        if (mode === "page") await inFrame(() => window.scrollTo(0, 300));
+        else if (mode === "lag") {
+          // The list scrolls and the row trails it by 120 px, as a list's springy rows do, then springs to its place.
+          await inFrame(() => {
+            scroller.scrollTop = 300;
+            place(120);
+          });
+          let resting = false;
+          spring({ from: 120, to: 0, element: row, onUpdate: place, onRest: () => { resting = true; } });
+          while (!resting) await frame();
+        } else if (mode === "during") await inFrame(() => {
+          // In the scroll's own frame the row jumps 40 px further than the scroll carries it.
+          scroller.scrollTop = 300;
+          place(-40);
+        });
+        else if (mode === "hidden") await inFrame(() => place(40));
+        else {
+          await inFrame(() => { scroller.scrollTop = 300; });
+          await frame();
+          if (mode === "after") await inFrame(() => place(40));
+        }
+        await frame();
         row.removeAttribute("data-ouro-settling");
-        for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+        for (let i = 0; i < 4; i++) await frame();
         return ouroFeel.stopMotion(true);
       }, mode);
-      for (const mode of ["box", "page", "hidden"]) {
-        const scrolled = await run(mode);
-        assert.equal(scrolled.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(scrolled.motionDetails)}`);
-        assert.equal(scrolled.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);
+      for (const mode of ["box", "page", "hidden", "lag"]) {
+        const clean = await run(mode);
+        assert.equal(clean.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(clean.motionDetails)}`);
+        assert.equal(clean.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);
       }
-      const jumped = await run("jump");
-      assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()}: ${JSON.stringify(jumped.motionDetails)}`);
-      assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
+      for (const mode of ["during", "after"]) {
+        const jumped = await run(mode);
+        assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()} ${mode}: ${JSON.stringify(jumped.motionDetails)}`);
+        assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, `${engine.name()} ${mode}`);
+      }
       await page.close();
     } finally {
       await browser.close();

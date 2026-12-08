@@ -57,8 +57,8 @@ interface Settle {
   still: number;
   /** Whether a pointer released this element's drag. */
   released: boolean;
-  /** Where the boxes around it were scrolled when the box was last read. */
-  carried: string;
+  /** How far the boxes around it were scrolled, across and down, when the box was last read. */
+  carried: { x: number; y: number };
 }
 
 /** Watches browser animations and, when requested, a drag target. */
@@ -114,16 +114,20 @@ export function createMotionProbe(options: MotionOptions) {
     const { left, top, right, bottom } = element.getBoundingClientRect();
     return { left, top, right, bottom };
   };
-  // How far the boxes around an element have scrolled, up to a fixed box, which no scroll outside it carries: a scroll
-  // is the person's input, as a press is, so a settle starts afresh after one.
-  const carried = (element: Element): string => {
-    let offsets = "";
+  // How far the boxes around an element are scrolled, up to a fixed box, which no scroll outside it carries.
+  const carried = (element: Element): { x: number; y: number } => {
+    const offset = { x: 0, y: 0 };
     for (let node = element; getComputedStyle(node).position !== "fixed" && node.parentElement;) {
       node = node.parentElement;
-      offsets += `${node.scrollLeft},${node.scrollTop};`;
+      offset.x += node.scrollLeft;
+      offset.y += node.scrollTop;
     }
-    return offsets;
+    return offset;
   };
+  // How far an edge moved past what a scroll that carried it explains: a scroll is the person's input, so moving with it,
+  // all the way or part of it (a list's row that lags the scroll), is no step of a settle; moving further, or against it, is.
+  const pastScroll = (step: number, scrolled: number) =>
+    scrolled !== 0 && Math.sign(step) === Math.sign(scrolled) ? Math.max(Math.abs(step) - Math.abs(scrolled), 0) : Math.abs(step);
   // What of the page an element can be seen in: the window, cut by every box around it that clips, up to a fixed one.
   const view = (element: Element): Box => {
     const seen: Box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
@@ -198,17 +202,16 @@ export function createMotionProbe(options: MotionOptions) {
       }
       const current = box(element);
       const previous = settle.last;
-      const px = moved(previous, current);
       settle.last = current;
-      const scrolled = carried(element);
-      if (scrolled !== settle.carried) {
-        // A scroll moved it this frame: what it showed so far answered the scroll, so the settle starts again here.
-        settle.carried = scrolled;
-        settle.steps = [];
-        settle.still = 0;
-        settle.released = false;
-        continue;
-      }
+      const offset = carried(element);
+      // A scroll moves what it carries the other way on the screen: down the page moves the box up.
+      const across = settle.carried.x - offset.x;
+      const down = settle.carried.y - offset.y;
+      settle.carried = offset;
+      const px = across === 0 && down === 0 ? moved(previous, current) : Math.max(
+        pastScroll(current.left - previous.left, across), pastScroll(current.right - previous.right, across),
+        pastScroll(current.top - previous.top, down), pastScroll(current.bottom - previous.bottom, down),
+      );
       // A real settle has not moved by the first frame after the release: an animation or a spring starts there, so
       // the first frame shows where it starts. A change in that frame came with the release.
       const release = settle.released && settle.frames === 0;
