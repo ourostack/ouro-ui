@@ -1320,6 +1320,10 @@ export function Composer(props: ComposerProps): JSX.Element {
       ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
       ring.style.outline = `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`;
       ring.style.outlineOffset = style.outlineOffset;
+      // Only the ring draws the edge while the move runs. The frame's own border and focus ring would paint under it where
+      // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
+      frame.style.borderColor = "transparent";
+      frame.style.outlineColor = "transparent";
     }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
@@ -1350,6 +1354,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       ring.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
       frame.style.clipPath = "";
+      frame.style.borderColor = "";
+      frame.style.outlineColor = "";
       frame.style.removeProperty("--ouro-composer-gap");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";

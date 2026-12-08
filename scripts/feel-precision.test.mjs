@@ -597,6 +597,67 @@ test("focus ring drops: a ring drawn along the clip's edge, outside it, keeps th
   }
 });
 
+// The frame hands its edge to the ring layer while the clip moves: it paints its own border and ring transparent, so the edge is
+// drawn once, and the ring draws them as they were.
+const handOff = `
+  const frame = document.getElementById("frame");
+  const ring = document.getElementById("ring");
+  document.querySelector("textarea").focus();
+  if (arg.mode === "keyboard") frame.classList.add("keyboard");
+  else frame.setAttribute("data-ouro-pressed-within", "");
+  await step();
+  const style = getComputedStyle(frame);
+  const border = style.borderTopWidth + " " + style.borderTopStyle + " " + style.borderTopColor;
+  const outline = (arg.width ?? style.outlineWidth) + " " + style.outlineStyle + " " + style.outlineColor;
+  const offset = style.outlineOffset;
+  for (const inset of [40, 20, 0]) {
+    frame.style.clipPath = "polygon(-4px calc(100% + 4px), -4px " + inset + "px, calc(100% + 4px) " + inset + "px, calc(100% + 4px) calc(100% + 4px))";
+    if (arg.ring) {
+      ring.style.display = "block";
+      ring.style.height = (120 - inset) + "px";
+      ring.style.border = border;
+      ring.style.outline = outline;
+      ring.style.outlineOffset = offset;
+    }
+    frame.style.borderColor = "transparent";
+    frame.style.outlineColor = "transparent";
+    await step();
+  }
+  frame.style.clipPath = "";
+  frame.style.borderColor = "";
+  frame.style.outlineColor = "";
+  ring.style.display = "none";
+  await step();
+  await step();
+`;
+
+test("focus ring drops: a ring handed to another element that draws it whole is kept, and one handed to nothing is a drop, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [mode, arg, expected] of [
+        ["keyboard", { ring: true }, undefined],
+        ["cue", { ring: true }, undefined],
+        ["keyboard", { ring: false }, "outline-dropped"],
+        ["cue", { ring: false }, "field-cue-dropped"],
+        // A ring of another width is not the frame's.
+        ["keyboard", { ring: true, width: "3px" }, "outline-dropped"],
+      ]) {
+        await page.setContent(focusField);
+        const result = await focusWatch(page, handOff, { mode, ...arg });
+        const label = `${engine.name()} ${mode} ${JSON.stringify(arg)}`;
+        assert.equal(result.unmeasured?.focusRingDrops, undefined, label);
+        assert.equal(result.measures.focusRingDrops, expected ? 1 : 0, label);
+        if (expected) assert.equal(result.details.find((d) => d.measure === "focusRingDrops").measurement, expected, label);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("focus ring drops: an ancestor's overflow cuts a ring past its padding box, unless the ring sits inside or escapes it by position", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
