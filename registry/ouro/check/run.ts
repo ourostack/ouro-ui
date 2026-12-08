@@ -40,10 +40,7 @@ const PAINT_CAPTURE_MS = 10_000;
 const SNAP_MS = 10_000;
 const SNAP_TRIES = 3;
 
-/**
- * Photographs the page, trying again when the browser's capture stalls after the fonts have loaded, which a loaded
- * runner does at 4K: a stalled capture returns on the next try, and one that stalls every time fails by name.
- */
+/** Photographs the page, trying again when a capture stalls; a capture that stalls on every try fails with its timeout. */
 export async function snap(page: Page, options: Parameters<Page["screenshot"]>[0]): Promise<Buffer> {
   for (let attempt = 1; ; attempt++) {
     try {
