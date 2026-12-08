@@ -164,7 +164,7 @@ function endsInCode(blocks: readonly MarkdownBlock[]): boolean {
   const last = blocks.at(-1);
   if (last?.type === "code") return true;
   if (last?.type === "quote") return endsInCode(last.children);
-  if (last?.type === "list") return endsInCode(last.items.at(-1) ?? []);
+  if (last?.type === "list") return endsInCode(last.items.at(-1)!);
   return false;
 }
 

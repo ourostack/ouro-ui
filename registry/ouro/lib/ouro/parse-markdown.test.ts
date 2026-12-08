@@ -187,6 +187,8 @@ describe("parseMarkdown", () => {
     expect(streamed("See [the site https://exa")).toEqual([text("See the site https://exa")]);
     expect(streamed("https://exa")).toEqual([text("https://exa")]);
     expect(streamed("(https://exa")).toEqual([text("(https://exa")]);
+    expect(streamed("Open http://exa")).toEqual([text("Open http://exa")]);
+    expect(streamed("[a] https://exa")).toEqual([text("[a] https://exa")]);
     // A bracket that the text has moved past, an escaped one, one starting with a space and one across lines stay as written.
     expect(streamed("[a] b [c")).toEqual([text("[a] b c")]);
     expect(streamed("See \\[the rec")).toEqual([text("See [the rec")]);
