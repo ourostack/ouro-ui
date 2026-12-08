@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Added: [an EmojiPicker's category bar rests at the opacity its `--ouro-emoji-bar-rest` names](registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx "verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx, /rests its category bar at --ouro-emoji-bar-rest/)") and shows in full on hover or with focus inside, so an app can quiet it without styling its states.
+- Changed: NavigationRail draws its count from a data-count attribute and exports drawnCountClass, so a consumer that names an item by its label alone has no badge text outside the name ([test](registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx "verify:testExists(registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx::NavigationRail counts > shows a count on the icon, capped at 99+, and speaks the whole number after the label)")).
