@@ -22,3 +22,19 @@ test("shows why a model can't be chosen", async ({ page }) => {
   await expect(page.getByRole("option", { name: /^Claude Opus 5/ })).toContainText("Not available for Autopilot yet");
   await expect(page.getByRole("option", { name: /^Claude Opus 5/ })).toHaveAttribute("aria-disabled", "true");
 });
+
+test("searches the models and picks one with Enter, each marked by its provider", async ({ page }) => {
+  await openStory(page, "chat-modelpicker--many-models");
+  const model = page.getByRole("combobox", { name: "Model" });
+  await model.click();
+  const search = page.getByRole("combobox", { name: "Search models" });
+  await expect(search).toBeFocused();
+  await search.pressSequentially("GPT-6.2");
+  await expect(page.getByRole("option")).toHaveCount(2);
+  const sol = page.getByRole("option", { name: /^OpenAI,\s*GPT-6\.2 Sol/ });
+  await expect(sol.locator('[data-slot="model-picker-mark"]')).toHaveText("O");
+  await expect(sol).toHaveAttribute("data-highlighted", "");
+  await page.keyboard.press("Enter");
+  await expect(model).toHaveText("GPT-6.2 Sol");
+  await expect(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveText("Medium");
+});

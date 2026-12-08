@@ -1,5 +1,6 @@
 "use client";
 
+import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { useMemo, useRef, useState, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -7,12 +8,20 @@ import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
   chevronClass,
   effortsOf,
+  emptyClass,
   flattenModels,
   isModelGroup,
+  listWidthClass,
+  markClass,
+  markedTextClass,
+  markOf,
+  matchesModel,
   optionClass,
   optionNameClass,
   optionNoteClass,
   popupWidthClass,
+  searchClass,
+  searchInputClass,
   triggerClass,
   type ModelPickerModel,
   type ModelPickerModels,
@@ -51,7 +60,8 @@ export interface ModelPickerProps {
   label: string;
   /**
    * The models: `[{ value: "gpt-6", name: "GPT-6", badge: "1x" }]`, and groups as
-   * `{ label: "Premium", models: [...] }`. A model takes a `description`, a `badge` and a
+   * `{ label: "Premium", models: [...] }`. A model takes a `description`, a `badge`, a `provider`
+   * (`"OpenAI"`, drawn as a small round mark) and a
    * `disabledReason`, and `efforts` (with a `defaultEffort`) when it reasons at more than one effort.
    * Empty while the app is still loading them: pass `disabledReason` to say so.
    */
@@ -75,6 +85,10 @@ export interface ModelPickerProps {
   onEffortChange?: ((effort: string) => void) | undefined;
   /** The effort button's name, read aloud and shown over its list on phones. @default "Reasoning effort" */
   effortLabel?: string | undefined;
+  /** The search's prompt and name, at the top of the model list. Translate it with your app. @default "Search models" */
+  searchPlaceholder?: string | undefined;
+  /** The line the model list shows when the search matches nothing. Translate it with your app. @default "No models match" */
+  emptyLabel?: string | undefined;
   /** Turns the picker off, as while a reply is streaming. */
   disabled?: boolean | undefined;
   /**
@@ -132,28 +146,14 @@ function useReturnToText(): [RefObject<HTMLSpanElement | null>, ReturnTo] {
   return [root, returnTo];
 }
 
-interface PickerProps {
-  part: "trigger" | "effort";
-  label: string;
-  value: string | null;
-  onValueChange: (value: string) => void;
-  disabled: boolean;
-  /** The reason wiring, for the model button only. */
-  reason?: DisabledReasonWiring | undefined;
-  /** The rows, under their headings. */
-  groups: ReadonlyArray<{ label?: string | undefined; rows: readonly Row[] }>;
-  /** What the button shows. */
-  shown: ReactNode;
-  triggerRef?: Ref<HTMLDivElement> | undefined;
-  returnTo: ReturnTo;
-}
-
 interface Row {
   value: string;
   name: string;
   note?: string | undefined;
   badge?: string | undefined;
   off?: boolean | undefined;
+  provider?: string | undefined;
+  mark?: ReactNode;
 }
 
 const markInput = controlRef("model-picker", "hidden-input");
@@ -176,38 +176,228 @@ function CheckIcon(): JSX.Element {
   );
 }
 
-/** One button and its list: the model's, or the effort's. */
-function Picker({ part, label, value, onValueChange, disabled, reason, groups, shown, triggerRef, returnTo }: PickerProps): JSX.Element {
+/** A magnifying glass, before the search. */
+function SearchIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <circle cx="7" cy="7" r="4.5" />
+      <path d="m10.5 10.5 3 3" />
+    </svg>
+  );
+}
+
+/** A phone's sheet heading: the label, so the person sees what they are choosing. */
+const sheetTitle = (label: string) => (
+  <div data-slot="model-picker-title" aria-hidden="true" className={sheetTitleClass}>
+    {label}
+  </div>
+);
+
+/** What a row shows beside its check: its mark, its name (after its provider, for screen readers) and badge, and its line. */
+function rowText(entry: Row, name: ReactNode): JSX.Element {
+  const mark = entry.mark ?? (entry.provider && markOf(entry.provider));
+  return (
+    <span data-slot="model-picker-text" className={cn("col-start-2 min-w-0", !!mark && markedTextClass)}>
+      {mark && (
+        <span data-slot="model-picker-mark" data-provider={entry.provider} aria-hidden="true" className={markClass}>
+          {mark}
+        </span>
+      )}
+      <span data-slot="model-picker-heading" className="flex min-w-0 items-center gap-2">
+        {entry.provider && <span className="sr-only">{`${entry.provider}, `}</span>}
+        {name}
+        {entry.badge && <Badge variant="outline">{entry.badge}</Badge>}
+      </span>
+      {entry.note && <span data-slot="model-picker-description" className={cn(optionNoteClass, !!mark && "col-start-2")}>{entry.note}</span>}
+    </span>
+  );
+}
+
+/** A model's row in the list: its line is the reason it is off, else its description. */
+const modelRow = (model: ModelPickerModel): Row => ({
+  value: model.value,
+  name: model.name,
+  note: model.disabledReason ?? model.description,
+  badge: model.badge,
+  off: model.disabledReason !== undefined,
+  provider: model.provider,
+  mark: model.mark,
+});
+
+interface ModelListProps {
+  label: string;
+  models: ModelPickerModels;
+  value: string | null;
+  onValueChange: (value: string) => void;
+  disabled: boolean;
+  reason: DisabledReasonWiring;
+  /** What the button shows. */
+  shown: ReactNode;
+  searchPlaceholder: string;
+  emptyLabel: string;
+  triggerRef?: Ref<HTMLDivElement> | undefined;
+  returnTo: ReturnTo;
+}
+
+/** The model button and its list, with the search at the top. */
+function ModelList({ label, models, value, onValueChange, disabled, reason, shown, searchPlaceholder, emptyLabel, triggerRef, returnTo }: ModelListProps): JSX.Element {
   // Phones (below sm, with a coarse pointer) get the list as a bottom sheet, as Select does.
   // Stryker disable next-line BooleanLiteral: only a server render reads this default, and the list renders only open, after hydration.
   const sheet = useMediaQuery(sheetQuery, false);
   const presentation = sheet ? "sheet" : undefined;
   const portal = usePortalContainer("ModelPicker", true);
+  const [query, setQuery] = useState("");
+  const popupRef = useRef<HTMLDivElement>(null);
+  // The rows the search matches, under their headings (a heading with none hides), and their values in list order.
+  const [groups, matched] = useMemo(() => {
+    const found = models
+      .map((entry, index) => {
+        const { label: heading, models: list } = isModelGroup(entry) ? entry : { label: undefined, models: [entry] };
+        return { key: `${index}:${heading}`, label: heading, rows: list.filter((model) => matchesModel(model, query)).map(modelRow) };
+      })
+      .filter((group) => group.rows.length > 0);
+    return [found, found.flatMap((group) => group.rows.map((entry) => entry.value))] as const;
+  }, [models, query]);
   const row = (entry: Row) => (
-    <BaseSelect.Item
+    <BaseCombobox.Item
       key={entry.value}
       data-slot="model-picker-option"
       value={entry.value}
-      label={entry.name}
       disabled={entry.off}
       data-ouro-control="model-picker"
-      data-ouro-part={part === "trigger" ? "option" : "effort-option"}
+      data-ouro-part="option"
       className={cn(itemClass, optionClass)}
     >
-      <BaseSelect.ItemIndicator data-slot="model-picker-check" className={cn(itemIndicatorClass, "h-5")}>
+      <BaseCombobox.ItemIndicator data-slot="model-picker-check" className={cn(itemIndicatorClass, "h-5")}>
         <CheckIcon />
-      </BaseSelect.ItemIndicator>
-      <span data-slot="model-picker-text" className="col-start-2 min-w-0">
-        <span data-slot="model-picker-heading" className="flex items-center gap-2">
-          <BaseSelect.ItemText data-slot="model-picker-name" className={optionNameClass}>
-            {entry.name}
-          </BaseSelect.ItemText>
-          {entry.badge && <Badge variant="outline">{entry.badge}</Badge>}
-        </span>
-        {entry.note && <span data-slot="model-picker-description" className={optionNoteClass}>{entry.note}</span>}
-      </span>
-    </BaseSelect.Item>
+      </BaseCombobox.ItemIndicator>
+      {rowText(entry, <span data-slot="model-picker-name" className={optionNameClass}>{entry.name}</span>)}
+    </BaseCombobox.Item>
   );
+  const trigger = (
+    <BaseCombobox.Trigger
+      render={<div />}
+      nativeButton={false}
+      // Base UI types the trigger as a button; rendered as a div (as Select's is, for VoiceOver), it is one.
+      ref={triggerRef as Ref<HTMLButtonElement> | undefined}
+      data-slot="model-picker-trigger"
+      data-ouro-control="model-picker"
+      data-ouro-part="trigger"
+      aria-label={label}
+      aria-describedby={reason.describedBy}
+      {...(reason.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
+      className={triggerClass}
+      {...holdPageAtPress.listButton}
+      onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
+    >
+      <TouchTarget />
+      {shown}
+      <ChevronIcon />
+    </BaseCombobox.Trigger>
+  );
+  return (
+    <BaseCombobox.Root<string>
+      // The rows as they are: the search above filters them.
+      items={matched}
+      filter={null}
+      // Names, so typing on the closed button finds a model by its name, as in Select.
+      itemToStringLabel={(next) => flattenModels(models).find((model) => model.value === next)!.name}
+      value={value}
+      onValueChange={(next) => {
+        // Stryker disable next-line ConditionalExpression: a single pick with no clear button never clears, so Base UI never passes null here.
+        /* istanbul ignore else @preserve -- a single pick with no clear button never clears, so Base UI never passes null here */
+        if (next !== null) onValueChange(next);
+      }}
+      inputValue={query}
+      onInputValueChange={(next) => {
+        // The list keeps the size it opened at as the search filters it, so the search stays where it is.
+        const popup = popupRef.current;
+        // Stryker disable next-line ConditionalExpression: the search sits in the list, so the list is there whenever its text changes.
+        if (popup) popup.style.minHeight ||= getComputedStyle(popup).height;
+        setQuery(next);
+      }}
+      // Typing highlights the first match, so Enter picks it.
+      autoHighlight
+      disabled={reason.off ? false : disabled}
+      // A reasoned picker stays focusable, so it opens nothing.
+      onOpenChange={(_open, details) => {
+        if (reason.off) details.cancel();
+      }}
+      inputRef={markInput}
+    >
+      {reason.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
+      {reason.note}
+      {/* Above a Dialog's or Sheet's layers, as Select's list is. */}
+      <BaseCombobox.Portal data-slot="model-picker-portal" {...portal} data-ouro="model-picker-portal" className="relative isolate z-[calc(var(--ouro-layer)+1000)]">
+        <PortalScope>
+          {sheet && <BaseCombobox.Backdrop data-slot="model-picker-backdrop" className={backdropClass} />}
+          <BaseCombobox.Positioner
+            data-slot="model-picker-positioner"
+            className={positionerClass}
+            positionMethod={floatingPositionMethod}
+            side="top"
+            align="start"
+            sideOffset={6}
+            collisionPadding={8}
+            data-ouro-presentation={presentation}
+          >
+            {/* Base UI focuses the search on a fine pointer, and the sheet itself on a touch, so the keyboard stays down until the search is tapped. */}
+            <BaseCombobox.Popup
+              ref={popupRef}
+              data-slot="model-picker-content"
+              data-ouro="model-picker-popup"
+              data-ouro-presentation={presentation}
+              aria-label={label}
+              className={cn(popupClass, !sheet && listWidthClass)}
+              finalFocus={returnTo.finalFocus}
+            >
+              {sheet && sheetTitle(label)}
+              <div data-slot="model-picker-search" className={searchClass}>
+                <SearchIcon />
+                <BaseCombobox.Input data-ouro-control="model-picker" data-ouro-part="search" aria-label={searchPlaceholder} placeholder={searchPlaceholder} className={searchInputClass} />
+              </div>
+              <BaseCombobox.Empty data-slot="model-picker-empty" className={emptyClass}>
+                {emptyLabel}
+              </BaseCombobox.Empty>
+              <BaseCombobox.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {groups.map((group) =>
+                  group.label === undefined ? (
+                    group.rows.map(row)
+                  ) : (
+                    <BaseCombobox.Group key={group.key} data-slot="model-picker-group" className="block py-0.5">
+                      <BaseCombobox.GroupLabel data-slot="model-picker-label" className={groupLabelClass}>
+                        {group.label}
+                      </BaseCombobox.GroupLabel>
+                      {group.rows.map(row)}
+                    </BaseCombobox.Group>
+                  ),
+                )}
+              </BaseCombobox.List>
+            </BaseCombobox.Popup>
+          </BaseCombobox.Positioner>
+        </PortalScope>
+      </BaseCombobox.Portal>
+    </BaseCombobox.Root>
+  );
+}
+
+interface EffortListProps {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  disabled: boolean;
+  rows: readonly Row[];
+  /** What the button shows. */
+  shown: ReactNode;
+  returnTo: ReturnTo;
+}
+
+/** The effort button and its short list, a Select. */
+function EffortList({ label, value, onValueChange, disabled, rows, shown, returnTo }: EffortListProps): JSX.Element {
+  // Stryker disable next-line BooleanLiteral: only a server render reads this default, and the list renders only open, after hydration.
+  const sheet = useMediaQuery(sheetQuery, false);
+  const presentation = sheet ? "sheet" : undefined;
+  const portal = usePortalContainer("ModelPicker", true);
   return (
     <BaseSelect.Root<string, false>
       value={value}
@@ -216,26 +406,16 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
         /* istanbul ignore else @preserve -- a Select of one value never clears it, so Base UI never passes null here */
         if (next !== null) onValueChange(next);
       }}
-      disabled={reason?.off ? false : disabled}
-      // A reasoned picker stays focusable, so it opens nothing.
-      onOpenChange={(_open, details) => {
-        if (reason?.off) details.cancel();
-      }}
+      disabled={disabled}
       inputRef={markInput}
     >
-      {(() => {
-        const trigger = (
       <BaseSelect.Trigger
         render={<div />}
         nativeButton={false}
-        // Base UI types the trigger as a button; rendered as a div (as Select's is, for VoiceOver), it is one.
-        ref={triggerRef as Ref<HTMLButtonElement> | undefined}
-        data-slot={part === "trigger" ? "model-picker-trigger" : "model-picker-effort"}
+        data-slot="model-picker-effort"
         data-ouro-control="model-picker"
-        data-ouro-part={part === "trigger" ? "trigger" : "effort"}
+        data-ouro-part="effort"
         aria-label={label}
-        aria-describedby={reason?.describedBy}
-        {...(reason?.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
         className={triggerClass}
         {...holdPageAtPress.listButton}
         onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
@@ -244,10 +424,6 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
         {shown}
         <ChevronIcon />
       </BaseSelect.Trigger>
-        );
-        return reason?.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger;
-      })()}
-      {reason?.note}
       {/* Above a Dialog's or Sheet's layers, as Select's list is. */}
       <BaseSelect.Portal data-slot="model-picker-portal" {...portal} data-ouro="model-picker-portal" className="relative isolate z-[calc(var(--ouro-layer)+1000)]">
         <PortalScope>
@@ -271,22 +447,24 @@ function Picker({ part, label, value, onValueChange, disabled, reason, groups, s
               onFocus={focusOptionFromPopup}
               finalFocus={returnTo.finalFocus}
             >
-              {sheet && (
-                <div data-slot="model-picker-title" aria-hidden="true" className={sheetTitleClass}>
-                  {label}
-                </div>
-              )}
+              {sheet && sheetTitle(label)}
               <BaseSelect.List data-slot="model-picker-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                {groups.map((group, index) =>
-                  group.label === undefined ? (
-                    group.rows.map(row)
-                  ) : (
-                    <BaseSelect.Group key={`${index}:${group.label}`} data-slot="model-picker-group" className="block py-0.5">
-                      <BaseSelect.GroupLabel data-slot="model-picker-label" className={groupLabelClass}>{group.label}</BaseSelect.GroupLabel>
-                      {group.rows.map(row)}
-                    </BaseSelect.Group>
-                  ),
-                )}
+                {rows.map((entry) => (
+                  <BaseSelect.Item
+                    key={entry.value}
+                    data-slot="model-picker-option"
+                    value={entry.value}
+                    label={entry.name}
+                    data-ouro-control="model-picker"
+                    data-ouro-part="effort-option"
+                    className={cn(itemClass, optionClass)}
+                  >
+                    <BaseSelect.ItemIndicator data-slot="model-picker-check" className={cn(itemIndicatorClass, "h-5")}>
+                      <CheckIcon />
+                    </BaseSelect.ItemIndicator>
+                    {rowText(entry, <BaseSelect.ItemText data-slot="model-picker-name" className={optionNameClass}>{entry.name}</BaseSelect.ItemText>)}
+                  </BaseSelect.Item>
+                ))}
               </BaseSelect.List>
             </BaseSelect.Popup>
           </BaseSelect.Positioner>
@@ -303,31 +481,27 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
   return efforts.find((entry) => entry.value === model?.defaultEffort) ?? efforts[0];
 };
 
-/** A model's row in the list: its line is the reason it is off, else its description. */
-const modelRow = (model: ModelPickerModel): Row => ({
-  value: model.value,
-  name: model.name,
-  note: model.disabledReason ?? model.description,
-  badge: model.badge,
-  off: model.disabledReason !== undefined,
-});
 
 /**
  * The model an agent's reply will come from, in the actions row of a `Composer`: a quiet button
  * with the chosen model's name that opens the list of models, each with its name, an optional
- * line on what it is good for and an optional badge (a cost multiplier such as `"0.33x"`, or
- * `"Preview"`), under optional headings. A model that can't be chosen now says why on its row.
+ * line on what it is good for, an optional badge (a cost multiplier such as `"0.33x"`, or
+ * `"Preview"`) and an optional `provider`, drawn as a small round mark with its first letter,
+ * under optional headings. A model that can't be chosen now says why on its row.
  * When the chosen model offers `efforts`, a second button beside it shows and changes the
  * reasoning effort, which starts at the model's `defaultEffort`. Before the models load, pass
  * `disabledReason`: the button says its label, stays focusable and says why it is off.
  *
- * The list opens above the button, as a Composer sits at the bottom of a chat; on a phone it is a
- * bottom sheet. Arrow keys, typing a name's first letters, Enter and Escape work as in `Select`.
+ * The list opens above the button, as a Composer sits at the bottom of a chat, with a search at
+ * its top. Typing filters the models by name, provider and description, ignoring case and accents;
+ * a heading with no model left hides, and a line says when none match. The arrow keys move
+ * through the models from the search, Enter picks and Escape closes. On a phone the list is a
+ * bottom sheet with the search at its top, and the keyboard stays down until the search is tapped.
  * Opened from the Composer's text, the list gives focus back to the text when it closes, with the
  * caret where it was, so the person goes on writing; opened otherwise, focus goes back to the button.
  *
- * Use `Select` instead to choose a value in a form, with a label above it, and `Combobox` when
- * there are so many models that people need to type to filter them.
+ * Use `Select` instead to choose a value in a form, with a label above it, and `Combobox` to search
+ * something other than models, or to search on your server.
  *
  * @group Chat
  * @see https://ui.ouroboros.bot/docs/model-picker
@@ -335,8 +509,12 @@ const modelRow = (model: ModelPickerModel): Row => ({
  * @claim "A model that can't be chosen now says why on its row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > shows why a model is off on its row, which can't be chosen)
  * @claim "a second button beside it shows and changes the reasoning effort" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > shows the reasoning effort of a model that has efforts, as a second button that changes it)
  * @claim "The list opens above the button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > opens its list above the button, as a composer sits at the bottom of a chat)
- * @claim "on a phone it is a bottom sheet" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::opens as a bottom sheet headed by its label, with 44px rows, and a tap chooses and closes)
- * @claim "Arrow keys, typing a name's first letters, Enter and Escape work" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses with the keyboard: arrows, the first letters of a name, and Enter)
+ * @claim "On a phone the list is a bottom sheet" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::opens as a bottom sheet headed by its label, with 44px rows, and a tap chooses and closes)
+ * @claim "an optional `provider`, drawn as a small round mark with its first letter" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row)
+ * @claim "Typing filters the models by name, provider and description" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > finds models by each word of their name, provider or description, ignoring case and accents) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > hides a heading with no match left, and says when nothing matches)
+ * @claim "with a search at its top" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > puts focus in the search as the list opens, and starts it empty each time)
+ * @claim "the keyboard stays down until the search is tapped" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped)
+ * @claim "The arrow keys move through the models from the search" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives focus back to its button when Escape closes a list opened from the button)
  * @claim "the list gives focus back to the text when it closes, with the caret where it was" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > puts focus back in the Composer's text, caret where it was, after a pick made from the text)
  * @claim "which starts at the model's `defaultEffort`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > gives onValueChange the effort the new model runs at: the one chosen when it offers it, else its default, else its first)
  * @claim "Before the models load, pass `disabledReason`" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > says why it is off before the models load: focusable, described by the reason, opening nothing)
@@ -372,6 +550,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     effort,
     onEffortChange,
     effortLabel = "Reasoning effort",
+    searchPlaceholder = "Search models",
+    emptyLabel = "No models match",
     disabled = false,
     className,
     ref,
@@ -421,14 +601,11 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
-  const modelGroups = useMemo(() => models.map((entry) => (isModelGroup(entry) ? { label: entry.label, rows: entry.models.map(modelRow) } : { rows: [modelRow(entry)] })), [models]);
-  const effortGroups = useMemo(() => [{ rows: efforts.map((entry) => ({ value: entry.value, name: entry.name })) }], [efforts]);
-
   return (
     <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center gap-0.5", className)}>
-      <Picker
-        part="trigger"
+      <ModelList
         label={label}
+        models={models}
         value={chosen ? chosen.value : null}
         onValueChange={(next) => {
           const model = all.find((entry) => entry.value === next);
@@ -441,16 +618,16 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         }}
         disabled={disabled}
         reason={reason}
-        groups={modelGroups}
         shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{chosen?.name ?? label}</span>}
+        searchPlaceholder={searchPlaceholder}
+        emptyLabel={emptyLabel}
         triggerRef={ref}
         returnTo={returnTo}
       />
       {effortShown && (
-        <Picker
+        <EffortList
           // A model's efforts are its own list: a new model gets a new one, so Base UI never carries a choice from the last.
           key={chosen!.value}
-          part="effort"
           label={effortLabel}
           value={effortShown.value}
           onValueChange={(next) => {
@@ -458,7 +635,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
             onEffortChange?.(next);
           }}
           disabled={disabled || reason.off}
-          groups={effortGroups}
+          rows={efforts}
           shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{effortShown.name}</span>}
           returnTo={returnTo}
         />

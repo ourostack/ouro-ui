@@ -1,7 +1,7 @@
 // What agents write with model-picker: snippets whose cases are in model-picker.cases.ts.
 import { ModelPicker } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 
-const models = [{ value: "gpt-6", name: "GPT-6", badge: "1x" }];
+const models = [{ value: "gpt-6", name: "GPT-6", badge: "1x", provider: "OpenAI" }];
 
 export const modelPicker01 = <ModelPicker label="Model" models={models} onChange={() => {}} />;
 export const modelPicker02 = <ModelPicker label="Model" models={models} model="gpt-6" />;

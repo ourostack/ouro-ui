@@ -1,6 +1,6 @@
-import { createElement, type ComponentProps } from "react";
+import { createElement, type ComponentProps, type ReactNode } from "react";
 import { expectTypeOf } from "vitest";
-import { ModelPicker, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
+import { ModelPicker, type ModelPickerModel, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 
 // Type tests: `pnpm typecheck` compiles this file.
 
@@ -11,6 +11,12 @@ expectTypeOf<{ label: "Model"; models: [{ label: "Premium"; models: typeof model
 expectTypeOf<ComponentProps<typeof ModelPicker>>().toEqualTypeOf<ModelPickerProps>();
 expectTypeOf<ModelPickerProps["onValueChange"]>().toEqualTypeOf<((value: string, effort: string | null) => void) | undefined>();
 expectTypeOf<{ label: "Model"; models: []; disabledReason: "Loading models" }>().toExtend<ModelPickerProps>();
+
+// A model may name its provider, for its mark, and bring a mark of its own.
+expectTypeOf<ModelPickerModel["provider"]>().toEqualTypeOf<string | undefined>();
+expectTypeOf<ModelPickerModel["mark"]>().toEqualTypeOf<ReactNode>();
+expectTypeOf<{ label: "Model"; models: [{ value: "gpt-6"; name: "GPT-6"; provider: "OpenAI"; mark: ReactNode }]; searchPlaceholder: "Modelle suchen"; emptyLabel: "Keine Modelle" }>().toExtend<ModelPickerProps>();
+expectTypeOf<{ label: "Model"; models: [{ value: "gpt-6"; name: "GPT-6"; provider: 1 }] }>().not.toExtend<ModelPickerProps>();
 
 // Every control needs a name, and a list.
 expectTypeOf<{ models: typeof models }>().not.toExtend<ModelPickerProps>();

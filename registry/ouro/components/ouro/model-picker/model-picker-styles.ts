@@ -1,4 +1,6 @@
-export { effortsOf, flattenModels, isModelGroup, triggerClass, chevronClass, popupWidthClass, optionClass, optionNameClass, optionNoteClass };
+import type { ReactNode } from "react";
+
+export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
 export type { ModelPickerModel, ModelPickerGroup, ModelPickerModels, ModelPickerEffort };
 
 // Types, helpers and class strings for ModelPicker, apart from the component so its file exports only
@@ -18,6 +20,18 @@ interface ModelPickerModel {
   value: string;
   /** What the list and the button show: `"Claude Sonnet 5"`. */
   name: string;
+  /**
+   * Who makes the model: `"Anthropic"`. The row shows a small round mark with its first letter
+   * before the name, and reads the name after it, so a search for the provider finds its models.
+   * Pass it from your data: ModelPicker reads the provider from here alone.
+   */
+  provider?: string | undefined;
+  /**
+   * The app's own small mark for the row, such as a logo `<svg>` or `<img>`, drawn in the same
+   * round mark instead of the provider's letter. It is hidden from screen readers, so name the
+   * provider with `provider` too.
+   */
+  mark?: ReactNode;
   /** A short line under the name, on what the model is good for: `"Fast for everyday tasks"`. */
   description?: string | undefined;
   /** A short word at the end of the row: a cost multiplier (`"1x"`, `"0.33x"`) or `"Preview"`. */
@@ -82,6 +96,35 @@ function flattenModels(models: ModelPickerModels): ModelPickerModel[] {
   return models.flatMap((entry) => (isModelGroup(entry) ? [...entry.models] : [entry]));
 }
 
+/** Lowercase and without accents, so a search ignores both. */
+// Stryker disable next-line MethodExpression: the search and the text fold alike, so upper case matches as lower case does.
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * Whether a model matches a search: each word of the search is in its name, provider or
+ * description, ignoring case and accents.
+ *
+ * @internal
+ * @claim "each word of the search is in its name, provider or" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker search > finds models by each word of their name, provider or description, ignoring case and accents)
+ */
+function matchesModel(model: ModelPickerModel, query: string): boolean {
+  // Stryker disable next-line StringLiteral: the space only keeps a word of the search from matching across two fields.
+  const text = fold([model.name, model.provider, model.description].join(" "));
+  // Stryker disable next-line Regex: one space or several, the words are the same (an empty one matches anything).
+  return fold(query).split(/\s+/).every((word) => text.includes(word));
+}
+
+/**
+ * The letter in a provider's mark: its first, capitalized (Anthropic A, Google G, xAI X, OpenAI O,
+ * Microsoft M, Copilot C).
+ *
+ * @internal
+ * @claim "The letter in a provider's mark" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row)
+ */
+function markOf(provider: string): string {
+  return provider.charAt(0).toUpperCase();
+}
+
 /**
  * The button: a quiet, borderless control as tall as a medium Button, a Composer's other actions, with a state
  * layer on hover and press, pressed while its list is open, and the 44px touch target on phones. It reuses
@@ -116,6 +159,9 @@ const chevronClass = "size-ouro-4 shrink-0 text-muted-foreground";
 // 22rem or the room there is; a sheet takes no width of its own and spans the screen.
 const popupWidthClass = "w-max max-w-[min(22rem,var(--available-width))]";
 
+// The model list keeps one width as a search filters its rows, so it never jumps: 22rem, or the room there is.
+const listWidthClass = "w-[min(22rem,var(--available-width))]";
+
 /**
  * A model's row: Select's option, with the name (and the badge at its end) over its line, beside the check
  * mark. At a compact `--spacing` a row stays at least 32px tall, taller than its check mark.
@@ -140,3 +186,50 @@ const optionNameClass = "min-w-0 flex-1 truncate font-medium";
  * @claim "mixes 20% toward the foreground" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /const optionNoteClass = .*var\(--muted-foreground\)_80%,var\(--foreground\)/)
  */
 const optionNoteClass = "block text-xs leading-4 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+
+/**
+ * A row's text beside a mark: the mark in its own column, centred on the name's line, with the line
+ * under the name.
+ *
+ * @internal
+ */
+const markedTextClass = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2";
+
+/**
+ * A model's mark: a 20px circle on the muted surface, with the provider's letter in the muted
+ * foreground mixed 20% toward the foreground, or the app's own small image.
+ *
+ * @internal
+ * @claim "A model's mark: a 20px circle" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > draws the mark as a small circle from the theme, or the app's own image in it)
+ */
+const markClass =
+  "inline-flex size-ouro-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted " +
+  "text-[10px] leading-none font-semibold text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] [&>img]:size-full [&>img]:object-cover";
+
+/**
+ * The search box at the top of the model list: Field's control look, 44px tall with a 16px font on
+ * phones and 32px from `sm` with a fine pointer, outlined while its input has keyboard focus.
+ *
+ * @internal
+ * @claim "44px tall with a 16px font on" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped)
+ */
+const searchClass =
+  "m-0 mb-1 box-border flex shrink-0 items-center gap-2 h-ouro-11 sm:pointer-fine:h-ouro-8 px-2.5 " +
+  "rounded-ouro-control-md border border-solid border-input bg-transparent dark:bg-input/30 text-base sm:pointer-fine:text-sm text-foreground cursor-text " +
+  "outline-ring outline-offset-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
+  "[&>svg]:size-ouro-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
+
+/**
+ * The search input inside its box.
+ *
+ * @internal
+ */
+const searchInputClass =
+  "m-0 box-border h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground";
+
+/**
+ * The line shown when the search matches nothing.
+ *
+ * @internal
+ */
+const emptyClass = "box-border px-3 py-2 text-sm leading-5 text-muted-foreground empty:hidden";

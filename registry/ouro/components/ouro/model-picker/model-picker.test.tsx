@@ -49,9 +49,43 @@ const models: ModelPickerModels = [
   },
 ];
 
+/** Models from several providers, under headings. */
+const providers: ModelPickerModels = [
+  {
+    label: "Anthropic",
+    models: [
+      { value: "opus", name: "Claude Opus 5", provider: "Anthropic", description: "Hard problems" },
+      { value: "sonnet", name: "Claude Sonnet 5", provider: "Anthropic" },
+    ],
+  },
+  {
+    label: "OpenAI",
+    models: [
+      { value: "sol", name: "GPT-6.2 Sol", provider: "OpenAI", description: "Deep reasoning" },
+      { value: "luna", name: "GPT-6 Luna", provider: "OpenAI" },
+    ],
+  },
+  {
+    label: "More",
+    models: [
+      { value: "gemini", name: "Gemini 4", provider: "Google" },
+      { value: "grok", name: "Grok 4.7", provider: "xAI" },
+      { value: "mai", name: "MAI Code 2", provider: "Microsoft" },
+      { value: "auto", name: "Auto", provider: "Copilot" },
+      { value: "medium", name: "Mistral Médium", provider: "Mistral" },
+    ],
+  },
+];
+
 /** The open list, if any: a closed one can stay in the page. */
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open]');
 const option = (name: string | RegExp) => page.getByRole("option", { name });
+/** The model list's search. */
+const search = () => document.querySelector<HTMLInputElement>('[data-ouro-part="search"]');
+/** The names of the rows the open list shows, in order. */
+const shown = () => [...popup()!.querySelectorAll('[role="option"] [data-slot="model-picker-name"]')].map((name) => name.textContent);
+/** The open list's headings, in order. */
+const headings = () => [...popup()!.querySelectorAll('[data-slot="model-picker-label"]')].map((heading) => heading.textContent);
 
 /**
  * Opens a list and waits until it has stopped scaling in, so a click lands on a row at rest. Playwright
@@ -133,8 +167,9 @@ describe("ModelPicker", () => {
     const { trigger } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
     await open(trigger());
     await expect.poll(() => popup()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(trigger().getBoundingClientRect().top);
-    // As wide as its widest row, up to a cap; a sheet has none.
-    expect(getComputedStyle(popup()!).maxWidth).not.toBe("none");
+    // At the button's start, 22rem wide; a sheet spans the screen.
+    expect(Math.abs(popup()!.getBoundingClientRect().left - trigger().getBoundingClientRect().left)).toBeLessThan(1);
+    expect(popup()!.getBoundingClientRect().width).toBeCloseTo(352, 0);
   });
 
   it("chooses a model with a click, calls onValueChange with its value, shows its name and closes", async () => {
@@ -147,19 +182,33 @@ describe("ModelPicker", () => {
     await closed();
   });
 
-  it("chooses with the keyboard: arrows, the first letters of a name, and Enter", async () => {
+  it("chooses with the keyboard: an arrow opens the list, typing searches, the arrows move and Enter picks", async () => {
     const onPick = vi.fn();
     const { trigger } = await render(<Kept onPick={onPick} models={models} />);
     trigger().focus();
     await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(() => popup()).not.toBeNull();
-    // No space: on a slow runner the typeahead window can close between letters, and a space outside it chooses the row.
-    await userEvent.keyboard("Claude");
+    await expect.poll(() => document.activeElement).toBe(search());
+    await userEvent.keyboard("claude");
+    await expect.poll(() => shown()).toEqual(["Claude Haiku 5", "Claude Sonnet 5", "Claude Opus 5"]);
+    // Typing highlights the first match; the arrows move on from the search, which keeps focus.
     await expect.poll(() => option(/^Claude Haiku 5/).element().hasAttribute("data-highlighted")).toBe(true);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => option(/^Claude Sonnet 5/).element().hasAttribute("data-highlighted")).toBe(true);
+    expect(document.activeElement).toBe(search());
     await userEvent.keyboard("{Enter}");
-    expect(onPick).toHaveBeenLastCalledWith("haiku-5", null);
+    expect(onPick).toHaveBeenLastCalledWith("sonnet-5", "medium");
     await closed();
     expect(document.activeElement).toBe(trigger());
+  });
+
+  it("picks a model by its name's first letter on the closed button, as Select does", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    trigger().focus();
+    await userEvent.keyboard("c");
+    await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
+    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
+    expect(popup()).toBeNull();
   });
 
   it("shows why a model is off on its row, which can't be chosen", async () => {
@@ -278,6 +327,9 @@ describe("ModelPicker", () => {
     await expect.element(option("Turbo")).toBeVisible();
     // GPT-6 has no defaultEffort, so it starts on its first.
     await expect.element(option("Low")).toHaveAttribute("aria-selected", "true");
+    // Beside its button, the effort list is as wide as its rows, with no backdrop, heading or search: only the model list searches.
+    expect(getComputedStyle(popup()!).maxWidth).not.toBe("none");
+    expect([popup()!.querySelector('[data-slot="model-picker-title"]'), search(), document.querySelector('[data-slot="model-picker-backdrop"]')]).toEqual([null, null, null]);
   });
 
   it("words every effort a runtime names, and capitalizes one it doesn't", async () => {
@@ -299,8 +351,12 @@ describe("ModelPicker", () => {
     expect(option(/^GPT-6 mini/).element().getAttribute("data-ouro-part")).toBe("option");
     // A model with no line has no line's element.
     expect(option(/^Claude Haiku 5/).element().querySelector('[data-slot="model-picker-description"]')).toBeNull();
-    // A list beside its button has no backdrop: only a phone's sheet does.
+    // A list beside its button has no backdrop or heading: only a phone's sheet does.
     expect(document.querySelector('[data-slot="model-picker-backdrop"]')).toBeNull();
+    expect(popup()!.querySelector('[data-slot="model-picker-title"]')).toBeNull();
+    expect(popup()!.closest('[data-ouro="model-picker-portal"]')?.getAttribute("data-slot")).toBe("model-picker-portal");
+    expect([search()!.getAttribute("data-ouro-control"), search()!.getAttribute("data-ouro-part")]).toEqual(["model-picker", "search"]);
+    expect(search()!.closest('[data-slot="model-picker-search"]')!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("shows the effort the app keeps", async () => {
@@ -378,6 +434,18 @@ describe("ModelPicker", () => {
     expect(onPick).toHaveBeenCalledWith("haiku-5", null);
   });
 
+  it("puts focus back in the Composer's text after an effort picked from the text", async () => {
+    const onEffort = vi.fn();
+    await render(<Composer label="Ask your agent" defaultValue="Fix" onSend={() => {}} actions={<Kept start="sonnet-5" models={models} onEffort={onEffort} />} />);
+    const text = page.getByRole("textbox", { name: "Ask your agent" }).element() as HTMLTextAreaElement;
+    text.focus();
+    await open(page.getByRole("combobox", { name: "Reasoning effort" }).element() as HTMLElement);
+    await userEvent.click(option("High"));
+    await closed();
+    await expect.poll(() => document.activeElement).toBe(text);
+    expect(onEffort).toHaveBeenCalledWith("high");
+  });
+
   it("puts focus back in the Composer's text after a keyboard pick reached from the text with Tab", async () => {
     await render(<Composer label="Ask your agent" defaultValue="Fix" onSend={() => {}} actions={<Kept models={models} />} />);
     const text = page.getByRole("textbox", { name: "Ask your agent" }).element() as HTMLTextAreaElement;
@@ -452,6 +520,154 @@ describe("ModelPicker", () => {
     expect(element).toBe(trigger());
     expect(getComputedStyle(picker()).marginInlineStart).toBe("24px");
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("ModelPicker search", () => {
+  it("puts focus in the search as the list opens, and starts it empty each time", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" />);
+    await open(trigger());
+    await expect.poll(() => document.activeElement).toBe(search());
+    await expect.element(page.getByRole("combobox", { name: "Search models" })).toHaveAttribute("placeholder", "Search models");
+    // At the top of the list, over the rows.
+    expect(search()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(page.getByRole("option").elements()[0]!.getBoundingClientRect().top);
+    await userEvent.fill(search()!, "luna");
+    await expect.poll(() => shown()).toEqual(["GPT-6 Luna"]);
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    await open(trigger());
+    expect(search()!.value).toBe("");
+    expect(shown()).toHaveLength(9);
+  });
+
+  it("finds models by each word of their name, provider or description, ignoring case and accents", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" />);
+    await open(trigger());
+    const find = async (query: string, names: string[]) => {
+      await userEvent.fill(search()!, query);
+      await expect.poll(() => shown()).toEqual(names);
+    };
+    await find("GPT-6.2", ["GPT-6.2 Sol"]);
+    await find("openai", ["GPT-6.2 Sol", "GPT-6 Luna"]);
+    await find("DEEP", ["GPT-6.2 Sol"]);
+    await find("medium", ["Mistral Médium"]);
+    await find("clàude hard", ["Claude Opus 5"]);
+    await find("claude nothing", []);
+    await find("", ["Claude Opus 5", "Claude Sonnet 5", "GPT-6.2 Sol", "GPT-6 Luna", "Gemini 4", "Grok 4.7", "MAI Code 2", "Auto", "Mistral Médium"]);
+  });
+
+  it("hides a heading with no match left, and says when nothing matches", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={[{ value: "first", name: "First" }, ...providers]} defaultValue="sonnet" />);
+    await open(trigger());
+    const empty = () => popup()!.querySelector('[data-slot="model-picker-empty"]')!;
+    expect(empty().textContent).toBe("");
+    await userEvent.fill(search()!, "g");
+    await expect.poll(() => headings()).toEqual(["OpenAI", "More"]);
+    await userEvent.fill(search()!, "first");
+    await expect.poll(() => shown()).toEqual(["First"]);
+    expect(headings()).toEqual([]);
+    await userEvent.fill(search()!, "zzz");
+    await expect.poll(() => empty().textContent).toBe("No models match");
+    expect(empty().getAttribute("role")).toBe("status");
+    expect(page.getByRole("option").elements()).toHaveLength(0);
+  });
+
+  it("names its search and its empty line in the app's words", async () => {
+    const { trigger } = await render(<ModelPicker label="Modell" models={providers} defaultValue="sonnet" searchPlaceholder="Modelle suchen" emptyLabel="Keine Modelle" />);
+    await open(trigger());
+    await expect.element(page.getByRole("combobox", { name: "Modelle suchen" })).toHaveAttribute("placeholder", "Modelle suchen");
+    await userEvent.fill(search()!, "zzz");
+    await expect.poll(() => popup()!.querySelector('[data-slot="model-picker-empty"]')!.textContent).toBe("Keine Modelle");
+  });
+
+  it("keeps its size as the search filters, so the search stays where it is", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" />);
+    await open(trigger());
+    const [box, top] = [popup()!.getBoundingClientRect(), search()!.getBoundingClientRect().top];
+    await userEvent.fill(search()!, "luna");
+    await expect.poll(() => shown()).toEqual(["GPT-6 Luna"]);
+    expect([popup()!.getBoundingClientRect().width, popup()!.getBoundingClientRect().height, search()!.getBoundingClientRect().top]).toEqual([box.width, box.height, top]);
+  });
+
+  it("carries the effort over to a model found by a search, as a click does", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept start="sonnet-5" startEffort="high" models={models} onPick={onPick} />);
+    await open(trigger());
+    await userEvent.fill(search()!, "gpt-6");
+    await expect.poll(() => shown()).toEqual(["GPT-6 mini", "GPT-6"]);
+    await userEvent.click(option(/^GPT-6\s?1x/));
+    // GPT-6 has no High, so it runs at its first, Low.
+    expect(onPick).toHaveBeenLastCalledWith("gpt-6", "low");
+    await closed();
+    await open(trigger());
+    await expect.poll(() => document.activeElement).toBe(search());
+    await userEvent.keyboard("sonnet");
+    await expect.poll(() => option(/^Claude Sonnet 5/).element().hasAttribute("data-highlighted")).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenLastCalledWith("sonnet-5", "low");
+  });
+});
+
+describe("ModelPicker marks", () => {
+  it("marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={[...providers, { value: "plain", name: "Plain" }]} defaultValue="sol" />);
+    await open(trigger());
+    const marks = [...popup()!.querySelectorAll<HTMLElement>('[data-slot="model-picker-mark"]')];
+    expect(marks.map((mark) => [mark.getAttribute("data-provider"), mark.textContent, mark.getAttribute("aria-hidden")])).toEqual(
+      [
+        ["Anthropic", "A"],
+        ["Anthropic", "A"],
+        ["OpenAI", "O"],
+        ["OpenAI", "O"],
+        ["Google", "G"],
+        ["xAI", "X"],
+        ["Microsoft", "M"],
+        ["Copilot", "C"],
+        ["Mistral", "M"],
+      ].map((entry) => [...entry, "true"]),
+    );
+    // The provider is read before the name, so the mark adds nothing a screen reader misses.
+    await expect.element(option(/^OpenAI,\s*GPT-6\.2 Sol/)).toHaveAttribute("aria-selected", "true");
+    // A model with no provider has no mark and reads its name alone.
+    expect(option(/^Plain$/).element().querySelector('[data-slot="model-picker-mark"]')).toBeNull();
+    // The button keeps to the name, so its width does not change.
+    expect(trigger().querySelector('[data-slot="model-picker-mark"]')).toBeNull();
+    expect(trigger().querySelector('[data-slot="model-picker-value"]')!.textContent).toBe("GPT-6.2 Sol");
+  });
+
+  it("draws the mark as a small circle from the theme, or the app's own image in it", async () => {
+    const logo = (
+      <svg data-test-logo="" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6" />
+      </svg>
+    );
+    const { trigger } = await render(
+      <ModelPicker
+        label="Model"
+        defaultValue="ours"
+        models={[
+          { value: "ours", name: "Ours", provider: "Acme", mark: logo, description: "Our own model" },
+          { value: "gemini", name: "Gemini 4", provider: "Google" },
+        ]}
+      />,
+    );
+    await open(trigger());
+    const [ours, gemini] = [...popup()!.querySelectorAll<HTMLElement>('[data-slot="model-picker-mark"]')];
+    expect(ours!.querySelector("svg[data-test-logo]")).not.toBeNull();
+    expect([ours!.textContent, ours!.getAttribute("data-provider")]).toEqual(["", "Acme"]);
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.background = "var(--muted)";
+    const muted = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const style = getComputedStyle(gemini!);
+    expect([gemini!.getBoundingClientRect().width, gemini!.getBoundingClientRect().height, style.backgroundColor]).toEqual([20, 20, muted]);
+    expect(style.borderTopLeftRadius).not.toBe("0px");
+    // The mark sits on the name's line, and the row's line starts under the name.
+    const row = option(/^Acme,\s*Ours/).element();
+    const [mark, name, note] = ["mark", "name", "description"].map((slot) => row.querySelector(`[data-slot="model-picker-${slot}"]`)!.getBoundingClientRect());
+    expect(Math.abs(mark!.top + mark!.height / 2 - (name!.top + name!.height / 2))).toBeLessThan(1);
+    expect(note!.left).toBe(name!.left);
+    expect(mark!.right).toBeLessThan(name!.left);
   });
 });
 

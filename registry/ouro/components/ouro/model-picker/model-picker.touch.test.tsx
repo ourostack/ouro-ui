@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -67,4 +67,46 @@ it("opens as a bottom sheet headed by its label, with 44px rows, and a tap choos
   await commands.tap('[data-ouro-part="option"] >> nth=1');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
   await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+});
+
+it("puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped", async () => {
+  await render(<Kept />);
+  await commands.tap('[data-ouro-part="trigger"]');
+  const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+  const search = () => document.querySelector<HTMLInputElement>('[data-ouro-part="search"]')!;
+  await expect.poll(() => sheet()).not.toBeNull();
+  await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
+  // The sheet takes focus, not the search, so the keyboard does not cover the list.
+  await expect.poll(() => sheet()!.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).not.toBe(search());
+  const box = search().closest('[data-slot="model-picker-search"]')!.getBoundingClientRect();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(getComputedStyle(search()).fontSize).toBe("16px");
+  // Under the sheet's heading, over the rows.
+  expect(box.top).toBeGreaterThanOrEqual(sheet()!.querySelector('[data-slot="model-picker-title"]')!.getBoundingClientRect().bottom);
+  expect(box.bottom).toBeLessThanOrEqual(page.getByRole("option").elements()[0]!.getBoundingClientRect().top);
+  await commands.tap('[data-ouro-part="search"]');
+  await expect.poll(() => document.activeElement).toBe(search());
+  await userEvent.keyboard("sonnet");
+  await expect.poll(() => page.getByRole("option").elements().length).toBe(1);
+  await commands.tap('[data-ouro-part="option"]');
+  await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
+  await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+});
+
+it("opens the effort list as a bottom sheet too, headed by its label, with no search", async () => {
+  const efforts: ModelPickerModels = [{ value: "sonnet", name: "Claude Sonnet 5", efforts: ["low", "high"] }];
+  await render(<ModelPicker label="Model" models={efforts} defaultValue="sonnet" />);
+  await commands.tap('[data-ouro-part="effort"]');
+  const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+  await expect.poll(() => sheet()).not.toBeNull();
+  await expect.poll(() => Math.round(sheet()!.getBoundingClientRect().bottom)).toBe(innerHeight);
+  expect(sheet()!.querySelector('[data-slot="model-picker-title"]')!.textContent).toBe("Reasoning effort");
+  expect(getComputedStyle(sheet()!).maxWidth).toBe("none");
+  expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
+  expect(sheet()!.querySelector('[data-ouro-part="search"]')).toBeNull();
+  await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
+  await commands.tap('[data-ouro-part="effort-option"] >> nth=1');
+  await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
+  await expect.element(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveTextContent("High");
 });
