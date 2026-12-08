@@ -76,6 +76,10 @@ describe("watchSquircleHosts", () => {
     style.textContent = ":root { --sq-hosts: .sq-bad:ouro-not-a-class(x) }";
     document.head.append(style);
     cleanups.push(() => style.remove());
+    const errors: string[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.message);
+    addEventListener("error", onError);
+    cleanups.push(() => removeEventListener("error", onError));
     cleanups.push(watchSquircleHosts());
     const node = document.createElement("div");
     node.className = "sq-bad";
@@ -83,6 +87,7 @@ describe("watchSquircleHosts", () => {
     document.body.append(node);
     await frame();
     expect(node.style.getPropertyValue("--sq-m")).toBe("");
+    expect(errors).toEqual([]);
   });
 
   it("picks up a list that arrives after it started watching", async () => {

@@ -16,12 +16,14 @@ function watchSquircleHosts(): () => void {
     for (const { target, borderBoxSize } of entries) {
       const value = `${Math.round(Math.min(borderBoxSize[0]!.inlineSize, borderBoxSize[0]!.blockSize) * 50) / 100}px`;
       const style = (target as HTMLElement).style;
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: writing an unchanged value is a no-op the observer never sees again, so only the redundant write differs
       if (style.getPropertyValue("--sq-m") !== value) style.setProperty("--sq-m", value);
     }
   });
   const take = (element: Element) => sizes.observe(element);
   const read = (): void => {
     const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: only an empty list equals the empty selector, and querying it throws into the catch below, the same outcome as returning
     if (listed === selector) return;
     try {
       document.querySelectorAll(listed).forEach(take);
