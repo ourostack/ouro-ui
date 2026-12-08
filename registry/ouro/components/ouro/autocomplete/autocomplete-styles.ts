@@ -31,16 +31,17 @@ interface AutocompleteMatch {
 function findMatch(
   text: string,
   caret: number,
-  triggers: ReadonlyArray<{ char: string; allowSpaces?: boolean | undefined; minQueryLength?: number | undefined }>,
+  triggers: ReadonlyArray<{ char: string; allowSpaces?: boolean | undefined; minQueryLength?: number | undefined; queryPattern?: RegExp | undefined }>,
 ): AutocompleteMatch | null {
   for (let start = caret - 1; start >= 0; start -= 1) {
     const character = text[start]!;
     if (character === "\n") return null;
     const trigger = triggers.findIndex((candidate) => candidate.char === character);
     if (trigger !== -1 && (start === 0 || /[\s([{"'“‘]/.test(text[start - 1]!))) {
-      const { allowSpaces, minQueryLength = 0 } = triggers[trigger]!;
+      const { allowSpaces, minQueryLength = 0, queryPattern } = triggers[trigger]!;
       const query = text.slice(start + 1, caret);
       if (/^\s/.test(query) || (!allowSpaces && /\s/.test(query)) || query.length < minQueryLength) return null;
+      if (queryPattern && query !== "" && !queryPattern.test(query)) return null;
       return { trigger, start, query };
     }
   }

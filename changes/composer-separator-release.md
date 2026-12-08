@@ -1,0 +1,1 @@
+- Fixed: Composer's resize edge drops its drag highlight at once when a drag ends with the pointer off the edge, so nothing is left half-lit after the drag.
