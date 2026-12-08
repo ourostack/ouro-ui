@@ -59,7 +59,11 @@ interface Settle {
   released: boolean;
   /** How far the boxes around it were scrolled, across and down, when the box was last read. */
   carried: { x: number; y: number };
+  /** The last frame read, not yet judged: a frame that scrolled is judged with the one next to it. */
+  pending?: Frame | undefined;
 }
+/** One frame's read of a settling box: how far each edge moved (left, right, top, bottom), how far a scroll carried it, and when. */
+interface Frame { edges: number[]; across: number; down: number; ms: number; release: boolean }
 
 /** Watches browser animations and, when requested, a drag target. */
 export function createMotionProbe(options: MotionOptions) {
@@ -158,10 +162,30 @@ export function createMotionProbe(options: MotionOptions) {
     if (px >= 0.01) current.steps.push({ px, ms: 0, release: current.released && !current.steps.some((step) => !step.release) });
     current.last = now;
   };
+  // A frame's step: how far its furthest edge moved past what a scroll that frame carried it.
+  const record = (settle: Settle, frame: Frame) => {
+    const [left, right, top, bottom] = frame.edges as [number, number, number, number];
+    const px = Math.max(pastScroll(left, frame.across), pastScroll(right, frame.across), pastScroll(top, frame.down), pastScroll(bottom, frame.down));
+    if (px >= 0.01) settle.steps.push({ px, ms: frame.ms, release: frame.release });
+  };
+  // A list answers a scroll in a frame's callbacks or in its resize observer, which can land a read before or after the
+  // scroll itself, so a frame that scrolled is judged with the frame next to it: their moves and their scrolls added up.
+  const takeStep = (settle: Settle, frame: Frame) => {
+    const held = settle.pending;
+    settle.pending = undefined;
+    const scrolls = (read: Frame) => read.across !== 0 || read.down !== 0;
+    if (held && (scrolls(held) || scrolls(frame))) {
+      record(settle, { edges: held.edges.map((edge, index) => edge + frame.edges[index]!), across: held.across + frame.across, down: held.down + frame.down, ms: held.ms + frame.ms, release: held.release });
+      return;
+    }
+    if (held) record(settle, held);
+    settle.pending = frame;
+  };
   // "still": it came to rest. "pressed": a new press cut it short, so only a jump onto the release is whole.
   // "stopped": the watch ended first.
   const judgeSettle = (element: Element, settle: Settle, end: "still" | "pressed" | "stopped") => {
     settles.delete(element);
+    if (settle.pending) record(settle, settle.pending);
     const path = settle.steps.reduce((sum, step) => sum + step.px, 0);
     const onRelease = settle.steps.filter((step) => step.release).reduce((sum, step) => sum + step.px, 0);
     const notes: string[] = [];
@@ -208,23 +232,17 @@ export function createMotionProbe(options: MotionOptions) {
       const across = settle.carried.x - offset.x;
       const down = settle.carried.y - offset.y;
       settle.carried = offset;
-      const px = across === 0 && down === 0 ? moved(previous, current) : Math.max(
-        pastScroll(current.left - previous.left, across), pastScroll(current.right - previous.right, across),
-        pastScroll(current.top - previous.top, down), pastScroll(current.bottom - previous.bottom, down),
-      );
       // A real settle has not moved by the first frame after the release: an animation or a spring starts there, so
       // the first frame shows where it starts. A change in that frame came with the release.
       const release = settle.released && settle.frames === 0;
       settle.frames++;
+      const px = moved(previous, current);
       // A step out of sight, before and after, is one nobody sees: a list resting a row that has left its view.
-      if (px >= 0.01 && !inView(previous, view(element)) && !inView(current, view(element))) {
-        settle.still = 0;
-        continue;
-      }
-      if (px >= 0.01) {
-        settle.steps.push({ px, ms, release });
-        settle.still = 0;
-      } else settle.still++;
+      const hidden = px >= 0.01 && !inView(previous, view(element)) && !inView(current, view(element));
+      const edges = hidden ? [0, 0, 0, 0] : [current.left - previous.left, current.right - previous.right, current.top - previous.top, current.bottom - previous.bottom];
+      takeStep(settle, { edges, across, down, ms, release });
+      if (px >= 0.01) settle.still = 0;
+      else settle.still++;
       // Still: data-ouro-settling gone, then two frames unchanged.
       if (!element.hasAttribute("data-ouro-settling") && settle.still >= 2) judgeSettle(element, settle, "still");
     }
