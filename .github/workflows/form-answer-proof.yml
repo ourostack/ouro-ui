@@ -31,7 +31,15 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm i --frozen-lockfile
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      # A failed install is run once more, as ci.yml's is (ourostack/ouro-ui#1914).
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
       # A pull request, a merge-queue entry and a push to main run the proof only when the change can
       # reach it: CI's plan selects form, link or radio-group, or runs everything for a path the proof
       # loads (scripts/form-answer-impact.mjs; HEAD^1 is the base of a merge commit and of a squash).
