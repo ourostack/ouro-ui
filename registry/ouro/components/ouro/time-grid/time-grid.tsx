@@ -1399,7 +1399,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
               {allDay.filter((span) => span.lane < lanes).map((span) => (
-                <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1, paddingInlineEnd: overflows && span.lane === lanes - 1 && foldedAllDay(span.last).length > 0 ? "6.5rem" : undefined }}>
+                <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1, paddingInlineEnd: overflows && span.lane === lanes - 1 && foldedAllDay(span.last).length > 0 ? "7rem" : undefined }}>
                   {renderEvent(pieces.find((piece) => piece.key === span.key)!)}
                 </li>
               ))}
