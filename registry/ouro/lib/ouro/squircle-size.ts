@@ -21,15 +21,14 @@ function watchSquircleHosts(): () => void {
   });
   const take = (element: Element) => sizes.observe(element);
   const read = (): void => {
-    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim();
-    if (!listed || listed === selector) return;
+    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
+    if (listed === selector) return;
     try {
-      document.createDocumentFragment().querySelector(listed);
+      document.querySelectorAll(listed).forEach(take);
     } catch {
       return;
     }
     selector = listed;
-    document.querySelectorAll(selector).forEach(take);
   };
   const added = new MutationObserver((records) => {
     if (!selector) read();

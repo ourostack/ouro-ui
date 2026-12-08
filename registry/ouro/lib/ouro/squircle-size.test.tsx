@@ -98,4 +98,24 @@ describe("watchSquircleHosts", () => {
     await frame();
     expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
   });
+
+  it("reads the host list once and skips text nodes among what is added", async () => {
+    const style = document.createElement("style");
+    style.textContent = ":root { --sq-hosts: .sq-first }";
+    document.head.append(style);
+    cleanups.push(() => style.remove());
+    cleanups.push(watchSquircleHosts());
+    style.textContent = ":root { --sq-hosts: .sq-second }";
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    first.className = "sq-first";
+    second.className = "sq-second";
+    for (const node of [first, second]) node.style.cssText = "width:60px;height:30px";
+    document.body.append("text", first, second);
+    await frame();
+    expect(first.style.getPropertyValue("--sq-m")).toBe("15px");
+    expect(second.style.getPropertyValue("--sq-m")).toBe("");
+    first.remove();
+    second.remove();
+  });
 });
