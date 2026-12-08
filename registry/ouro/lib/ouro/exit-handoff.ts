@@ -19,7 +19,12 @@ export function useExitHandoff(finalFocus: FinalFocus): RefCallback<HTMLElement>
   return useCallback((popup: HTMLElement) => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const observer = new MutationObserver(() => {
-      if (!popup.hasAttribute("data-ending-style") || popup.inert) return;
+      // A popup reopened mid-exit keeps its element, so it must stop being inert.
+      if (!popup.hasAttribute("data-ending-style")) {
+        popup.inert = false;
+        return;
+      }
+      if (popup.inert) return;
       const choice = latest.current;
       const target = typeof choice === "function" ? choice() : choice && typeof choice === "object" ? choice.current : choice === false ? null : opener;
       const element = target === true ? opener : target;
