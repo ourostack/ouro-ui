@@ -57,7 +57,7 @@ describe("gestures in every story", () => {
     const problems = await gesturesOf(entry);
     // Quarantined, reported and not failed, until #5651 lands: the catch's timing is the runner's (#5618, owner: the MC lane).
     const quarantined = problems.filter((line) => / catchJump /.test(line));
-    if (quarantined.length > 0) onTestFinished(({ annotate }) => annotate(quarantined.join("\n"), "quarantined #5618"));
+    if (quarantined.length > 0) onTestFinished(async ({ annotate }) => void (await annotate(quarantined.join("\n"), "quarantined #5618")));
     expect(problems.filter((line) => !/ catchJump /.test(line)).join("\n")).toBe("");
   });
 });
