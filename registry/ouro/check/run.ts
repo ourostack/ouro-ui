@@ -1208,13 +1208,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+        (await current.screenshot({ clip, scale: "device", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       const scanPaint = async (tab: Page, slice?: PaintSlice) => {
         try {
           if (slice) await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-            (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+            (await current.screenshot({ clip, scale: "device", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
           );
           return await tab.evaluate(findSquirclePaint, slice ?? {});
         } catch (error) {
