@@ -1157,10 +1157,9 @@ test("settle jumps: a row a key moves focus to lands at once with no finding, wh
             // The focused row lands at once, as keyboard navigation should.
             first.style.transform = "";
             first.removeAttribute("data-ouro-settling");
-            if (mode === "other") {
-              second.style.transform = "";
-              second.removeAttribute("data-ouro-settling");
-            }
+            // The other row comes to rest too: in place, or, with "other", by a jump in the same frame.
+            if (mode === "other") second.style.transform = "";
+            second.removeAttribute("data-ouro-settling");
           }, { once: true });
           ouroFeel.watchMotion({ case: mode });
           // Marked once the watch has begun, so it watches them.
