@@ -169,6 +169,35 @@ function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; 
   return clock;
 }
 
+/**
+ * Holds the page's frame clock and steps it a 60 Hz frame at a time, with the page's running animations (CSS transitions and the
+ * Web Animations API) stepped the same frame: each is held at a playback rate of 0 and moved on by hand, so a busy runner's slow
+ * frames neither speed nor slow a stroke (#5664). An animation the page pauses (a settle caught under the finger) stays where it
+ * is; one it starts joins at its next step. `release` puts back each rate and hands the frames left to the browser.
+ */
+function driveClock(): { step(): Promise<void>; release(): void } {
+  const clock = holdClock();
+  const rates = new Map<Animation, number>();
+  return {
+    async step() {
+      for (const animation of document.getAnimations()) {
+        if (animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity) continue;
+        if (!rates.has(animation)) {
+          rates.set(animation, animation.playbackRate);
+          animation.playbackRate = 0;
+        }
+        animation.currentTime = Number(animation.currentTime ?? 0) + FRAME_MS * rates.get(animation)!;
+      }
+      await clock.advance(FRAME_MS);
+    },
+    release() {
+      for (const [animation, rate] of rates) if (animation.playState !== "finished" && animation.playState !== "idle") animation.playbackRate = rate;
+      rates.clear();
+      clock.release();
+    },
+  };
+}
+
 const frame = (id = run) => new Promise<number>((done, fail) => requestAnimationFrame((time) => (id === run ? done(time) : fail(new Error("the gesture check was stopped")))));
 
 const POINTER_ID = 4127;
@@ -228,13 +257,16 @@ function finger(x: number, y: number, input: Input = "touch") {
     const to = type === "down" ? target : (captured ?? target);
     const point = { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y };
     const event = new PointerEvent(`pointer${type}`, { ...point, pointerId: POINTER_ID, pointerType: input, isPrimary: true, button: type === "move" ? -1 : 0, buttons, width: input === "touch" ? 12 : 1, height: input === "touch" ? 12 : 1, pressure: buttons ? 0.5 : 0 });
+    // Stamped on the page's clock, held or not, so a component's speed and the frames it is drawn in keep one time.
+    const stamp = <T extends Event>(each: T): T => Object.defineProperty(each, "timeStamp", { value: performance.now() });
+    stamp(event);
     to.dispatchEvent(event);
     if (input === "mouse") {
-      to.dispatchEvent(new MouseEvent(`mouse${type}`, { ...point, button: 0, buttons }));
+      to.dispatchEvent(stamp(new MouseEvent(`mouse${type}`, { ...point, button: 0, buttons })));
     } else if (touchEvents) {
       const touch = new Touch({ identifier: POINTER_ID, target, clientX: at.x, clientY: at.y });
       const held = type === "up" ? [] : [touch];
-      target.dispatchEvent(new TouchEvent(type === "down" ? "touchstart" : type === "move" ? "touchmove" : "touchend", { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
+      target.dispatchEvent(stamp(new TouchEvent(type === "down" ? "touchstart" : type === "move" ? "touchmove" : "touchend", { ...point, touches: held, targetTouches: held, changedTouches: [touch] })));
     }
     return event.timeStamp;
   };
@@ -352,6 +384,8 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 
   // The slow drag, then the finger holds still.
   const start = centre(surface);
+  // The stroke's frames on the page's own clock, stepped a 60 Hz frame at a time, from the press to the end of the catch.
+  const drive = driveClock();
   const press = finger(start.x, start.y, input);
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
@@ -359,18 +393,18 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
   let untouched = false;
   try {
     // Read a frame after the press: a slider's thumb comes to the finger as it lands, which is a tap's result, not the drag.
-    await frame();
+    await drive.step();
     const before = chain.map((element) => element.getBoundingClientRect());
     const moving: DOMRect[][] = [];
     for (let step = 1; step <= SLOW.frames; step++) {
       const { x, y } = offset(step * SLOW.step);
       press.move({ x: start.x + x, y: start.y + y });
-      await frame();
+      await drive.step();
       moving.push(chain.map((element) => element.getBoundingClientRect()));
     }
     const held: DOMRect[][] = [];
     for (let index = 0; index < 10; index++) {
-      await frame();
+      await drive.step();
       held.push(chain.map((element) => element.getBoundingClientRect()));
       // Nothing under the finger has moved two frames after its last move: there is nothing here to follow it.
       if (index === 1 && chain.every((element, at) => Math.max(travel(axis, 1, before[at]!, held[1]![at]!), travel(axis, -1, before[at]!, held[1]![at]!)) < 2)) {
@@ -423,21 +457,11 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
     // callback runs had moved a pixel yet, and so whether the catch was tried at all (#5618).
     const carried = carrier;
     const letGo = carried.getBoundingClientRect();
-    const earlier = new Set(document.getAnimations());
-    const clock = holdClock();
-    try {
-      press.up();
-      // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
-      await Promise.resolve();
-      const atLift = document.getAnimations().filter((animation) => !earlier.has(animation));
-      await clock.advance(FRAME_MS);
-      await clock.advance(FRAME_MS);
-      // A settle in CSS or the Web Animations API, two frames in if the lift started it, one if its first frame did; still running.
-      for (const animation of document.getAnimations().filter((each) => !earlier.has(each))) animation.currentTime = (atLift.includes(animation) ? 2 : 1) * FRAME_MS;
-    } finally {
-      // The frames it still asks for go to the browser; none comes before the finger lands, in this same task.
-      clock.release();
-    }
+    press.up();
+    // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
+    await Promise.resolve();
+    await drive.step();
+    await drive.step();
     const now = carried.getBoundingClientRect();
     if (ratio >= 0.9 && !reducedAt(surface) && Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
       const grab = { x: start.x + (now.left + now.width / 2 - (before[at]!.left + before[at]!.width / 2)), y: start.y + (now.top + now.height / 2 - (before[at]!.top + before[at]!.height / 2)) };
@@ -447,21 +471,24 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
         const catcher = finger(grab.x, grab.y, input);
         let jump = Math.abs(along(axis, carried.getBoundingClientRect()) - caught);
         for (let index = 0; index < 8; index++) {
-          await frame();
+          await drive.step();
           // The frame already on its way when the finger landed may still show the settle's next step.
           if (index >= 1) jump = Math.max(jump, Math.abs(along(axis, carried.getBoundingClientRect()) - caught));
         }
         catcher.up();
         // A finger lifts and lands in separate tasks: what the page does on the lift runs before the next press.
         await Promise.resolve();
+        drive.release();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
         // Caught cleanly, it settles on from where it is.
         else return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: false };
       }
     }
+    drive.release();
     await rest(carried);
     return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: true };
   } finally {
+    drive.release();
     // A drag that threw stops here, with the finger lifted.
     if (carrier === null) {
       press.up();
