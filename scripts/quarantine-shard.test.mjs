@@ -105,7 +105,8 @@ async function shardRun(written, entries, states) {
   return { code, out };
 }
 
-const listed = ({ open, expired, ...rest }) => rest;
+/** An entry as .github/quarantine.json writes it, without the state the judge reads. */
+const listed = (full) => Object.fromEntries(Object.entries(full).filter(([key]) => key !== "open" && key !== "expired"));
 
 test("shard passes a run that failed only on a quarantined test whose issue GitHub says is open, warning of it", async () => {
   const { code, out } = await shardRun(report([flaky]), [listed(entry(flaky))], { 5646: "open" });

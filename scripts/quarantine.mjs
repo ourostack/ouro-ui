@@ -557,7 +557,7 @@ async function issueStatesFetched(entries, log = console.log) {
       const [, owner, repo, number] = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)$/.exec(entry.issue) ?? [];
       const token = process.env["GH_TOKEN"];
       // OURO_GITHUB_API lets the tests answer in GitHub's place.
-      const response = await fetch(`${process.env["OURO_GITHUB_API"] ?? "https://api.github.com"}/repos/${owner}/${repo}/issues/${number}`, {
+      const response = await globalThis.fetch(`${process.env["OURO_GITHUB_API"] ?? "https://api.github.com"}/repos/${owner}/${repo}/issues/${number}`, {
         headers: { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       }).catch(() => undefined);
       const state = response?.ok ? String((await response.json()).state).toUpperCase() : undefined;
