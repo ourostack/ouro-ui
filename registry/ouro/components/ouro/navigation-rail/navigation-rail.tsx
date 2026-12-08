@@ -12,7 +12,7 @@ import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-de
 import { Menu, MenuItem, MenuSeparator } from "@/registry/ouro/components/ouro/menu/menu";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
-  countClass,
+  drawnCountClass,
   footerClass,
   headerClass,
   hoverClass,
@@ -555,9 +555,7 @@ function itemInside(text: string, icon: ReactNode, count: number, countLabel: st
       <span aria-hidden="true" className={iconClass}>
         {icon}
         {count > 0 && (
-          <span data-ouro-navigation-rail-count="" className={countClass}>
-            {shownCount(count)}
-          </span>
+          <span data-ouro-navigation-rail-count="" data-count={shownCount(count)} className={drawnCountClass} />
         )}
       </span>
       <span
