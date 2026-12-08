@@ -584,6 +584,45 @@ test("squircle-paint finds a square fill just inside a small transparent surface
   }
 });
 
+test("squircle-paint judges a squircle on the browser's snapped box at every density and fractional offset", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    try {
+      for (const density of [1, 2, 3]) {
+        const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+        await bindCapture(tab);
+        await tab.setContent(`<style>
+          body { margin: 0; background: #f8f8fc; }
+          #surface { position: absolute; width: 160px; height: 100px; isolation: isolate; overflow: hidden; border-radius: 25.2px;
+            corner-shape: squircle; --sq-tl: 25.2px; --sq-tr: 25.2px; --sq-br: 25.2px; --sq-bl: 25.2px; }
+          #fill { position: absolute; inset: 0; background: linear-gradient(#724, #412); }
+          #ring { position: absolute; inset: 0; z-index: 1; border-radius: inherit; corner-shape: squircle;
+            box-shadow: inset 0 0 0 3px #44c, inset 0 0 0 4px #fff; }
+        </style><div id="surface"><div id="fill"></div><span id="ring"></span></div>`);
+        for (const x of [.25, .5, .65625, .75]) {
+          for (const y of [.25, .5, .65625, .75]) {
+            await tab.locator("#surface").evaluate((surface, [left, top]) => {
+              surface.style.left = `${40 + left}px`;
+              surface.style.top = `${40 + top}px`;
+              surface.style.overflow = "hidden";
+              document.getElementById("ring")!.style.borderRadius = "inherit";
+            }, [x, y]);
+            assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x at ${x},${y}: correct radius`);
+            await tab.locator("#surface").evaluate((surface) => {
+              surface.style.overflow = "visible";
+              document.getElementById("ring")!.style.borderRadius = "12px";
+            });
+            assert.notDeepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x at ${x},${y}: wrong radius`);
+          }
+        }
+        await tab.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle-paint detects a square sibling over a clipped small surface", async () => {
   const browser = await chromium.launch({ headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
