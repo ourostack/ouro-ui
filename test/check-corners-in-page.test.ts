@@ -241,6 +241,18 @@ it("finds inset descendant paint outside a transparent squircle", async () => {
   }
 }, paintTimeout);
 
+it("judges a squircle on the box the browser snaps, at a fractional offset", async () => {
+  const root = render('<div id="surface" style="position:relative;isolation:isolate;overflow:hidden;width:435px;height:193px;background:#fff;border-radius:25.2px;corner-shape:squircle;--sq-tl:25.2px;--sq-tr:25.2px;--sq-br:25.2px;--sq-bl:25.2px"><div style="position:absolute;inset:0;background:linear-gradient(#724,#412)"></div><span id="ring" style="position:absolute;inset:0;z-index:1;border-radius:inherit;corner-shape:squircle;box-shadow:inset 0 0 0 3px #44c,inset 0 0 0 4px #fff"></span></div>');
+  root.style.left = "40px";
+  root.style.top = "40.65625px";
+  expect(await findSquirclePaint()).toEqual([]);
+  if (CSS.supports("corner-shape: squircle")) {
+    root.querySelector<HTMLElement>("#surface")!.style.overflow = "visible";
+    root.querySelector<HTMLElement>("#ring")!.style.borderRadius = "12px";
+    expect((await findSquirclePaint()).length).toBeGreaterThan(0);
+  }
+}, paintTimeout);
+
 it("distinguishes a small clipped fill from paint that escapes the clip", async () => {
   if (!CSS.supports("corner-shape", "squircle")) return;
   const root = render(`<div style="position:relative;width:178px;height:120px">
