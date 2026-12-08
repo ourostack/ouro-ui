@@ -1,1 +1,2 @@
 - Fixed: Ouro check hands each paint slice every nth surface of the page, so slices carry a like share of the shots instead of the first one holding the cheap surfaces.
+- Fixed: Ouro check runs no more paint scans at once in a shard than the machine has cores, across its pages and their slices, so heavy 4K pages stop slowing each other down.
