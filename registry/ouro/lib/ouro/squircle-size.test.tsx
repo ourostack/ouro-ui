@@ -74,4 +74,38 @@ describe("watchSquircleHosts", () => {
     });
     expect(found).toBe(true);
   });
+
+  it("reads hosts inside grouping rules, skips selectors the engine cannot parse and sheets it cannot read", async () => {
+    const unreadable = document.createElement("style");
+    unreadable.textContent = ".x { color: red; }";
+    document.head.append(unreadable);
+    Object.defineProperty(unreadable.sheet!, "cssRules", {
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+    const style = document.createElement("style");
+    style.textContent = "@media all { .sq-grouped { --sq-clip: shape(from 0 0, close); } } .sq-bad:ouro-not-a-class(x) { --sq-clip: shape(from 0 0, close); }";
+    document.head.append(style);
+    cleanups.push(() => {
+      style.remove();
+      unreadable.remove();
+    });
+    cleanups.push(watchSquircleHosts());
+    const host = document.createElement("div");
+    host.className = "sq-grouped";
+    host.style.cssText = "width:60px;height:30px";
+    document.body.append(host);
+    await frame();
+    expect(host.style.getPropertyValue("--sq-m")).toBe("15px");
+  });
+
+  it("ignores mounted nodes while no stylesheet holds a fallback host", async () => {
+    cleanups.push(watchSquircleHosts());
+    const node = document.createElement("div");
+    node.style.cssText = "width:60px;height:30px";
+    document.body.append(node);
+    await frame();
+    expect(node.style.getPropertyValue("--sq-m")).toBe("");
+  });
 });
