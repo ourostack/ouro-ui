@@ -97,3 +97,28 @@ process.exit(status);
   assert.match(out, /added @typescript-eslint\/parser@8\.74\.0\n$/);
   assert.equal(readFileSync(file, "utf8"), "2026-12-07T16:07:52Z\n");
 });
+
+test("a stand-in npm ahead of the shim on the PATH that runs the shim (install-test.sh's serial npm) gets the real npm, not itself again", async () => {
+  const dir = scratchDir("ouro-npm-cutoff-chain-");
+  const { mkdirSync } = await import("node:fs");
+  const real = join(dir, "real");
+  const serial = join(dir, "serial");
+  mkdirSync(real);
+  mkdirSync(serial);
+  writeFileSync(join(real, "npm"), "#!/bin/sh\necho real npm ran\n");
+  // As install-test.sh's serial npm: first on the PATH, it runs the npm it found there before it, the shim, by its path.
+  writeFileSync(join(serial, "npm"), `#!/bin/sh\n[ -n "$OURO_TEST_HELD" ] && exec ${join(root, "scripts/npm-cutoff/npm")} "$@"\nOURO_TEST_HELD=1 exec ${join(root, "scripts/npm-cutoff/npm")} "$@"\n`);
+  chmodSync(join(real, "npm"), 0o755);
+  chmodSync(join(serial, "npm"), 0o755);
+  const child = spawn(join(serial, "npm"), ["install"], {
+    env: { ...process.env, PATH: [serial, join(root, "scripts/npm-cutoff"), real, dirname(process.execPath), "/bin", "/usr/bin"].join(delimiter), npm_config_before: failingCutoff },
+  });
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  child.stderr.on("data", (chunk) => (out += chunk));
+  const ended = await Promise.race([new Promise((done) => child.on("close", (status) => done({ status }))), new Promise((done) => setTimeout(() => done(null), 10_000))]);
+  if (!ended) child.kill("SIGKILL");
+  assert.deepEqual(ended, { status: 0 }, out.slice(0, 400));
+  assert.equal(out, "real npm ran\n");
+});
+

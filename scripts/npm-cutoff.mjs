@@ -54,12 +54,17 @@ export async function withCutoff(before, run, log = console.error) {
   }
 }
 
-/** The real `name` on the PATH, after this script's own shims, however the PATH spells their folder. */
+/**
+ * The real `name`: the first on the PATH after this script's own shims, however the PATH spells their folder. An npm ahead of
+ * them is one that ran them (install-test.sh's serial npm runs the npm it found first, a shim), so taking it would loop.
+ */
 function realBinary(name, shims) {
   const own = realpathSync(shims);
-  for (const folder of (process.env.PATH ?? "").split(delimiter)) {
-    const candidate = folder && join(folder, name);
-    if (candidate && existsSync(candidate) && dirname(realpathSync(candidate)) !== own) return candidate;
+  const folders = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+  const at = folders.findIndex((folder) => existsSync(folder) && realpathSync(folder) === own);
+  for (const folder of folders.slice(at + 1)) {
+    const candidate = join(folder, name);
+    if (existsSync(candidate) && dirname(realpathSync(candidate)) !== own) return candidate;
   }
   throw new Error(`no ${name} on the PATH after ${shims}`);
 }
