@@ -6,6 +6,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
+import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
@@ -42,7 +43,29 @@ async function opened() {
 }
 
 describe("Popover on a phone", () => {
+  // Module state lasts for the file: the first call to `loadSheet` decides how the sheet's code arrives, so this test runs first.
+  it("stays the popover it opened as when the sheet's code arrives after the tap", async () => {
+    let arrive!: () => void;
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    const loading = loadSheet(async () => {
+      await held;
+      return import("@/registry/ouro/components/ouro/sheet/sheet-lazy");
+    });
+    await mount(
+      <Popover title="Filters" presentation="auto" trigger={<Button>Filters</Button>}>
+        <div>List</div>
+      </Popover>,
+    );
+    await commands.tap(TRIGGER);
+    await opened();
+    arrive();
+    await act(() => loading);
+    expect(popup()!.getAttribute("data-ouro-presentation")).toBe("popover");
+  });
+
   it("opens as a bottom sheet from a tap with presentation auto, and the sheet scrolls without closing", async () => {
+    // A popup that opens before the sheet's code is here keeps the popover form until it closes, so the tap waits for the code.
+    await loadSheet();
     await mount(
       <Popover title="Filters" presentation="auto" trigger={<Button>Filters</Button>}>
         <div style={{ height: 2000 }}>Long list</div>
