@@ -31,22 +31,22 @@ export const gatedMeasures = ["focusRingDrops"];
 export const gatedMotion = {
   motionSettleJumps: [
     "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
-    "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "button",
+    "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "command",
-    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover",
+    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover", "date-picker",
     "description-list", "dialog", "edit-sheet", "emoji", "empty", "family-bar", "family-footer", "field", "fieldset",
-    "file-field", "form", "freshness", "heading", "hero", "image-cropper", "image-field", "item", "item-group", "kbd",
+    "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
-    "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "number-field",
+    "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
     "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
-    "read-receipt", "relative-time", "reorderable", "resizable", "ring-card", "row", "scroll-area", "section-header",
-    "segmented-control", "select", "separator", "share-button", "sheet", "show-more", "sidebar", "skeleton",
-    "skip-link", "slider", "snap-pip", "spinner", "stack", "subagent-thread", "switch", "sync-status", "tab-bar",
+    "read-receipt", "relative-time", "reorderable", "resizable", "ring-card", "route-progress", "row", "scroll-area", "section-header",
+    "segmented-control", "select", "separator", "share-button", "sheet", "show-more", "sidebar", "sidebar-layout", "skeleton",
+    "skip-link", "slider", "snap-pip", "spinner", "stack", "stacked-layout", "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar",
     "table", "tabs", "text", "text-area", "text-field", "theme-picker", "thinking-block", "thread-layout",
-    "thread-rail", "thread-summary", "time-grid", "timer", "toaster", "todo-list", "toggle", "toggle-group",
-    "tool-call", "tool-call-group", "toolbar", "typing-indicator", "unread-dot", "update-surface"
+    "thread-rail", "thread-summary", "time-grid", "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group",
+    "tool-call", "tool-call-group", "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
   ],
 };
 
@@ -130,8 +130,7 @@ export function sweepArgs({ engine, shard, stories, out }) {
 export const motionNotCovered = {
   motionSettleJumps: {
     "conversation-find": "#5667", "message-list": "#5667",
-    ...Object.fromEntries(["build-chip", "combobox", "date-picker", "emoji-picker", "hover-card", "inspector", "install-prompt", "navigation-rail",
-      "route-progress", "sidebar-layout", "stacked-layout", "swipe-actions", "timer-tray", "tooltip"].map((component) => [component, "#5671"])),
+    combobox: "#5671", "emoji-picker": "#5671",
   },
 };
 
