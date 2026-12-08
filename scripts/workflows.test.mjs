@@ -11,7 +11,7 @@ import { assemble, releasedAt } from "./changes.mjs";
 import { relevance } from "./ci-relevance.mjs";
 import { manifestOf, readItems } from "./install-delta.mjs";
 import { KITS } from "./kit-pin.mjs";
-import { entryProblems, expiredWarning, failedPull, failedTests, hungTests, isExpired, judgeOwnRun, names, quarantineFile, record, retryPlan, staleWarning, stepBlock } from "./quarantine.mjs";
+import { entryProblems, expiredWarning, failedPull, failedTests, hungTests, isExpired, judgeOwnRun, names, readJobLog, quarantineFile, record, retryPlan, staleWarning, stepBlock } from "./quarantine.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -4703,6 +4703,20 @@ test("the ci check's judge is asked only about the parts that failed, since judg
   assert.deepEqual(runStep(parts, { ...passed, SUBSETS: "failure" }).output, { ids: "subsets" });
   assert.deepEqual(runStep(parts, { ...passed, SUBSETS: "failure", COVERAGE: "failure", FALLBACK: "true", BROWSER_FALLBACK: "failure" }).output, { ids: "subsets coverage browser-fallback" });
   assert.match(jobs.ci, /^ {8}run: node scripts\/quarantine\.mjs judge "\$GITHUB_RUN_ID" \$\{\{ steps\.parts\.outputs\.ids \}\}$/m);
+});
+
+test("the judge reads a failed job's log again when the first read is unreadable, and says so when it stays unreadable", async () => {
+  const messages = [];
+  const opts = { tries: 3, delayMs: 0, log: (m) => messages.push(m), sleep: async () => {} };
+  const reads = [undefined, "", "FAIL log"];
+  const text = await readJobLog({ id: 7, name: "browser (17/18)" }, () => reads.shift(), opts);
+  assert.equal(text, "FAIL log");
+  assert.equal(messages.length, 2);
+  assert.match(messages[0], /unreadable on try 1 of 3/);
+
+  messages.length = 0;
+  assert.equal(await readJobLog({ id: 7, name: "browser (17/18)" }, () => undefined, opts), "");
+  assert.match(messages.at(-1), /stayed unreadable, so its failures cannot be judged/);
 });
 
 test("each pin workflow leaves a branch that already pins its release or a newer one alone, never pushing over it", () => {
