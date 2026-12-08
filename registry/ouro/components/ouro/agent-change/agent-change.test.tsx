@@ -157,7 +157,7 @@ describe("AgentChange", () => {
     await expect.poll(() => row("Text size").hasAttribute("data-highlighted")).toBe(true);
     await userEvent.click(button("Dismiss")!);
     expect(onDismiss).toHaveBeenCalledWith("dismiss");
-    expect(receipt()).toBeNull();
+    await expect.poll(receipt).toBeNull();
     expect(row("Text size").hasAttribute("data-highlighted")).toBe(false);
     expect(field("Text size").value).toBe("large");
   });
@@ -277,7 +277,7 @@ describe("AgentChange", () => {
     await render(<Pane before={<input aria-label="Suggestions" />} onUndo={() => {}} />);
     const scrolled = window.scrollY;
     await userEvent.click(button("Dismiss")!);
-    expect(receipt()).toBeNull();
+    await expect.poll(receipt).toBeNull();
     expect(document.activeElement).toBe(field("Text size"));
     expect(window.scrollY).toBe(scrolled);
   });
@@ -398,5 +398,93 @@ describe("AgentChange", () => {
     expect(on.checked).toBe(true);
     expect(onChange).not.toHaveBeenCalled();
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("announces the summary exactly once per receipt, however often the page re-renders around it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const heard = watchAnnouncements();
+    try {
+      const view = await render(<AgentChange change={{ ...textSize, id: "r1" }} onDismiss={() => {}} />);
+      await act(async () => vi.advanceTimersByTime(2000));
+      await view.rerender(<AgentChange change={{ ...textSize, id: "r1" }} onDismiss={() => {}} onUndo={() => {}} showingLabel="Showing" />);
+      await view.rerender(<AgentChange change={{ ...textSize, id: "r1" }} onDismiss={() => {}} />);
+      await act(async () => vi.advanceTimersByTime(2000));
+      const spoken = heard.changes.filter((announcement) => announcement.text !== "");
+      expect(spoken.map((announcement) => announcement.text)).toEqual(["Text size set to Large. Your agent"]);
+    } finally {
+      heard.stop();
+    }
+  });
+
+  it("folds the receipt's height away when it is dismissed, and removes it at once under reduced motion", async () => {
+    await render(<Pane />);
+    const below = () => row("Text size").getBoundingClientRect().top;
+    const resting = below();
+    await userEvent.click(button("Dismiss")!);
+    const fold = document.querySelector<HTMLElement>('[data-slot="agent-change-fold"]')!;
+    expect(fold.hasAttribute("data-leaving")).toBe(true);
+    expect(fold.inert).toBe(true);
+    expect(getComputedStyle(fold).animationName).toBe("ouro-change-fold");
+    await expect.poll(() => below()).toBeLessThan(resting);
+    await expect.poll(receipt).toBeNull();
+    const done = below();
+    expect(done).toBeLessThan(resting);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    await render(
+      <OuroProvider motion="reduced">
+        <Pane />
+      </OuroProvider>,
+    );
+    await userEvent.click(button("Dismiss")!);
+    expect(receipt()).toBeNull();
+    expect(document.querySelector('[data-slot="agent-change-fold"]')).toBeNull();
+  });
+
+  it.each(["light", "dark"] as const)("keeps the %s highlight clear of the row's content and readable under description text", async (scheme) => {
+    document.documentElement.classList.toggle("dark", scheme === "dark");
+    try {
+      const view = await render(
+        <div style={{ background: "var(--background)", color: "var(--foreground)", padding: 24 }}>
+          <Pane />
+        </div>,
+      );
+      await expect.poll(() => row("Text size").hasAttribute("data-highlighted")).toBe(true);
+      const target = row("Text size");
+      const content = target.firstElementChild!.getBoundingClientRect();
+      const box = target.getBoundingClientRect();
+      expect(content.left - box.left).toBeGreaterThanOrEqual(7.5);
+      expect(box.right - content.right).toBeGreaterThanOrEqual(7.5);
+      expect(content.top - box.top).toBeGreaterThanOrEqual(7.5);
+      expect(getComputedStyle(target, "::before").borderRadius).toBe(getComputedStyle(target).borderRadius);
+      const rgba = (css: string): number[] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext("2d", { willReadFrequently: true })!;
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = css;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data];
+      };
+      const surface = rgba(getComputedStyle(view.host.firstElementChild!).backgroundColor);
+      const wash = rgba(getComputedStyle(target, "::before").backgroundColor);
+      const alpha = wash[3]! / 255;
+      const washed = [0, 1, 2].map((i) => wash[i]! * alpha + surface[i]! * (1 - alpha));
+      const luminance = (c: number[]) => {
+        const [r, g, b] = c.map((v) => {
+          const x = v / 255;
+          return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const ratio = (a: number[], b: number[]) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (hi! + 0.05) / (lo! + 0.05);
+      };
+      const description = rgba(getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground") || "gray");
+      expect(ratio(description, washed)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(washed, surface)).toBeGreaterThanOrEqual(1.15);
+    } finally {
+      document.documentElement.classList.remove("dark");
+    }
   });
 });

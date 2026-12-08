@@ -801,6 +801,18 @@
   }
 }
 
+/* A dismissed receipt folds its height away (AgentChange); reduced motion removes it at once instead. */
+@keyframes ouro-change-fold {
+  from {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
 /* A setting an agent changed: the wash over its row starts at full strength and fades away. Opacity only, so reduced motion keeps it. */
 @keyframes ouro-change-fade {
   from {

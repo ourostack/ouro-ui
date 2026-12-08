@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import {
   actionsClass,
   changeClass,
+  foldClass,
+  foldInnerClass,
   defaultAgentChangeLabels,
   lineClass,
   reasonClass,
@@ -22,6 +24,9 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 /** How long a changed setting shows its old value, once it is in view, before it moves to the new one. */
 const HOLD_MS = 800;
 
+/** How long a dismissed receipt takes to fold away: the theme's base duration, with a little slack for the animation to end first. */
+const LEAVE_MS = 260;
+
 /** What the agent changed, as the line above the settings says it: `summary · by`, then the `reason`. */
 export interface AgentChangeInfo {
   /** What changed, naming the setting: "Text size set to Large". */
@@ -31,7 +36,7 @@ export interface AgentChangeInfo {
   /** Why, when the person would want to know: "so the page is easier to read". Shown and announced after `summary · by`. */
   reason?: string | undefined;
   /**
-   * Tells this receipt from the last when two in a row could read the same. A receipt is announced once; the same `id`
+   * Tells this receipt from the last when a pair in a row could read alike. A receipt is announced once; the same `id`
    * with new text is the same receipt. Without it, the summary, who and why identify the receipt.
    */
   id?: string | undefined;
@@ -41,14 +46,14 @@ export interface AgentChangeInfo {
 
 /** Props for {@link AgentChange}. */
 export interface AgentChangeProps {
-  /** The change to show, or `null` for none: the line, the highlight and every observer go away, and the settings show their current values. */
+  /** The change to show, or `null` for nothing: the line, the highlight and the observers go away, and the settings show their current values. */
   change: AgentChangeInfo | null;
   /**
    * Called with `"dismiss"` when the person presses Dismiss, and with `"changed"` when a setting the receipt names
    * changes again. Clear `change` in both. The setting itself stays as it is.
    */
   onDismiss: (kind: "dismiss" | "changed") => void;
-  /** Called when the person presses Undo: put the settings back, then clear `change`. Without it there is no Undo. */
+  /** Called when the person presses Undo: put the settings back, then clear `change`. Leave it out and Undo is not drawn. */
   onUndo?: (() => void) | undefined;
   /** A line to show in place of the summary while the settings replay, for apps that want one. Unset, the line keeps the summary throughout. */
   showingLabel?: string | undefined;
@@ -69,7 +74,7 @@ export interface AgentChangeTargetProps<T> {
   before: T;
   /** The value now. */
   after: T;
-  /** Whether two values are the same, for values `Object.is` can't tell: an object, say. Arrays are compared entry by entry already. */
+  /** Whether a before and an after value match, for values `Object.is` can't tell apart: an object, say. Arrays are compared entry by entry already. */
   isEqual?: ((a: T, b: T) => boolean) | undefined;
   /** Draws the control with the value to show: `before` first, then `after`. */
   children: (value: T) => ReactNode;
@@ -198,24 +203,44 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const handoff = useFocusHandoff<HTMLDivElement>();
   const dismiss = labels?.dismiss ?? defaultAgentChangeLabels.dismiss;
   const undo = labels?.undo ?? defaultAgentChangeLabels.undo;
+  const reducedMotion = useReducedMotion();
+  // A receipt that goes folds its height away instead of snapping out, so the settings below it ease up, not jump.
+  const [leaving, setLeaving] = useState<AgentChangeInfo | null>(null);
+  const last = useRef<AgentChangeInfo | null>(null);
+  useLayoutEffect(() => {
+    if (change !== null) {
+      last.current = change;
+      setLeaving(null);
+      return;
+    }
+    const gone = last.current;
+    last.current = null;
+    if (gone === null || reducedMotion) return;
+    setLeaving(gone);
+    const timer = setTimeout(() => setLeaving(null), LEAVE_MS);
+    return () => clearTimeout(timer);
+  }, [change, reducedMotion]);
+  const shown = change ?? leaving;
   const replaying = pending.size > 0 && showingLabel !== undefined;
   return (
     <div ref={ref} data-ouro="agent-change" data-slot="agent-change" className={cn(changeClass, className)}>
-      {change === null ? null : (
+      {shown === null ? null : (
+        <div data-slot="agent-change-fold" data-leaving={change === null ? "" : undefined} inert={change === null} className={foldClass}>
+        <div data-leaving={change === null ? "" : undefined} className={foldInnerClass}>
         <div ref={handoff} data-slot="agent-change-receipt" className={receiptClass}>
           <p data-slot="agent-change-text" className={lineClass}>
             {replaying ? (
               showingLabel
             ) : (
               <>
-                {change.summary} <span aria-hidden="true">·</span> {change.by}
+                {shown.summary} <span aria-hidden="true">·</span> {shown.by}
               </>
             )}
-            {change.reason === undefined || change.reason === "" ? null : (
+            {shown.reason === undefined || shown.reason === "" ? null : (
               <>
                 {" "}
                 <span data-slot="agent-change-reason" className={reasonClass}>
-                  {change.reason}
+                  {shown.reason}
                 </span>
               </>
             )}
@@ -249,6 +274,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
               {dismiss}
             </Button>
           </div>
+        </div>
+        </div>
         </div>
       )}
       <ReceiptContext.Provider value={receipt}>{children}</ReceiptContext.Provider>

@@ -1185,6 +1185,7 @@
     "registry/ouro/e2e/mcp-app-host/ouro-mcp-app-host.spec.ts": 16864,
     "registry/ouro/e2e/ouro/a2ui-surface.spec.ts": 16678,
     "registry/ouro/e2e/ouro/accordion.spec.ts": 8182,
+    "registry/ouro/e2e/ouro/agent-change.spec.ts": 4600,
     "registry/ouro/e2e/ouro/agent-handoff.spec.ts": 5268,
     "registry/ouro/e2e/ouro/agent-presence.spec.ts": 20186,
     "registry/ouro/e2e/ouro/alert.spec.ts": 7113,
@@ -1404,6 +1405,7 @@
   "install": {
     "e2e/ouro/a2ui-surface.spec.ts": 14100,
     "e2e/ouro/accordion.spec.ts": 9900,
+    "e2e/ouro/agent-change.spec.ts": 4500,
     "e2e/ouro/agent-handoff.spec.ts": 5400,
     "e2e/ouro/agent-presence.spec.ts": 13100,
     "e2e/ouro/alert.spec.ts": 7200,
