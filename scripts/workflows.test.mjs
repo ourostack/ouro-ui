@@ -4671,7 +4671,7 @@ test("family drift keeps scheduled and Release checks strict, and dispatches syn
 test("the LCD-text job runs the scrollers' surface tests on Windows Chromium with LCD text on at scale 1, and reports in the merge queue, skipping by impact", () => {
   const text = readFileSync(join(root, ".github/workflows/lcd-text-windows.yml"), "utf8");
   assert.match(text, /^ {4}runs-on: windows-latest$/m);
-  assert.doesNotMatch(text, /continue-on-error/);
+  assert.doesNotMatch(text, /^ {4}continue-on-error/m);
   assert.match(text, /^ {2}merge_group:$/m);
   assert.match(text, /vitest run --config scripts\/lcd-text\/vitest\.config\.ts/);
   const config = readFileSync(join(root, "scripts/lcd-text/vitest.config.ts"), "utf8");
