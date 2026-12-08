@@ -1413,7 +1413,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                           side="bottom"
                           className="max-w-xs"
                           trigger={
-                            <button type="button" data-ouro-control="time-grid" data-ouro-part="all-day-more" data-slot="time-grid-all-day-more" className="h-6 max-w-full min-w-0 truncate rounded-ouro-sm border-0 bg-transparent px-1 text-end text-xs font-medium text-muted-foreground">
+                            <button type="button" data-ouro-control="time-grid" data-ouro-part="all-day-more" data-slot="time-grid-all-day-more" className="h-6 max-w-full min-w-0 truncate border-0 bg-transparent px-1 text-end text-xs font-medium text-muted-foreground">
                               {moreLabel(members.length)}
                             </button>
                           }
