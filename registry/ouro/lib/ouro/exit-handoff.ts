@@ -32,19 +32,19 @@ export function useExitHandoff(
     initial.current = initialFocus;
   });
   const ref = useCallback((popup: HTMLElement) => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // What had focus when the popup mounted; a focused SVG part is not an element to hand focus back to.
+    const opener = document.activeElement;
     const observer = new MutationObserver(() => {
       // A popup reopened mid-exit keeps its element, so it must stop being inert.
       if (!popup.hasAttribute("data-ending-style")) {
         if (!popup.inert) return;
         popup.inert = false;
-        // A reopen lands focus where a normal open does: the popup's own initialFocus target.
-        if (!popup.contains(document.activeElement)) {
-          const picked = pick(initial.current);
-          if (picked !== false) {
-            const first = popup.querySelector<HTMLElement>("input,select,textarea,button,a[href],[tabindex]:not([tabindex='-1'])");
-            (picked instanceof HTMLElement ? picked : first ?? popup).focus({ preventScroll: true });
-          }
+        // A reopen lands focus where a normal open does: the popup's own initialFocus target. Focus can't be in the
+        // popup yet, since it was inert until now.
+        const picked = pick(initial.current);
+        if (picked !== false) {
+          const first = popup.querySelector<HTMLElement>("input,select,textarea,button,a[href],[tabindex]:not([tabindex='-1'])");
+          (picked instanceof HTMLElement ? picked : first ?? popup).focus({ preventScroll: true });
         }
         return;
       }
