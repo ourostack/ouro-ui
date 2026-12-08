@@ -17,12 +17,22 @@ export default function ModelPickerDemo(): JSX.Element {
       }}
       onEffortChange={setEffort}
       models={[
-        { label: "Standard", models: [{ value: "gpt-6-mini", name: "GPT-6 mini", description: "Fast for everyday tasks", badge: "0x" }] },
+        {
+          label: "Standard",
+          models: [
+            { value: "auto", name: "Auto", provider: "Copilot", description: "Picks a model for each request", badge: "0.9x" },
+            { value: "gpt-6-mini", name: "GPT-6 mini", provider: "OpenAI", description: "Fast for everyday tasks", badge: "0x" },
+            { value: "claude-haiku-5", name: "Claude Haiku 5", provider: "Anthropic", description: "Quick edits and questions", badge: "0.33x" },
+            { value: "gemini-4-flash", name: "Gemini 4 Flash", provider: "Google", badge: "0.33x" },
+          ],
+        },
         {
           label: "Premium",
           models: [
-            { value: "claude-sonnet-5", name: "Claude Sonnet 5", description: "Best for coding agents", badge: "1x", efforts: ["medium", "high"], defaultEffort: "medium" },
-            { value: "claude-opus-5", name: "Claude Opus 5", badge: "Preview", disabledReason: "Needs a Pro plan" },
+            { value: "claude-sonnet-5", name: "Claude Sonnet 5", provider: "Anthropic", description: "Best for coding agents", badge: "1x", efforts: ["medium", "high"], defaultEffort: "medium" },
+            { value: "grok-4", name: "Grok 4", provider: "xAI", badge: "1x" },
+            { value: "mai-code-2", name: "MAI Code 2", provider: "Microsoft", badge: "1x" },
+            { value: "claude-opus-5", name: "Claude Opus 5", provider: "Anthropic", badge: "Preview", disabledReason: "Needs a Pro plan" },
           ],
         },
       ]}
