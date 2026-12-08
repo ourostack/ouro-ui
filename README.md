@@ -742,6 +742,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-share`,
 `lib-size-observer`,
 `lib-spring`,
+`lib-squircle-boot`,
 `lib-squircle-corners`,
 `lib-squircle-curve`,
 `lib-squircle-size`,
