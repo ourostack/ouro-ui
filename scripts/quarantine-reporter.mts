@@ -34,8 +34,10 @@ export class QuarantineReporter implements Reporter {
       const where = `${project} ${file}`;
       // A suite's or file's own errors: collection (a file that did not load) and its hooks (beforeAll, afterAll).
       for (const suite of [module, ...module.children.allSuites()]) {
-        const messages = new Set([...suite.errors(), ...(suite.task.result?.errors ?? [])].map((error) => error.message));
-        for (const message of messages) unexplained.push(`${where}${suite === module ? "" : ` > ${suite.fullName}`}: ${message}`);
+        // A hook's error is on the suite's own task, which Vitest's reported entities carry but do not type.
+        const hooks = (suite as unknown as { task?: { result?: { errors?: { message: string }[] } } }).task?.result?.errors ?? [];
+        const messages = new Set([...suite.errors(), ...hooks].map((error) => error.message));
+        for (const message of messages) unexplained.push(`${where}${suite.type === "suite" ? ` > ${suite.fullName}` : ""}: ${message}`);
       }
       for (const test of module.children.allTests("failed")) failed.push({ project, file, title: test.fullName });
     }

@@ -57,6 +57,13 @@ const css = "./app.css";
 // test/motion.ts) come from the components' manifests and source on every run, never from git.
 writeMatrices();
 
+declare module "vitest" {
+  export interface ProvidedContext {
+    /** A mutation run's quarantined tests that apply now (scripts/mutation/setup.ts skips them): project, file and full title, `*` for a file. */
+    ouroQuarantined: { project: string; file: string; title: string }[];
+  }
+}
+
 const headroom = new HeadroomReporter();
 
 export default defineConfig({
