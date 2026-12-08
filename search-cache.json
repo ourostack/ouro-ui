@@ -346,6 +346,44 @@
         "scripts/app-store/test/gatefold_listing_test.rb"
       ]
     },
+    "OuroToast": {
+      "commit": "4e5773a317fafdb9e9b2011c2cbab669c7a7ff63",
+      "at": "2026-12-08T19:14:05.756Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/App/GatefoldApp.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroBanner": {
+      "commit": "4e5773a317fafdb9e9b2011c2cbab669c7a7ff63",
+      "at": "2026-12-08T19:14:21.841Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "GatefoldUITests/SyncSafetyUITests.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroSheet": {
+      "commit": "4e5773a317fafdb9e9b2011c2cbab669c7a7ff63",
+      "at": "2026-12-08T19:14:45.343Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroEmptyState": {
+      "commit": "4e5773a317fafdb9e9b2011c2cbab669c7a7ff63",
+      "at": "2026-12-08T19:15:05.490Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
     "\"import OuroAX\"": {
       "commit": "4e5773a317fafdb9e9b2011c2cbab669c7a7ff63",
       "at": "2026-12-08T16:23:04.107Z",
@@ -391,20 +429,6 @@
       "paths": [
         "src/ouro-ax/ax-claims.ts"
       ]
-    }
-  },
-  "ourostack/factory": {
-    "components/ouro/": {
-      "commit": "77c31c045be9770ccb58202d808162456ba067cb",
-      "at": "2026-12-08T18:33:39.884Z",
-      "total": 0,
-      "paths": []
-    },
-    "\"ouro-ui-core\"": {
-      "commit": "77c31c045be9770ccb58202d808162456ba067cb",
-      "at": "2026-12-08T18:33:53.740Z",
-      "total": 0,
-      "paths": []
     }
   },
   "ourostack/ouroboros-website": {
