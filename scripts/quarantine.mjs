@@ -377,7 +377,9 @@ function buildRun(repo, id) {
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   for (const job of jobs) {
-    if (job.conclusion === "failure") job.log = gh(["run", "view", "--repo", repo, "--job", String(job.id), "--log"], { allowFail: true }) ?? "";
+    // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
+    // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
+    if (job.conclusion === "failure") job.log = gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`], { allowFail: true }) ?? "";
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }

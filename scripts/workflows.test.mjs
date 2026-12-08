@@ -3445,6 +3445,10 @@ test("every quarantined test names its test (project, file and title), an issue 
 // failures of the v1.2.15 rehearsals: CI runs 41270773113 (install (shadcn@latest, nova)) and
 // 41256825697 (browser (5/6), with the ci gate after it).
 const logLines = (job, lines) => lines.map((line) => `${job}\tUNKNOWN STEP\t2026-11-01T04:01:29.8723458Z ${line}`).join("\n");
+// The same log as `gh api repos/<repo>/actions/jobs/<id>/logs` serves it: a byte-order mark, then
+// each line with its timestamp only. GitHub serves this once the job has ended, even while the rest
+// of its run is still going, where `gh run view --log` refuses.
+const apiLog = (log) => `﻿${log.split("\n").map((line) => line.replace(/^[^\t]*\t[^\t]*\t/, "")).join("\n")}`;
 const calendarTitle = "Calendar > range > picks a start and an end, in either order, and previews the range in between";
 const calendarLog = logLines("install (shadcn@latest, nova)", [
   "\x1b[31m❯\x1b[39m  ouro-webkit (webkit)  src/components/ouro/calendar/calendar.test.tsx (38 tests | 1 failed) 7350ms",
@@ -3471,6 +3475,8 @@ test("the quarantine reads a job's failed Vitest tests from its log, and anythin
   assert.deepEqual(failedTests(diveLog).tests, [{ project: "site", file: "site/src/voyage/dive/dive.test.tsx", title: diveTitle }]);
   // gh's escaped colours too.
   assert.equal(failedTests(calendarLog.replaceAll("\x1b[", "^[[")).tests.length, 1);
+  // The jobs API's form of the same log (no job and step columns, a byte-order mark first) reads the same.
+  assert.deepEqual(failedTests(apiLog(calendarLog)), failedTests(calendarLog));
   // A file that did not load, or an unhandled error, names no test.
   assert.deepEqual(failedTests(logLines("j", [" FAIL   site (chromium)  site/src/a.test.tsx [ site/src/a.test.tsx ]"])).unexplained, ["FAIL   site (chromium)  site/src/a.test.tsx [ site/src/a.test.tsx ]"]);
   assert.equal(failedTests(logLines("j", ["      Errors  1 error"])).unexplained.length, 1);
@@ -3702,7 +3708,7 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   const calls = join(bin, "calls.log");
   const summary = join(bin, "summary.md");
   const attempts = join(bin, "attempts");
-  writeFileSync(join(bin, "calendar.log"), calendarLog);
+  writeFileSync(join(bin, "calendar.log"), apiLog(calendarLog));
   // The Calendar test, quarantined as it was before its fix.
   const list = join(bin, "quarantine.json");
   writeFileSync(list, JSON.stringify([{ project: "ouro-webkit", file: "registry/ouro/components/ouro/calendar/calendar.test.tsx", title: calendarTitle, issue: "https://github.com/ourostack/ouro-ui/issues/351", owner: "arimendelow", expiry: "2099-01-01T00:00:00Z" }]));
@@ -3710,7 +3716,7 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   // $STATE, and a rerun moves the run to attempt 2.
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "api repos/o/r/actions/jobs/3/logs") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
   const retry = (state, refuse = "", rules = "ci") => {
@@ -3766,7 +3772,7 @@ test("quarantine.mjs judge forgives a run's own failing job from inside it, with
   const bin = scratchDir("ouro-quarantine-judge-");
   const calls = join(bin, "calls.log");
   const summary = join(bin, "summary.md");
-  writeFileSync(join(bin, "calendar.log"), calendarLog);
+  writeFileSync(join(bin, "calendar.log"), apiLog(calendarLog));
   const list = join(bin, "quarantine.json");
   const entry = { project: "ouro-webkit", file: "registry/ouro/components/ouro/calendar/calendar.test.tsx", title: calendarTitle, issue: "https://github.com/ourostack/ouro-ui/issues/351", owner: "arimendelow", expiry: "2099-01-01T00:00:00Z" };
   writeFileSync(list, JSON.stringify([entry]));
@@ -3776,7 +3782,7 @@ test("quarantine.mjs judge forgives a run's own failing job from inside it, with
   const installStep = 'Run scripts/install-test.sh namespace \\"$RUNNER_TEMP/app\\" abc';
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":3,"name":"install (namespace, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["${installStep}"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":3,"name":"install (namespace, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["${installStep}"]}' ;;\n  "run view --repo o/r --job 3 --log") echo "run 5 is still in progress; logs will be available when it is complete" >&2; exit 1 ;;\n  "api repos/o/r/actions/jobs/3/logs") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
   const judge = (state, ids) => {
