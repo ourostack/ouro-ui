@@ -52,6 +52,7 @@ it("runs the check by itself when the module loads", async () => {
   // A distinct query makes the browser evaluate the module again; the variable keeps the registry from reading it as a file.
   const fresh = "?loaded";
   await import(/* @vite-ignore */ `./squircle-boot${fresh}`);
+  expect(supports).toHaveBeenCalledWith("corner-shape", "squircle");
   supports.mockRestore();
   await expect.poll(() => host.style.getPropertyValue("--sq-m")).toBe("10px");
   style.remove();
