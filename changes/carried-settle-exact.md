@@ -1,1 +1,1 @@
-- Sheet: a sheet let go mid-flick settles exactly on Ouro's stiffest spring, within a tenth of a pixel at any height. Its curve names each point's time, so the browser no longer draws it up to 10 px off, and a tall sheet gets more points.
+- Sheet: a sheet let go mid-flick now settles where Ouro's stiffest spring puts it, at any height. Its curve names the time of each point, and a tall sheet gets more points.
