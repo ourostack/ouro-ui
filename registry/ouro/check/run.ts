@@ -528,6 +528,24 @@ const fileName = (text: string) => {
 };
 const caption = (f: Finding) =>
   `${f.page} at ${f.width}×${f.height}@${f.dpr ?? dprAt(f.width)}x ${f.theme}: ${LABELS[f.rule] ?? f.rule}, ${f.element} (${f.detail})${HINTS[f.rule] ? `: ${HINTS[f.rule]}` : ""}`;
+/** The animations still running on the page, as a sentence for an error: what a capture that never settled was waiting on. */
+export const UNSETTLED = `(() => {
+  const running = document.getAnimations().filter((a) => a.playState !== "finished");
+  const name = (a) => (a.transitionProperty ?? a.animationName ?? "animation") + " on " + (a.effect?.pseudoElement ?? (a.effect?.target?.tagName?.toLowerCase() ?? "?") + (a.effect?.target?.className ? "." + String(a.effect.target.className).split(" ")[0] : ""));
+  return running.length + " running: " + running.slice(0, 5).map(name).join(", ");
+})()`;
+
+/** Photographs the page; a capture that times out names the animations still running, since a page that never settles is what a capture waits on. */
+export async function snap(page: Page, options: Parameters<Page["screenshot"]>[0]): Promise<Buffer> {
+  try {
+    return await page.screenshot(options);
+  } catch (error) {
+    if ((error as Error).name !== "TimeoutError") throw error;
+    const running = await Promise.race([page.evaluate(UNSETTLED), new Promise<string>((done) => setTimeout(done, 5_000, "the page did not answer"))]).catch(() => "the page did not answer");
+    (error as Error).message += `. The page had ${running}.`;
+    throw error;
+  }
+}
 const raw = (file: string) => file.replace(/\.png$/, "-raw.png");
 // Photographs `box` (page coordinates) as far as it shows on the screen once the page is scrolled to it, and returns
 // the box it took. Never a full-page shot: its size is the root scroller's, which a clipped overflow, a scroll lock or
@@ -541,7 +559,7 @@ async function shoot(page: Page, path: string, box: Box): Promise<Box> {
   const x = Math.max(0, Math.min(box.x - at.sx, at.vw - 1));
   const y = Math.max(0, Math.min(box.y - at.sy, at.vh - 1));
   const clip = { x, y, width: Math.max(1, Math.min(box.x + box.width - at.sx, at.vw) - x), height: Math.max(1, Math.min(box.y + box.height - at.sy, at.vh) - y) };
-  await page.screenshot({ path, clip, scale: "css" });
+  await snap(page, { path, clip, scale: "css" });
   return { x: clip.x + at.sx, y: clip.y + at.sy, width: clip.width, height: clip.height };
 }
 
@@ -989,7 +1007,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const { corners, clip } = await page.evaluate(shownCorners, media.ref);
       // The rule needs two corners on the screen; a media scrolled out of view in a strip of its own shows none.
       if (corners.length < 2) continue;
-      const shot = await page.screenshot({ clip, scale: "css" });
+      const shot = await snap(page, { clip, scale: "css" });
       readings.push({ ref: media.ref, element: media.element, radius: media.radius, behind: media.behind, own: media.own, corners, shot: `data:image/png;base64,${shot.toString("base64")}` });
     }
     return readings;
@@ -1260,7 +1278,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
     await page.evaluate("window.scrollTo(0, 0)");
-    await page.screenshot({ path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
+    await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
     let pressed = 0;
