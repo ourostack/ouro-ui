@@ -66,7 +66,7 @@ it("opens as a bottom sheet headed by its label, with 44px rows, and a tap choos
   await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
   await commands.tap('[data-ouro-part="option"] >> nth=1');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
-  await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+  await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("Claude Sonnet 5");
 });
 
 it("puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped", async () => {
@@ -91,7 +91,7 @@ it("puts the search at the top of the sheet, 44px tall with 16px text, and leave
   await expect.poll(() => page.getByRole("option").elements().length).toBe(1);
   await commands.tap('[data-ouro-part="option"]');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
-  await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+  await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("Claude Sonnet 5");
 });
 
 it("opens the effort list as a bottom sheet too, headed by its label, with no search", async () => {

@@ -15,7 +15,7 @@ let mounted: Element[] = [];
 
 async function render(node: ReactNode) {
   const host = document.createElement("div");
-  host.style.padding = "320px 24px 24px";
+  host.style.padding = "440px 24px 24px";
   host.style.maxWidth = "520px";
   document.body.append(host);
   mounted.push(host);
@@ -140,7 +140,7 @@ describe("ModelPicker", () => {
   it("is a combobox named by its label that shows the chosen model's name", async () => {
     const { trigger, picker } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
     expect(trigger().getAttribute("role")).toBe("combobox");
-    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
+    await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("Claude Haiku 5");
     expect(picker().getAttribute("data-ouro")).toBe("model-picker");
     expect(trigger().getAttribute("data-ouro-control")).toBe("model-picker");
   });
@@ -178,7 +178,7 @@ describe("ModelPicker", () => {
     await open(trigger());
     await userEvent.click(option(/^Claude Haiku 5/));
     expect(onPick).toHaveBeenCalledWith("haiku-5", null);
-    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
+    await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("Claude Haiku 5");
     await closed();
   });
 
@@ -207,7 +207,7 @@ describe("ModelPicker", () => {
     trigger().focus();
     await userEvent.keyboard("c");
     await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
-    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
+    await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("Claude Haiku 5");
     expect(popup()).toBeNull();
   });
 
@@ -220,7 +220,7 @@ describe("ModelPicker", () => {
     await expect.element(off).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(off, { force: true });
     expect(onPick).not.toHaveBeenCalled();
-    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("GPT-6 mini");
+    await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("GPT-6 mini");
   });
 
   it("keeps its own choice from defaultValue when the app does not", async () => {
@@ -229,7 +229,7 @@ describe("ModelPicker", () => {
     await open(trigger());
     await userEvent.click(option(/^Claude Sonnet 5/));
     expect(onValueChange).toHaveBeenCalledWith("sonnet-5", "medium");
-    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+    await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("Claude Sonnet 5");
   });
 
   it("stays on the app's model when the app keeps value and turns the choice down", async () => {
@@ -237,12 +237,12 @@ describe("ModelPicker", () => {
     await open(trigger());
     await userEvent.click(option(/^Claude Haiku 5/));
     await closed();
-    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("GPT-6 mini");
+    await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("GPT-6 mini");
   });
 
   it("shows its label while no model is chosen", async () => {
     await render(<ModelPicker label="Model" models={models} />);
-    await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Model");
+    await expect.element(page.getByRole("combobox", { name: "Model", exact: true })).toHaveTextContent("Model");
   });
 
   it("takes plain models without headings, and models before a group", async () => {
@@ -372,7 +372,7 @@ describe("ModelPicker", () => {
   it("says why it is off before the models load: focusable, described by the reason, opening nothing", async () => {
     // The app may already know the model it saved, before the list arrives.
     const { trigger, effort } = await render(<ModelPicker label="Model" models={[]} value="sonnet-5" disabledReason="Models appear once you're signed in" />);
-    const button = page.getByRole("combobox", { name: "Model" });
+    const button = page.getByRole("combobox", { name: "Model", exact: true });
     await expect.element(button).toHaveTextContent("Model");
     await expect.element(button).toHaveAttribute("aria-disabled", "true");
     expect(trigger().getAttribute("data-disabled")).toBe("");
@@ -426,7 +426,7 @@ describe("ModelPicker", () => {
     const text = page.getByRole("textbox", { name: "Ask your agent" }).element() as HTMLTextAreaElement;
     text.focus();
     text.setSelectionRange(4, 4);
-    await open(page.getByRole("combobox", { name: "Model" }).element() as HTMLElement);
+    await open(page.getByRole("combobox", { name: "Model", exact: true }).element() as HTMLElement);
     await userEvent.click(option(/^Claude Haiku 5/));
     await closed();
     await expect.poll(() => document.activeElement).toBe(text);
@@ -451,7 +451,7 @@ describe("ModelPicker", () => {
     const text = page.getByRole("textbox", { name: "Ask your agent" }).element() as HTMLTextAreaElement;
     text.focus();
     await pressTab();
-    expect(document.activeElement).toBe(page.getByRole("combobox", { name: "Model" }).element());
+    expect(document.activeElement).toBe(page.getByRole("combobox", { name: "Model", exact: true }).element());
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => popup()).not.toBeNull();
     await userEvent.keyboard("{Escape}");
@@ -498,7 +498,7 @@ describe("ModelPicker", () => {
 
   it("keeps focus on its button when it was opened from the button itself, in a Composer too", async () => {
     await render(<Composer label="Ask your agent" onSend={() => {}} actions={<Kept models={models} />} />);
-    const trigger = page.getByRole("combobox", { name: "Model" }).element() as HTMLElement;
+    const trigger = page.getByRole("combobox", { name: "Model", exact: true }).element() as HTMLElement;
     trigger.focus();
     await open(trigger);
     await userEvent.click(option(/^Claude Haiku 5/));
@@ -508,7 +508,7 @@ describe("ModelPicker", () => {
 
   it("sits in a Composer's actions row at the height of its other actions", async () => {
     await render(<Composer label="Ask your agent" onSend={() => {}} actions={<Kept models={models} />} />);
-    const trigger = page.getByRole("combobox", { name: "Model" }).element();
+    const trigger = page.getByRole("combobox", { name: "Model", exact: true }).element();
     const send = page.getByRole("button", { name: "Send" }).element();
     expect(trigger.getBoundingClientRect().height).toBeCloseTo(send.getBoundingClientRect().height, 0);
     expect(Math.abs(trigger.getBoundingClientRect().top - send.getBoundingClientRect().top)).toBeLessThan(1);

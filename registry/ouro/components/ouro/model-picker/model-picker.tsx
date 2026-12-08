@@ -204,7 +204,7 @@ function rowText(entry: Row, name: ReactNode): JSX.Element {
         </span>
       )}
       <span data-slot="model-picker-heading" className="flex min-w-0 items-center gap-2">
-        {entry.provider && <span className="sr-only">{`${entry.provider}, `}</span>}
+        {entry.provider && <span data-slot="model-picker-provider" className="sr-only">{`${entry.provider}, `}</span>}
         {name}
         {entry.badge && <Badge variant="outline">{entry.badge}</Badge>}
       </span>
@@ -354,7 +354,7 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
               {sheet && sheetTitle(label)}
               <div data-slot="model-picker-search" className={searchClass}>
                 <SearchIcon />
-                <BaseCombobox.Input data-ouro-control="model-picker" data-ouro-part="search" aria-label={searchPlaceholder} placeholder={searchPlaceholder} className={searchInputClass} />
+                <BaseCombobox.Input data-slot="model-picker-input" data-ouro-control="model-picker" data-ouro-part="search" aria-label={searchPlaceholder} placeholder={searchPlaceholder} className={searchInputClass} />
               </div>
               <BaseCombobox.Empty data-slot="model-picker-empty" className={emptyClass}>
                 {emptyLabel}

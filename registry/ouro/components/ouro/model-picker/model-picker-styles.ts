@@ -27,8 +27,8 @@ interface ModelPickerModel {
    */
   provider?: string | undefined;
   /**
-   * The app's own small mark for the row, such as a logo `<svg>` or `<img>`, drawn in the same
-   * round mark instead of the provider's letter. It is hidden from screen readers, so name the
+   * The app's own small mark for the row, such as a logo `<svg>`, drawn in the same round mark
+   * instead of the provider's letter. It is hidden from screen readers, so name the
    * provider with `provider` too.
    */
   mark?: ReactNode;
@@ -204,17 +204,17 @@ const markedTextClass = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-
  */
 const markClass =
   "inline-flex size-ouro-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted " +
-  "text-[10px] leading-none font-semibold text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] [&>img]:size-full [&>img]:object-cover";
+  "text-[10px] leading-none font-semibold text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
  * The search box at the top of the model list: Field's control look, 44px tall with a 16px font on
- * phones and 32px from `sm` with a fine pointer, outlined while its input has keyboard focus.
+ * phones and 36px from `sm` with a fine pointer, outlined while its input has keyboard focus.
  *
  * @internal
  * @claim "44px tall with a 16px font on" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped)
  */
 const searchClass =
-  "m-0 mb-1 box-border flex shrink-0 items-center gap-2 h-ouro-11 sm:pointer-fine:h-ouro-8 px-2.5 " +
+  "m-0 mb-1 box-border flex shrink-0 items-center gap-2 h-ouro-11 sm:pointer-fine:h-9 px-2.5 " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent dark:bg-input/30 text-base sm:pointer-fine:text-sm text-foreground cursor-text " +
   "outline-ring outline-offset-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
   "[&>svg]:size-ouro-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";

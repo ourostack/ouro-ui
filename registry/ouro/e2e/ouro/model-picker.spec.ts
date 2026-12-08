@@ -5,7 +5,7 @@ test("picks a model in a compose box and puts the caret back in the text", async
   await openStory(page, "chat-modelpicker--in-composer");
   const text = page.getByRole("textbox", { name: "Ask Copilot" });
   await text.fill("Fix the failing test");
-  const model = page.getByRole("combobox", { name: "Model" });
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
   await expect(model).toHaveText("Claude Sonnet 5");
   await model.click();
   await page.getByRole("option", { name: /^Claude Haiku 5/ }).click();
@@ -18,14 +18,14 @@ test("picks a model in a compose box and puts the caret back in the text", async
 
 test("shows why a model can't be chosen", async ({ page }) => {
   await openStory(page, "chat-modelpicker--in-autopilot");
-  await page.getByRole("combobox", { name: "Model" }).click();
+  await page.getByRole("combobox", { name: "Model", exact: true }).click();
   await expect(page.getByRole("option", { name: /^Claude Opus 5/ })).toContainText("Not available for Autopilot yet");
   await expect(page.getByRole("option", { name: /^Claude Opus 5/ })).toHaveAttribute("aria-disabled", "true");
 });
 
 test("searches the models and picks one with Enter, each marked by its provider", async ({ page }) => {
   await openStory(page, "chat-modelpicker--many-models");
-  const model = page.getByRole("combobox", { name: "Model" });
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
   await model.click();
   const search = page.getByRole("combobox", { name: "Search models" });
   await expect(search).toBeFocused();
