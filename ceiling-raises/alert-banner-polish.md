@@ -1,1 +1,1 @@
-ceiling-raise: docs-demo CSS, gzip bytes +13 the one-line banner's new layout classes, measured 64675 against the ceiling of 64662
+ceiling-raise: docs-demo CSS, gzip bytes +13 [the one-line banner's new layout classes](registry/ouro/components/ouro/alert/alert.test.tsx "verify:fileLine(registry/ouro/components/ouro/alert/alert.test.tsx, /is a one-line band about a control tall only with both a description and an action/)"), the remainder CI measured over the docs-demo ceiling after the banner's compact padding and inline description.
