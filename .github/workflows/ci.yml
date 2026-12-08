@@ -3768,23 +3768,24 @@ jobs:
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app2.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        timeout-minutes: 3
-        with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
-          path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Install test
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
         # run 46159236126, was cut off after 35 with nothing named).
-        timeout-minutes: 12
+        timeout-minutes: ${{ steps.app2.outcome == 'failure' && 25 || 12 }}
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
-          OURO_REUSE_APP: "1"
+          # Unset when the download failed: the script then installs and builds the app here.
+          OURO_REUSE_APP: ${{ steps.app2.outcome == 'failure' && '' || '1' }}
+          OURO_SKIP_CHECKS: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
+          WATCHDOG_SECONDS: ${{ steps.app2.outcome == 'failure' && 1440 || 660 }}
           # install-test.sh reads the job's own
           # timeout-minutes above and scales its stall reporter's and globalTimeout's thresholds down
           # to what is actually left of it, rather than the whole 30 minutes again, so a stall that
@@ -3795,7 +3796,7 @@ jobs:
           OURO_TIMINGS_DIR: ${{ runner.temp }}/timings
         run: |
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
-          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+          scripts/watchdog.sh "$WATCHDOG_SECONDS" "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
           mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" > "$RUNNER_TEMP/passed/$PASSED"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -3920,19 +3921,19 @@ jobs:
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app2.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        timeout-minutes: 3
-        with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
-          path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Check the app
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
-          OURO_CHECK_ONLY: "1"
+          # Prepare-only when the download failed: it installs, type checks, builds and checks the app here.
+          OURO_CHECK_ONLY: ${{ steps.app2.outcome == 'failure' && '' || '1' }}
+          OURO_PREPARE_ONLY: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
           OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
   install-gate:
