@@ -1592,7 +1592,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                   data-ouro-control="composer"
                   data-ouro-part={onStop ? "stop" : "send"}
                   size={actions || showSendLabel ? "md" : "sm"}
-                  variant={showSendLabel && !onStop ? "solid" : "plain"}
+                  {...(showSendLabel && !onStop ? {} : { variant: "plain" as const })}
                   aria-label={onStop ? stopLabel : sendLabel}
                   {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
                   aria-describedby={notes[0]}
