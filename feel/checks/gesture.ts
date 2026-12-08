@@ -304,6 +304,16 @@ const same = (a: DOMRect[], b: DOMRect[]) => a.every((box, index) => box.x === b
 
 /** Waits until `element` has held still for three frames and nothing runs, or two seconds. */
 async function rest(element: Element): Promise<void> {
+  // What still settles runs to its end on the page's held clock, not the runner's: a busy runner's frames are long, and a
+  // settle frame by frame took seconds of a story's budget (#5618). Up to two seconds of the page's time, as below.
+  const clock = holdClock();
+  try {
+    for (const animation of document.getAnimations())
+      if (animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
+    for (let step = 0; step < 120 && clock.waiting(); step++) await clock.advance(FRAME_MS);
+  } finally {
+    clock.release();
+  }
   const begin = performance.now();
   let quiet = 0;
   let last = "";
