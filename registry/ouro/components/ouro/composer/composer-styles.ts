@@ -196,13 +196,19 @@ function pressed(event: Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "al
   );
 }
 
-/** `![alt](src)`: a picture of a `blob:` address, an image `data:` address or a web address, as the rich box reads one in. */
+/**
+ * `![alt](src)`: a picture of a `blob:` address, an image `data:` address or a web address, as the rich box reads one in.
+ *
+ * @internal
+ */
 const pictureMarkdown = /!\[([^\]\n]*)\]\(((?:blob:|data:image\/|https?:)[^()\s]*)\)/;
 
 /**
  * A picture as the rich box draws it, before its editor has loaded and after: a labelled, undraggable frame around a
  * decorative image, in a slot of a fixed size reserved from the first frame, so its line is as tall before the picture
  * decodes as after. A picture of unknown size fills the slot and is cropped, as a thumbnail is.
+ *
+ * @internal
  */
 function drawPicture(src: string, alt: string): HTMLSpanElement {
   const frame = document.createElement("span");
