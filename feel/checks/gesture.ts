@@ -408,13 +408,26 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
     const settled = along(axis, held[1]![at]!);
     const chased = Math.max(...held.slice(2).map((boxes) => Math.abs(along(axis, boxes[at]!) - settled)));
     if (chased > 1) findings.push({ measure: "chase", surface: name, direction, measurements: { movedAfterFingerStoppedPx: Math.round(chased * 10) / 10, limitPx: 1 } });
-    press.up();
-
-    // Let go; grab it again two frames into its settle, where it follows the finger (not against a rubber band).
+    // Let go; grab it again two frames into its settle, where it follows the finger (not against a rubber band). Two frames of the
+    // page's own time, on the held clock: on the runner's, where in its frame the lift fell decided whether a settle a frame
+    // callback runs had moved a pixel yet, and so whether the catch was tried at all (#5618).
     const carried = carrier;
     const letGo = carried.getBoundingClientRect();
-    await frame();
-    await frame();
+    const earlier = new Set(document.getAnimations());
+    const clock = holdClock();
+    try {
+      press.up();
+      // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
+      await Promise.resolve();
+      const atLift = document.getAnimations().filter((animation) => !earlier.has(animation));
+      await clock.advance(FRAME_MS);
+      await clock.advance(FRAME_MS);
+      // A settle in CSS or the Web Animations API, two frames in if the lift started it, one if its first frame did; still running.
+      for (const animation of document.getAnimations().filter((each) => !earlier.has(each))) animation.currentTime = (atLift.includes(animation) ? 2 : 1) * FRAME_MS;
+    } finally {
+      // The frames it still asks for go to the browser; none comes before the finger lands, in this same task.
+      clock.release();
+    }
     const now = carried.getBoundingClientRect();
     if (ratio >= 0.9 && !reducedAt(surface) && Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
       const grab = { x: start.x + (now.left + now.width / 2 - (before[at]!.left + before[at]!.width / 2)), y: start.y + (now.top + now.height / 2 - (before[at]!.top + before[at]!.height / 2)) };
