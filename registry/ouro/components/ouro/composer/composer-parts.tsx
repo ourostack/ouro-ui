@@ -943,7 +943,10 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     readingRef.current = reading;
     // Puts each image file in at the caret, or at `point` for a drop, after the app has had its say.
     const made = madeRef.current;
-    const addPictures = async (files: File[], point?: { x: number; y: number }) => {
+    // Pictures go in one at a time, in the order they came, though reading each one's size takes a while.
+    let adding = Promise.resolve();
+    const addPictures = (files: File[], point?: { x: number; y: number }) => (adding = adding.then(() => addPicturesInTurn(files, point)));
+    const addPicturesInTurn = async (files: File[], point?: { x: number; y: number }) => {
       for (const file of files) {
         const verdict = (await accepting.current?.(file)) ?? true;
         if (verdict === false) continue;
@@ -952,9 +955,9 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           src = URL.createObjectURL(file);
           made.add(src);
         }
-        const id = `picture-${pictureCount++}`;
         // Its size, read from the file before it goes in, so the box draws it in its own shape and the Markdown keeps it.
         const size = await pictureSize(file);
+        const id = `picture-${pictureCount++}`;
         editor.update(
           () => {
             if (point) {
@@ -963,7 +966,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
               if (range && dom) {
                 dom.setBaseAndExtent(range.offsetNode, range.offset, range.offsetNode, range.offset);
                 $setSelection($createRangeSelectionFromDom(dom, editor));
-              }
+              } else $setSelection(null);
               point = undefined;
             }
             const selection = $getSelection();

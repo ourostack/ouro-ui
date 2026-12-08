@@ -363,7 +363,7 @@ describe("Composer pictures", () => {
       editor.focus();
       await act(async () => pasteFile(editor, png()));
       await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
-      const made = /\((blob:.+)\)/.exec(onChange.mock.lastCall![0])![1];
+      const made = /\((blob:[^#)]+)/.exec(onChange.mock.lastCall![0])![1];
       expect(revoke).not.toHaveBeenCalledWith(made);
       await act(async () => roots.splice(0).forEach((root) => root.unmount()));
       expect(revoke).toHaveBeenCalledWith(made);
@@ -401,18 +401,21 @@ describe("Composer pictures", () => {
     expect(failures).toEqual([]);
   });
 
-  it("puts a dropped image in the box when the browser cannot place the drop point", async () => {
+  it("puts a dropped image at the end of the box when the browser cannot place the drop point", async () => {
     const onChange = vi.fn();
     const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
     const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     await expect.poll(() => editor.textContent).toContain("hello world");
+    // The caret is at the start, so a drop that went to the caret, not the end, would show.
+    editor.focus();
+    (editor as unknown as HTMLTextAreaElement).setSelectionRange(0, 0);
     const original = Object.getOwnPropertyDescriptor(document, "caretPositionFromPoint");
     Object.defineProperty(document, "caretPositionFromPoint", { configurable: true, value: undefined });
     try {
       const data = new DataTransfer();
       data.items.add(png());
       await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: 1, clientY: 1 })));
-      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)hello world$/);
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello world!\[\]\(blob:[^#)]+#ouro=1x1\)$/);
     } finally {
       if (original) Object.defineProperty(document, "caretPositionFromPoint", original);
       else delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
