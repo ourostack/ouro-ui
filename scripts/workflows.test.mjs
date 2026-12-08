@@ -417,11 +417,38 @@ test("every action is pinned to a full commit SHA, with its version in a comment
 
 const browserAction = readFileSync(join(actionsDir, "playwright-browsers/action.yml"), "utf8");
 
-test("CI downloads Playwright's browsers only through the cached action", () => {
+const browserSource = (job, image, name) => {
+  const commands = job.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+  assert.doesNotMatch(commands, /\bplaywright\s+install\b/, `${name} downloads browsers itself`);
+  assert.ok(
+    /uses: \.\/\.github\/actions\/playwright-browsers\n\s+with:\n\s+browsers: [a-z ]+\n/.test(job) ||
+      job.includes(`      image: ${image}\n`),
+    `${name} needs the cached browser action or the pinned Playwright image`,
+  );
+};
+
+test("browser jobs use the cached action or the lockfile-matched Playwright image", () => {
+  const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+  const version = lock.match(/^ {6}'@playwright\/test':\n {8}specifier: .+\n {8}version: ([\d.]+)$/m)?.[1];
+  assert.ok(version, "the root lockfile pins @playwright/test");
+  const { devDependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  assert.equal(devDependencies.playwright, version);
+  assert.equal(devDependencies["@playwright/test"], version);
+  const image = ciJobs().browser.match(/^ {6}image: (mcr\.microsoft\.com\/playwright@sha256:[0-9a-f]{64} # v[\d.]+-noble)$/m)?.[1];
+  assert.ok(image);
+  assert.ok(image.endsWith(` # v${version}-noble`), "the image matches the lockfile's @playwright/test");
   for (const file of ["ci.yml", "agent-usability.yml", "visual-baselines.yml", "form-answer-proof.yml", "benchmark-v08-score.yml"]) {
     const text = workflows.find((workflow) => workflow.file === file).text;
-    assert.doesNotMatch(text, /(pnpm exec|npx) playwright install(?!-deps)/, `${file} downloads browsers itself`);
-    assert.match(text, /uses: \.\/\.github\/actions\/playwright-browsers\n\s+with:\n\s+browsers: [a-z ]+\n/);
+    assert.doesNotMatch(text, /\bplaywright\s+install\b/, `${file} downloads browsers itself`);
+    const jobs = Object.fromEntries(text.split("\njobs:\n")[1].split(/\n(?= {2}[\w-]+:\n)/).map((block) => [block.match(/^ {2}([\w-]+):/)[1], block]));
+    const required = {
+      "ci.yml": ["browser", "visual", "install-current"],
+      "agent-usability.yml": ["score"],
+      "visual-baselines.yml": ["baselines"],
+      "form-answer-proof.yml": ["form-answer"],
+      "benchmark-v08-score.yml": ["score"],
+    }[file];
+    for (const id of required) browserSource(jobs[id], image, `${file}: ${id}`);
   }
   // Main's cache, which every other run can restore, holds each set the workflows install, on
   // each runner image they run on.
@@ -438,8 +465,19 @@ test("CI downloads Playwright's browsers only through the cached action", () => 
       .flatMap(({ text }) => [...text.matchAll(/runs-on: ([\w.-]+)$/gm)].map((match) => match[1])),
   );
   const warmed = /runner: \[([^\]]+)\]/.exec(warm)?.[1].split(/,\s*/);
-  assert.deepEqual([...images].sort(), [...(warmed ?? [])].sort());
+  assert.ok([...images].every((runner) => warmed?.includes(runner)), "every cached-action runner has a warm cache");
   assert.match(warm, /runs-on: \$\{\{ matrix\.runner \}\}/);
+});
+
+test("browser source policy rejects direct installs, missing sources and mismatched images", () => {
+  const image = "mcr.microsoft.com/playwright@sha256:" + "a".repeat(64) + " # v1.2.3-noble";
+  const cached = "      - uses: ./.github/actions/playwright-browsers\n        with:\n          browsers: chromium\n";
+  const container = `    container:\n      image: ${image}\n`;
+  browserSource(cached, image, "cached");
+  browserSource(container, image, "image");
+  assert.throws(() => browserSource(`${container}      - run: npx playwright install chromium\n`, image, "direct"), /downloads browsers itself/);
+  assert.throws(() => browserSource("    runs-on: ubuntu-latest\n", image, "missing"), /needs the cached browser action/);
+  assert.throws(() => browserSource(container.replace("1.2.3", "1.2.4"), image, "drift"), /needs the cached browser action/);
 });
 
 test("only main saves a cache: every cache save in a workflow or action is guarded to main and to no pull request, except the mutation job's one (#2194)", () => {
@@ -498,12 +536,12 @@ test("no job in a container uses setup-node's own cache, whose saved path does n
   }
 });
 
-test("CI's browser jobs run in Playwright's image at the version package.json pins, and only visual installs system packages on the runner", () => {
+test("CI's browser jobs run in Playwright's image at the version package.json pins", () => {
   const { devDependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const tag = `v${devDependencies.playwright}-noble`;
   const jobs = ciJobs();
   const inImage = Object.entries(jobs).filter(([, job]) => /^ {4}container:/m.test(job)).map(([id]) => id);
-  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "install-checks", "install-latest", "install-prep", "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard"]);
+  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "install-checks", "install-current", "install-latest", "install-prep", "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard", "visual"]);
   for (const id of inImage) {
     // The browsers and their system packages are in the image: nothing is installed from Ubuntu's mirror.
     // Its digest's tag names the version package.json pins; the runner's zstd lets actions/cache there
@@ -515,9 +553,6 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
     assert.match(jobs[id], /^ {4}runs-on: ubuntu-24\.04$/m, id);
     assert.doesNotMatch(jobs[id], /playwright-browsers|browser-deps|sudo|apt-get/, id);
   }
-  // visual's screenshots were taken with the runner's fonts, which the image lacks: it keeps the
-  // runner, and the system packages from their cache (scripts/browser-deps.sh, through the action).
-  assert.deepEqual(Object.entries(jobs).filter(([, job]) => job.includes("uses: ./.github/actions/playwright-browsers")).map(([id]) => id), ["visual"]);
   // The script tests that drive a browser run in the image; the others need none.
   assert.doesNotMatch(jobs.scripts, /container:|playwright-browsers/);
   assert.match(jobs["scripts-browser"], /\$\(node scripts\/shard\.mjs scripts-browser "\$SHARD"\)/);
@@ -527,6 +562,38 @@ test("CI's browser jobs run in Playwright's image at the version package.json pi
   assert.match(jobs.ci, /"check-node=\$CHECK_NODE" "check-node-merge=\$CHECK_NODE_MERGE"/);
   assert.match(jobs["check-node"], /node scripts\/check-node-coverage\.mjs run "\$GROUP"/);
   assert.match(jobs["check-node-merge"], /node scripts\/check-node-coverage\.mjs merge \.tmp\/check-coverage/);
+});
+
+test("CI does not install browser system packages on a runner", () => {
+  for (const [id, job] of Object.entries(ciJobs())) {
+    const commands = job.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+    if (/playwright-browsers|browser-deps\.sh|install-deps|apt(?:-get)?\s+(?:\S+\s+)*install\b|playwright\s+install\s+--with-deps/.test(commands)) {
+      assert.match(job, /^ {4}container:\n {6}image: mcr\.microsoft\.com\/playwright@sha256:[0-9a-f]{64}/m, id);
+    }
+  }
+  assert.match(ciJobs()["install-current"], /^ {8}OURO_SYSTEM_PACKAGES: image$/m);
+  const install = readFileSync(join(root, "scripts/install-test.sh"), "utf8");
+  const current = install.slice(install.indexOf('if [ "$variant" = current ]; then'), install.indexOf('if [ -n "${OURO_REUSE_APP:-}" ]'));
+  assert.match(current, /playwright_version=\$\(node -e 'console\.log\(require\(process\.argv\[1\]\)\.devDependencies\.playwright\)' "\$root\/package\.json"\)/);
+  assert.match(current, /npm install --no-audit --no-fund --save-dev --save-exact "playwright@\$\{?playwright_version\}?" "@playwright\/test@\$\{?playwright_version\}?"/);
+  assert.match(current, /installed_playwright_version=\$\(node -p 'require\("\.\/node_modules\/playwright\/package\.json"\)\.version'\)/);
+  assert.match(current, /\[ "\$installed_playwright_version" = "\$playwright_version" \]/);
+  const browserInstall = current.match(/ {2}if \[ "\$\{OURO_SYSTEM_PACKAGES:-\}" != image \]; then\n[\s\S]*?\n {2}fi/)?.[0];
+  assert.ok(browserInstall);
+  for (const [image, expected] of [[true, ""], [false, "npx playwright install --with-deps chromium"]]) {
+    const result = spawnSync("bash", ["-eu", "-c", `npx() { echo "npx $*"; }\n${browserInstall}`], {
+      encoding: "utf8",
+      env: sandboxEnv({ CI: "1", OURO_SYSTEM_PACKAGES: image ? "image" : "" }),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), expected);
+  }
+  const baseline = workflow("visual-baselines.yml");
+  const image = ciJobs().visual.match(/^ {4}container:\n(?: {6,}.*\n)+/m)?.[0];
+  assert.ok(image);
+  assert.ok(baseline.includes(image));
+  assert.match(baseline, /cache: ""/);
+  assert.doesNotMatch(baseline, /playwright-browsers/);
 });
 
 test("the browser action restores, downloads only what is missing with retries, saves on a miss, then installs system packages from their own cache", () => {
