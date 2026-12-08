@@ -199,6 +199,9 @@ async function sweep(name: EngineName, requested: number, modes: CornerMode[], o
             if (only && !only.has(`${story} ${state} ${scheme}`)) continue;
             const { corners, controls } = await call<{ corners: Corner[]; controls: number }>(service, "set", state, scheme, mode);
             if (corners.length === 0 || (state !== "rest" && controls === 0)) break;
+            if (story.endsWith("TonesAndVariants") && state === "rest" && scheme === "light" && mode === "fallback") {
+              for (const c of corners) if (c.corner === "tr") console.log(`PROBE ${info.dpr}x ${c.element} left=${c.box.x} width=${c.box.width} ${(c as { probe?: string }).probe}`);
+            }
             const path = join(work, "shots", `${slug(`${name}-${story}-${scheme}-${state}-${info.dpr}x-${mode}`)}.png`);
             await opened.shoot(path);
             shots.set(key, { story, state, scheme, path, corners });

@@ -90,6 +90,7 @@ export interface Corner {
   corner: "tl" | "tr" | "br" | "bl";
   box: { x: number; y: number; width: number; height: number };
   radius: number;
+  probe?: string;
 }
 
 /** A path that names one element in the page: each ancestor's tag, data-ouro name, part and place among its siblings. */
@@ -127,7 +128,7 @@ function corners(): Corner[] {
       const drawn = forced ? parseFloat(style.getPropertyValue(`--sq-${names[i]}`)) || parseFloat(style.getPropertyValue(radii[i]!)) : parseFloat(style.getPropertyValue(radii[i]!));
       const radius = Math.min(drawn || 0, rect.width / 2, rect.height / 2);
       if (radius < 2) return;
-      found.push({ element: describe(element), corner: names[i]!, box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, radius });
+      found.push({ element: describe(element), corner: names[i]!, box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, radius, probe: `sf=${style.getPropertyValue("--sf")}|rootsf=${getComputedStyle(document.documentElement).getPropertyValue("--sf")}|clip=${["clip-path", "--sq-stroke", "--sq-clip"].map((k) => k + ":" + style.getPropertyValue(k).slice(0, 700)).join("|")}` });
     });
   }
   return found;
