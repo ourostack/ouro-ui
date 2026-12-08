@@ -85,7 +85,7 @@ describe("AgentChange", () => {
     expect(field("Text size").value).toBe("medium");
     await expect.poll(() => field("Text size").value).toBe("large");
     expect(performance.now() - start).toBeGreaterThanOrEqual(750);
-    expect(getComputedStyle(row("Text size"), "::before").animationName).toBe("ouro-change-fade");
+    expect(getComputedStyle(row("Text size")).animationName).toBe("ouro-change-fade");
   });
 
   it("scrolls a changed setting into view without moving focus", async () => {
@@ -108,7 +108,7 @@ describe("AgentChange", () => {
     );
     expect(field("Text size").value).toBe("large");
     expect(row("Text size").hasAttribute("data-highlighted")).toBe(true);
-    expect(getComputedStyle(row("Text size"), "::before").animationName).toBe("ouro-change-fade");
+    expect(getComputedStyle(row("Text size")).animationName).toBe("ouro-change-fade");
   });
 
   it("names the setting and who in the line, and keeps the line the same throughout the replay", async () => {
@@ -460,6 +460,25 @@ describe("AgentChange", () => {
     expect(second.top - first.bottom).toBeGreaterThanOrEqual(4);
   });
 
+  it("rounds the highlight to the control's radius plus its 8px inset, in the control's corner shape", async () => {
+    await render(
+      <AgentChange change={textSize} onDismiss={() => {}}>
+        <AgentChangeTarget name="Text size" before="old" after="new">
+          {(value) => (
+            <div className="rounded-ouro-control" data-testid="control" style={{ border: "1px solid gray", height: 40 }}>
+              {value}
+            </div>
+          )}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    const control = document.querySelector<HTMLElement>('[data-testid="control"]')!;
+    const radius = (element: Element) => parseFloat(getComputedStyle(element).borderTopLeftRadius);
+    expect(radius(control)).toBeGreaterThan(0);
+    expect(radius(row("Text size"))).toBeCloseTo(radius(control) + 8);
+    expect(getComputedStyle(row("Text size")).getPropertyValue("corner-shape")).toBe(getComputedStyle(control).getPropertyValue("corner-shape"));
+  });
+
   it.each(["light", "dark"] as const)("keeps the %s highlight clear of the row's content and readable under description text", async (scheme) => {
     document.documentElement.classList.toggle("dark", scheme === "dark");
     try {
@@ -475,7 +494,6 @@ describe("AgentChange", () => {
       expect(content.left - box.left).toBeGreaterThanOrEqual(7.5);
       expect(box.right - content.right).toBeGreaterThanOrEqual(7.5);
       expect(content.top - box.top).toBeGreaterThanOrEqual(3.5);
-      expect(getComputedStyle(target, "::before").borderRadius).toBe(getComputedStyle(target).borderRadius);
       const rgba = (css: string): number[] => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 1;
@@ -486,7 +504,11 @@ describe("AgentChange", () => {
         return [...context.getImageData(0, 0, 1, 1).data];
       };
       const surface = rgba(getComputedStyle(view.host.firstElementChild!).backgroundColor);
-      const wash = rgba(getComputedStyle(target, "::before").backgroundColor);
+      target.getAnimations().forEach((animation) => {
+        animation.pause();
+        animation.currentTime = 0;
+      });
+      const wash = rgba(getComputedStyle(target).backgroundColor);
       const alpha = wash[3]! / 255;
       const washed = [0, 1, 2].map((i) => wash[i]! * alpha + surface[i]! * (1 - alpha));
       const luminance = (c: number[]) => {

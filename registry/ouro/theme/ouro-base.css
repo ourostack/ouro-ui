@@ -813,13 +813,10 @@
   }
 }
 
-/* A setting an agent changed: the wash over its row starts at full strength and fades away. Opacity only, so reduced motion keeps it. */
+/* A setting an agent changed: the wash behind its row starts at full strength and fades away. A colour only, so reduced motion keeps it. */
 @keyframes ouro-change-fade {
-  from {
-    opacity: 1;
-  }
   to {
-    opacity: 0;
+    background-color: transparent;
   }
 }
 
