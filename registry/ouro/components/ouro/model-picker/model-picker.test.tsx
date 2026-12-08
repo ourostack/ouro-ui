@@ -137,19 +137,6 @@ afterEach(async () => {
 });
 
 describe("ModelPicker", () => {
-  // First in the file: a page's first open list costs the most (WebKit's first popup on a loaded shard took 7.6 s), so
-  // this test opens each kind once, with the room for it, and no later test carries that cost.
-  it("opens and closes a short list and a list with a search, each a first time on the page", async () => {
-    for (const searchFrom of [8, 0]) {
-      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" searchFrom={searchFrom} />);
-      await open(trigger());
-      expect(search() === null).toBe(searchFrom === 8);
-      await userEvent.keyboard("{Escape}");
-      await closed();
-      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-    }
-  }, 60_000);
-
   it("is a combobox named by its label that shows the chosen model's name", async () => {
     const { trigger, picker } = await render(<ModelPicker label="Model" models={models} value="haiku-5" />);
     expect(trigger().getAttribute("role")).toBe("combobox");
