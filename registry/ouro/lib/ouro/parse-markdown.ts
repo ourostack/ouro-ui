@@ -111,7 +111,8 @@ function startsTable(lines: readonly string[], i: number): boolean {
  * Reads an agent's Markdown into blocks and runs of text, never into HTML: CommonMark's blocks (paragraphs, headings,
  * nested lists, quotes, fenced code, rules) with GitHub's tables, and inline bold, italic, strikethrough, code, links
  * and line breaks. Raw HTML stays text. A fence still open at the end is code so far, and an emphasis or code mark with
- * no closing mark yet stays text, so a reply that streams in never flips from formatted to plain. Its time grows with
+ * no closing mark yet stays text, so a reply that streams in never flips from formatted to plain. With `streaming`, a
+ * link still arriving at the end shows its words alone until it closes (`holdArriving`). Its time grows with
  * the reply's length, not faster, and nesting past 32 levels stays text.
  *
  * Internal: Ouro UI components use it; apps don't need to.
@@ -122,8 +123,48 @@ function startsTable(lines: readonly string[], i: number): boolean {
  * @claim "A fence still open at the end is code so far" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a reply steady while it streams: an open fence is code, an open mark is text)
  * @claim "Its time grows with the reply's length" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads hostile input in time that grows with its length, and nesting past its limit as text)
  */
-function parseMarkdown(source: string): MarkdownBlock[] {
-  return blocks(source.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"), 0);
+function parseMarkdown(source: string, options: { streaming?: boolean | undefined } = {}): MarkdownBlock[] {
+  const read = (text: string) => blocks(text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"), 0);
+  const parsed = read(source);
+  if (options.streaming !== true || endsInCode(parsed)) return parsed;
+  const held = holdArriving(source);
+  // Stryker disable next-line ConditionalExpression: reading the same text again gives the same blocks; this only saves the work.
+  return held === source ? parsed : read(held);
+}
+
+/**
+ * The text a streaming reply shows while its end is still arriving: a link that has not closed shows its words alone,
+ * without the brackets or the address, and a bare address at the very end stays text until something follows it. So
+ * when the link closes, its words stay where they are, and no link icon rides the end of a growing address.
+ *
+ * @claim "a link that has not closed shows its words alone" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a link that is still arriving at the end as its words, so nothing on screen moves when it closes)
+ */
+function holdArriving(source: string): string {
+  let text = source;
+  // `[words`, `[words]` or `[words](address` at the very end, with no other bracket inside and words not starting with a space.
+  const open = /!?\[(?!\s)([^[\]\n]*)(?:\](?:\([^)\n]*)?)?$/.exec(text);
+  if (open !== null && !escaped(text, open.index)) text = text.slice(0, open.index) + open[1]!;
+  // A bare address the next character could still lengthen, not a closed link's `](address)`: escaping its colon
+  // keeps it text.
+  const bare = /(^|[\s*_~(])(https?)(:\/\/[^\s<>"'`]*)$/i.exec(text);
+  if (bare !== null && !(bare[1] === "(" && text[bare.index - 1] === "]")) text = `${text.slice(0, text.length - bare[3]!.length)}\\${bare[3]!}`;
+  return text;
+}
+
+/** Whether the character at `at` follows an odd run of backslashes, which escapes it. */
+function escaped(text: string, at: number): boolean {
+  let count = 0;
+  while (text[at - 1 - count] === "\\") count++;
+  return count % 2 === 1;
+}
+
+/** Whether the last block, inside any list or quote, is fenced code, whose text is kept as written. */
+function endsInCode(blocks: readonly MarkdownBlock[]): boolean {
+  const last = blocks.at(-1);
+  if (last?.type === "code") return true;
+  if (last?.type === "quote") return endsInCode(last.children);
+  if (last?.type === "list") return endsInCode(last.items.at(-1) ?? []);
+  return false;
 }
 
 function blocks(lines: readonly string[], depth: number): MarkdownBlock[] {

@@ -170,6 +170,39 @@ describe("parseMarkdown", () => {
     expect(runs("See [the recipe](https://exa")).toEqual([text("See [the recipe]("), { type: "link", href: "https://exa/", children: [text("https://exa")] }]);
   });
 
+  it("keeps a link that is still arriving at the end as its words, so nothing on screen moves when it closes", () => {
+    const streamed = (source: string) => (parseMarkdown(source, { streaming: true })[0] as Extract<MarkdownBlock, { type: "paragraph" }>).children;
+    // The words show without the brackets, and the address that is still arriving is no link of its own.
+    expect(streamed("See [")).toEqual([text("See")]);
+    expect(streamed("See [the rec")).toEqual([text("See the rec")]);
+    expect(streamed("See [the recipe]")).toEqual([text("See the recipe")]);
+    expect(streamed("See [the recipe](https://exa")).toEqual([text("See the recipe")]);
+    expect(streamed("See ![the photo](https://exa")).toEqual([text("See the photo")]);
+    expect(streamed("See [the **recipe**](")).toEqual([text("See the "), { type: "strong", children: [text("recipe")] }]);
+    // Closed, it is the same words as a link.
+    expect(streamed("See [the recipe](https://example.com)")).toEqual([text("See "), { type: "link", href: "https://example.com/", children: [text("the recipe")] }]);
+    // A bare address becomes a link once something follows it.
+    expect(streamed("Open https://exa")).toEqual([text("Open https://exa")]);
+    expect(streamed("Open https://example.com ")).toEqual([text("Open "), { type: "link", href: "https://example.com/", children: [text("https://example.com")] }]);
+    expect(streamed("See [the site https://exa")).toEqual([text("See the site https://exa")]);
+    expect(streamed("https://exa")).toEqual([text("https://exa")]);
+    expect(streamed("(https://exa")).toEqual([text("(https://exa")]);
+    // A bracket that the text has moved past, an escaped one, one starting with a space and one across lines stay as written.
+    expect(streamed("[a] b [c")).toEqual([text("[a] b c")]);
+    expect(streamed("See \\[the rec")).toEqual([text("See [the rec")]);
+    expect(streamed("See \\\\[the rec")).toEqual([text("See \\the rec")]);
+    expect(streamed("See [the\nrec")).toEqual([text("See [the"), { type: "break" }, text("rec")]);
+    expect(parseMarkdown("", { streaming: true })).toEqual([]);
+    expect(parseMarkdown("- [ ", { streaming: true })).toEqual([{ type: "list", ordered: false, start: 1, items: [[paragraph(text("["))]] }]);
+    // An open fence is code, kept as written; so is one inside a list or a quote.
+    expect(parseMarkdown("```\nlet a = [b", { streaming: true })).toEqual([{ type: "code", language: "", code: "let a = [b", open: true }]);
+    expect(parseMarkdown("> - ```\n>   go https://exa", { streaming: true })).toEqual([
+      { type: "quote", children: [{ type: "list", ordered: false, start: 1, items: [[{ type: "code", language: "", code: "go https://exa", open: true }]] }] },
+    ]);
+    // Without streaming, the text is read as it is.
+    expect(runs("See [the recipe](https://exa")).toEqual([text("See [the recipe]("), { type: "link", href: "https://exa/", children: [text("https://exa")] }]);
+  });
+
   it("reads links' targets, titles and escapes, and never puts a link inside a link", () => {
     expect(runs("[a\\]b](https://x.example) [c](<https://x.example/a b>) [d](https://x.example 'T') [e](https://x.example  )")).toEqual([
       { type: "link", href: "https://x.example/", children: [text("a]b")] },
