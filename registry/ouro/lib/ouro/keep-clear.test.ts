@@ -145,6 +145,20 @@ describe("keepClear", () => {
     expect(reads).toBe(1);
   });
 
+  it("measures after the frame that draws a page change, not inside it", async () => {
+    const join = control();
+    start();
+    await expect.poll(() => above(join)).toBe(8);
+    let reads = 0;
+    const read = element.getBoundingClientRect.bind(element);
+    element.getBoundingClientRect = () => (reads++, read());
+    join.setAttribute("data-a", "");
+    await Promise.resolve();
+    const inFrame = await new Promise<number>((done) => requestAnimationFrame(() => done(reads)));
+    expect(inFrame).toBe(0);
+    await expect.poll(() => reads).toBeGreaterThan(0);
+  });
+
   it("leaves a lift that still holds alone, so a page change writes nothing to the element", async () => {
     const join = control();
     start();

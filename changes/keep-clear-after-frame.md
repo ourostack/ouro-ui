@@ -1,0 +1,1 @@
+- Fixed: [A control kept clear of a popover measures a page change after the frame that draws it](registry/ouro/lib/ouro/keep-clear.test.ts "verify:testExists(registry/ouro/lib/ouro/keep-clear.test.ts::keepClear > measures after the frame that draws a page change, not inside it)"), so the measure no longer lays the page out ahead of the frame's own render.
