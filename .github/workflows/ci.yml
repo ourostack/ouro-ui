@@ -3789,7 +3789,7 @@ jobs:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
           # Unset when the download failed: the script then installs and builds the app here.
-          OURO_REUSE_APP: ${{ steps.app2.outcome == 'failure' && '' || '1' }}
+          OURO_REUSE_APP: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
           OURO_SKIP_CHECKS: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
           WATCHDOG_SECONDS: ${{ steps.app2.outcome == 'failure' && 1440 || 660 }}
           # install-test.sh reads the job's own
@@ -3939,7 +3939,7 @@ jobs:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
           # Prepare-only when the download failed: it installs, type checks, builds and checks the app here.
-          OURO_CHECK_ONLY: ${{ steps.app2.outcome == 'failure' && '' || '1' }}
+          OURO_CHECK_ONLY: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
           OURO_PREPARE_ONLY: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
           OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
