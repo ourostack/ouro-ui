@@ -1202,7 +1202,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
-      const cdp = await context.newCDPSession(page);
+      const cdp = await page.context().newCDPSession(page);
       await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) => {
         const t0 = performance.now();
         const a = await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS });
