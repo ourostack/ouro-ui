@@ -58,6 +58,10 @@ async function mount(
   return {
     popup,
     given,
+    unmount: async () => {
+      roots.splice(roots.indexOf(root), 1);
+      await act(() => root.unmount());
+    },
     rerender: (next: Focus) =>
       act(() =>
         root.render(<Popup finalFocus={next} initialFocus={initialFocus} />),
@@ -120,8 +124,15 @@ describe("useExitHandoff", () => {
     const gone = document.createElement("button");
     for (const finalFocus of [false, { current: null }, { current: gone }]) {
       opener();
-      const { popup } = await mount(finalFocus);
-      const inside = popup.querySelector("button")!;
+      const { popup } = await mount(
+        finalFocus,
+        undefined,
+        <>
+          <button>first</button>
+          <button>inside</button>
+        </>,
+      );
+      const inside = popup.querySelectorAll("button")[1]!;
       inside.focus();
       await leave(popup);
       expect(document.activeElement).toBe(inside);
@@ -141,6 +152,8 @@ describe("useExitHandoff", () => {
     popup.querySelector("button")!.focus();
     await leave(popup);
     expect(document.activeElement).toBe(target);
+    // An exit already under way asks nothing again.
+    await leave(popup);
     expect(finalFocus).toHaveBeenCalledTimes(1);
     const asked = given.finalFocus as () => unknown;
     expect(asked()).toBe(target);
@@ -163,9 +176,21 @@ describe("useExitHandoff", () => {
     );
     popup.querySelector("button")!.focus();
     await leave(popup);
+    const first = popup.querySelector("button")!;
+    const focus = vi.spyOn(first, "focus");
     await reopen(popup);
     expect(popup.inert).toBe(false);
-    expect(document.activeElement?.textContent).toBe("first");
+    expect(document.activeElement).toBe(first);
+    // Reopening never scrolls the page to the control.
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it("stops watching a popup once it unmounts", async () => {
+    opener();
+    const { popup, unmount } = await mount(undefined);
+    await unmount();
+    await leave(popup);
+    expect(popup.inert).toBe(false);
   });
 
   it("on a reopen, focuses initialFocus's element, the popup itself when it has no control, or nothing when initialFocus says false", async () => {
