@@ -86,21 +86,5 @@
     "issue": "https://github.com/ourostack/ouro-ui/issues/5646",
     "owner": "lane-composer-81dbb553",
     "expiry": "2026-12-09T09:30:00Z"
-  },
-  {
-    "project": "ouro-chromium",
-    "file": "test/feel-gesture.test.tsx",
-    "title": "*",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5618",
-    "owner": "lane-mc-enforcement",
-    "expiry": "2026-12-09T09:30:00Z"
-  },
-  {
-    "project": "ouro-webkit",
-    "file": "test/feel-gesture.test.tsx",
-    "title": "*",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5618",
-    "owner": "lane-mc-enforcement",
-    "expiry": "2026-12-09T09:30:00Z"
   }
 ]
