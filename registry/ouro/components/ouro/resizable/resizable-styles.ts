@@ -246,6 +246,7 @@ function parseSaved(text: string | null, panels: readonly PanelLimits[]): number
  * @claim "`sizes` fitted into each panel's limits" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable layout > fits a default size outside a panel's minSize or maxSize into them, and a drag starts from there)
  */
 function fitSizes(sizes: readonly number[], panels: readonly PanelLimits[]): number[] {
+  // Stryker disable next-line EqualityOperator: at minSize itself the size and the floor are the same number, so <= reads the same.
   const floor = (panel: PanelLimits, size: number) => (panel.collapsible && size < panel.minSize ? size : panel.minSize);
   const fitted = sizes.map((size, index) => Math.min(Math.max(size, floor(panels[index]!, size)), panels[index]!.maxSize));
   let rest = sizes.reduce((sum, size) => sum + size, 0) - fitted.reduce((sum, size) => sum + size, 0);

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -194,6 +195,49 @@ describe("Resizable layout", () => {
     expect(over.handles[0]!.getAttribute("aria-valuenow")).toBe("60");
     expect(widths(over.panels)[0]).toBe(239);
     await over.unmount();
+    // Files' 25% comes from the panel after it, a collapsible one above its own minSize, and from none further on.
+    const three = await render(
+      <Resizable>
+        <ResizablePanel label="Files" defaultSize={5} minSize={30}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Notes" defaultSize={50} minSize={10} collapsible>
+          Notes
+        </ResizablePanel>
+        <ResizablePanel label="Editor" defaultSize={45} minSize={10}>
+          Editor
+        </ResizablePanel>
+      </Resizable>,
+      { width: 400 },
+    );
+    expect(three.handles.map((handle) => handle.getAttribute("aria-valuenow"))).toEqual(["30", "25"]);
+    const drawn = widths(three.panels);
+    expect(Math.abs(drawn[2]! - (drawn[0]! + drawn[1]! + drawn[2]!) * 0.45)).toBeLessThanOrEqual(1);
+    await three.unmount();
+  });
+
+  it("keeps the room minPx asks for in the first frame drawn, before the group is measured, across or stacked", () => {
+    for (const orientation of ["horizontal", "vertical"] as const) {
+      const host = document.createElement("div");
+      Object.assign(host.style, { width: "400px", height: "400px", position: "absolute", top: "0", left: "0" });
+      document.body.append(host);
+      mounted.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      // Mounted and read in one task, so no frame comes between: what a person sees first.
+      flushSync(() =>
+        root.render(
+          <Resizable orientation={orientation}>
+            <ResizablePanel label="List" defaultSize={5} minSize={1} minPx={200}>
+              List
+            </ResizablePanel>
+            <ResizablePanel label="Message">Message</ResizablePanel>
+          </Resizable>,
+        ),
+      );
+      const box = host.querySelector('[data-ouro="resizable-panel"]')!.getBoundingClientRect();
+      expect(orientation === "horizontal" ? box.width : box.height, orientation).toBeGreaterThanOrEqual(200);
+    }
   });
 
   it("sizes a panel by the room minPx keeps, so its value says what is drawn and a drag follows the finger from there", async () => {
