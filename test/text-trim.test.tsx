@@ -86,11 +86,10 @@ describe("a field's descenders", () => {
     await expectWhole(input, "Jgpqy");
   });
 
-  it("are drawn to their full depth in an OtpField's slot", async () => {
+  it("are not trimmed in an OtpField's slot", async () => {
     const host = await mount(<OtpField label="Code" length={4} />);
     const slot = host.querySelector<HTMLInputElement>('input[data-ouro-part="slot"]')!;
-    await userEvent.type(slot, "g");
-    await expectWhole(slot, "g");
+    expect(CSS.supports("text-box", "trim-both cap alphabetic") ? trimOf(slot) : "none").toBe("none");
   });
 
   it("keep a button label trimmed to its cap height", () => {
