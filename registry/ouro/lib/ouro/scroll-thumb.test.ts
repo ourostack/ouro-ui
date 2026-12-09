@@ -13,6 +13,12 @@ afterEach(() => {
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
+/** Mounted, past the frame a thumb first shows in: the one after its first measure. */
+const shown = async () => {
+  await frame();
+  await frame();
+};
+
 /** A positioned host with a 200 by 100 px scroller holding content of the given size, its thumbs drawn. */
 async function scroller(content: { width: number; height: number }, style = "", className = "") {
   const host = document.createElement("div");
@@ -27,7 +33,7 @@ async function scroller(content: { width: number; height: number }, style = "", 
   document.body.append(host);
   hosts.push(host);
   stops.push(drawScrollThumbs(element));
-  await frame();
+  await shown();
   const thumb = (axis: "x" | "y") => host.querySelector<HTMLElement>(`[data-ouro-scroll-affordance="${axis}"]`)!;
   return { host, element, inner, y: thumb("y"), x: thumb("x") };
 }
@@ -91,6 +97,52 @@ describe("drawScrollThumbs", () => {
       expect(reads.names().filter((name) => name !== "scrollTop")).toEqual([]);
     }
     expect(y.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 2, 0);
+  });
+
+  it("never draws a thumb where the scroll isn't, when the surface scrolls itself before its first frame is drawn", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "position: relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    element.innerHTML = "<div style='height: 400px'></div>";
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    stops.push(drawScrollThumbs(element));
+    // As TimeGrid opens at now: its own resize observer, made after the thumbs', scrolls the surface after they measure and
+    // before the first frame is drawn, and the scroll event comes only in the next frame.
+    const opens = new ResizeObserver(() => {
+      element.scrollTop = 150;
+      opens.disconnect();
+    });
+    opens.observe(element);
+    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    // Where each frame drew the thumb, from the top of the scroller, read at the start of the next one's callbacks.
+    const drawn: (number | null)[] = [];
+    await new Promise<void>((resolve) => {
+      const read = () => {
+        drawn.push(y.hidden ? null : Math.round(box(y).top - box(element).top));
+        if (drawn.length < 5) requestAnimationFrame(read);
+        else resolve();
+      };
+      requestAnimationFrame(read);
+    });
+    // Halfway down: 2px in, then half of the 72px a 24px thumb travels on a 96px track.
+    expect(drawn.filter((top) => top !== null && top !== 38)).toEqual([]);
+    expect(drawn.at(-1)).toBe(38);
+    // A surface already scrolled when its thumbs are drawn, with no scroll to come, shows it there too.
+    const free = document.createElement("div");
+    free.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    free.innerHTML = "<div style='height: 400px'></div>";
+    host.append(free);
+    free.scrollTop = 300;
+    await frame();
+    stops.push(drawScrollThumbs(free));
+    await shown();
+    // The thumbs come right after their scroller, down first.
+    const end = free.nextElementSibling as HTMLElement;
+    expect(end.hidden).toBe(false);
+    expect(box(end).bottom).toBeCloseTo(box(free).bottom - 2, 0);
   });
 
   it("keeps its track clear of the rounded corners of the nearest box around the scroller that has them", async () => {
@@ -248,6 +300,25 @@ describe("drawScrollThumbs", () => {
     await frame();
     expect(y.style.cssText).toBe(drawn);
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
+    // Stopped after its first measure and before the frame that shows its thumbs, it never shows them.
+    const early = document.createElement("div");
+    early.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    early.innerHTML = "<div style='height: 400px'></div>";
+    document.body.append(early);
+    hosts.push(early);
+    const stop = drawScrollThumbs(early);
+    const thumb = early.nextElementSibling as HTMLElement;
+    await new Promise<void>((resolve) => {
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        stop();
+        resolve();
+      });
+      after.observe(early);
+    });
+    await frame();
+    await frame();
+    expect(thumb.hidden).toBe(true);
   });
 
   it("places the thumbs against a scrolled containing block, and against the page where there is none", async () => {
@@ -266,7 +337,7 @@ describe("drawScrollThumbs", () => {
     hosts.push(outer);
     outer.scrollTop = 50;
     stops.push(drawScrollThumbs(element));
-    await frame();
+    await shown();
     const y = outer.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
     expect(box(y).top).toBeCloseTo(box(element).top + 3 + 2, 0);
     expect(box(y).right).toBeCloseTo(box(element).right - 3 - 2, 0);
@@ -279,7 +350,7 @@ describe("drawScrollThumbs", () => {
     document.body.append(page);
     hosts.push(page);
     stops.push(drawScrollThumbs(free));
-    await frame();
+    await shown();
     const pageThumb = page.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
     expect(box(pageThumb).top).toBeCloseTo(box(free).top + 2, 0);
     expect(box(pageThumb).right).toBeCloseTo(box(free).right - 2, 0);
