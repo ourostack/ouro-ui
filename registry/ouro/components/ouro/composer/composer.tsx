@@ -322,9 +322,12 @@ export interface ComposerOwnProps {
    */
   rows?: number | undefined;
   /**
-   * Lines it grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`).
+   * Lines it grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`). While the words
+   * run past the box, a thin thumb at the text's inline end shows how far down they go, in every engine, overlay scrollbars
+   * included (the browser's own scrollbar is hidden).
    * @default 10
    * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "While the words run past the box, a thin thumb at the text's inline end shows how far down they go" registry/ouro/components/ouro/composer/composer.scroll.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.scroll.test.tsx::Composer scroll thumb > shows a thumb beside %s text only while it runs past the box, sized and placed by the scroll, with no scrollbar of the browser's own)
    */
   maxRows?: number | undefined;
   /** The form field name the text submits under. */
@@ -466,6 +469,16 @@ const frameClass =
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
+// The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
+// a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
+// with a class the page already has.
+const scrollThumbClass =
+  "pointer-events-none absolute px-0.5 rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
+
+// The text's scroll stays inside the box, and its own scrollbar is hidden, since the thumb shows where the words are. Inline,
+// so the page's stylesheet carries nothing more for it.
+const textScroll = { overscrollBehavior: "contain", scrollbarWidth: "none" } as const;
+
 // While the frame moves, its clip cuts its own top edge away, so this layer, outside the clip, draws the frame's border
 // and focus ring along the clip's edge, on the same keyframes: the box reads whole, and focused, in every frame.
 const ringClass =
@@ -598,6 +611,59 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
   },
   // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
   [frameRef, rich, growthRef]);
+}
+
+// The text's own scrollbar is hidden, since overlay scrollbars (macOS, iOS, Android) show none at rest; this thumb shows
+// where the words are whenever they run past the box, in every engine, beside the text at its inline end. It follows the
+// scroll, a resize and every edit, read once a frame. It is drawn only: a wheel, a finger, the keyboard and a selection scroll the text.
+function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef: RefObject<HTMLSpanElement | null>, rich: boolean): void {
+  useLayoutEffect(() => {
+    const body = bodyRef.current!;
+    const thumb = thumbRef.current!;
+    // The text is drawn whenever the body is.
+    const text = body.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const hidden = text.scrollHeight - text.clientHeight;
+      // Stryker disable next-line EqualityOperator: a pixel of overflow is rounding, not words out of sight.
+      thumb.hidden = hidden <= 1;
+      // Stryker disable next-line ConditionalExpression: a hidden thumb's place is never seen, and the report that shows it places it first.
+      if (thumb.hidden) return;
+      const style = getComputedStyle(text);
+      const padTop = parseFloat(style.paddingTop);
+      const track = text.clientHeight - padTop - parseFloat(style.paddingBottom);
+      const size = Math.max(track * (text.clientHeight / text.scrollHeight), Math.min(track, parseFloat(style.lineHeight)));
+      const at = text.getBoundingClientRect();
+      const around = body.getBoundingClientRect();
+      // The text has no border of its own in the box, so its padding is all there is between its edge and its lines.
+      thumb.style.top = `${at.top - around.top + padTop + (track - size) * Math.min(1, text.scrollTop / hidden)}px`;
+      thumb.style.height = `${size}px`;
+      // A hair in from the text's inline end.
+      thumb.style.insetInlineEnd = `${(style.direction === "rtl" ? at.left - around.left : around.right - at.right) + 2}px`;
+    };
+    const soon = () => {
+      // Stryker disable next-line ConditionalExpression: a second frame asked for in the same frame reads the same sizes.
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const observer = new ResizeObserver(soon);
+    observer.observe(text);
+    text.addEventListener("scroll", soon);
+    text.addEventListener("input", soon);
+    // Stryker disable next-line BlockStatement: the cleanup only lets go of a box that is going, which nothing can read afterwards.
+    return () => {
+      // Stryker disable next-line all: as above, releasing what watches a box that is going.
+      observer.disconnect();
+      // Stryker disable next-line all: as above.
+      text.removeEventListener("scroll", soon);
+      // Stryker disable next-line all: as above.
+      text.removeEventListener("input", soon);
+      // Stryker disable next-line all: as above.
+      cancelAnimationFrame(frame);
+    };
+  },
+  // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  [bodyRef, thumbRef, rich]);
 }
 
 /** The text's line height and its padding and border in px, and its height now. */
@@ -976,7 +1042,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
-        style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+        style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll }}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
         onPointerDownCapture={() => keysRef.current?.pointerDown()}
         // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
@@ -1236,6 +1302,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
   }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const richOn = formatMode === "rich" && clientRender;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLSpanElement | null>(null);
+  useScrollIndicator(bodyRef, thumbRef, richOn);
   const growthRef = useRef<{ stop: () => void; take: () => void } | null>(null);
   useEasedGrowth(frameRef, richOn, growthRef);
   // The lines the resize edge holds (a drag, a key, a release, or the height an app passes) change the text's height in this
@@ -1629,9 +1698,10 @@ export function Composer(props: ComposerProps): JSX.Element {
         )}
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div
+          ref={bodyRef}
           data-ouro-composer-body=""
           className={cn(
-            "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+            "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
             (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
@@ -1681,7 +1751,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           ) : (
           <TextArea
             {...rest}
-            style={{ maxHeight: `min(calc(${maxRows}lh + var(--ouro-text-area-frame)), ${windowCap})`, ...rest.style }}
+            style={{ maxHeight: `min(calc(${maxRows}lh + var(--ouro-text-area-frame)), ${windowCap})`, ...textScroll, ...rest.style }}
             ref={setRef}
             label={label}
             hideLabel
@@ -1703,6 +1773,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
           />
           )}
+          <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
           {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
           <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
