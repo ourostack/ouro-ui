@@ -20,6 +20,7 @@ import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { componentsDir, dryRunKey, hangRates, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
 import { ignoreReason } from "./mutation/plugins.mjs";
+import { liveEntries } from "./quarantine.mjs";
 
 export { runtimeSource, testFilesFor };
 
@@ -575,6 +576,13 @@ async function main(args) {
   process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
   process.env["OURO_MUTATION_EXCLUDED"] = JSON.stringify(excluded);
   process.env["OURO_MUTATION_EXCLUDED_NODES"] = JSON.stringify(excludedNodes);
+  // The quarantined tests that apply now are skipped (scripts/mutation/setup.ts): a dry run aborts on any failure, so it cannot
+  // forgive one after the fact as a browser shard does (scripts/quarantine.mjs shard).
+  const quarantined = (await liveEntries()).map(({ project, file, title, issue, owner, expiry }) => ({ project, file, title, issue, owner, expiry }));
+  for (const entry of quarantined) {
+    console.log(`::warning title=Quarantined test skipped::${entry.project} ${entry.file} > ${entry.title} is quarantined (issue ${entry.issue}, owner @${entry.owner}, expiry ${entry.expiry}), so this mutation run skips it.`);
+  }
+  process.env["OURO_MUTATION_QUARANTINED"] = JSON.stringify(quarantined);
   // The dry run is kept under a key over everything it reads (`dryRunKey`), so a later push to the
   // same pull request whose files, tests and settings are unchanged reuses it.
   const mutatedFiles = Object.keys(testsByFile);
@@ -582,7 +590,7 @@ async function main(args) {
     mutatedFiles,
     [...new Set(Object.values(testsByFile).flatMap(({ own, wider }) => [...own, ...wider]))],
     mutate,
-    [readFileSync(fileURLToPath(import.meta.url), "utf8"), runtimeIdentity()].join("\0"),
+    [readFileSync(fileURLToPath(import.meta.url), "utf8"), runtimeIdentity(), JSON.stringify(quarantined)].join("\0"),
   );
   process.env["OURO_MUTATION_DRYRUN_FILE"] = join(root, ".tmp/stryker-dry-run.json");
   const incrementalFile = join(root, ".tmp/stryker-incremental.json");
