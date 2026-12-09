@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-09T22:29:59.801Z",
+  "generatedAt": "2026-12-09T22:59:57.624Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -71,7 +71,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -83,19 +83,22 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 869ded8",
+          "current": "commit 7973865",
           "latest": "v1.3.949",
-          "behind": false
+          "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 869ded8",
+          "current": "commit 7973865",
           "latest": "v1.3.949",
-          "behind": false
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2413,
+        "url": "https://github.com/ourostack/desk/pull/2413"
+      }
     },
     {
       "repo": "ourostack/factory",
@@ -137,7 +140,7 @@
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -149,15 +152,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit af2bead",
+          "current": "commit 869ded8",
           "latest": "v1.3.949",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 712,
-        "url": "https://github.com/ourostack/friends/pull/712"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/gatefold",
