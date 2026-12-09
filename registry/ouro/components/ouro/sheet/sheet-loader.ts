@@ -87,7 +87,7 @@ export function useLatchedSheet(wanted: boolean, isOpen: boolean, typedIn = fals
   if (heldNow !== held) setHeld(heldNow);
   const [gaveUp, setGaveUp] = useState(false);
   if (!isOpen && gaveUp) setGaveUp(false);
-  if (isOpen && failed && sheet === undefined && !gaveUp) setGaveUp(true);
+  if (isOpen && failed && !gaveUp) setGaveUp(true);
   const waiting = isOpen && wanted && sheet === undefined && !failed && !gaveUp;
   useEffect(() => {
     if (!waiting) return;
