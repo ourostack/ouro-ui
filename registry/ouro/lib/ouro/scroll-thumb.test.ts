@@ -369,7 +369,7 @@ describe("scrollThumbsRef", () => {
     hosts.push(host);
     expect(scrollThumbsRef(null)).toBeUndefined();
     const stop = scrollThumbsRef(element)!;
-    await frame();
+    await shown();
     expect(host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!.hidden).toBe(false);
     stop();
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
