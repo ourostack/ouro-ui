@@ -165,6 +165,27 @@ describe("Resizable layout", () => {
     await screen.unmount();
   });
 
+  it("sizes a panel by the room minPx keeps, so its value says what is drawn and a drag follows the finger from there", async () => {
+    const screen = await render(
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={5} minSize={1} minPx={200}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>,
+      { width: 400 },
+    );
+    const handle = screen.handles[0]!;
+    // 200px of 400px is 50%, not the 5% asked for.
+    await expect.poll(() => handle.getAttribute("aria-valuenow")).toBe("50");
+    expect(widths(screen.panels)[0]).toBe(200);
+    // 40px more is 10% more, from where the panel is drawn.
+    await dragHandle(handle, 40, 0);
+    await expect.poll(() => handle.getAttribute("aria-valuenow")).toBe("60");
+    expect(widths(screen.panels)[0]).toBe(240);
+    await screen.unmount();
+  });
+
   it("keeps a minPx panel's room in height in a vertical group", async () => {
     const screen = await render(
       <Resizable orientation="vertical">
