@@ -3463,7 +3463,12 @@ test("CI rehearses the release commit on every run: release.yml's own edits, for
  * own un-executed source.
  */
 const hasQuarantinedTitle = (file, title) => {
-  const text = readFileSync(join(root, file), "utf8");
+  let text = readFileSync(join(root, file), "utf8");
+  // A suite whose tests a shared helper declares (test/control-suite.tsx) names them there, in a file it imports.
+  for (const [, from] of text.matchAll(/from "(\.\/[^"]+\.tsx?)"/g)) {
+    const helper = join(root, dirname(file), from);
+    if (existsSync(helper)) text += `\n${readFileSync(helper, "utf8")}`;
+  }
   // Vitest joins describe and title with " > "; Playwright's failure lines join them with "›" (playwrightFailLine).
   const last = title.split(/ > | › /).at(-1);
   if (text.includes(last)) return true;
@@ -3482,6 +3487,11 @@ test("a quarantined title matches a test's literal title or its it.each template
   assert.ok(hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violations, closed and with each overlay open"));
   assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violatons, closed and with each overlay open"));
   assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violatons, closed and with each overlay open "));
+});
+
+test("a quarantined title may be a test a suite's imported helper declares", () => {
+  assert.ok(hasQuarantinedTitle("test/controls.test.tsx", "no control is left unmarked at 1280 px > NavigationRail/Overflow leaves no control unmarked"));
+  assert.ok(!hasQuarantinedTitle("test/controls.test.tsx", "no control is left unmarked at 1280 px > NavigationRail/Overflow leaves every control unmarked"));
 });
 
 test("every quarantined test names its test (project, file and title), an issue and an owner, and its file has that test", () => {
