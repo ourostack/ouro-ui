@@ -27,21 +27,20 @@ jobs:
     outputs:
       run: ${{ steps.reach.outputs.run }}
     steps:
-      - if: github.event_name == 'pull_request' || github.event_name == 'push'
+      - if: github.event_name != 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A pull request's merge commit and the base it merges into, or a push and the commit before it.
+          # A pull request's merge commit and the base it merges into, a merge group's commit and the queue's base, or a push and the commit before it.
           fetch-depth: 2
       # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A merge
-      # group was checked on its pull request; a dispatch and every push to main run it (a push's single squash commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
+      # group is judged like a pull request, on the tree the queue will merge; a dispatch and every push to main run it (a push's single squash commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
       - id: reach
         name: Can the change reach a corner?
         env:
           EVENT: ${{ github.event_name }}
         run: |
           case "$EVENT" in
-            merge_group) echo "Checked on the pull request."; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
             workflow_dispatch|push) echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
           if ! changed=$(git diff --name-only HEAD^1 HEAD); then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -73,7 +72,15 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - run: pnpm i --frozen-lockfile
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      # A failed install is run once more, as ci.yml's is (ourostack/ouro-ui#1914).
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
       - name: Compare the squircle fallback with corner-shape
         run: node feel/corners.mts --engine webkit --scale ${{ matrix.scale }} --out .tmp/feel/corners
       - if: always()

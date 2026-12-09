@@ -142,6 +142,13 @@ function onScreen(element: Element, scrollReveals = false): boolean {
     Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
 }
 
+/** A line box with area inside the viewport; a line no content box clips but the page never shows is not a cut. */
+function lineShown(line: DOMRect): boolean {
+  return line.width > 0 && line.height > 0 &&
+    Math.min(line.right, innerWidth) > Math.max(line.left, 0) &&
+    Math.min(line.bottom, innerHeight) > Math.max(line.top, 0);
+}
+
 function separatorPaint(element: Element): string {
   const surfaces: string[] = [];
   for (const node of [element, ...element.querySelectorAll("*")]) {
@@ -200,15 +207,13 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let text: Node | null;
   let textIndex = 0;
-  let inspectedText = false;
   while ((text = walker.nextNode())) {
     const parent = text.parentElement;
     if (!parent || !text.textContent?.trim() || !onScreen(parent) || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
-    inspectedText = true;
     const index = textIndex++;
     const range = document.createRange();
     range.selectNodeContents(text);
-    const lines = [...range.getClientRects()];
+    const lines = [...range.getClientRects()].filter(lineShown);
     let clipped = false;
     for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
       const style = getComputedStyle(ancestor);
@@ -228,7 +233,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         style.display !== "inline";
       const clamp = Number.parseInt(style.getPropertyValue("line-clamp"), 10) > 0 ||
         (Number.parseInt(style.getPropertyValue("-webkit-line-clamp"), 10) > 0 &&
-          style.display.includes("box") && style.getPropertyValue("-webkit-box-orient") === "vertical");
+          (style.display.includes("box") || style.display === "flow-root") && style.getPropertyValue("-webkit-box-orient") === "vertical");
       const intentionallyHandled = (axis: "x" | "y") =>
         (ellipsis && (axis === "y") === verticalWriting) ||
         (clamp && (axis === "x") === verticalWriting);
@@ -239,7 +244,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         const end = axis === "x" ? line.right : line.bottom;
         const min = axis === "x" ? left : top;
         const max = axis === "x" ? right : bottom;
-        if (!((start < min && end > min) || (start < max && end > max))) return false;
+        if (start >= min && end <= max) return false;
         if (intentionallyHandled(axis)) return false;
         const clientSize = axis === "x" ? ancestor.clientWidth : ancestor.clientHeight;
         const scrollSize = axis === "x" ? ancestor.scrollWidth : ancestor.scrollHeight;
@@ -266,7 +271,6 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     }
     if (clipped) found("clippedTextLines", parent, index);
   }
-  if (inspectedText) unknown("clippedTextLines", "text range boxes are not glyph ink; clipping candidates and a clean result require visual verification");
 
   const separators = [...document.querySelectorAll('[role="separator"]')].filter((element) => onScreen(element));
   count("invisibleSeparators");
