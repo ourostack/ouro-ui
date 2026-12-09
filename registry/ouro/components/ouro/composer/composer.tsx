@@ -313,7 +313,7 @@ export interface ComposerOwnProps {
    *   the box and what sits above it move together rather than jumping.
    * - It stops at `maxRows` lines, or at 40% of the window's height if that is less, so a long message leaves room for
    *   what it answers. Past that the words scroll.
-   * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge or its spring after a release, and an expand or collapse, which move by their own rules.
+   * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge, and an expand or collapse, which move by their own rules.
    *
    * @default 1
    * @claim "Each change eases the box's height" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s))
@@ -512,8 +512,9 @@ const windowCap = "40dvh";
 // the base duration and the ease-out curve, so the box and what sits around it move together rather than jumping. It eases
 // on the text's own size changes, by as much as the text changed, so easing the frame starts nothing more. A width change
 // (the window resizing), the resize edge (a drag or its keys) and an expand or collapse take the new height at once, as
-// reduced motion does, and so does the resize edge's spring after a release.
-function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, stopRef: RefObject<(() => void) | null>): void {
+// reduced motion does. `growth` gets `stop`, which ends an easing where it is, and `take`, which the composer calls in the
+// commit where the resize edge changes the text's lines, so the report that follows eases nothing, wherever focus has gone by then.
+function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, growth: RefObject<{ stop: () => void; take: () => void } | null>): void {
   useLayoutEffect(() => {
     const frame = frameRef.current!;
     const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
@@ -552,10 +553,8 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       const from = running ? current : to - (size.blockSize - before.height);
       // Stryker disable next-line all: away from an easing the frame is always as far from its new height as the text moved, more than half a pixel above; only a line that lands just where an easing had the frame leaves nothing to ease, which no test can time.
       if (Math.abs(to - from) < 0.5) return;
-      const edge = frame.querySelector('[data-slot="composer-resize-edge"]');
       // Stryker disable next-line EqualityOperator: no test changes the width by exactly half a pixel.
-      // The resize edge's spring after a release (data-ouro-settling) moves the text by its own rule, as a drag does.
-      if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || frame.hasAttribute("data-ouro-settling") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
+      if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving")) return;
       // Stryker disable next-line EqualityOperator: the heights differ by half a pixel or more here, so they are never equal.
       const direction = to > from ? "grow" : "shrink";
       if (matchMedia(reducedQuery).matches) {
@@ -577,7 +576,16 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     });
     observer.observe(text);
     frame.addEventListener("transitionend", ended);
-    stopRef.current = settle;
+    growth.current = {
+      stop: settle,
+      take: () => {
+        // Before the first report there is nothing to ease from, and that report reads the text as it is.
+        // Stryker disable next-line ConditionalExpression: reading the text before its first report sets what that report sets, at the cost of a layout read at mount.
+        if (!seen) return;
+        const box = text.getBoundingClientRect();
+        seen = { height: box.height, width: box.width };
+      },
+    };
     // Stryker disable next-line BlockStatement: the cleanup only lets go of a frame that is going, which nothing reads afterwards.
     return () => {
       // Stryker disable next-line all: as above.
@@ -589,7 +597,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     };
   },
   // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
-  [frameRef, rich, stopRef]);
+  [frameRef, rich, growth]);
 }
 
 /** The text's line height and its padding and border in px, and its height now. */
@@ -1228,8 +1236,11 @@ export function Composer(props: ComposerProps): JSX.Element {
     // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
   }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const richOn = formatMode === "rich" && clientRender;
-  const stopGrowth = useRef<(() => void) | null>(null);
-  useEasedGrowth(frameRef, richOn, stopGrowth);
+  const growth = useRef<{ stop: () => void; take: () => void } | null>(null);
+  useEasedGrowth(frameRef, richOn, growth);
+  // The lines the resize edge holds (a drag, a key, a release, or the height an app passes) change the text's height in this
+  // commit, which a line's easing leaves alone.
+  useLayoutEffect(() => growth.current!.take(), [dragLines, heldLines]);
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
@@ -1260,6 +1271,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (!held.current) {
       settling.current?.stop();
       settling.current = null;
+      // A line still easing stops where it is going: its transition would trail the pointer, and the spring after the release.
+      if (frame.hasAttribute("data-growing")) growth.current!.stop();
       // Measured as it is on screen, a spring's height included, so a press mid-spring takes the box from where it is.
       held.current = { chrome: frame.getBoundingClientRect().height - edgeMetrics().now };
       frame.style.overflow = "hidden";
@@ -1399,7 +1412,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
     if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
     // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
-    if (height.current.expanded !== expanded) stopGrowth.current!();
+    if (height.current.expanded !== expanded) growth.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");

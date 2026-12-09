@@ -216,6 +216,24 @@ describe("Composer height", () => {
     expect(textarea.isConnected).toBe(true);
   });
 
+  it("takes the resize edge's new height at once even when focus leaves the edge before the next frame", async () => {
+    const { host, frame, textarea } = await render(<Composer label="Reply" resizable defaultValue="One" onSend={() => {}} />);
+    // The text has been measured once, so a new line would ease.
+    for (let i = 0; i < 2; i++) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const edge = host.querySelector<HTMLElement>('[data-ouro-part="resize-edge"]')!;
+    const before = frame.getBoundingClientRect().height;
+    // The key and the move of focus come in one task, before the box is drawn and its new size reported, as an app's own
+    // key handler can, or a test that moves on as soon as the key is sent.
+    expect(
+      await growings(frame, async () => {
+        edge.focus();
+        edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+        textarea.focus();
+      }),
+    ).toEqual([]);
+    expect(frame.getBoundingClientRect().height - before).toBeCloseTo(parseFloat(getComputedStyle(textarea).lineHeight), 0);
+  });
+
   it("stops a line's easing when the box expands, so the move goes to the expanded box's own height", async () => {
     const { host, frame, textarea } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue="One" onSend={() => {}} />);
     const moves: ComposerMove[] = [];
