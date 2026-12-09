@@ -547,6 +547,50 @@ describe("Composer resizable edge spring", () => {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
   });
+  it("stops a line's easing when the edge is pressed, so the drag and the spring after it move the box from where it is", async () => {
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} defaultValue="One" onSend={() => {}} />);
+    const frame = frameOf(view.textarea);
+    // The text has been measured once, so the line below eases.
+    for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    const oneLine = frame.getBoundingClientRect().height;
+    const step = line(view.textarea);
+    // The line's easing is caught and held where it starts, a line short of the text, so the press lands on it on any runner.
+    const caught = new Promise<CSSTransition>((resolve) => {
+      const watch = new MutationObserver(() => {
+        const easing = frame.getAnimations().find((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "height");
+        if (!frame.hasAttribute("data-growing") || !easing) return;
+        watch.disconnect();
+        easing.pause();
+        resolve(easing);
+      });
+      watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+    });
+    view.textarea.focus();
+    view.textarea.setSelectionRange(3, 3);
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    const easing = await caught;
+    easing.currentTime = 0;
+    expect(frame.getBoundingClientRect().height).toBeCloseTo(oneLine, 0);
+    const [x, y] = edgePoint(view.edge);
+    try {
+      await commands.drag({ from: [x, y], to: [x, y - 0.4 * step], steps: 4, durationMs: 120, hold: true });
+      // The press ended the easing: the frame is where the pointer is, above the two lines the text holds.
+      expect(frame.hasAttribute("data-growing")).toBe(false);
+      expect(frame.style.transition).toBe("");
+      expect(Math.abs(frame.getBoundingClientRect().height - (oneLine + 1.4 * step))).toBeLessThan(1.5);
+    } finally {
+      holdFrames();
+      await commands.pointerPress({ action: "up" });
+    }
+    // Let go, it springs back to the two lines over frames a person sees, not held where it was let go.
+    const released = frame.getBoundingClientRect().height;
+    await act(async () => {
+      for (let frameStep = 0; frameStep < 3; frameStep++) vi.advanceTimersToNextFrame();
+    });
+    expect(frame.getBoundingClientRect().height).toBeLessThan(released - 0.5);
+    await landHeld(frame);
+    expect(frame.getBoundingClientRect().height).toBeCloseTo(oneLine + step, 0);
+  });
 });
 
 /** How far past `ceiling` the highest sampled height went. */
