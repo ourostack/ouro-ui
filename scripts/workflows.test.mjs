@@ -3475,6 +3475,8 @@ const hasQuarantinedTitle = (file, title) => {
   // A Vitest `it.each` title names its row's fields with `$id`: "$id has no axe violations" is one test per story.
   const templates = [...[...text.matchAll(/test(?:\.\w+)?\(`([^`]*)`/g)].map((match) => match[1]), ...[...text.matchAll(/"([^"\n]*\$\w+[^"\n]*)"/g)].map((match) => match[1].replace(/\$(\w+)/g, "${$1}"))];
   return templates.some((template) => {
+    // A template that is mostly placeholder matches any title, so it proves nothing.
+    if (template.replace(/\$\{[^}]*\}/g, "").trim().length < 12) return false;
     const pattern = template
       .split(/\$\{[^}]*\}/)
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
