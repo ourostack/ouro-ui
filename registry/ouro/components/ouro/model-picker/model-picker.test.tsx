@@ -1,3 +1,5 @@
+import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
+import { Select as BaseSelect } from "@base-ui/react/select";
 import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -269,6 +271,136 @@ describe("ModelPicker", () => {
     await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
     await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Haiku 5");
     expect(popup()).toBeNull();
+  });
+
+  const onBareValue = vi.fn();
+  // A key in the focus's own task comes before Base UI has its labels (mui/base-ui#6479).
+  const keyOnFocus = (button: HTMLElement, init: KeyboardEventInit) => {
+    button.focus();
+    return button.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+  };
+
+  it.each([
+    ["a short list", 8],
+    ["a list with a search", 0],
+  ])("picks from a first letter typed as the closed button of %s takes focus, which Base UI alone would drop", async (_list, searchFrom) => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} searchFrom={searchFrom} />);
+    expect(keyOnFocus(trigger(), { key: "c" })).toBe(false);
+    await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
+    expect(popup()).toBeNull();
+  });
+
+  // The hold exists for mui/base-ui#6479. When an upgrade of Base UI keeps a letter typed as the button takes focus, this
+  // fails: then delete useEarlyLetters from model-picker.tsx, and this test with it.
+  it.each([
+    ["Select", () => (
+      <BaseSelect.Root<string> defaultValue="apple" onValueChange={onBareValue}>
+        <BaseSelect.Trigger data-test-harness="">
+          <BaseSelect.Value />
+        </BaseSelect.Trigger>
+        <BaseSelect.Portal>
+          <BaseSelect.Positioner>
+            <BaseSelect.Popup>
+              {["apple", "cherry"].map((fruit) => (
+                <BaseSelect.Item key={fruit} value={fruit}>
+                  <BaseSelect.ItemText>{fruit}</BaseSelect.ItemText>
+                </BaseSelect.Item>
+              ))}
+            </BaseSelect.Popup>
+          </BaseSelect.Positioner>
+        </BaseSelect.Portal>
+      </BaseSelect.Root>
+    )],
+    ["Combobox", () => (
+      <BaseCombobox.Root<string> items={["apple", "cherry"]} filter={null} defaultValue="apple" onValueChange={onBareValue}>
+        <BaseCombobox.Trigger data-test-harness="">
+          <BaseCombobox.Value />
+        </BaseCombobox.Trigger>
+        <BaseCombobox.Portal>
+          <BaseCombobox.Positioner>
+            <BaseCombobox.Popup>
+              <BaseCombobox.Input aria-label="Search" />
+              <BaseCombobox.List>
+                {(fruit: string) => (
+                  <BaseCombobox.Item key={fruit} value={fruit}>
+                    {fruit}
+                  </BaseCombobox.Item>
+                )}
+              </BaseCombobox.List>
+            </BaseCombobox.Popup>
+          </BaseCombobox.Positioner>
+        </BaseCombobox.Portal>
+      </BaseCombobox.Root>
+    )],
+  ])("Base UI's own %s still drops a letter typed as its closed button takes focus, which the hold is for", async (_kind, Bare) => {
+    onBareValue.mockClear();
+    const { host } = await render(<Bare />);
+    const button = host.querySelector<HTMLElement>('[data-test-harness]')!;
+    keyOnFocus(button, { key: "c" });
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(() => setTimeout(done))));
+    });
+    expect(onBareValue).not.toHaveBeenCalled();
+    // A moment later the same letter picks, so the drop is the timing alone.
+    button.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true, cancelable: true }));
+    await expect.poll(() => onBareValue.mock.lastCall?.[0]).toBe("cherry");
+  });
+
+  it("drops a letter held for the closed button when focus leaves it first", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    keyOnFocus(trigger(), { key: "c" });
+    trigger().blur();
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(() => setTimeout(done))));
+    });
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("acts on a key at once when the closed button has had focus a moment", async () => {
+    const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
+    trigger().focus();
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(() => setTimeout(done))));
+    });
+    expect(trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))).toBe(false);
+    await act(async () => {});
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("lets the page see a held letter once, when it is typed again, not as it is held", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    const seen: string[] = [];
+    const count = (event: KeyboardEvent) => void seen.push(event.key);
+    document.body.addEventListener("keydown", count);
+    try {
+      trigger().focus();
+      trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true, cancelable: true }));
+      expect(seen).toEqual([]);
+      await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
+      expect(seen).toEqual(["c"]);
+    } finally {
+      document.body.removeEventListener("keydown", count);
+    }
+  });
+
+  it("opens at an arrow key as the closed button takes focus, holding nothing back", async () => {
+    const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
+    keyOnFocus(trigger(), { key: "ArrowDown" });
+    await act(async () => {});
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { altKey: true }])("leaves a letter with %o to the page as the closed button takes focus", async (modifier) => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    expect(keyOnFocus(trigger(), { key: "c", ...modifier })).toBe(true);
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(() => setTimeout(done))));
+    });
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it("shows why a model is off on its row, which can't be chosen", async () => {
