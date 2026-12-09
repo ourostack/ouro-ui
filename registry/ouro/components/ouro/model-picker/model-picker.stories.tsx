@@ -180,19 +180,16 @@ const fittingModels: ModelPickerModels = [
 
 /**
  * In narrower and narrower room: the button steps down to the model's `shortName`, then the effort's one word, then a
- * meter of the effort, and never cuts a word short. Screen readers hear the whole name and effort at every width.
+ * meter of the effort, with no word cut short. Screen readers hear the whole name and effort at every width.
  */
 export const Fitting: Story = {
-  args: { label: "Model", models: fittingModels, defaultValue: "claude-sonnet-4-5" },
+  args: { label: "Model", models: fittingModels, defaultValue: "gpt-6-2-sol" },
   render: (args) => (
     <div style={{ display: "grid", gap: 16, color: "var(--foreground)" }}>
-      {[600, 300, 240, 180].map((width) => (
-        <div key={width} style={{ display: "grid", gap: 4 }}>
+      {[300, 240, 180].map((width) => (
+        <div key={width} style={{ width, display: "grid", gap: 4, justifyItems: "start" }}>
           <span style={{ fontSize: 12, color: "var(--muted-foreground)" }}>{width} px</span>
-          <div style={{ width, display: "grid", gap: 4, justifyItems: "start" }}>
-            <ModelPicker {...args} />
-            <ModelPicker {...args} defaultValue="gpt-6-2-sol" />
-          </div>
+          <ModelPicker {...args} />
         </div>
       ))}
     </div>

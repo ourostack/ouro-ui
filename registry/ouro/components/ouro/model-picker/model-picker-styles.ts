@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
+export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, fitStyles, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
 export type { ModelPickerModel, ModelPickerGroup, ModelPickerModels, ModelPickerEffort };
 
 // Types, helpers and class strings for ModelPicker, apart from the component so its file exports only
@@ -169,34 +169,48 @@ const triggerClass =
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /**
- * The forms the buttons step down through as the picker narrows, chosen by container queries on the picker itself
- * rather than by script. With an effort button: the model's short name below 18.5rem, the effort's one word
- * below 13.5rem and the effort's meter below 12rem. Without one: the model's short name below 11.5rem. The picker
- * takes the width of its widest form where its parent leaves the room (`contain-intrinsic-inline-size`), and narrows
- * with its parent below that. The thresholds leave room for the test's longest names in a wide fallback font.
+ * The forms the buttons step down through as the picker narrows, chosen by the picker's own width as a CSS container
+ * (container query units, `cqw`, in fitStyles) rather than by script. With an effort button: the model's short name
+ * below 18.5rem, the effort's one word below 13.5rem and the effort's meter below 12rem. Without one: the model's short
+ * name below 11.5rem. The picker takes the width of its widest form where its parent leaves the room
+ * (`contain-intrinsic-inline-size`), and narrows with its parent below that. The thresholds leave room for the test's
+ * longest names in a wide fallback font.
  *
  * @internal
- * @claim "With an effort button: the model's short name below 18.5rem" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
- * @claim "Without one: the model's short name below 11.5rem" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /hidden @min-\[11\.5rem\]\/model-picker:block/)
+ * @claim "With an effort button: the model's short name" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "Without one: the model's short" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /plain: \{ full: \{ fontSize: shownBetween\("1em", "11\.5rem"\) \}/)
  * @claim "The picker takes the width of its widest form where its parent leaves the room" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > takes its widest form's width in a parent that leaves the room, and narrows with a narrower one)
  */
 const fitClasses = {
-  root: {
-    effort: "@container/model-picker [contain-intrinsic-inline-size:18.5rem]",
-    plain: "@container/model-picker [contain-intrinsic-inline-size:11.5rem]",
-  },
-  name: {
-    effort: { full: "hidden @min-[18.5rem]/model-picker:block", short: "block @min-[18.5rem]/model-picker:hidden" },
-    plain: { full: "hidden @min-[11.5rem]/model-picker:block", short: "block @min-[11.5rem]/model-picker:hidden" },
-  },
-  effort: {
-    full: "hidden @min-[13.5rem]/model-picker:block",
-    word: "hidden @min-[12rem]/model-picker:block @min-[13.5rem]/model-picker:hidden",
-    only: "hidden @min-[12rem]/model-picker:block",
-    meter: "block @min-[12rem]/model-picker:hidden",
-  },
+  root: "@container",
+  // A short form is drawn from an attribute, so it is no text of the button's. The attribute is data-count, the one
+  // NavigationRail's count draws from, so the two share one rule in the app's stylesheet.
+  short: "after:content-[attr(data-count)]",
   forms: "flex min-w-0 items-center whitespace-nowrap",
 } as const;
+
+// A size that is the whole of `size` where the picker is at least `from` wide (and narrower than `below`), and zero
+// elsewhere: a steep ramp on the picker's width (`cqw`), clamped, so a step is a switch.
+const shownBetween = (size: string, from?: string, below?: string) => {
+  const edges = [from && `(100cqw - ${from} + 0.5px) * 1000`, below && `(${below} - 0.5px - 100cqw) * 1000`].filter(Boolean);
+  return `clamp(0px, ${edges.length > 1 ? `min(${edges.join(", ")})` : edges[0]}, ${size})`;
+};
+
+// The size each form takes, as inline styles that read the picker's width (`cqw`): a form is its full size in the
+// widths it shows at, and zero elsewhere, so its text stays where screen readers and tests find it, once, and the steps
+// add no rule to the app's stylesheet.
+const fitStyles = {
+  root: { effort: { containIntrinsicInlineSize: "18.5rem" }, plain: { containIntrinsicInlineSize: "11.5rem" } },
+  name: {
+    effort: { full: { fontSize: shownBetween("1em", "18.5rem") }, short: { fontSize: shownBetween("1em", undefined, "18.5rem") } },
+    plain: { full: { fontSize: shownBetween("1em", "11.5rem") }, short: { fontSize: shownBetween("1em", undefined, "11.5rem") } },
+  },
+  effortFull: { fontSize: shownBetween("1em", "13.5rem") },
+  effortWord: { fontSize: shownBetween("1em", "12rem", "13.5rem") },
+  effortOnly: { fontSize: shownBetween("1em", "12rem") },
+  meter: { width: shownBetween("1rem", undefined, "12rem"), height: shownBetween("1rem", undefined, "12rem") },
+} as const;
+
 
 /**
  * The chevron after the name, in the muted foreground.

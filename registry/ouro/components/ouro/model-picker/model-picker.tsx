@@ -10,6 +10,7 @@ import {
   effortsOf,
   emptyClass,
   fitClasses,
+  fitStyles,
   flattenModels,
   isModelGroup,
   listWidthClass,
@@ -253,7 +254,7 @@ function EffortMeter({ level, count }: { level: number; count: number }): JSX.El
   const width = 2;
   const step = (16 - width) / (bars - 1);
   return (
-    <svg data-slot="model-picker-meter" data-level={filled} data-bars={bars} aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className={cn("size-ouro-4 shrink-0", fitClasses.effort.meter)}>
+    <svg data-slot="model-picker-meter" data-level={filled} data-bars={bars} aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="shrink-0" style={fitStyles.meter}>
       {Array.from({ length: bars }, (_, bar) => {
         const height = 5 + (bar * 9) / (bars - 1);
         return <rect key={bar} x={bar * step} y={14.5 - height} width={width} height={height} rx="1" opacity={bar < filled ? 1 : 0.3} />;
@@ -734,6 +735,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const [rootRef, returnTo] = useReturnToText();
   // Which steps the buttons take as the picker narrows: with an effort button, or without.
   const fit = effortShown ? "effort" : "plain";
+  const short = chosen?.shortName !== undefined && chosen.shortName !== chosen.name ? chosen.shortName : undefined;
 
   useAppearanceClassNameCheck(
     "ModelPicker",
@@ -801,32 +803,19 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     disabled,
     reason,
     shown: (
-      <>
-        {/* Screen readers hear the whole name at every width; the forms the button steps down through are for the eye. */}
-        <span data-slot="model-picker-value" className="sr-only">
+      // The whole name is the button's text at every width, so screen readers hear it; the short form is for the eye.
+      <span data-slot="model-picker-forms" className={fitClasses.forms}>
+        <span data-slot="model-picker-value" style={short ? fitStyles.name[fit].full : undefined}>
           {chosen?.name ?? label}
         </span>
-        <span data-slot="model-picker-forms" aria-hidden="true" className={fitClasses.forms}>
-          {chosen?.shortName && chosen.shortName !== chosen.name ? (
-            <>
-              <span data-slot="model-picker-name-full" className={fitClasses.name[fit].full}>
-                {chosen.name}
-              </span>
-              <span data-slot="model-picker-name-short" className={fitClasses.name[fit].short}>
-                {chosen.shortName}
-              </span>
-            </>
-          ) : (
-            <span data-slot="model-picker-name-full">{chosen?.name ?? label}</span>
-          )}
-        </span>
-      </>
+        {short && <span data-slot="model-picker-name-short" aria-hidden="true" data-count={short} className={fitClasses.short} style={fitStyles.name[fit].short} />}
+      </span>
     ),
     triggerRef,
     returnTo,
   };
   return (
-    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center justify-end gap-0.5", fitClasses.root[fit], className)}>
+    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center justify-end gap-0.5", fitClasses.root, className)} style={fitStyles.root[fit]}>
       {all.length >= searchFrom ? (
         <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
       ) : (
@@ -846,28 +835,15 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           disabled={disabled || reason.off}
           groups={[{ rows: efforts }]}
           shown={
-            <>
-              <span data-slot="model-picker-value" className="sr-only">
+            <span data-slot="model-picker-forms" className={fitClasses.forms}>
+              <span data-slot="model-picker-value" style={effortShown.shortName !== effortShown.name ? fitStyles.effortFull : fitStyles.effortOnly}>
                 {effortShown.name}
               </span>
-              <span data-slot="model-picker-forms" aria-hidden="true" className={fitClasses.forms}>
-                {effortShown.shortName !== effortShown.name ? (
-                  <>
-                    <span data-slot="model-picker-effort-full" className={fitClasses.effort.full}>
-                      {effortShown.name}
-                    </span>
-                    <span data-slot="model-picker-effort-word" className={fitClasses.effort.word}>
-                      {effortShown.shortName}
-                    </span>
-                  </>
-                ) : (
-                  <span data-slot="model-picker-effort-full" className={fitClasses.effort.only}>
-                    {effortShown.name}
-                  </span>
-                )}
-                <EffortMeter level={efforts.findIndex((entry) => entry.value === effortShown.value)} count={efforts.length} />
-              </span>
-            </>
+              {effortShown.shortName !== effortShown.name && (
+                <span data-slot="model-picker-effort-word" aria-hidden="true" data-count={effortShown.shortName} className={fitClasses.short} style={fitStyles.effortWord} />
+              )}
+              <EffortMeter level={efforts.findIndex((entry) => entry.value === effortShown.value)} count={efforts.length} />
+            </span>
           }
           returnTo={returnTo}
         />

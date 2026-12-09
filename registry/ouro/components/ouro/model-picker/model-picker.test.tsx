@@ -986,7 +986,10 @@ function look(picker: HTMLElement) {
     width: box.width,
     clipped: [picker, ...drawn].filter((element) => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > box.right + 0.5).map((element) => element.getAttribute("data-slot") ?? element.tagName),
     ellipsis: [picker, ...picker.querySelectorAll("*")].some((element) => getComputedStyle(element).textOverflow === "ellipsis") || (picker.textContent ?? "").includes("\u2026"),
-    forms: drawn.filter((element) => /^model-picker-(name|effort)-/.test(element.getAttribute("data-slot") ?? "")).map((element) => element.textContent).concat([...picker.querySelectorAll<SVGElement>('[data-slot="model-picker-meter"]')].filter((meter) => meter.getClientRects().length > 0).map((meter) => `meter ${meter.getAttribute("data-level")}/${meter.getAttribute("data-bars")}`)),
+    // The forms on show, in order: a form out of its stage is sized to nothing.
+    forms: [...picker.querySelectorAll<Element>('[data-slot="model-picker-value"], [data-slot="model-picker-name-short"], [data-slot="model-picker-effort-word"], [data-slot="model-picker-meter"]')]
+      .filter((form) => form.getBoundingClientRect().width > 0)
+      .map((form) => (form.tagName === "svg" ? `meter ${form.getAttribute("data-level")}/${form.getAttribute("data-bars")}` : (form.getAttribute("data-count") ?? form.textContent))),
   };
 }
 
@@ -1064,6 +1067,8 @@ describe("ModelPicker fitting", () => {
       </div>,
     );
     expect(picker().querySelector('[data-slot="model-picker-name-short"]')).toBeNull();
+    expect(picker().querySelector('[data-ouro-part="trigger"]')!.textContent).toBe("Auto");
+    expect(picker().querySelector('[data-ouro-part="effort"]')!.textContent).toBe("Deep thought");
     expect(look(picker()).forms).toEqual(["Auto", "Deep"]);
     const { picker: other } = await render(
       <div data-test-harness="" style={{ width: 200 }}>
