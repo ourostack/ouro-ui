@@ -313,7 +313,7 @@ export interface ComposerOwnProps {
    *   the box and what sits above it move together rather than jumping.
    * - It stops at `maxRows` lines, or at 40% of the window's height if that is less, so a long message leaves room for
    *   what it answers. Past that the words scroll.
-   * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge, and an expand or collapse, which move by their own rules.
+   * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge or its spring after a release, and an expand or collapse, which move by their own rules.
    *
    * @default 1
    * @claim "Each change eases the box's height" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s))
@@ -512,7 +512,7 @@ const windowCap = "40dvh";
 // the base duration and the ease-out curve, so the box and what sits around it move together rather than jumping. It eases
 // on the text's own size changes, by as much as the text changed, so easing the frame starts nothing more. A width change
 // (the window resizing), the resize edge (a drag or its keys) and an expand or collapse take the new height at once, as
-// reduced motion does.
+// reduced motion does, and so does the resize edge's spring after a release.
 function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, stopRef: RefObject<(() => void) | null>): void {
   useLayoutEffect(() => {
     const frame = frameRef.current!;
@@ -554,7 +554,8 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
       if (Math.abs(to - from) < 0.5) return;
       const edge = frame.querySelector('[data-slot="composer-resize-edge"]');
       // Stryker disable next-line EqualityOperator: no test changes the width by exactly half a pixel.
-      if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
+      // The resize edge's spring after a release (data-ouro-settling) moves the text by its own rule, as a drag does.
+      if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving") || frame.hasAttribute("data-ouro-settling") || (edge !== null && edge.matches("[data-dragging], :focus"))) return;
       // Stryker disable next-line EqualityOperator: the heights differ by half a pixel or more here, so they are never equal.
       const direction = to > from ? "grow" : "shrink";
       if (matchMedia(reducedQuery).matches) {
