@@ -972,10 +972,16 @@ function heard(element: Element): string {
   return [...element.childNodes].map((node) => (node.nodeType === Node.TEXT_NODE ? node.textContent : node instanceof Element ? heard(node) : "")).join("");
 }
 
-/** What a width shows and what it hides: every drawn box in the picker that is narrower than its own content, and the forms on show. */
+/**
+ * What a width shows and what it hides: every drawn box in the picker that is narrower than its own content, and the forms
+ * on show. Out of it are the boxes no one sees: absolutely placed ones (screen-reader text, a finger's hit area) and Base
+ * UI's hidden form input.
+ */
 function look(picker: HTMLElement) {
   const box = picker.getBoundingClientRect();
-  const drawn = [...picker.querySelectorAll<HTMLElement>("*")].filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).position !== "absolute" && !(element instanceof SVGElement));
+  const drawn = [...picker.querySelectorAll<HTMLElement>("*")].filter(
+    (element) => element.getClientRects().length > 0 && getComputedStyle(element).position !== "absolute" && !(element instanceof SVGElement) && !(element instanceof HTMLInputElement),
+  );
   return {
     width: box.width,
     clipped: [picker, ...drawn].filter((element) => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > box.right + 0.5).map((element) => element.getAttribute("data-slot") ?? element.tagName),
