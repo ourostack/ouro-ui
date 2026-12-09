@@ -30,6 +30,7 @@ import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scr
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import {
   clampSize,
+  fitSizes,
   gripClass,
   groupClass,
   handleClass,
@@ -234,7 +235,8 @@ export function ResizableGroupFrame({
   );
   // `null` is the saved or default sizes; a layout for another number of panels is ignored.
   const [own, setOwn] = useState<number[] | null>(null);
-  const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
+  // Fitted every render: a group that narrows raises a minPx panel's minSize past the size it had.
+  const sizes = fitSizes(own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults), panels);
   const [resizing, setResizing] = useState(false);
   // A drag selects no text: the selection starts are refused for as long as it lasts, and one already made is cleared. `user-select`
   // inherits, so setting it on the group restyled every element inside for each press and release.

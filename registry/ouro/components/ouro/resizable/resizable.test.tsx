@@ -165,6 +165,37 @@ describe("Resizable layout", () => {
     await screen.unmount();
   });
 
+  it("fits a default size outside a panel's minSize or maxSize into them, and a drag starts from there", async () => {
+    const under = await render(
+      <Resizable>
+        <ResizablePanel label="Files" defaultSize={5} minSize={30}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>,
+      { width: 400 },
+    );
+    const handle = under.handles[0]!;
+    expect(handle.getAttribute("aria-valuenow")).toBe("30");
+    expect(widths(under.panels)[0]).toBe(120);
+    // 40px is 10% more, from the 30% drawn: no jump to the minSize on the first move.
+    await dragHandle(handle, 40, 0);
+    await expect.poll(() => handle.getAttribute("aria-valuenow")).toBe("40");
+    await under.unmount();
+    const over = await render(
+      <Resizable>
+        <ResizablePanel label="Files" defaultSize={80} maxSize={60}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>,
+      { width: 400 },
+    );
+    expect(over.handles[0]!.getAttribute("aria-valuenow")).toBe("60");
+    expect(widths(over.panels)[0]).toBe(239);
+    await over.unmount();
+  });
+
   it("sizes a panel by the room minPx keeps, so its value says what is drawn and a drag follows the finger from there", async () => {
     const screen = await render(
       <Resizable>
@@ -182,7 +213,8 @@ describe("Resizable layout", () => {
     // 40px more is 10% more, from where the panel is drawn.
     await dragHandle(handle, 40, 0);
     await expect.poll(() => handle.getAttribute("aria-valuenow")).toBe("60");
-    expect(widths(screen.panels)[0]).toBe(240);
+    // 60% of the 399px the 1px handle leaves.
+    expect(widths(screen.panels)[0]).toBe(239);
     await screen.unmount();
   });
 

@@ -1,5 +1,6 @@
 export {
   clampSize,
+  fitSizes,
   gripClass,
   groupClass,
   handleClass,
@@ -233,6 +234,28 @@ function parseSaved(text: string | null, panels: readonly PanelLimits[]): number
     rest -= change;
   });
   return sizes;
+}
+
+/**
+ * `sizes` fitted into each panel's limits, so what is drawn, what the handle says and where a drag starts agree: a size under
+ * a panel's minSize (one `minPx` raised for the group's length) or over its maxSize is clamped, and the difference goes to the
+ * panels that still have room, in order. A collapsible panel under its minSize keeps its size: closed, or in the gap a press
+ * snaps it out of.
+ *
+ * @internal
+ * @claim "`sizes` fitted into each panel's limits" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable layout > fits a default size outside a panel's minSize or maxSize into them, and a drag starts from there)
+ */
+function fitSizes(sizes: readonly number[], panels: readonly PanelLimits[]): number[] {
+  const floor = (panel: PanelLimits, size: number) => (panel.collapsible && size < panel.minSize ? size : panel.minSize);
+  const fitted = sizes.map((size, index) => Math.min(Math.max(size, floor(panels[index]!, size)), panels[index]!.maxSize));
+  let rest = sizes.reduce((sum, size) => sum + size, 0) - fitted.reduce((sum, size) => sum + size, 0);
+  fitted.forEach((size, index) => {
+    const room = rest > 0 ? panels[index]!.maxSize - size : floor(panels[index]!, size) - size;
+    const change = rest > 0 ? Math.min(rest, room) : Math.max(rest, room);
+    fitted[index] = size + change;
+    rest -= change;
+  });
+  return fitted;
 }
 
 /** Re-reads saved layouts when another tab saves one. @internal */
