@@ -1662,16 +1662,22 @@ describe("Dialog and the page's scroll", () => {
     });
     await userEvent.keyboard("{ArrowDown}");
     if (await scrollStarted) await arrowScroll;
-    // On a loaded runner the arrow's scroll can start after the wait above gave up; reset until it has
-    // ended, since an instant scroll stops one still running.
+    // scrollend is not always the last word on a loaded runner: the arrow's scroll is over once the
+    // page holds the same position across two frames.
+    let last = -1;
     await expect
       .poll(async () => {
-        window.scrollTo({ top: 1500, behavior: "instant" });
         await frame();
         await frame();
-        return window.scrollY;
+        const settled = window.scrollY === last;
+        last = window.scrollY;
+        return settled;
       })
-      .toBe(1500);
+      .toBe(true);
+    window.scrollTo({ top: 1500, behavior: "instant" });
+    await frame();
+    await frame();
+    expect(window.scrollY).toBe(1500);
     expect(popup()).toBeNull();
   });
 });
