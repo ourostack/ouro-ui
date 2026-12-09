@@ -1304,18 +1304,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       const markKey = (part: number) => `${pageOf(target)} ${width}×${height} ${theme} slice ${part + 1}`;
-      await page.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(0), where));
-      await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
-      );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
-      const scanPaint = async (tab: Page, slice?: PaintSlice) => {
+      const scanPaint = async (tab: Page, slice: PaintSlice) => {
         try {
-          if (slice) await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(slice.slice![0]), where));
-          if (slice) await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
+          await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(slice.slice![0]), where));
+          await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
             (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
           );
-          return await tab.evaluate(findSquirclePaint, slice ?? {});
+          return await tab.evaluate(findSquirclePaint, slice);
         } catch (error) {
           // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
           const reason = (error as Error).message.split("\n")[0]!;
@@ -1327,45 +1323,40 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
         const scanStart = Date.now();
         const took = (part: number) => (parts > 1 || Date.now() - scanStart >= 20_000) && log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: ${surfaces} surfaces, slice ${part + 1} of ${parts}, ${Math.round((Date.now() - scanStart) / 1000)} s`);
-        if (parts === 1) {
-          shown.push(...(await clock.turn(() => scanPaint(page))));
-          took(0);
-        } else {
-          // Each slice loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split.
-          await Promise.all(Array.from({ length: parts }, async (_, part) => {
-            // A slice whose tab freezes is closed and run again in a fresh one; a second freeze is a finding that names the surface.
-            for (let attempt = 1; ; attempt++) {
-              const own = await contextFor(width, height, theme);
-              try {
-                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} starts with ${memoryFree()}`);
-                const tab = await own.newPage();
-                await reach(tab, target);
-                const key = markKey(part);
-                paintMarks.set(key, "its start");
-                const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }), () => ticksOf(key), frozenAfter));
-                if (found instanceof RendererFroze) {
-                  const where = paintMarks.get(key) as string;
-                  if (attempt === 2) {
-                    shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}, with ${memoryFree()}` });
-                    return;
-                  }
-                  log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} with ${memoryFree()}; running it again in a new tab`);
-                  continue;
+        // Every scan, one slice or many, loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split. A frozen renderer takes only its own tab: the host watches each scan's ticks.
+        await Promise.all(Array.from({ length: parts }, async (_, part) => {
+          // A slice whose tab freezes is closed and run again in a fresh one; a second freeze is a finding that names the surface.
+          for (let attempt = 1; ; attempt++) {
+            const own = await contextFor(width, height, theme);
+            try {
+              log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} starts with ${memoryFree()}`);
+              const tab = await own.newPage();
+              await reach(tab, target);
+              const key = markKey(part);
+              paintMarks.set(key, "its start");
+              const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }), () => ticksOf(key), frozenAfter));
+              if (found instanceof RendererFroze) {
+                const where = paintMarks.get(key) as string;
+                if (attempt === 2) {
+                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}, with ${memoryFree()}` });
+                  return;
                 }
-                took(part);
-                const refs = [...new Set(found.map((issue) => issue.ref))];
-                const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
-                for (const issue of found.filter((one) => !hidden.has(one.ref))) {
-                  await record(tab, target, issue, width, height, theme);
-                  paintFound++;
-                }
-                return;
-              } finally {
-                await own.close();
+                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} with ${memoryFree()}; running it again in a new tab`);
+                continue;
               }
+              took(part);
+              const refs = [...new Set(found.map((issue) => issue.ref))];
+              const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
+              for (const issue of found.filter((one) => !hidden.has(one.ref))) {
+                await record(tab, target, issue, width, height, theme);
+                paintFound++;
+              }
+              return;
+            } finally {
+              await own.close();
             }
-          }));
-        }
+          }
+        }));
       }
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
