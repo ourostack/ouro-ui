@@ -1,1 +1,1 @@
-- Ouro check's page deadline counts only the time a page's own painted-corner scans spend running, not the time they wait for a slot behind other pages.
+- Ouro check's page deadline leaves out [the time a page's painted-corner scans wait for a slot behind other pages](scripts/check/check-pages.test.mts "verify:testExists(scripts/check/check-pages.test.mts::a page's deadline does not count the time its scans wait for a slot behind other pages)").
