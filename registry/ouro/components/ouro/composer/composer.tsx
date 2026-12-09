@@ -512,9 +512,9 @@ const windowCap = "40dvh";
 // the base duration and the ease-out curve, so the box and what sits around it move together rather than jumping. It eases
 // on the text's own size changes, by as much as the text changed, so easing the frame starts nothing more. A width change
 // (the window resizing), the resize edge (a drag or its keys) and an expand or collapse take the new height at once, as
-// reduced motion does. `growth` gets `stop`, which ends an easing where it is, and `take`, which the composer calls in the
+// reduced motion does. `growthRef` gets `stop`, which ends an easing where it is, and `take`, which the composer calls in the
 // commit where the resize edge changes the text's lines, so the report that follows eases nothing, wherever focus has gone by then.
-function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, growth: RefObject<{ stop: () => void; take: () => void } | null>): void {
+function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, growthRef: RefObject<{ stop: () => void; take: () => void } | null>): void {
   useLayoutEffect(() => {
     const frame = frameRef.current!;
     const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
@@ -576,7 +576,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     });
     observer.observe(text);
     frame.addEventListener("transitionend", ended);
-    growth.current = {
+    growthRef.current = {
       stop: settle,
       take: () => {
         // Before the first report there is nothing to ease from, and that report reads the text as it is.
@@ -597,7 +597,7 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     };
   },
   // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
-  [frameRef, rich, growth]);
+  [frameRef, rich, growthRef]);
 }
 
 /** The text's line height and its padding and border in px, and its height now. */
@@ -1236,11 +1236,11 @@ export function Composer(props: ComposerProps): JSX.Element {
     // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
   }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const richOn = formatMode === "rich" && clientRender;
-  const growth = useRef<{ stop: () => void; take: () => void } | null>(null);
-  useEasedGrowth(frameRef, richOn, growth);
+  const growthRef = useRef<{ stop: () => void; take: () => void } | null>(null);
+  useEasedGrowth(frameRef, richOn, growthRef);
   // The lines the resize edge holds (a drag, a key, a release, or the height an app passes) change the text's height in this
   // commit, which a line's easing leaves alone.
-  useLayoutEffect(() => growth.current!.take(), [dragLines, heldLines]);
+  useLayoutEffect(() => growthRef.current!.take(), [dragLines, heldLines]);
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
@@ -1272,7 +1272,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       settling.current?.stop();
       settling.current = null;
       // A line still easing stops where it is going: its transition would trail the pointer, and the spring after the release.
-      if (frame.hasAttribute("data-growing")) growth.current!.stop();
+      if (frame.hasAttribute("data-growing")) growthRef.current!.stop();
       // Measured as it is on screen, a spring's height included, so a press mid-spring takes the box from where it is.
       held.current = { chrome: frame.getBoundingClientRect().height - edgeMetrics().now };
       frame.style.overflow = "hidden";
@@ -1412,7 +1412,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
     if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
     // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
-    if (height.current.expanded !== expanded) growth.current!.stop();
+    if (height.current.expanded !== expanded) growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
