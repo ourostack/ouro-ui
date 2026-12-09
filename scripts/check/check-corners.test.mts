@@ -1849,6 +1849,13 @@ test("a page painted in one scan is watched too: its frozen tab is run again, th
   assert.equal(lines.filter((line) => /froze at .+; running it again in a new tab/.test(line)).length, 1);
 });
 
+test("a page painted in one scan, with no slicing, finishes and judges its surfaces", async () => {
+  const folder = site("paint-one-scan", { "one.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
+  const result = await check({ targets: [folder], out: dir("paint-one-scan"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, chromium, log: quiet });
+  assert.equal(result.findings.filter((finding) => /needs a screenshot capture/.test(finding.detail)).length, 0);
+  assert.ok(result.findings.some((finding) => finding.rule === "squircle-paint"));
+});
+
 test("a slice whose scan throws is reported with the error's own message, and is not run again as a freeze", async () => {
   const surface = '<div class="surface"><div class="fill"></div></div>';
   const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);

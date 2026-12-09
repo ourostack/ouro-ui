@@ -1319,6 +1319,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
       };
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
+        // The count runs in this page, which needs the host's capture like a scan's tab does.
+        await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
+          (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+        );
         const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
         const scanStart = Date.now();
