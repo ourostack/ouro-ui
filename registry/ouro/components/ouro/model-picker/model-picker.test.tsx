@@ -388,9 +388,14 @@ describe("ModelPicker", () => {
 
   it("opens at an arrow key as the closed button takes focus, holding nothing back", async () => {
     const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
-    keyOnFocus(trigger(), { key: "ArrowDown" });
-    // Read at once: a held key would open the list only when typed again, a moment later.
-    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    // With timers held, a key the button held back would never be typed again, so the list opening shows it passed at once.
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      keyOnFocus(trigger(), { key: "ArrowDown" });
+      await expect.poll(() => trigger().getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([{ ctrlKey: true }, { metaKey: true }, { altKey: true }])("leaves a letter with %o to the page as the closed button takes focus", async (modifier) => {
