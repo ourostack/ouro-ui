@@ -305,6 +305,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       Math.abs(first[index + 2]! - second[index + 2]!),
       Math.abs(first[index + 3]! - second[index + 3]!),
     );
+    // Chromium paints an unfragmented box on its pixel-snapped rectangle: the origin and the far edge each round to a whole CSS pixel, before any device scale.
+    const snapped = !fragmented && Math.abs(rect.width - width) < 0.01 && Math.abs(rect.height - height) < 0.01;
+    const snap = (value: number) => snapped ? Math.round(value) : value;
+    const box = { left: snap(rect.left), right: snap(rect.right), top: snap(rect.top), bottom: snap(rect.bottom) };
     const snappedEdge = (position: number, start: number, end: number, halfPixel: number) => {
       const edge = position < start ? start : end;
       const snapped = Math.round(edge);
@@ -314,8 +318,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (!corner.squircle) continue;
       const left = cornerIndex === 0 || cornerIndex === 3;
       const top = cornerIndex < 2;
-      const cornerX = left ? rect.left + corner.x * rect.width / width : rect.right - corner.x * rect.width / width;
-      const cornerY = top ? rect.top + corner.y * rect.height / height : rect.bottom - corner.y * rect.height / height;
+      const cornerX = left ? box.left + corner.x * rect.width / width : box.right - corner.x * rect.width / width;
+      const cornerY = top ? box.top + corner.y * rect.height / height : box.bottom - corner.y * rect.height / height;
       const availableGuard = (radius: number) => Math.max(0, Math.floor(radius * (1 - 2 ** -0.25) - 1));
       const nearbyX = Math.min(guardX, availableGuard(corner.x * rect.width / width * a.width / clip.width));
       const nearbyY = Math.min(guardY, availableGuard(corner.y * rect.height / height * a.height / clip.height));
@@ -333,7 +337,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           if (stable && difference(a.data, stable.data, index) >= 2) continue;
           const px = clip.x + (x + 0.5) * clip.width / a.width;
           const py = clip.y + (y + 0.5) * clip.height / a.height;
-          // A fragment also owns the antialiased pixel straddling its rectangular edge.
+          // A fragment also owns the partly covered pixel straddling its rectangular edge.
           if (otherFragments.some((other) =>
             px >= other.left - clip.width / a.width / 2 && px < other.right + clip.width / a.width / 2 &&
             py >= other.top - clip.height / a.height / 2 && py < other.bottom + clip.height / a.height / 2,
@@ -346,32 +350,32 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
           const straddlesCurve = insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1;
           if (straddlesCurve && (!fragmented || !native)) continue;
-          const outsideX = px < rect.left || px >= rect.right;
-          const outsideY = py < rect.top || py >= rect.bottom;
+          const outsideX = px < box.left || px >= box.right;
+          const outsideY = py < box.top || py >= box.bottom;
           const outsideCorner = outsideX || outsideY;
           // The browser's native clip can antialias differently from the analytic mask.
           if (clippedContents && !outsideCorner) continue;
-          const detached = px < rect.left - clip.width / a.width / 2 || px >= rect.right + clip.width / a.width / 2 ||
-            py < rect.top - clip.height / a.height / 2 || py >= rect.bottom + clip.height / a.height / 2;
+          const detached = px < box.left - clip.width / a.width / 2 || px >= box.right + clip.width / a.width / 2 ||
+            py < box.top - clip.height / a.height / 2 || py >= box.bottom + clip.height / a.height / 2;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && badges.some((badge) => {
             const radius = Math.min(badge.width, badge.height) / 2;
             const dx = Math.max(0, Math.abs(px - (badge.left + badge.right) / 2) - (badge.width / 2 - radius));
             const dy = Math.max(0, Math.abs(py - (badge.top + badge.bottom) / 2) - (badge.height / 2 - radius));
-            // Fractional badge placement can extend the antialiased edge by another quarter physical pixel.
+            // Fractional badge placement can extend the soft edge by another quarter physical pixel.
             const pixelRadius = Math.hypot(clip.width / a.width, clip.height / a.height) / 2
               + Math.max(clip.width / a.width, clip.height / a.height) / 4;
             return dx * dx + dy * dy <= (radius + pixelRadius) ** 2;
           }) && (difference(noBadges.data, c.data, index) < 2 || clippedBadgeBackground?.(px, py))) continue;
           // A pixel straddling the box edge can contain the surface's own antialiasing, even when its centre is inside.
-          const edgeX = Math.min(Math.abs(px - rect.left), Math.abs(px - rect.right)) <= clip.width / a.width / 2 + 0.001;
-          const edgeY = Math.min(Math.abs(py - rect.top), Math.abs(py - rect.bottom)) <= clip.height / a.height / 2 + 0.001;
+          const edgeX = Math.min(Math.abs(px - box.left), Math.abs(px - box.right)) <= clip.width / a.width / 2 + 0.001;
+          const edgeY = Math.min(Math.abs(py - box.top), Math.abs(py - box.bottom)) <= clip.height / a.height / 2 + 0.001;
           if ((outsideX && edgeX) || (outsideY && edgeY) || (own && difference(a.data, own.data, index) < 2 && (edgeX || edgeY))) continue;
           // Chromium can snap an inline fragment's painted edge to a CSS pixel beyond its fractional client rect.
           if (fragmented && own && difference(a.data, own.data, index) < 2 &&
-            ((outsideX && snappedEdge(px, rect.left, rect.right, clip.width / a.width / 2)) ||
-             (outsideY && snappedEdge(py, rect.top, rect.bottom, clip.height / a.height / 2)))) continue;
+            ((outsideX && snappedEdge(px, box.left, box.right, clip.width / a.width / 2)) ||
+             (outsideY && snappedEdge(py, box.top, box.bottom, clip.height / a.height / 2)))) continue;
           const ownReference = own && !ownBorderImage && (native || outsideCorner);
           const reference = fragmented && !(native && ownReference) ? c.data : ownReference ? own.data : outsideCorner ? c.data : b.data;
           const delta = difference(a.data, reference, index);
@@ -944,18 +948,25 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
-                const isolated = () => [...el.querySelectorAll("*")].every((node) => getComputedStyle(node).opacity === "0") &&
+                // A descendant without a box paints nothing, and some never take the probe's style: Chromium keeps a
+                // video's <source> and <track> out of its rendered tree, so their opacity stays 1 (ouro-ui#5565).
+                const painting = () => [...el.querySelectorAll("*")].find((node) => getComputedStyle(node).opacity !== "0" && node.getClientRects().length > 0);
+                const isolated = () => !painting() &&
                   (["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).every((pseudo) => {
                     const computed = getComputedStyle(el, `::${pseudo}`);
                     return computed.content === "none" || computed.content === "normal" || computed.opacity === "0";
                   });
+                const unisolated = () => {
+                  const node = painting();
+                  return new Error(`squircle-paint could not isolate a surface's descendant paint: ${node ? `${describe(node)} in ${describe(el)}` : `${describe(el)}::before or ::after`}`);
+                };
                 // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
                 for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
                   await nextFrame(1);
                 }
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 const frame = await captureFrame();
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 return frame;
               } finally {
                 // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.

@@ -1495,6 +1495,54 @@ describe("Composer expanded motion", () => {
     expect(heights[0]!).toBeGreaterThan(heights[1]!);
   });
 
+  it("moves what sits below it with the visible edge over several frames, never in one", async () => {
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const footer = document.createElement("footer");
+    footer.style.height = "20px";
+    host.append(footer);
+    const frame = frameOf(root);
+    for (const open of [true, false]) {
+      const tops: number[] = [];
+      const samples = await sampled(frame, [footer], () => userEvent.click(expandButton()!));
+      samples.forEach((sample) => tops.push(JSON.parse(sample.others[0]!).top as number));
+      const start = tops[0]!;
+      const end = footer.getBoundingClientRect().top;
+      const change = Math.abs(end - start);
+      expect(change).toBeGreaterThan(20);
+      const between = tops.filter((top) => Math.abs(top - start) > 1 && Math.abs(top - end) > 1);
+      expect(between.length).toBeGreaterThan(1);
+      tops.slice(1).forEach((top, index) => {
+        expect(open ? top - tops[index]! : tops[index]! - top).toBeGreaterThanOrEqual(-0.5);
+        expect(Math.abs(top - tops[index]!)).toBeLessThan(change * 0.9);
+      });
+    }
+  });
+
+  it("keeps its resting top margin on every frame of a move when motion is reduced", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const resting = getComputedStyle(frame).marginBlockStart;
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      for (const direction of ["expand", "collapse"]) {
+        expect(direction).toBeTruthy();
+        const margins: string[] = [];
+        let sampling = true;
+        const loop = () => {
+          margins.push(getComputedStyle(frame).marginBlockStart);
+          if (sampling) requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+        await userEvent.click(expandButton()!);
+        await expect.poll(() => margins.length).toBeGreaterThan(8);
+        sampling = false;
+        expect(new Set(margins)).toEqual(new Set([resting]));
+      }
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   it("keeps its border and focus ring whole along the clip's edge in every frame of the move, both ways", async () => {
     const { root, textarea } = await render(<Composer label="Reply" defaultExpanded={false} description="Ctrl+Enter to send" toolbar={<span>Tools</span>} onSend={() => {}} />);
     const frame = frameOf(root);
@@ -1842,11 +1890,13 @@ describe("Composer expanded motion", () => {
     expect(frame.style.minHeight).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
     expect(frame.style.clipPath).not.toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-margin")).not.toBe("");
     expect(ringOf(root).hasAttribute("style")).toBe(true);
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).toBe("");
     expect(frame.style.clipPath).toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-margin")).toBe("");
     expect(ringOf(root).hasAttribute("style")).toBe(false);
     expect(getComputedStyle(ringOf(root)).display).toBe("none");
     await act(async () => expandButton()!.click());
