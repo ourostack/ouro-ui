@@ -487,6 +487,10 @@
     "status": 200,
     "checked": "2026-11-18"
   },
+  "https://github.com/ourostack/ouro-ui-apple/blob/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/README.md#whats-in-the-box": {
+    "status": 200,
+    "checked": "2026-12-08"
+  },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
     "status": 200,
     "checked": "2026-11-18"
@@ -526,6 +530,10 @@
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.5.0": {
     "status": 200,
     "checked": "2026-11-21"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/tree/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/Sources/OuroHX/Components": {
+    "status": 200,
+    "checked": "2026-12-08"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/16698c8ec52c6c597d21dae566beecfb3dccfb93/src/chat-approval.mts": {
     "status": 200,
@@ -1185,7 +1193,7 @@
   },
   "https://vitest.dev/guide/projects": {
     "status": 200,
-    "checked": "2026-11-06"
+    "checked": "2026-12-08"
   },
   "https://w3c.github.io/event-timing/": {
     "status": 200,
@@ -1198,6 +1206,10 @@
   "https://webpack.js.org/configuration/mode/": {
     "status": 200,
     "checked": "2026-11-06"
+  },
+  "https://wpewebkit.org/reference/stable/wpe-webkit-2.0/environment-variables.html": {
+    "status": 200,
+    "checked": "2026-12-08"
   },
   "https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html": {
     "status": 200,

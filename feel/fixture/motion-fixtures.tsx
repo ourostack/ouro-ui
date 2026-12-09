@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 
 function StalledFrame() {
   useLayoutEffect(() => {
@@ -54,6 +55,37 @@ function Drag() {
   );
 }
 
+/** Dragged and let go, it returns to where it started: with Ouro's spring, or, with `jump`, all at once. */
+function Settle({ jump }: { jump: boolean }) {
+  const start = useRef(0);
+  const offset = useRef(0);
+  const settling = useRef<SpringHandle | null>(null);
+  const place = (element: HTMLElement, value: number) => {
+    offset.current = value;
+    element.style.transform = `translateX(${value}px)`;
+  };
+  return (
+    <button type="button" data-feel-drag="" data-ouro-control="fixture"
+      style={{ width: 100, height: 40, touchAction: "none" }}
+      onPointerDown={(event) => {
+        if (settling.current) offset.current = settling.current.stop().value;
+        settling.current = null;
+        start.current = event.clientX - offset.current;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (event.buttons) place(event.currentTarget, event.clientX - start.current);
+      }}
+      onPointerUp={(event) => {
+        const element = event.currentTarget;
+        if (jump) return place(element, 0);
+        settling.current = spring({ from: offset.current, to: 0, element, onUpdate: (value) => place(element, value), onRest: () => void (settling.current = null) });
+      }}>
+      {jump ? "Jumps back" : "Springs back"}
+    </button>
+  );
+}
+
 function Menu() {
   const [open, setOpen] = useState(false);
   return (
@@ -86,4 +118,6 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/Drag": Drag,
   "feel-fixture/Menu": Menu,
   "feel-fixture/ReducedTransform": ReducedTransform,
+  "feel-fixture/SettleSpring": () => <Settle jump={false} />,
+  "feel-fixture/SettleJump": () => <Settle jump />,
 };

@@ -33,7 +33,7 @@ const table: Record<UpdateState, { label: string; tone: "secondary" | "success" 
   updateAvailable: { label: "Available", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is available.", without: "An update is available.", buttons: ["Download Update", "Go Back to 1.2", "View Release Notes"] },
   installing: { label: "Installing", tone: "secondary", wash: null, withVersion: "Installing update...", without: "Installing update...", buttons: ["View Release Notes"] },
   readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to Update", "Go Back to 1.2", "View Release Notes"] },
-  installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Go Back to 1.2", "View Release Notes"] },
+  installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Check for Updates...", "Go Back to 1.2", "View Release Notes"] },
   unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go Back to 1.2", "View Release Notes"] },
   failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Install failed.", without: "Install failed.", buttons: ["Try Again", "Go Back to 1.2", "View Release Notes"] },
 };
@@ -152,7 +152,7 @@ describe("UpdateSurface states", () => {
         <UpdateSurface {...base} {...handlers} state="installed" labels={labels} />
       </>,
     );
-    expect(names(host)).toEqual(["A", "E to 1", "F", "B", "F", "C", "F", "D", "F", "F"]);
+    expect(names(host)).toEqual(["A", "E to 1", "F", "B", "F", "C", "F", "D", "F", "A", "F"]);
     expect(host.querySelector('[data-ouro="update-surface"]')!.getAttribute("data-presentation")).toBe("inline");
   });
 
@@ -178,7 +178,7 @@ describe("UpdateSurface's data", () => {
       updateAvailable: ["download"],
       installing: [],
       readyToRelaunch: ["relaunch"],
-      installed: [],
+      installed: ["check"],
       unavailable: [],
       failed: ["check"],
     };
