@@ -1,41 +1,61 @@
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
+import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
-// ouro-base trims a field's text to its cap height in its own cascade layer, whichever face the app chose,
-// and an app's rule outside every layer still wins. Repository-only: it spans the theme and the Input.
+// A field's editor keeps its whole line, so the descenders of g, j, p, q and y are drawn, not cut flat at the baseline by a
+// text trim. A button's label stays trimmed. Repository-only: it spans the theme and the components.
 
-const nodes: Element[] = [];
+const hosts: HTMLElement[] = [];
 
 afterEach(() => {
-  for (const node of nodes.splice(0)) node.remove();
+  for (const host of hosts.splice(0)) host.remove();
 });
 
-function field(attributes: Record<string, string> = {}): HTMLInputElement {
-  const input = document.createElement("input");
-  input.dataset.ouroPart = "input";
-  for (const [name, value] of Object.entries(attributes)) input.setAttribute(name, value);
-  document.body.append(input);
-  nodes.push(input);
-  return input;
+async function mount(node: React.ReactNode): Promise<HTMLElement> {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  await act(async () => createRoot(host).render(node));
+  return host;
 }
 
 function trimOf(element: Element): string {
   const style = getComputedStyle(element) as CSSStyleDeclaration & { textBoxTrim?: string };
-  return style.getPropertyValue("text-box-trim") || style.textBoxTrim || "";
+  return style.getPropertyValue("text-box-trim") || style.textBoxTrim || "none";
 }
 
-describe.skipIf(!CSS.supports("text-box", "trim-both cap alphabetic"))("a field's text trim", () => {
-  it("holds for any face, because it does not depend on Ouro Text being listed first", () => {
-    for (const family of ["Georgia, serif", "monospace", '"Ouro Text", system-ui']) {
-      const input = field({ style: `font-family: ${family}` });
-      expect(trimOf(input), family).toBe("trim-both");
-    }
+function bare(part: string): HTMLInputElement {
+  const input = document.createElement("input");
+  input.dataset.ouroPart = part;
+  input.value = "Juniper quickly";
+  document.body.append(input);
+  hosts.push(input);
+  return input;
+}
+
+describe("a field's descenders", () => {
+  it("are not trimmed on a TextField's input", async () => {
+    const host = await mount(<TextField label="Name" defaultValue="Juniper quickly" />);
+    expect(trimOf(host.querySelector("input")!)).toBe("none");
   });
 
-  it("loses to an app rule outside every layer, whatever its specificity", () => {
-    const style = document.createElement("style");
-    style.textContent = "input{text-box:normal}";
-    document.head.append(style);
-    nodes.push(style);
-    expect(trimOf(field())).toBe("none");
+  it("are not trimmed on an OtpField's slot", async () => {
+    const host = await mount(<OtpField label="Code" length={4} />);
+    const slot = host.querySelector<HTMLInputElement>('input[data-ouro-part="slot"]')!;
+    expect(trimOf(slot)).toBe("none");
+  });
+
+  it.each(["input", "control", "slot"])("are not trimmed on an input marked %s, as a search input is", (part) => {
+    expect(trimOf(bare(part))).toBe("none");
+  });
+
+  it("keep a button label trimmed to its cap height", () => {
+    const label = document.createElement("span");
+    label.dataset.slot = "button-label";
+    document.body.append(label);
+    hosts.push(label);
+    expect(CSS.supports("text-box", "trim-both cap alphabetic") ? trimOf(label) : "trim-both").toBe("trim-both");
   });
 });
