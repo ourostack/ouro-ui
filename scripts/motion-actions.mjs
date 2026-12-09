@@ -1,0 +1,260 @@
+// The motion sweep never measures less: for the components the motion gate covers, each story keeps, control by control,
+// at least the hovers, presses, reversals and keys a full sweep recorded in feel/motion-actions.json. CI's Feel gate
+// (scripts/feel-gate.mjs `run`) compares each motion sweep it runs with that baseline and fails on a drop, unless the
+// attempt has a skipped or incomplete entry that names the control, or the story's attempt errored.
+//
+//   node scripts/motion-actions.mjs update <dir>... [--reason "<why>"]   rewrite the baseline from full sweeps' reports;
+//                                                                         lowering any count needs --reason, which the
+//                                                                         file's `lowered` log keeps
+//   node scripts/motion-actions.mjs check <motion-report.json>           list the drops in one sweep's report
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const baselinePath = join(repoRoot, "feel/motion-actions.json");
+
+/** The actions the baseline counts on each control, in the order each control's counts are stored. */
+export const actions = ["hover", "click", "reversal", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space", "typing", "menu"];
+
+const interactions = ["exercise", "frequent"];
+
+/**
+ * A control's key in the baseline: the last step of its name, which says what it is, and a hash of the whole name, which
+ * tells it from its neighbours, so the file stays small.
+ */
+export function controlKey(name) {
+  let hash = 2166136261;
+  for (const char of name) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  return `${name.split(">").pop().slice(0, 40)}#${hash.toString(36)}`;
+}
+/** A control's counts as the file stores them: in `actions` order, with dots, trailing zeros left off. */
+const pack = (counts) => {
+  const list = [...counts];
+  while (list.length > 0 && list[list.length - 1] === 0) list.pop();
+  return list.join(".");
+};
+const unpack = (text) => actions.map((_, index) => Number(text.split(".")[index] ?? 0) || 0);
+const keyOf = (attempt) => `${attempt.story} ${attempt.motion} ${attempt.interaction}`;
+const componentOf = (story) => story.split("/")[0];
+
+/**
+ * How long each of `components` takes the motion sweep in the slower engine, in whole seconds: the time its attempts took
+ * in `reports`, the shards of `runs` full sweeps, averaged over the runs. The Feel gate shares the components out among its
+ * jobs by it.
+ */
+export function secondsFrom(reports, components, runs) {
+  const totals = {};
+  for (const report of reports) {
+    for (const attempt of report.attempts ?? []) {
+      const component = componentOf(attempt.story);
+      if (!components.includes(component)) continue;
+      const engines = (totals[component] ??= {});
+      engines[attempt.engine] = (engines[attempt.engine] ?? 0) + (attempt.ms ?? 0);
+    }
+  }
+  return Object.fromEntries(Object.keys(totals).sort().map((component) => [component, Math.round(Math.max(...Object.values(totals[component])) / runs / 1000)]));
+}
+
+/**
+ * The baseline from full sweeps' reports, for `components`: each story's attempt, control by control, with each action's
+ * count the least any engine in any report made. A control one engine or report never visited is left out, so a control
+ * only one of them reaches never fails a run.
+ */
+export function baselineFrom(reports, components) {
+  const groups = new Map();
+  reports.forEach((report, index) => {
+    for (const attempt of report.attempts ?? []) {
+      if (!interactions.includes(attempt.interaction) || !components.includes(componentOf(attempt.story)) || attempt.error) continue;
+      const key = keyOf(attempt);
+      if (!groups.has(key)) groups.set(key, new Map());
+      groups.get(key).set(`${index} ${attempt.engine}`, attempt.controls ?? {});
+    }
+  });
+  const stories = {};
+  for (const [key, byRun] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    const story = key.split(" ")[0];
+    // Every engine of every report that swept the story must have recorded the attempt.
+    const sweeping = reports.flatMap((report, index) => (report.selected ?? []).filter((item) => item.story === story).map(({ engine }) => `${index} ${engine}`));
+    if (sweeping.some((run) => !byRun.has(run))) continue;
+    const all = [...byRun.values()];
+    const controls = {};
+    for (const control of Object.keys(all[0]).sort()) {
+      if (!all.every((counts) => counts[control])) continue;
+      const least = actions.map((action) => Math.min(...all.map((counts) => counts[control][action] ?? 0)));
+      if (least.some((count) => count > 0)) controls[controlKey(control)] = pack(least);
+    }
+    if (Object.keys(controls).length > 0) stories[key] = controls;
+  }
+  return stories;
+}
+
+/**
+ * The drops in one sweep's report against `stories`: each control of a baseline story the report selected whose count of
+ * an action fell, unless the attempt's skipped or incomplete entries name the control, or the story's attempt errored.
+ * A control whose count fell while the attempt made at least the baseline's whole count of that action across its
+ * controls is no drop: a toast that came a moment later took another's name, and the work is all there.
+ */
+export function dropsAgainst(stories, report) {
+  const drops = [];
+  const selected = new Set((report.selected ?? []).map(({ engine, story }) => `${engine} ${story}`));
+  const engines = [...new Set((report.selected ?? []).map(({ engine }) => engine))];
+  for (const engine of engines) {
+    for (const [key, controls] of Object.entries(stories)) {
+      const [story, motion, interaction] = key.split(" ");
+      if (!selected.has(`${engine} ${story}`)) continue;
+      const tries = (report.attempts ?? []).filter((attempt) => attempt.engine === engine && attempt.story === story);
+      if (tries.some((attempt) => attempt.error)) continue;
+      const attempt = tries.find((item) => item.motion === motion && item.interaction === interaction);
+      const counted = new Map(Object.entries(attempt?.controls ?? {}).map(([name, counts]) => [controlKey(name), { name, counts }]));
+      const named = new Set([...(attempt?.skipped ?? []), ...(attempt?.incomplete ?? [])].map((entry) => controlKey(entry.split(": ")[0])));
+      const made = actions.map((action) => Object.values(attempt?.controls ?? {}).reduce((sum, counts) => sum + (counts[action] ?? 0), 0));
+      const owed = actions.map((_, index) => Object.values(controls).reduce((sum, packed) => sum + unpack(packed)[index], 0));
+      for (const [control, packed] of Object.entries(controls)) {
+        if (named.has(control)) continue;
+        const now = counted.get(control);
+        unpack(packed).forEach((had, index) => {
+          const count = now?.counts[actions[index]] ?? 0;
+          if (count < had && made[index] < owed[index]) drops.push({ engine, story, motion, interaction, control: now?.name ?? control, action: actions[index], was: had, now: count });
+        });
+      }
+    }
+  }
+  return drops;
+}
+
+/**
+ * What the baseline was measured on: for each component folder, a hash of the runtime files and stories it renders, with
+ * every registry file they import in turn and the versions of the packages they import. A story whose sources changed
+ * since is left out of the comparison, since its controls may now be named differently, until `update` measures it
+ * again; so a change to a component never fails the guard, and a change to the sweep alone always meets it.
+ */
+export function sources(root = repoRoot) {
+  const base = "registry/ouro/components/ouro";
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const versions = { ...pkg.devDependencies, ...pkg.dependencies };
+  const rendered = (path) => /\.(tsx?|css)$/.test(path) && !/\.(test|test-d|spec)\.tsx?$|\.d\.ts$/.test(path);
+  const resolve = (spec) => [spec, `${spec}.tsx`, `${spec}.ts`, `${spec}/index.ts`].find((path) => existsSync(join(root, path)) && statSync(join(root, path)).isFile());
+  const closure = (start) => {
+    const seen = new Set();
+    const packages = new Set();
+    const queue = [...start];
+    while (queue.length > 0) {
+      const path = queue.pop();
+      if (seen.has(path)) continue;
+      seen.add(path);
+      for (const [, spec] of readFileSync(join(root, path), "utf8").matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)) {
+        if (spec.startsWith("@/")) {
+          const file = resolve(spec.slice(2));
+          if (file) queue.push(file);
+        } else if (!spec.startsWith(".")) packages.add(spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0]);
+        else {
+          const file = resolve(join(dirname(path), spec));
+          if (file) queue.push(file);
+        }
+      }
+    }
+    const digest = createHash("sha1");
+    for (const path of [...seen].sort()) digest.update(`${path}\0`).update(readFileSync(join(root, path)));
+    for (const name of [...packages].sort()) digest.update(`${name}@${versions[name] ?? ""}\0`);
+    return digest.digest("hex").slice(0, 16);
+  };
+  const folders = readdirSync(join(root, base)).filter((folder) => statSync(join(root, base, folder)).isDirectory()).sort();
+  return Object.fromEntries(folders.map((folder) => [folder, closure(readdirSync(join(root, base, folder)).map((file) => `${base}/${folder}/${file}`).filter(rendered))]));
+}
+
+/** The folder each story file stem lives in. */
+export function foldersOf(root = repoRoot) {
+  const dir = join(root, "registry/ouro/components/ouro");
+  return Object.fromEntries(readdirSync(dir).flatMap((folder) => statSync(join(dir, folder)).isDirectory()
+    ? readdirSync(join(dir, folder)).filter((file) => file.endsWith(".stories.tsx")).map((file) => [file.replace(/\.stories\.tsx$/, ""), folder]) : []));
+}
+
+/** The baseline's stories whose sources are unchanged since it was measured, and the components left out. */
+export function current(baseline, now, folders) {
+  const stories = {};
+  const stale = new Set();
+  for (const [key, controls] of Object.entries(baseline.stories)) {
+    const folder = folders[componentOf(key)];
+    if (folder && baseline.sources?.[folder] !== undefined && baseline.sources[folder] === now[folder]) stories[key] = controls;
+    else stale.add(componentOf(key));
+  }
+  return { stories, stale: [...stale].sort() };
+}
+
+/** The lines that describe `drops`, for a job's log and summary. */
+export const describeDrops = (drops) => drops.map(({ engine, story, motion, interaction, control, action, was, now }) =>
+  `- ${engine} ${story} ${motion} ${interaction}: \`${control}\` had ${was} ${action}, now ${now}, with no skipped or incomplete entry naming it`);
+
+/** What `next` lowers against `previous`: each control it drops or counts less of, by story. */
+export function lowered(previous, next) {
+  const changes = [];
+  for (const [key, controls] of Object.entries(previous)) {
+    for (const [control, counts] of Object.entries(controls)) {
+      const now = next[key]?.[control];
+      if (now === undefined) changes.push(`${key}: ${control} is no longer counted`);
+      else if (unpack(counts).some((count, index) => unpack(now)[index] < count)) changes.push(`${key}: ${control} goes from ${counts} to ${now}`);
+    }
+  }
+  return changes;
+}
+
+/** The baseline file `previous` becomes with `stories`: refused when it lowers a count without a reason, which it logs. */
+export function updated(previous, stories, reason, date, measuredOn = previous?.sources, seconds = previous?.seconds) {
+  const changes = lowered(previous?.stories ?? {}, stories);
+  if (changes.length > 0 && !(reason && reason.trim().length >= 10)) {
+    throw new Error(`The new baseline lowers ${changes.length} counts:\n${changes.slice(0, 20).join("\n")}\nSay why with --reason "<why>", naming the pull request and the run that measured it.`);
+  }
+  const log = [...(previous?.lowered ?? []), ...(changes.length > 0 ? [{ date, reason: reason.trim(), changes: changes.length }] : [])];
+  return { actions, lowered: log, ...(measuredOn ? { sources: measuredOn } : {}), ...(seconds ? { seconds } : {}), stories };
+}
+
+/** The baseline file's text: one line per story attempt, so a change shows as the attempts it changes. */
+export const format = ({ actions: names, lowered: log, sources: measuredOn, seconds, stories }) => [
+  "{",
+  `  "actions": ${JSON.stringify(names)},`,
+  `  "lowered": ${JSON.stringify(log)},`,
+  ...(measuredOn ? [`  "sources": ${JSON.stringify(measuredOn)},`] : []),
+  ...(seconds ? [`  "seconds": ${JSON.stringify(seconds)},`] : []),
+  `  "stories": {`,
+  Object.entries(stories).map(([key, controls]) => `    ${JSON.stringify(key)}: ${JSON.stringify(controls)}`).join(",\n"),
+  "  }",
+  "}",
+  "",
+].join("\n");
+
+function reports(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? reports(path) : name === "motion-report.json" ? [JSON.parse(readFileSync(path, "utf8"))] : [];
+  });
+}
+
+/* istanbul ignore next @preserve -- the command line */
+async function main(args) {
+  if (args[0] === "update") {
+    const reasonAt = args.indexOf("--reason");
+    const reason = reasonAt >= 0 ? args[reasonAt + 1] : undefined;
+    const dirs = args.slice(1).filter((_, index) => index + 1 !== reasonAt && index + 1 !== reasonAt + 1);
+    const { gatedMotion } = await import("./feel-gate.mjs");
+    const swept = dirs.flatMap(reports);
+    const stories = baselineFrom(swept, gatedMotion.motionSettleJumps);
+    const previous = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : undefined;
+    // Measured on the sources the sweeps ran: update from reports of this checkout's code.
+    writeFileSync(baselinePath, format(updated(previous, stories, reason, new Date().toISOString().slice(0, 10), sources(), secondsFrom(swept, gatedMotion.motionSettleJumps, dirs.length))));
+    console.log(`Wrote ${Object.keys(stories).length} story attempts to ${baselinePath}.`);
+    return 0;
+  }
+  if (args[0] === "check") {
+    const { stories } = current(JSON.parse(readFileSync(baselinePath, "utf8")), sources(), foldersOf());
+    const drops = dropsAgainst(stories, JSON.parse(readFileSync(args[1], "utf8")));
+    console.log(drops.length === 0 ? "No control lost an action." : describeDrops(drops).join("\n"));
+    return drops.length === 0 ? 0 : 1;
+  }
+  console.error("Usage: node scripts/motion-actions.mjs update <dir>... [--reason \"<why>\"] | check <motion-report.json>");
+  return 2;
+}
+
+/* istanbul ignore next @preserve -- run as a command, not when imported */
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

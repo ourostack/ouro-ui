@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, motionNotCovered, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
+import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, motionNotCovered, motionShare, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -90,6 +90,21 @@ test("the Feel gate's motion sweep gates each motion measure on its components a
   assert.ok(jobs.every((job) => job.every((sweep) => sweep.includes("1/1"))));
   assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "2/2", stories: ["composer"], out: "o" }), []);
   assert.throws(() => motionSweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
+});
+
+test("the Feel gate gives each job about the same motion sweep time, a slow component a job to itself, by the baseline's seconds", () => {
+  const seconds = { "emoji-picker": 500, lightbox: 250, form: 200, composer: 190, button: 20, chip: 20, tabs: 20 };
+  const components = ["button", "chip", "composer", "emoji-picker", "form", "lightbox", "tabs", "unmeasured"];
+  const shares = [1, 2, 3, 4].map((index) => motionShare(components, 4, index, seconds));
+  assert.deepEqual(shares, [["emoji-picker"], ["lightbox"], ["button", "chip", "form", "tabs"], ["composer", "unmeasured"]]);
+  // Shared out in the order the components are given, without one lost or doubled.
+  assert.deepEqual(shares.flat().sort(), components.sort());
+  // A component not timed yet counts as the median; the slowest job is EmojiPicker's alone.
+  const time = (share) => share.reduce((sum, component) => sum + (seconds[component] ?? 190), 0);
+  assert.equal(Math.max(...shares.map(time)), 500);
+  // The committed baseline times every gated component.
+  const baseline = JSON.parse(readFileSync(join(root, "feel/motion-actions.json"), "utf8"));
+  assert.deepEqual(gatedMotion.motionSettleJumps.filter((component) => !(baseline.seconds[component] >= 0)), []);
 });
 
 test("the Feel gate's job summary lists the components a motion measure does not cover, each with its issue, none of them gated", () => {

@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { gatedMotion } from "./feel-gate.mjs";
+import { actions, baselineFrom, baselinePath, controlKey, current, describeDrops, dropsAgainst, foldersOf, format, secondsFrom, sources, updated } from "./motion-actions.mjs";
+import { scratchDir } from "./scratch.mjs";
+
+const counts = (values) => Object.fromEntries(Object.entries(values));
+const attempt = (engine, controls, extra = {}) => ({ engine, story: "menu/Items", motion: "normal", interaction: "exercise", actions: {}, incomplete: [], controls, ...extra });
+const report = (attempts) => ({ selected: [...new Set(attempts.map((a) => a.engine))].map((engine) => ({ engine, story: "menu/Items" })), attempts });
+const at = (name) => actions.indexOf(name);
+const unpacked = (text) => actions.map((_, index) => Number(text.split(".")[index] ?? 0) || 0);
+
+test("the motion actions baseline keeps the least any engine made, control by control, and leaves out what one engine never visited", () => {
+  const stories = baselineFrom([report([
+    attempt("chromium", { trigger: counts({ hover: 2, click: 3, Tab: 1 }), item: counts({ hover: 2, click: 1 }) }),
+    attempt("webkit", { trigger: counts({ hover: 2, click: 1, Tab: 1 }) }),
+  ])], ["menu"]);
+  const trigger = unpacked(stories["menu/Items normal exercise"][controlKey("trigger")]);
+  assert.equal(trigger[at("hover")], 2);
+  assert.equal(trigger[at("click")], 1);
+  assert.equal(trigger[at("Tab")], 1);
+  assert.equal(stories["menu/Items normal exercise"][controlKey("item")], undefined);
+  // A control is stored by the last step of its name and a hash of the whole, so neighbours alike stay apart.
+  assert.match(controlKey("div:0>ul:0>li:3>button[menu:item]:0"), /^button\[menu:item\]:0#[0-9a-z]+$/);
+  assert.notEqual(controlKey("li:3>button:0"), controlKey("li:4>button:0"));
+  assert.deepEqual(baselineFrom([report([attempt("chromium", { trigger: counts({ hover: 2 }) })])], ["button"]), {});
+});
+
+test("a sweep that makes fewer hovers, presses, reversals or keys on a gated control fails, unless an entry names the control or the attempt errored", () => {
+  const stories = baselineFrom([report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), item: counts({ hover: 2, click: 1 }) })])], ["menu"]);
+  // Clean: the same work, or more.
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 2 }), item: counts({ hover: 2, click: 1 }) })])), []);
+  // Failing: a reversal and an item's visit dropped silently.
+  const drops = dropsAgainst(stories, report([attempt("chromium", { trigger: counts({ hover: 2, click: 1, Enter: 1 }) })]));
+  assert.deepEqual(drops.map(({ control, action, was, now }) => [control, action, was, now]),
+    [[controlKey("item"), "hover", 2, 0], [controlKey("item"), "click", 1, 0], ["trigger", "click", 3, 1], ["trigger", "reversal", 1, 0]]);
+  assert.match(describeDrops(drops)[2], /^- chromium menu\/Items normal exercise: `trigger` had 3 click, now 1, with no skipped or incomplete entry naming it$/);
+  // Clean: a toast that came a moment later took the other's name, and the story made the same work in all.
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), "item~2": counts({ hover: 2, click: 1 }) })])), []);
+  // Failing: the same, with one press fewer in all.
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), "item~2": counts({ hover: 2 }) })])).map(({ control, action }) => [control, action]),
+    [[controlKey("item"), "click"]]);
+  // Excused: an entry names each control, or the story's attempt errored.
+  const named = attempt("chromium", { trigger: counts({ hover: 2, click: 1, Enter: 1 }) }, {
+    skipped: ["trigger: gone after its first press, so it was not pressed again"], incomplete: ["item: not reachable by pointer: absent from the page"],
+  });
+  assert.deepEqual(dropsAgainst(stories, report([named])), []);
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, { error: "story timed out after 120 seconds" })])), []);
+  // A control merely named in another control's entry does not excuse it.
+  const elsewhere = attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }) }, { skipped: ["menu>item: one of a catalogue"] });
+  assert.equal(dropsAgainst(stories, report([elsewhere])).length, 2);
+});
+
+test("lowering the motion actions baseline needs a reason, which its log keeps", () => {
+  const before = updated(undefined, { "menu/Items normal exercise": { trigger: "2.3" } }, undefined, "2026-12-08");
+  assert.deepEqual(before.lowered, []);
+  // Raising or keeping counts needs no reason.
+  assert.deepEqual(updated(before, { "menu/Items normal exercise": { trigger: "2.3.1" } }, undefined, "2026-12-09").lowered, []);
+  assert.throws(() => updated(before, { "menu/Items normal exercise": { trigger: "2.1" } }, undefined, "2026-12-09"), /lowers 1 counts:\nmenu\/Items normal exercise: trigger goes from 2\.3 to 2\.1\nSay why with --reason/);
+  assert.throws(() => updated(before, {}, "short", "2026-12-09"), /trigger is no longer counted/);
+  const after = updated(before, {}, "#5712 presses a removed control once; run 48179105221", "2026-12-09");
+  assert.deepEqual(after.lowered, [{ date: "2026-12-09", reason: "#5712 presses a removed control once; run 48179105221", changes: 1 }]);
+  assert.deepEqual(JSON.parse(format(after)), after);
+});
+
+test("the committed motion actions baseline counts only gated components, in its own format", () => {
+  const text = readFileSync(baselinePath, "utf8");
+  const baseline = JSON.parse(text);
+  assert.equal(format(baseline), text);
+  assert.deepEqual(baseline.actions, actions);
+  const components = new Set(Object.keys(baseline.stories).map((key) => key.split("/")[0]));
+  assert.ok(components.size > 0);
+  assert.deepEqual([...components].filter((component) => !gatedMotion.motionSettleJumps.includes(component)), []);
+  // It says what it was measured on, for every component it counts.
+  const folders = foldersOf();
+  assert.deepEqual([...components].filter((component) => !baseline.sources?.[folders[component]]), []);
+  for (const entry of baseline.lowered) assert.ok(entry.reason.length >= 10 && /^\d{4}-\d{2}-\d{2}$/.test(entry.date), JSON.stringify(entry));
+});
+
+test("a story whose component, or anything it imports, changed since the baseline was measured is left out of the comparison and named, and the rest are compared", () => {
+  const root = scratchDir("motion-actions-sources-");
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  write("package.json", JSON.stringify({ dependencies: { "@base-ui/react": "1.0.0" } }));
+  write("registry/ouro/lib/ouro/cn.ts", "export const cn = 1;");
+  write("registry/ouro/components/ouro/menu/menu.tsx", 'import { Menu } from "@base-ui/react/menu";\nimport { cn } from "@/registry/ouro/lib/ouro/cn";');
+  write("registry/ouro/components/ouro/menu/menu.stories.tsx", 'import "./menu";');
+  write("registry/ouro/components/ouro/menu/menu.test.tsx", "test");
+  write("registry/ouro/components/ouro/button/button.tsx", "export const Button = 1;");
+  write("registry/ouro/components/ouro/button/button.stories.tsx", 'import "./button";');
+  const baseline = { sources: sources(root), stories: { "menu/Items normal exercise": { trigger: "2" }, "button/Tones normal exercise": { root: "2" } } };
+  const compared = () => current(baseline, sources(root), foldersOf(root));
+  // Clean: nothing changed, or only a test.
+  write("registry/ouro/components/ouro/menu/menu.test.tsx", "test again");
+  assert.deepEqual(compared(), { stories: baseline.stories, stale: [] });
+  // Failing: a helper the menu imports changed, then the version of a package it imports.
+  write("registry/ouro/lib/ouro/cn.ts", "export const cn = 2;");
+  assert.deepEqual(compared(), { stories: { "button/Tones normal exercise": { root: "2" } }, stale: ["menu"] });
+  write("registry/ouro/lib/ouro/cn.ts", "export const cn = 1;");
+  write("package.json", JSON.stringify({ dependencies: { "@base-ui/react": "1.1.0" } }));
+  assert.deepEqual(compared().stale, ["menu"]);
+  // A baseline measured on no recorded sources compares nothing.
+  assert.deepEqual(current({ stories: baseline.stories }, sources(root), foldersOf(root)).stale, ["button", "menu"]);
+});
+
+test("the baseline times each gated component's motion sweep in its slower engine, averaged over the runs", () => {
+  const timed = (engine, story, ms) => ({ ...attempt(engine, {}), story, ms });
+  const run = (chromium, webkit) => [{ attempts: [timed("chromium", "menu/Items", chromium), timed("chromium", "menu/Sub", 1000)] }, { attempts: [timed("webkit", "menu/Items", webkit), timed("webkit", "button/Tones", 9000)] }];
+  // Two runs, each a Chromium and a WebKit report: WebKit is the slower engine for the menu, at 4 s and 6 s.
+  assert.deepEqual(secondsFrom([...run(2000, 4000), ...run(3000, 6000)], ["menu"], 2), { menu: 5 });
+  const withSeconds = updated(undefined, {}, undefined, "2026-12-09", undefined, { menu: 5 });
+  assert.deepEqual(JSON.parse(format(withSeconds)).seconds, { menu: 5 });
+});
