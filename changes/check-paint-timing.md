@@ -1,1 +1,2 @@
 - Ouro check logs the seconds a sliced or slow painted-corner scan takes, with its surface count, and a page deadline that trips in the scan names the slice and surface it was at.
+- Ouro check names the step a painted-corner scan is in (the capture or frame wait of a surface), and stops a single surface that runs past 60 s with an error that names it, so a stalled scan reports where it was.

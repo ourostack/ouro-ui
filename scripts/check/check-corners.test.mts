@@ -1806,5 +1806,5 @@ test("a page deadline that trips in the painted-corner scan names the slice and 
   const folder = site("paint-stall", { "stall.html": stalled });
   const result = await check({ targets: [folder], out: dir("paint-stall"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, pageDeadline: 3000, chromium, log: quiet });
   const stuck = result.findings.find((finding) => finding.rule === "not-ready");
-  assert.match(stuck?.detail ?? "", /did not finish its checks in 3 s, in findSquirclePaint \(slice 1: surface \d+ of \d+ \(.+\)\)$/);
+  assert.match(stuck?.detail ?? "", /did not finish its checks in 3 s, in findSquirclePaint \(slice 1: surface \d+ of \d+ \(.+\), step \d+: wait 2 frames\)$/);
 });

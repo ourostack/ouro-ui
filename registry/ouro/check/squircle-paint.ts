@@ -22,23 +22,34 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   // Where the scan is, so a step that stalls is named with its surface instead of the page's whole deadline.
   let at = "setup";
   // Tells the host where the scan is, so a page deadline that trips can say where it was.
+  let surfaceAt = "";
+  let surfaceStart = Date.now();
+  let steps = 0;
   const mark = (where: string) => {
     at = where;
     (window as { __ouroPaintAt?: (where: string) => void }).__ouroPaintAt?.(where);
   };
+  // Names the step inside a surface, so a surface that takes far longer than its neighbours is reported at the step it was in.
+  const step = (what: string) => {
+    steps++;
+    mark(`${surfaceAt}, step ${steps}: ${what}`);
+    /* istanbul ignore next @preserve -- a surface that stalls for a minute, which no test can stage without waiting that long */
+    if (Date.now() - surfaceStart > 60_000) throw new Error(`squircle-paint: one surface took over 60 s, at ${at}`);
+  };
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
+    step(`wait ${count} frame${count === 1 ? "" : "s"}`);
     let left = count;
     /* istanbul ignore next @preserve -- runs only in a tab that paints nothing, which the script test in check-corners.test.mts drives from Node */
     const dead = () => reject(new Error(`squircle-paint: no frame painted in 5 s at ${at}`));
     let timer = setTimeout(dead, 5000);
-    const step = () => {
+    const onFrame = () => {
       clearTimeout(timer);
       if (--left > 0) {
         timer = setTimeout(dead, 5000);
-        requestAnimationFrame(step);
+        requestAnimationFrame(onFrame);
       } else resolve();
     };
-    requestAnimationFrame(step);
+    requestAnimationFrame(onFrame);
   });
   const names = [
     { key: "tl", property: "TopLeft", shape: "top-left" },
@@ -536,7 +547,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const [part, parts] = options.slice ?? [0, 1];
   const mine = painted.filter((_, index) => index % parts === part);
   for (const [position, el] of mine.entries()) {
-    mark(`surface ${position + 1} of ${mine.length} (${describe(el)})`);
+    surfaceAt = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
+    surfaceStart = Date.now();
+    steps = 0;
+    mark(surfaceAt);
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -753,6 +767,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             return true;
           };
           const shoot = async (area: PaintClip) => {
+            step("capture");
             try {
               let timer: ReturnType<typeof setTimeout> | undefined;
               // The host bounds a screenshot at 10 s; this names a capture whose reply never comes back.
