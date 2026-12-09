@@ -492,6 +492,24 @@ describe("Combobox multiple", () => {
     expect(input.value).toBe("");
   });
 
+  it("keeps the search row inside a narrow field whose corners are round enough to push the chips in", async () => {
+    // A capsule's corner insets the chips by its radius, here half the field's height.
+    const { host, input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    host.style.maxWidth = "260px";
+    host.style.setProperty("--ouro-control-radius", "9999px");
+    await userEvent.click(input);
+    await userEvent.type(input, "mint leaves for the whole family");
+    const field = host.querySelector<HTMLElement>("[data-ouro-input-group]")!;
+    const inset = Number.parseFloat(getComputedStyle(field).paddingInlineStart);
+    expect(inset).toBeGreaterThan(20);
+    const row = host.querySelector<HTMLElement>('[data-slot="combobox-input-row"]')!.getBoundingClientRect();
+    const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
+    const box = field.getBoundingClientRect();
+    expect(row.left - box.left).toBeGreaterThanOrEqual(inset);
+    expect(row.right).toBeLessThanOrEqual(box.right);
+    expect(arrow.right).toBeLessThanOrEqual(box.right);
+  });
+
   it("keeps search clear at the trailing edge in right-to-left layouts", async () => {
     const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     host.dir = "rtl";

@@ -1320,6 +1320,10 @@ export function Composer(props: ComposerProps): JSX.Element {
       ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
       ring.style.outline = `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`;
       ring.style.outlineOffset = style.outlineOffset;
+      // Only the ring draws the edge while the move runs. The frame's own border and focus ring would paint under it where
+      // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
+      frame.style.borderColor = "transparent";
+      frame.style.outlineColor = "transparent";
     }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
@@ -1350,6 +1354,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       ring.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
       frame.style.clipPath = "";
+      frame.style.borderColor = "";
+      frame.style.outlineColor = "";
       frame.style.removeProperty("--ouro-composer-gap");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
@@ -1568,7 +1574,8 @@ export function Composer(props: ComposerProps): JSX.Element {
             className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
           />
           )}
-          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad)">
+          {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
+          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
               <Tooltip
                 content={
