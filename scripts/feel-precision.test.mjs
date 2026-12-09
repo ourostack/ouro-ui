@@ -834,7 +834,8 @@ const settlePage = `<style>:root { --ouro-duration-fast: 200ms; --ouro-ease-out:
       item.setAttribute("data-ouro-settling", "");
       const step = (now) => {
         frames++;
-        const done = window.mode === "snap" ? frames / 2 : Math.min(1, (now - begun) / 100);
+        // A frame's time can be a little before the release that asked for it, so the ease starts no earlier than 0.
+        const done = window.mode === "snap" ? frames / 2 : Math.min(1, Math.max(0, (now - begun) / 100));
         place(from * (1 - Math.min(1, done)));
         if (done < 1) requestAnimationFrame(step);
         else item.removeAttribute("data-ouro-settling");
