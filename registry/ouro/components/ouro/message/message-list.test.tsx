@@ -715,8 +715,38 @@ describe("MessageList", () => {
     const before = firstVisible(scroller);
     await rerender(<Chat items={[...history(10), ...items]} />);
     await settle(scroller);
+    // The reader's row is the same node, still in the page: a detached one reads a top of 0, which can pass for its place.
+    expect(before.message.isConnected).toBe(true);
     expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
     expect(firstVisible(scroller).message).toBe(before.message);
+  });
+
+  it("keeps the reader's row where a scroll listener registered before the list's writes style on every scroll", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    scroller.style.overflowAnchor = "auto";
+    scroller.addEventListener("scroll", () => void (scroller.style.translate = "0 0"));
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    await rerender(<Chat items={[...history(10), ...items]} />);
+    await settle(scroller);
+    expect(before.message.isConnected).toBe(true);
+    expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("ignores a scroll of a nested scroller, which a capture listener hears", async () => {
+    const { scroller } = await render(<Chat items={history(20, 10)} />);
+    await wheel(scroller, -400);
+    await settle(scroller);
+    const top = scroller.scrollTop;
+    const inner = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    // The window reads the content's style on every scroll of its own (keeping it whole pixels tall): a nested scroll asks for none.
+    const styles = vi.spyOn(window, "getComputedStyle");
+    inner.dispatchEvent(new Event("scroll"));
+    expect(styles.mock.calls.filter(([element]) => element === inner)).toEqual([]);
+    styles.mockRestore();
+    await settle(scroller);
+    expect(scroller.scrollTop).toBe(top);
   });
 
   it("leaves no room below the last message where an app turned the browser's anchoring on and the conversation then got shorter (#3892)", async () => {
