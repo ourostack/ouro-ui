@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-09T23:37:48.241Z",
+  "generatedAt": "2026-12-09T23:58:36.170Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -71,7 +71,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -83,22 +83,19 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit c8c26de",
+          "current": "commit d00eb88",
           "latest": "v1.3.951",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit c8c26de",
+          "current": "commit d00eb88",
           "latest": "v1.3.951",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2416,
-        "url": "https://github.com/ourostack/desk/pull/2416"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -326,7 +323,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -345,15 +342,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit c8c26de",
+          "current": "commit d00eb88",
           "latest": "v1.3.951",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2244,
-        "url": "https://github.com/ourostack/ouroboros/pull/2244"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
