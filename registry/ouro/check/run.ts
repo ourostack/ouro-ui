@@ -492,8 +492,8 @@ const TABS = 4;
 // How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
 const PAINT_SLICE = 250;
 // How many paint scans run at once in a shard, across its pages and their slices: each is screenshot-bound CPU work in a browser, so more than the machine has cores only makes every one of them slower.
-const paintTurns = (() => {
-  let free = Math.max(1, availableParallelism());
+export const turnsOf = (slots: number) => {
+  let free = Math.max(1, slots);
   const waiting: Array<() => void> = [];
   return async <T>(work: () => Promise<T>): Promise<T> => {
     if (free > 0) free--;
@@ -506,7 +506,8 @@ const paintTurns = (() => {
       else free++;
     }
   };
-})();
+};
+const paintTurns = turnsOf(availableParallelism());
 /** What a page's deadline spends: time all of the page's paint scans spend waiting for a slot, behind other pages' scans, is not the page's own, so it is not counted. */
 export const pageClock = (turns: <T>(work: () => Promise<T>) => Promise<T> = paintTurns) => {
   let waiting = 0;

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -469,4 +469,22 @@ test("a page's deadline does not count the time its scans wait for a slot behind
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(clock.idled(), idle, "nothing counts as idle while no scan waits");
   timers.forEach(clearTimeout);
+});
+
+test("scans past the slots wait their turn, one at a time, and a failed scan still frees its slot", async () => {
+  const turns = turnsOf(1);
+  const order: string[] = [];
+  const hold: Array<() => void> = [];
+  const first = turns(() => new Promise<void>((resolve) => { order.push("first"); hold.push(resolve); }));
+  const second = turns(async () => { order.push("second"); throw new Error("boom"); });
+  const third = turns(async () => { order.push("third"); });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(order, ["first"]);
+  hold[0]!();
+  await first;
+  await assert.rejects(second, /boom/);
+  await third;
+  assert.deepEqual(order, ["first", "second", "third"]);
+  await turns(async () => { order.push("fourth"); });
+  assert.equal(order.at(-1), "fourth");
 });

@@ -1,0 +1,1 @@
+- Ouro check keeps the cap on painted-corner scans under test, so a scan past the cap waits its turn.
