@@ -1,0 +1,1 @@
+- Fixed: a reaction's count now eases its width open instead of snapping, so the reactions after it glide rather than jump by a digit's width; counts drawn with the bar and reduced motion draw at full width at once.
