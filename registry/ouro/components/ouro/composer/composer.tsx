@@ -676,7 +676,9 @@ function boxPoint(root: Node, offset: number): [Node, number] {
       // A picture is one unit: an offset inside its Markdown is the caret before it, its end the caret after.
       const markdown = node.dataset.ouroMarkdown;
       const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);
-      if (text.length <= offset) point = [node.parentNode!, offset < text.length + markdown.length ? index : index + 1];
+      const side = offset < text.length + markdown.length ? index : index + 1;
+      // Stryker disable next-line EqualityOperator: at the offset where the picture starts, the caret before it and the caret at the end of the text before it are one place.
+      if (text.length <= offset) point = [node.parentNode!, side];
       text += markdown;
     } else node.childNodes.forEach(visit);
   };
