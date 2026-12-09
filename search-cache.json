@@ -413,8 +413,8 @@
   },
   "ourostack/ouroboros": {
     "components/ouro/": {
-      "commit": "0aa9f25489e84071f9515de8b212a7c373ad558b",
-      "at": "2026-12-09T00:44:01.694Z",
+      "commit": "797ecac143ac0d57ca2ddd13df7156cf0ce62eb6",
+      "at": "2026-12-09T02:20:35.233Z",
       "total": 4,
       "paths": [
         "deploy/eval/u/build/kit-config.mjs",
@@ -424,8 +424,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "0aa9f25489e84071f9515de8b212a7c373ad558b",
-      "at": "2026-12-09T00:44:08.152Z",
+      "commit": "797ecac143ac0d57ca2ddd13df7156cf0ce62eb6",
+      "at": "2026-12-09T02:20:41.766Z",
       "total": 13,
       "paths": [
         "docs/bundle-declared-tools.md",
@@ -444,8 +444,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "0aa9f25489e84071f9515de8b212a7c373ad558b",
-      "at": "2026-12-09T00:44:14.622Z",
+      "commit": "797ecac143ac0d57ca2ddd13df7156cf0ce62eb6",
+      "at": "2026-12-09T02:20:48.268Z",
       "total": 11,
       "paths": [
         "src/ouro-ax/ax-command.ts",
@@ -462,8 +462,8 @@
       ]
     },
     "bindAx": {
-      "commit": "0aa9f25489e84071f9515de8b212a7c373ad558b",
-      "at": "2026-12-09T00:44:21.100Z",
+      "commit": "797ecac143ac0d57ca2ddd13df7156cf0ce62eb6",
+      "at": "2026-12-09T02:20:54.742Z",
       "total": 5,
       "paths": [
         "src/ouro-ax/component.ts",
@@ -474,8 +474,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "0aa9f25489e84071f9515de8b212a7c373ad558b",
-      "at": "2026-12-09T00:44:27.561Z",
+      "commit": "797ecac143ac0d57ca2ddd13df7156cf0ce62eb6",
+      "at": "2026-12-09T02:21:01.265Z",
       "total": 1,
       "paths": [
         "src/ouro-ax/ax-claims.ts"
