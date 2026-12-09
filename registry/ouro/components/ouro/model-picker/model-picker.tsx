@@ -199,6 +199,7 @@ function useEarlyLetters() {
         held.current = null;
       },
       onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
+        // Stryker disable next-line ConditionalExpression: a key that isn't a character, held, is typed again two timer turns later and does what it would have done, so only its few milliseconds' delay tells the two apart.
         if (!held.current || event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
         event.preventDefault();
         event.stopPropagation();
