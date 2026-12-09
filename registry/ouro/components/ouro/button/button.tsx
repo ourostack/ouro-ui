@@ -253,9 +253,8 @@ const base =
   // The state layer (ouro-base.css) paints the hover and pressed wash on the control itself and its border colour from --ouro-bd.
   "bg-(--ouro-bg) state-layer " +
   // Stryker disable next-line StringLiteral: a class string in a class position, which no test reads
-  "not-data-disabled:not-active:pointer-fine:hover:[--ouro-state:var(--ouro-state-hover,8%)] not-data-disabled:active:[--ouro-state:var(--ouro-state-pressed,14%)] not-data-disabled:pointer-fine:hover:state-wash not-data-disabled:active:state-wash " +
+  "not-data-disabled:not-active:pointer-fine:hover:[--ouro-state:var(--ouro-state-hover,8%)] not-data-disabled:[&:active,&[data-ouro-waiting]]:[--ouro-state:var(--ouro-state-pressed,14%)] not-data-disabled:pointer-fine:hover:state-wash not-data-disabled:[&:active,&[data-ouro-waiting]]:state-wash " +
   // A trigger whose sheet is still loading is drawn pressed, so a tap is seen to have landed.
-  "data-ouro-waiting:[--ouro-state:var(--ouro-state-pressed,14%)] data-ouro-waiting:state-wash " +
   // Press feedback: scale only when motion is allowed and the button is enabled.
   "motion-safe:not-data-disabled:active:scale-(--ouro-press-scale) " +
   // `data-ouro-off` is set only when `disabledReason` turns the button off, so a loading button (also data-disabled) keeps its own look.
