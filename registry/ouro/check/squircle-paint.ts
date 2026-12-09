@@ -4,7 +4,7 @@ export type { PaintCapture, PaintClip, PaintSlice };
 import type { PageIssue } from "./size-check.ts";
 
 /** Which part of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
-interface PaintSlice { count?: boolean; slice?: [number, number] }
+interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number }
 /** A rectangle in viewport CSS pixels. */
 interface PaintClip { x: number; y: number; width: number; height: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
@@ -25,6 +25,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   let surfaceAt = "";
   let surfaceStart = Date.now();
   let steps = 0;
+  const budget = options.surfaceMs ?? 60_000;
   const mark = (where: string) => {
     at = where;
     (window as { __ouroPaintAt?: (where: string) => void }).__ouroPaintAt?.(where);
@@ -33,8 +34,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const step = (what: string) => {
     steps++;
     mark(`${surfaceAt}, step ${steps}: ${what}`);
-    /* istanbul ignore next @preserve -- a surface that stalls for a minute, which no test can stage without waiting that long */
-    if (Date.now() - surfaceStart > 60_000) throw new Error(`squircle-paint: one surface took over 60 s, at ${at}`);
+    if (Date.now() - surfaceStart > budget) throw new Error(`squircle-paint: one surface took over ${budget / 1000} s, at ${at}`);
   };
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
     step(`wait ${count} frame${count === 1 ? "" : "s"}`);
