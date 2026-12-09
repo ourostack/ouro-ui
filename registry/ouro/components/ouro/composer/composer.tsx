@@ -1648,7 +1648,8 @@ export function Composer(props: ComposerProps): JSX.Element {
           />
           )}
           <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
-          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad)">
+          {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
+          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
               <Tooltip
                 content={

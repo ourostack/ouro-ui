@@ -4454,7 +4454,7 @@ test("Docs pin's pin job runs when dispatched, when main's docs name another tag
 test("Release starts Docs pin once it has tagged, and no job waits for it", () => {
   const jobs = releaseJobs();
   assert.match(jobs["docs-pin"], /^ {4}needs: release$/m);
-  assert.match(jobs["docs-pin"], /if: \$\{\{ needs\.release\.result == 'success' \}\}/);
+  assert.match(jobs["docs-pin"], /if: \$\{\{ needs\.release\.result == 'success' && needs\.release\.outputs\.new != 'false' \}\}/);
   assert.match(jobs["docs-pin"], /gh workflow run docs-pin\.yml --ref main -f tag="\$TAG"/);
   assert.ok(jobs["docs-pin"].indexOf("gh workflow run released.yml --ref main -f tag=\"$TAG\"") < jobs["docs-pin"].indexOf("gh workflow run docs-pin.yml"), "Released, the signal that a release is out, starts first");
   const released = workflow("released.yml");
