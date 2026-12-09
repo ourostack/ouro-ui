@@ -46,4 +46,9 @@ export class QuarantineReporter implements Reporter {
   }
 }
 
-export default QuarantineReporter;
+// Vitest builds a reporter it loads by path with its options as the first argument, which is no list of gates.
+export default class extends QuarantineReporter {
+  constructor() {
+    super([]);
+  }
+}
