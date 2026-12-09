@@ -683,7 +683,7 @@ describe("TimeGrid", () => {
   it("ends the words of a stepped event where the nearest event over it begins", async () => {
     const third = { id: "third", title: "Third", start: at(12, "10:15"), end: at(12, "11:15") };
     const { boxes, items } = await placedBoxes([forum, third, focus], "272px");
-    const words = items[0]!.querySelector<HTMLElement>("span.flex-1")!.getBoundingClientRect();
+    const words = items[0]!.querySelector<HTMLElement>("span.flex-none")!.getBoundingClientRect();
     expect(words.right).toBeLessThanOrEqual(boxes[1]!.left + 1);
     expect(words.right).toBeGreaterThan(boxes[1]!.left - 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize) - 2);
     expect(items[0]!.style.getPropertyValue("--ouro-time-grid-cover")).not.toBe("");
