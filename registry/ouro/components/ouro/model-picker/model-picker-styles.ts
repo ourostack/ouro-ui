@@ -100,7 +100,7 @@ const effortShortWords: Readonly<Record<string, string>> = { xhigh: "X-high" };
  *
  * @internal
  */
-function effortsOf(model: ModelPickerModel | undefined): Array<Required<ModelPickerEffort>> {
+function effortsOf(model: ModelPickerModel | undefined): Array<Required<ModelPickerEffort> & { shortName: string }> {
   return (model?.efforts ?? []).map((effort) => {
     if (typeof effort !== "string") return { ...effort, shortName: effort.shortName ?? effort.name.split(" ")[0]! };
     const own = effort.charAt(0).toUpperCase() + effort.slice(1);
