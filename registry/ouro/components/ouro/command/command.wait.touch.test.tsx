@@ -24,7 +24,7 @@ it("shows the trigger busy and pressed while a tap waits for the sheet's code, t
   });
   document.body.append(host);
   root = createRoot(host);
-  await act(() => root!.render(<Command title="Command palette" trigger={<Button>Search</Button>} items={[{ label: "Recipes", items: ["Soup"] }]} />));
+  await act(() => root!.render(<Command title="Command palette" trigger={<Button>Search</Button>} items={[{ label: "Recipes", items: [{ label: "Soup" }] }]} />));
   const trigger = () => host.querySelector<HTMLElement>('[data-ouro="button"]')!;
   await commands.tap('[data-ouro="button"]');
   await expect.poll(() => trigger().getAttribute("aria-busy")).toBe("true");
