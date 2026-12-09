@@ -22,10 +22,10 @@ const read = () => host?.querySelector("span")?.dataset;
 
 it("stops waiting the moment the sheet's code fails to load, without running out the wait", async () => {
   let fail!: (error: Error) => void;
+  const load = loadSheet(() => new Promise((_, reject) => (fail = reject)));
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await act(async () => root!.render(<Probe open={false} />));
-  const load = loadSheet(() => new Promise((_, reject) => (fail = reject)));
   await act(async () => root!.render(<Probe open />));
   expect(read()?.waiting).toBe("true");
 
