@@ -25,7 +25,7 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
     const run = await sweep(["--all", "--fixtures", "--out", out], work);
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
-    assert.equal(report.selected, 14);
+    assert.equal(report.selected, 18);
     assert.deepEqual(report.errors, []);
     assert.deepEqual(report.unsettled, []);
     assert.equal(report.unmeasuredRequired.length, browserEngines.length * 3);
@@ -68,10 +68,49 @@ test("layout stability shards the selected stories and rejects malformed shard s
     assert.notEqual(invalid.status, 0);
     assert.match(invalid.output, /--shard takes/);
     const run = await sweep(["--all", "--fixtures", "--engine", "chromium", "--shard", "2/2", "--out", out], work);
-    assert.equal(run.status, 0, run.output);
+    // RingCut, the cut focus ring's fixture, falls in this shard, and an ungated sweep fails on its findings.
+    assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
-    assert.equal(report.selected, 3);
-    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite"]);
+    assert.deepEqual(report.errors, []);
+    assert.equal(report.selected, 4);
+    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut"]);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("--gate fails only on findings for the measures it names: a cut focus ring fails it, other findings do not, in both engines", async () => {
+  const out = `feel-stability-gate-output-${process.pid}`;
+  const work = `feel-stability-gate-work-${process.pid}`;
+  // The first sweep builds the pages; the others reuse that build.
+  const gate = (stories, reuse = []) => sweep(["--fixtures", ...reuse, ...stories.flatMap((story) => ["--story", `feel-fixture/${story}`]), "--gate", "focusRingDrops", "--out", out], work);
+  const read = () => JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
+  try {
+    // BootShift and the Split resizes have findings of other measures, which an ungated sweep fails on.
+    const clean = await gate(["BootShift", "RingWhole"]);
+    assert.equal(clean.status, 0, clean.output);
+    const passed = read();
+    assert.equal(passed.pass, true);
+    assert.deepEqual(passed.gated, []);
+    assert.ok(passed.findings.some((f) => f.measure === "bootGeometryJumps"), "a finding the gate leaves alone");
+    for (const engine of browserEngines) {
+      const split = passed.runs.find((r) => r.engine === engine && r.story === "feel-fixture/RingWhole" && r.phase === "split");
+      assert.equal(split?.result.measures.focusRingDrops, 0, `${engine} measures the whole ring`);
+    }
+    assert.match(clean.output, /Ouro Feel gate \(focusRingDrops\): pass/);
+    const failing = await gate(["BootShift", "RingCut", "RingWhole"], ["--reuse-build"]);
+    assert.equal(failing.status, 1, failing.output);
+    const failed = read();
+    assert.equal(failed.pass, false);
+    assert.ok(failed.gated.length > 0);
+    assert.ok(failed.gated.every((f) => f.measure === "focusRingDrops" && f.story === "feel-fixture/RingCut"));
+    assert.deepEqual([...new Set(failed.gated.map((f) => f.engine))].sort(), [...browserEngines].sort());
+    assert.match(failing.output, /Ouro Feel gate \(focusRingDrops\): fail/);
+    // A measure the probe does not know fails the gate: it can never be held to 0.
+    const unknown = await sweep(["--fixtures", "--reuse-build", "--story", "feel-fixture/RingWhole", "--engine", "chromium", "--gate", "focusRingDrop", "--out", out], work);
+    assert.equal(unknown.status, 1, unknown.output);
+    assert.match(unknown.output, /No run reported focusRingDrop, measured or unmeasured/);
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });

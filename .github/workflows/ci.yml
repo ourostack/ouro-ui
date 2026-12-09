@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read # pull the Playwright image's mirror from ghcr.io (#3923)
 # A push to a pull request cancels that pull request's run in progress, and a run waiting for it:
 # only its newest commit can merge. No other run is ever cancelled or replaced: each merge-queue
 # entry, push to main and dispatched run (Release's CI on its release branch) is in a group of its
@@ -42,7 +43,10 @@ env:
 # missed the caches the runner saved, Stryker's among them: the runner's own zstd is lent to it,
 # which needs the image's Ubuntu (24.04), so these jobs name that runner. Their pnpm store cache is
 # off, as the store's path differs there: pnpm i takes about 5 seconds from the network, and a
-# cache that missed cost 10 more to save.
+# cache that missed cost 10 more to save. The runner pulls a job's container before any step, so no step
+# can retry that pull, and pulls from mcr.microsoft.com timed out often enough to drop merge groups
+# (#3923): the jobs pull the same digest from ghcr.io/ourostack/ouro-ui-playwright, which
+# mirror-playwright-image.yml copies from mcr.microsoft.com, with the job's own token.
 jobs:
   yield:
     # Before the browser shards (18 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
@@ -105,6 +109,10 @@ jobs:
       design_pages: ${{ steps.design-pages.outputs.pages }}
       design_shards: ${{ steps.design-pages.outputs.shards }}
       design_matrix: ${{ steps.design-pages.outputs.matrix }}
+      feel_gate: ${{ steps.feel-gate.outputs.run }}
+      feel_gate_stories: ${{ steps.feel-gate.outputs.stories }}
+      feel_gate_shards: ${{ steps.feel-gate.outputs.shards }}
+      feel_gate_matrix: ${{ steps.feel-gate.outputs.matrix }}
       installs: ${{ steps.tiers.outputs.installs }}
       heavy: ${{ steps.tiers.outputs.heavy }}
       browser: ${{ steps.browser.outputs.run }}
@@ -373,6 +381,21 @@ jobs:
           else
             node scripts/design-pages.mjs --full 6
           fi
+      # Which stories the Feel gate sweeps (scripts/feel-gate.mjs): on a pull request into main, those of the components
+      # whose stories can render differently, or none; every story for a change to anything shared or to the gate's own
+      # files, a diff that cannot be read, the merge queue and a push to main.
+      - id: feel-gate
+        name: Which stories can the change reach for the Feel gate?
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+            node scripts/feel-gate.mjs plan HEAD^1 HEAD || node scripts/feel-gate.mjs plan --full
+          else
+            node scripts/feel-gate.mjs plan --full
+          fi
       # The screen-reader lane on a pull request into main from this repository runs only when the change touches the lane
       # itself: a spec, its harness, its Playwright configuration, its workflows or its scripts (laneFiles in
       # scripts/sr-impact.mjs, whose `pr` command then picks the specs), so a spec is proven on VoiceOver and NVDA before it
@@ -633,16 +656,25 @@ jobs:
     # uploads its motion evidence, its coverage (the ci job merges it and holds it to 100%) and how
     # long each file took (`node scripts/shard.mjs refresh`). A shard also fails a test that takes more than half
     # its timeout unless .github/headroom.json names it (scripts/headroom-reporter.mts). Part of the ci check. A
-    # pull request that changes nothing they read skips them (the plan's `browser`).
+    # pull request that changes nothing they read skips them (the plan's `browser`). A shard whose run
+    # failed only on quarantined tests passes, warning of each (scripts/quarantine.mjs shard), so
+    # ci-fail-fast.mjs does not cancel the run for it (#5678).
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
     runs-on: ubuntu-24.04
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired)
     # Shards take about ten minutes (10.5 at most in recent runs), so a hang ends the job in minutes
     # rather than an hour (#671). The test step's limit below ends it first.
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -711,14 +743,18 @@ jobs:
       - *pnpm-install-retry
       # A hang ends this step in fifteen minutes, before the job's own limit, so the timings below
       # still upload and the log names what hung (#671).
+      # A run that failed is judged from its own report (scripts/quarantine-reporter.mts): it passes only when every failure
+      # is a test quarantined under an open issue and an unexpired entry, and nothing else failed (scripts/quarantine.mjs shard).
       - id: tests
         name: Browser tests
         timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$FULL" = true ]; then
-            pnpm exec vitest run --coverage --shard="$SHARD"
+            pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
           else
-            node scripts/test-impact.mjs vitest "$COMPONENTS" --shard "$SHARD"
+            node scripts/test-impact.mjs vitest "$COMPONENTS" --shard "$SHARD" || node scripts/quarantine.mjs shard
           fi
       # The motion evidence that run wrote, one partition per Vitest project and shard
       # (scripts/motion-reporter.mts), uploaded before the subset runs below rewrite it. The
@@ -779,7 +815,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -852,7 +891,10 @@ jobs:
     timeout-minutes: 15
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1058,7 +1100,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1143,7 +1188,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1223,7 +1271,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1441,14 +1492,21 @@ jobs:
     # 100%, and its motion evidence, which the ci job's motion step reads in place of the browser shards'.
     # The headroom reporter judges it with the same HEADROOM_CHANGED scope as the browser shards, so
     # a test over half its timeout in a file the pull request did not touch only reports, never fails.
-    # Part of the ci check.
+    # A shard whose run failed only on quarantined tests passes, as a browser shard does (#5678). Part of the ci check.
     needs: [plan, coverage]
     if: ${{ !cancelled() && needs.coverage.outputs.fallback == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired)
     # In Playwright's image (see the note above jobs:), as the browser shards are.
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1516,8 +1574,10 @@ jobs:
       - id: tests
         name: Browser tests
         timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pnpm exec vitest run --coverage --shard="$SHARD"
+          pnpm exec vitest run --coverage --shard="$SHARD" || node scripts/quarantine.mjs shard
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: motion-fallback-${{ matrix.shard }}
@@ -1671,7 +1731,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -1749,16 +1812,107 @@ jobs:
           config: .github/ouro-check.json
           artifact: design-check
           install-browser: "false"
+  feel-gate:
+    # Ouro Feel's layout-stability sweep (feel/stability.mts) over the stories, in Chromium and WebKit, in jobs side by
+    # side, failing only on findings for the measures scripts/feel-gate.mjs gates (`gatedMeasures`, focusRingDrops), or
+    # on a story it could not measure; then its motion sweep (feel/motion.mts) over the stories of the components
+    # `gatedMotion` names for each motion measure (motionSettleJumps), failing only on findings for that measure. A pull request sweeps the stories its change can render differently, or starts
+    # none of these jobs; anything shared, the gate's own files, the merge queue and main sweep every story (the plan's
+    # feel_gate outputs). Part of the ci check, which passes its skip only when the plan asked for it.
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.feel_gate != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    # In Playwright's image (see the note above jobs:).
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        shard: ${{ fromJSON(needs.plan.outputs.feel_gate_matrix) }}
+    name: feel gate (${{ matrix.engine }} ${{ matrix.shard }}/${{ needs.plan.outputs.feel_gate_shards }})
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled-again
+      - id: checkout-last
+        if: steps.checkout-again.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-tarball
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - *pnpm-stalled
+      - *pnpm-retry
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - *pnpm-install-stalled
+      - *pnpm-install-retry
+      - name: Feel gate
+        timeout-minutes: 22
+        env:
+          ENGINE: ${{ matrix.engine }}
+          SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.feel_gate_shards }}
+          STORIES: ${{ needs.plan.outputs.feel_gate_stories }}
+        run: node scripts/feel-gate.mjs run --engine "$ENGINE" --shard "$SHARD" --stories "$STORIES"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feel-gate-${{ matrix.engine }}-${{ matrix.shard }}
+          path: .tmp/feel/gate
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
   ci:
-    # Passes when every part of it passed (checks, attribution, every design shard, every browser shard, the coverage
+    # Passes when every part of it passed (checks, attribution, every design shard, every Feel gate job, every browser shard, the coverage
     # job, every script test job and the screen-reader lane, when the plan selected specs for the change) and the browser
     # shards' merged coverage reached 100%; or, on a
     # reduced pull request whose merged coverage fell short, when every browser-fallback shard passed
     # too and their merged coverage, the full suite's, reaches 100% (scripts/coverage-merge.mjs); or,
-    # when the plan skipped the browser shards, the design shards or the screen-reader lane because nothing they read changed,
+    # when the plan skipped the browser shards, the design shards, the Feel gate or the screen-reader lane because nothing they read changed,
     # without them. Its
     # outputs say which part of the run decided, for ci-budget.
-    needs: [plan, checks, attribution, design, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader]
+    needs: [plan, checks, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1776,6 +1930,7 @@ jobs:
       FALLBACK_SHARDS: 28
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
       DESIGN_RUN: ${{ needs.plan.outputs.design != 'false' }}
+      FEEL_GATE_RUN: ${{ needs.plan.outputs.feel_gate != 'false' }}
       SCREEN_READER_RUN: ${{ needs.plan.outputs.screen_reader != 'none' }}
     steps:
       - id: parts
@@ -1785,6 +1940,7 @@ jobs:
           CHECKS: ${{ needs.checks.result }}
           ATTRIBUTION: ${{ needs.attribution.result }}
           DESIGN: ${{ needs.design.result }}
+          FEEL_GATE: ${{ needs.feel-gate.result }}
           BROWSER: ${{ needs.browser.result }}
           SUBSETS: ${{ needs.subsets.result }}
           SCRIPTS: ${{ needs.scripts.result }}
@@ -1801,9 +1957,11 @@ jobs:
           if [ "$BROWSER_RUN" = false ] && [ "$SUBSETS" = skipped ]; then SUBSETS=success; fi
           # So do the design shards, skipped by the plan when nothing the site build or Ouro check reads changed.
           if [ "$DESIGN_RUN" = false ] && [ "$DESIGN" = skipped ]; then DESIGN=success; fi
+          # And the Feel gate, which the plan skipped when no story can render differently.
+          if [ "$FEEL_GATE_RUN" = false ] && [ "$FEEL_GATE" = skipped ]; then FEEL_GATE=success; fi
           # And the screen-reader lane, which the plan skipped when no screen-reader spec can see the change, or for a fork.
           if [ "$SCREEN_READER_RUN" = false ] && [ "$SCREEN_READER" = skipped ]; then SCREEN_READER=success; fi
-          for part in "checks=$CHECKS" "attribution=$ATTRIBUTION" "design=$DESIGN" "browser=$BROWSER" "subsets=$SUBSETS" "scripts=$SCRIPTS" "scripts-browser=$SCRIPTS_BROWSER" "check-node=$CHECK_NODE" "check-node-merge=$CHECK_NODE_MERGE" "coverage=$COVERAGE" "screen-reader=$SCREEN_READER"; do
+          for part in "checks=$CHECKS" "attribution=$ATTRIBUTION" "design=$DESIGN" "feel-gate=$FEEL_GATE" "browser=$BROWSER" "subsets=$SUBSETS" "scripts=$SCRIPTS" "scripts-browser=$SCRIPTS_BROWSER" "check-node=$CHECK_NODE" "check-node-merge=$CHECK_NODE_MERGE" "coverage=$COVERAGE" "screen-reader=$SCREEN_READER"; do
             if [ "${part#*=}" != success ]; then
               echo "::error::The ${part%%=*} jobs did not pass (${part#*=}): see them above this run's ci check."
               failed=1 ids="$ids ${part%%=*}"
@@ -1963,7 +2121,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2081,7 +2242,10 @@ jobs:
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2339,9 +2503,16 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.mutation-plan.outputs.count != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state, to skip it while it applies (scripts/mutation/setup.ts)
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2441,6 +2612,8 @@ jobs:
           restore-keys: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
       - if: steps.changed.outputs.run == 'true'
         name: Mutation testing
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT"
       - if: always() && steps.changed.outputs.run == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2698,10 +2871,14 @@ jobs:
       - run: pnpm controls:matrix
       # npm and npx resolve each range as the registry stood a day ago (npm's `before`): a package published minutes ago
       # can name a dependency version the registry doesn't serve yet (ETARGET for @babel/parser, run 44782575757), and the
-      # day is a minimum release age for anything a range would pull in fresh. scripts/install-test.sh sets the same.
+      # day is a minimum release age for anything a range would pull in fresh. scripts/install-test.sh sets the same. Every npm
+      # and npx runs through scripts/npm-cutoff.mjs, which steps the cutoff back past a family's publish window (#5129).
       - &npm-day-old
         name: npm resolves packages as published a day ago
-        run: echo "npm_config_before=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+        run: |
+          echo "npm_config_before=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "OURO_NPM_BEFORE_FILE=$RUNNER_TEMP/npm-before" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/scripts/npm-cutoff" >> "$GITHUB_PATH"
       - run: npx --yes $SHADCN registry validate ./registry.json
       # The registry as GitHub serves it at this commit, when the commit has one: the CLI fetches
       # each of its few hundred files, and now and then one fetch fails (a different file each
@@ -2730,7 +2907,10 @@ jobs:
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -2741,6 +2921,7 @@ jobs:
         shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     permissions:
+      packages: read # pull the Playwright image from ghcr.io
       contents: read
       actions: read # the base commit's size report, an artifact of the run that measured its tree (scripts/size-gate.mjs)
     env:
@@ -2885,7 +3066,10 @@ jobs:
     timeout-minutes: 25
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3101,7 +3285,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3184,7 +3371,10 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3344,7 +3534,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3578,7 +3771,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -3739,7 +3935,10 @@ jobs:
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
@@ -4073,7 +4272,10 @@ jobs:
     timeout-minutes: 35
     # In Playwright's image (see the note above jobs:).
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
