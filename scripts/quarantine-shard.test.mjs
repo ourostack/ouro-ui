@@ -83,6 +83,30 @@ test("the reporter lists what a reporter that fails the run failed it for, as th
   assert.deepEqual(written, { reason: "passed", failed: [], unexplained: ["[ouro-ui] Headroom: a test took over half its timeout"] });
 });
 
+test("the reporter loads by path as Vitest loads it: the default export, built with an options object, writes the report", async () => {
+  const { default: Loaded } = await import(join(root, "scripts/quarantine-reporter.mts"));
+  const reporter = new Loaded({ some: "option" });
+  const previous = process.cwd();
+  const dir = scratchDir("ouro-quarantine-loaded-");
+  process.chdir(dir);
+  try {
+    reporter.onInit({ config: { root: dir } });
+    reporter.onTestRunEnd([], [{ message: "boom" }], "failed");
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, ".tmp/quarantine/report.json"), "utf8")), { reason: "failed", failed: [], unexplained: ["an unhandled error: boom"] });
+  } finally {
+    process.chdir(previous);
+  }
+});
+
+test("Vitest runs the reporter named by path on the command line, as the install shards name it", async () => {
+  const dir = scratchDir("ouro-quarantine-cli-");
+  writeFileSync(join(dir, "a.test.mjs"), `test("fails", () => { throw new Error("x"); });`);
+  const child = spawn(process.execPath, [join(root, "node_modules/vitest/vitest.mjs"), "run", "--root", dir, "--globals", `--reporter=${join(root, "scripts/quarantine-reporter.mts")}`], { cwd: dir, stdio: "ignore" });
+  assert.equal(await new Promise((done) => child.on("close", done)), 1);
+  const written = JSON.parse(readFileSync(join(dir, ".tmp/quarantine/report.json"), "utf8"));
+  assert.equal(written.failed.length, 1);
+});
+
 /** Runs `quarantine.mjs shard` on a report and a quarantine, with GitHub's issue states answered by a local server. */
 async function shardRun(written, entries, states) {
   const dir = scratchDir("ouro-quarantine-shard-");
