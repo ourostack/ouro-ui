@@ -389,7 +389,7 @@ describe("ModelPicker", () => {
   it("opens at an arrow key as the closed button takes focus, holding nothing back", async () => {
     const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
     keyOnFocus(trigger(), { key: "ArrowDown" });
-    await act(async () => {});
+    // Read at once: a held key would open the list only when typed again, a moment later.
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
   });
 
