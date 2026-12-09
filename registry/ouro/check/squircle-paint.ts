@@ -250,7 +250,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       ? content.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
       : atob(content);
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A decode that never settles is named with the surface instead of holding the page to its deadline.
+    const lost = new Promise<never>((_, reject) => {
+      /* istanbul ignore next @preserve -- fires only when the browser never settles a decode, which no test can stage */
+      timer = setTimeout(() => reject(new Error(`squircle-paint: decoding a capture did not finish in 20 s at ${at}`)), 20_000);
+    });
+    const image = await Promise.race([createImageBitmap(new Blob([bytes], { type: "image/png" })), lost]).finally(() => clearTimeout(timer));
     const canvas = document.createElement("canvas");
     const { width, height } = image;
     try {
