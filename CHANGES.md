@@ -1,0 +1,6 @@
+# Changes in this release
+
+- Ouro check's page deadline leaves out [the time a page's painted-corner scans wait for a slot behind other pages](scripts/check/check-pages.test.mts "verify:testExists(scripts/check/check-pages.test.mts::a page's deadline does not count the time its scans wait for a slot behind other pages)").
+- Ouro check logs how long a sliced or slow painted-corner scan takes, with its surface count, and [a page deadline that trips in the scan names the slice and surface it was at](scripts/check/check-corners.test.mts "verify:testExists(scripts/check/check-corners.test.mts::a page deadline that trips in the painted-corner scan names the slice and the surface it was at)").
+- Ouro check [stops a single painted-corner surface that runs past 60 s, with an error naming the surface and the step it was in](scripts/check/check-corners.test.mts "verify:testExists(scripts/check/check-corners.test.mts::a surface that runs past its budget in the painted-corner scan fails naming the surface and the step)").
+- Ouro check: [scans past the slots wait their turn, and a failed scan frees its slot](scripts/check/check-pages.test.mts "verify:testExists(scripts/check/check-pages.test.mts::scans past the slots wait their turn, one at a time, and a failed scan still frees its slot)").
