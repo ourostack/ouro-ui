@@ -959,6 +959,135 @@ describe("ModelPicker marks", () => {
   });
 });
 
+/** Long names with short forms, efforts with long words, and a model without efforts. */
+const fitting: ModelPickerModels = [
+  { value: "sonnet-4-5", name: "Claude Sonnet 4.5", shortName: "Sonnet", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+  { value: "sol", name: "GPT-6.2 Sol", shortName: "GPT-6.2", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "xhigh" },
+  { value: "opus-4-1", name: "Claude Opus 4.1", shortName: "Opus" },
+];
+
+/** The elements a screen reader reads in an element: neither hidden from it nor out of the page. */
+function heard(element: Element): string {
+  if (element.getAttribute("aria-hidden") === "true" || getComputedStyle(element).display === "none") return "";
+  return [...element.childNodes].map((node) => (node.nodeType === Node.TEXT_NODE ? node.textContent : node instanceof Element ? heard(node) : "")).join("");
+}
+
+/** What a width shows and what it hides: every drawn box in the picker that is narrower than its own content, and the forms on show. */
+function look(picker: HTMLElement) {
+  const box = picker.getBoundingClientRect();
+  const drawn = [...picker.querySelectorAll<HTMLElement>("*")].filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).position !== "absolute" && !(element instanceof SVGElement));
+  return {
+    width: box.width,
+    clipped: [picker, ...drawn].filter((element) => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > box.right + 0.5).map((element) => element.getAttribute("data-slot") ?? element.tagName),
+    ellipsis: [picker, ...picker.querySelectorAll("*")].some((element) => getComputedStyle(element).textOverflow === "ellipsis") || (picker.textContent ?? "").includes("\u2026"),
+    forms: drawn.filter((element) => /^model-picker-(name|effort)-/.test(element.getAttribute("data-slot") ?? "")).map((element) => element.textContent).concat([...picker.querySelectorAll<SVGElement>('[data-slot="model-picker-meter"]')].filter((meter) => meter.getClientRects().length > 0).map((meter) => `meter ${meter.getAttribute("data-level")}/${meter.getAttribute("data-bars")}`)),
+  };
+}
+
+const widths = Array.from({ length: 22 }, (_, step) => 180 + step * 20);
+
+describe("ModelPicker fitting", () => {
+  it.each([
+    ["Claude Sonnet 4.5 at Medium", "sonnet-4-5", "Claude Sonnet 4.5", "Medium"],
+    ["GPT-6.2 Sol at Extra high", "sol", "GPT-6.2 Sol", "Extra high"],
+    ["Claude Opus 4.1, which has no efforts", "opus-4-1", "Claude Opus 4.1", null],
+  ])("keeps every word of %s whole from 180 to 600 px, reading the same at every width", async (_case, value, name, effort) => {
+    const { host, picker, trigger } = await render(
+      <div data-test-harness="" style={{ width: 180 }}>
+        <ModelPicker label="Model" models={fitting} defaultValue={value} />
+      </div>,
+    );
+    const frame = host.firstElementChild as HTMLElement;
+    const effortButton = () => picker().querySelector<HTMLElement>('[data-ouro-part="effort"]');
+    for (const width of widths) {
+      frame.style.width = `${width}px`;
+      const seen = look(picker());
+      expect({ width, clipped: seen.clipped, ellipsis: seen.ellipsis }).toEqual({ width, clipped: [], ellipsis: false });
+      expect(seen.width).toBeLessThanOrEqual(width + 0.5);
+      expect(heard(trigger())).toBe(name);
+      expect(effortButton() && heard(effortButton()!)).toBe(effort);
+      await expect.element(trigger()).toHaveAccessibleName("Model");
+      await expect.element(trigger()).not.toHaveAccessibleDescription();
+      if (effort) await expect.element(effortButton()!).toHaveAccessibleName("Reasoning effort");
+    }
+  });
+
+  it("steps down through its forms as it narrows, and shows each at the widths it fits", async () => {
+    const { host, picker } = await render(
+      <div data-test-harness="" style={{ width: 600 }}>
+        <ModelPicker label="Model" models={fitting} defaultValue="sol" />
+      </div>,
+    );
+    const frame = host.firstElementChild as HTMLElement;
+    const at = (width: number) => {
+      frame.style.width = `${width}px`;
+      return look(picker()).forms;
+    };
+    expect(at(600)).toEqual(["GPT-6.2 Sol", "Extra high"]);
+    expect(at(300)).toEqual(["GPT-6.2 Sol", "Extra high"]);
+    expect(at(240)).toEqual(["GPT-6.2", "Extra high"]);
+    expect(at(200)).toEqual(["GPT-6.2", "X-high"]);
+    expect(at(180)).toEqual(["GPT-6.2", "meter 4/4"]);
+  });
+
+  it("takes its widest form's width in a parent that leaves the room, and narrows with a narrower one", async () => {
+    const { host, picker } = await render(
+      <div data-test-harness="" style={{ display: "flex", width: 520 }}>
+        <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />
+        <button type="button" data-test-harness="">
+          Send
+        </button>
+      </div>,
+    );
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(picker().getBoundingClientRect().width).toBeCloseTo(18.5 * rem, 0);
+    (host.firstElementChild as HTMLElement).style.width = "260px";
+    expect(picker().getBoundingClientRect().width).toBeLessThan(18.5 * rem);
+    expect(look(picker()).clipped).toEqual([]);
+  });
+
+  it("shows a short form only where it differs, and uses an effort's own one word or its name's first", async () => {
+    const { host, picker } = await render(
+      <div data-test-harness="" style={{ width: 200 }}>
+        <ModelPicker
+          label="Model"
+          models={[{ value: "auto", name: "Auto", shortName: "Auto", efforts: ["medium", { value: "deep", name: "Deep thought" }, { value: "q", name: "Quick pass", shortName: "Fast" }] }]}
+          defaultValue="auto"
+          effort="deep"
+        />
+      </div>,
+    );
+    expect(picker().querySelector('[data-slot="model-picker-name-short"]')).toBeNull();
+    expect(look(picker()).forms).toEqual(["Auto", "Deep"]);
+    const { picker: other } = await render(
+      <div data-test-harness="" style={{ width: 200 }}>
+        <ModelPicker label="Model" models={[{ value: "auto", name: "Auto", efforts: [{ value: "q", name: "Quick pass", shortName: "Fast" }] }]} defaultValue="auto" />
+      </div>,
+    );
+    expect(look(other()).forms).toEqual(["Auto", "Fast"]);
+    void host;
+  });
+
+  it("draws the effort as a meter filled to the chosen effort, one bar per effort, while screen readers hear its name", async () => {
+    const { picker } = await render(
+      <div data-test-harness="" style={{ width: 180 }}>
+        <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" effort="low" />
+      </div>,
+    );
+    const meter = picker().querySelector<SVGElement>('[data-slot="model-picker-meter"]')!;
+    expect(look(picker()).forms).toEqual(["Sonnet", "meter 1/4"]);
+    expect([...meter.querySelectorAll("rect")].map((bar) => bar.getAttribute("opacity"))).toEqual(["1", "0.3", "0.3", "0.3"]);
+    expect(meter.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(heard(picker().querySelector('[data-ouro-part="effort"]')!)).toBe("Low");
+  });
+
+  it("lists every model by its whole name, whatever its short one", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={fitting} defaultValue="sol" />);
+    await open(trigger());
+    expect(shown()).toEqual(["Claude Sonnet 4.5", "GPT-6.2 Sol", "Claude Opus 4.1"]);
+  });
+});
+
 describe("ModelPicker dev messages", () => {
   it("names the fix for a value no model has", async () => {
     await render(<ModelPicker label="Model" models={models} value="gpt-4" />);
@@ -985,6 +1114,11 @@ describe("ModelPicker dev messages", () => {
     await render(<ModelPicker label="Model" models={models} {...({ [prop]: "x" } as object)} />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`[ouro-ui] ModelPicker: ${prop} is not a prop`));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Fix: ${fix}.`));
+  });
+
+  it.each(["short", "abbreviation"])("names the fix for a model's guessed field %s", async (field) => {
+    await render(<ModelPicker label="Model" models={[{ value: "sonnet", name: "Claude Sonnet 5", ...({ [field]: "Sonnet" } as object) }]} defaultValue="sonnet" />);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[ouro-ui] ModelPicker: a model's short form is shortName, so the button showed its name. Fix:"));
   });
 
   it("names the fix for an appearance class", async () => {

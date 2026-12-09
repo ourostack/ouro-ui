@@ -9,6 +9,7 @@ import {
   chevronClass,
   effortsOf,
   emptyClass,
+  fitClasses,
   flattenModels,
   isModelGroup,
   listWidthClass,
@@ -237,6 +238,25 @@ function CheckIcon(): JSX.Element {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 8.5l3.5 3.5L13 4.5" />
+    </svg>
+  );
+}
+
+/**
+ * The effort as a small meter, for a button too narrow for its word: one bar per effort the model offers (up to five),
+ * filled up to the chosen one.
+ */
+function EffortMeter({ level, count }: { level: number; count: number }): JSX.Element {
+  const bars = Math.min(Math.max(count, 2), 5);
+  const filled = Math.min(level + 1, bars);
+  const width = 2;
+  const step = (16 - width) / (bars - 1);
+  return (
+    <svg data-slot="model-picker-meter" data-level={filled} data-bars={bars} aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className={cn("size-ouro-4 shrink-0", fitClasses.effort.meter)}>
+      {Array.from({ length: bars }, (_, bar) => {
+        const height = 5 + (bar * 9) / (bars - 1);
+        return <rect key={bar} x={bar * step} y={14.5 - height} width={width} height={height} rx="1" opacity={bar < filled ? 1 : 0.3} />;
+      })}
     </svg>
   );
 }
@@ -702,6 +722,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const effortShown = efforts.find((entry) => entry.value === chosenEffort) ?? defaultEffortOf(chosen);
   const reason = useDisabledReason(props);
   const [rootRef, returnTo] = useReturnToText();
+  // Which steps the buttons take as the picker narrows: with an effort button, or without.
+  const fit = effortShown ? "effort" : "plain";
 
   useAppearanceClassNameCheck(
     "ModelPicker",
@@ -723,6 +745,10 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           reasoningEffort !== undefined && ["reasoningEffort is not a prop", "<ModelPicker effort={effort} onEffortChange={setEffort} />"],
           searchable !== undefined && ["searchable is not a prop; the search shows from searchFrom models", "<ModelPicker searchFrom={0} />"],
           showSearch !== undefined && ["showSearch is not a prop; the search shows from searchFrom models", "<ModelPicker searchFrom={0} />"],
+          all.some((model) => model.short !== undefined || model.abbreviation !== undefined) && [
+            "a model's short form is shortName, so the button showed its name",
+            '<ModelPicker models={[{ value: "claude-sonnet-5", name: "Claude Sonnet 5", shortName: "Sonnet" }]} />',
+          ],
           all.length === 0 &&
             !reason.off && ["there are no models to choose from; while they load, say why",  `<ModelPicker label="${label}" models={[]} disabledReason="Models appear once you're signed in" />`],
           all.length > 0 &&
@@ -764,12 +790,33 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     },
     disabled,
     reason,
-    shown: <span data-slot="model-picker-value" className="min-w-0 truncate">{chosen?.name ?? label}</span>,
+    shown: (
+      <>
+        {/* Screen readers hear the whole name at every width; the forms the button steps down through are for the eye. */}
+        <span data-slot="model-picker-value" className="sr-only">
+          {chosen?.name ?? label}
+        </span>
+        <span data-slot="model-picker-forms" aria-hidden="true" className={fitClasses.forms}>
+          {chosen?.shortName && chosen.shortName !== chosen.name ? (
+            <>
+              <span data-slot="model-picker-name-full" className={fitClasses.name[fit].full}>
+                {chosen.name}
+              </span>
+              <span data-slot="model-picker-name-short" className={fitClasses.name[fit].short}>
+                {chosen.shortName}
+              </span>
+            </>
+          ) : (
+            <span data-slot="model-picker-name-full">{chosen?.name ?? label}</span>
+          )}
+        </span>
+      </>
+    ),
     triggerRef,
     returnTo,
   };
   return (
-    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center gap-0.5", className)}>
+    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center gap-0.5", fitClasses.root[fit], className)}>
       {all.length >= searchFrom ? (
         <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
       ) : (
@@ -788,7 +835,30 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           }}
           disabled={disabled || reason.off}
           groups={[{ rows: efforts }]}
-          shown={<span data-slot="model-picker-value" className="min-w-0 truncate">{effortShown.name}</span>}
+          shown={
+            <>
+              <span data-slot="model-picker-value" className="sr-only">
+                {effortShown.name}
+              </span>
+              <span data-slot="model-picker-forms" aria-hidden="true" className={fitClasses.forms}>
+                {effortShown.shortName !== effortShown.name ? (
+                  <>
+                    <span data-slot="model-picker-effort-full" className={fitClasses.effort.full}>
+                      {effortShown.name}
+                    </span>
+                    <span data-slot="model-picker-effort-word" className={fitClasses.effort.word}>
+                      {effortShown.shortName}
+                    </span>
+                  </>
+                ) : (
+                  <span data-slot="model-picker-effort-full" className={fitClasses.effort.only}>
+                    {effortShown.name}
+                  </span>
+                )}
+                <EffortMeter level={efforts.findIndex((entry) => entry.value === effortShown.value)} count={efforts.length} />
+              </span>
+            </>
+          }
           returnTo={returnTo}
         />
       )}

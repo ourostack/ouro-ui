@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
+export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
 export type { ModelPickerModel, ModelPickerGroup, ModelPickerModels, ModelPickerEffort };
 
 // Types, helpers and class strings for ModelPicker, apart from the component so its file exports only
@@ -12,6 +12,11 @@ interface ModelPickerEffort {
   value: string;
   /** What the picker shows: `"High"`. */
   name: string;
+  /**
+   * One word the button shows when it is too narrow for `name`: `"X-high"` for `"Extra high"`.
+   * @default the first word of `name`
+   */
+  shortName?: string | undefined;
 }
 
 /** One model in the list. */
@@ -20,6 +25,16 @@ interface ModelPickerModel {
   value: string;
   /** What the list and the button show: `"Claude Sonnet 5"`. */
   name: string;
+  /**
+   * What the button shows when it is too narrow for `name`: `"Sonnet"` for `"Claude Sonnet 5"`. The list
+   * shows `name`, and screen readers hear `name` at every width. Without it the button shows `name` at
+   * every width, so give one to a long name.
+   */
+  shortName?: string | undefined;
+  /** Not a field: the short form is `shortName`. */
+  short?: { 'Use shortName': never } | undefined;
+  /** Not a field: the short form is `shortName`. */
+  abbreviation?: { 'Use shortName': never } | undefined;
   /**
    * Who makes the model: `"Anthropic"`. The row shows a small round mark with its first letter
    * before the name, and reads the name after it, so a search for the provider finds its models.
@@ -73,18 +88,21 @@ function isModelGroup(entry: ModelPickerModel | ModelPickerGroup): entry is Mode
   return "models" in entry;
 }
 
-/** The names ModelPicker gives the efforts runtimes name. */
-const effortWords: Readonly<Record<string, string>> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+/** The names ModelPicker gives the efforts runtimes name, and the one word each shows on a narrow button. */
+const effortWords: Readonly<Record<string, readonly [string, string]>> = { low: ["Low", "Low"], medium: ["Medium", "Medium"], high: ["High", "High"], xhigh: ["Extra high", "X-high"], max: ["Max", "Max"] };
 
 /**
- * A model's efforts as `{ value, name }`: a plain value takes its word, or its own value with the first letter capitalized.
+ * A model's efforts as `{ value, name, shortName }`: a plain value takes its words, or its own value with the first
+ * letter capitalized; a short name is the effort's own, else its name's first word.
  *
  * @internal
  */
-function effortsOf(model: ModelPickerModel | undefined): ModelPickerEffort[] {
-  return (model?.efforts ?? []).map((effort) =>
-    typeof effort === "string" ? { value: effort, name: effortWords[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1) } : effort,
-  );
+function effortsOf(model: ModelPickerModel | undefined): Array<Required<ModelPickerEffort>> {
+  return (model?.efforts ?? []).map((effort) => {
+    if (typeof effort !== "string") return { ...effort, shortName: effort.shortName ?? effort.name.split(" ")[0]! };
+    const [name, shortName] = effortWords[effort] ?? [effort.charAt(0).toUpperCase() + effort.slice(1), effort.charAt(0).toUpperCase() + effort.slice(1)];
+    return { value: effort, name, shortName };
+  });
 }
 
 /**
@@ -147,6 +165,35 @@ const triggerClass =
   "aria-expanded:[--ouro-state:var(--ouro-state-pressed,14%)] aria-expanded:state-wash " +
   "motion-safe:not-data-disabled:active:scale-(--ouro-press-scale) " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
+
+/**
+ * The forms the buttons step down through as the picker narrows, chosen by container queries on the picker itself,
+ * never by measuring in script. With an effort button: the model's short name below 18.5rem, the effort's one word
+ * below 13.5rem and the effort's meter below 12rem. Without one: the model's short name below 11.5rem. The picker
+ * takes the width of its widest form where its parent leaves the room (`contain-intrinsic-inline-size`), and narrows
+ * with its parent below that. Each threshold leaves room for the test's longest names in a wide fallback font.
+ *
+ * @internal
+ * @claim "With an effort button: the model's short name below 18.5rem" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "The picker takes the width of its widest form where its parent leaves the room" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > takes its widest form's width in a parent that leaves the room, and narrows with a narrower one)
+ */
+const fitClasses = {
+  root: {
+    effort: "@container/model-picker [contain-intrinsic-inline-size:18.5rem]",
+    plain: "@container/model-picker [contain-intrinsic-inline-size:11.5rem]",
+  },
+  name: {
+    effort: { full: "hidden @min-[18.5rem]/model-picker:block", short: "block @min-[18.5rem]/model-picker:hidden" },
+    plain: { full: "hidden @min-[11.5rem]/model-picker:block", short: "block @min-[11.5rem]/model-picker:hidden" },
+  },
+  effort: {
+    full: "hidden @min-[13.5rem]/model-picker:block",
+    word: "hidden @min-[12rem]/model-picker:block @min-[13.5rem]/model-picker:hidden",
+    only: "hidden @min-[12rem]/model-picker:block",
+    meter: "block @min-[12rem]/model-picker:hidden",
+  },
+  forms: "flex min-w-0 items-center whitespace-nowrap",
+} as const;
 
 /**
  * The chevron after the name, in the muted foreground.
