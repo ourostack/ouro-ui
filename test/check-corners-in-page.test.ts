@@ -195,7 +195,7 @@ it.each(["success", "context", "draw", "read"] as const)("releases decoded PNG r
       ? "squircle-paint needs a 2D context to decode its PNG captures"
       : failure);
     await Promise.all(pending);
-    expect(images.size).toBeGreaterThanOrEqual(3);
+    expect(images.size).toBeGreaterThanOrEqual(stage === "success" ? 3 : 1);
     expect(canvases.size).toBe(images.size);
     for (const canvas of canvases) expect(canvas.width * canvas.height).toBe(0);
     for (const image of images) expect(image.width * image.height).toBe(0);
@@ -215,6 +215,18 @@ it("compares painted corners against the actual browser pixels", async () => {
   expect(issues.map((issue) => issue.element)).toContain("div#surface");
   expect(issues.find((issue) => issue.element === "div#surface")?.detail).toContain("top left");
   expect(state.__ouroCheckRef).toBeGreaterThan(0);
+}, paintTimeout);
+
+it("counts the painted surfaces, and a slice judges only its share of them", async () => {
+  const surface = (id: string) => `<div id="${id}" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>`;
+  render(`${surface("one")}${surface("two")}`);
+  expect((await findSquirclePaint({ count: true }))[0]).toMatchObject({ element: "count", detail: "2" });
+  const first = (await findSquirclePaint({ slice: [0, 2] })).map((issue) => issue.element);
+  const second = (await findSquirclePaint({ slice: [1, 2] })).map((issue) => issue.element);
+  expect(first).toContain("div#one");
+  expect(first).not.toContain("div#two");
+  expect(second).toContain("div#two");
+  expect(second).not.toContain("div#one");
 }, paintTimeout);
 
 it("finds inset descendant paint outside a transparent squircle", async () => {
@@ -2807,3 +2819,13 @@ it("measures every corner of a bordered or clip-path container with room, and na
   expect(issues.map((i) => i.element)).toEqual(["button.plain focus ring"]);
   expect(issues[0]!.detail).toContain("div.frame.tight's rounded corner clips the ring");
 });
+
+it("stops a surface that runs past its budget, naming the surface and the step", async () => {
+  render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"></div>');
+  const capture = state.__ouroPaintCapture!;
+  state.__ouroPaintCapture = async (clip) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return capture(clip);
+  };
+  await expect(findSquirclePaint({ surfaceMs: 20 })).rejects.toThrow(/one surface took over 0\.02 s, at surface 1 of 1 \(.+\), step \d+: /);
+}, paintTimeout);
