@@ -510,6 +510,8 @@ const paintTurns = (() => {
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
+/** Where each painted-corner scan last said it was, by page, size, theme and slice, for a page deadline to report. */
+const paintMarks = new Map<string, string>();
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
 // browser refuses.
@@ -1223,12 +1225,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
+      const markKey = (part: number) => `${pageOf(target)} ${width}×${height} ${theme} slice ${part + 1}`;
+      await page.exposeBinding("__ouroPaintAt", (_, where: string) => void paintMarks.set(markKey(0), where));
       await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
         (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       const scanPaint = async (tab: Page, slice?: PaintSlice) => {
         try {
+          if (slice) await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void paintMarks.set(markKey(slice.slice![0]), where));
           if (slice) await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
             (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
           );
@@ -1385,7 +1390,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 const work = checkPage(tab, target, width, height, theme);
                 void Promise.allSettled([work]);
                 if ((await Promise.race([work, deadline])) === hung) {
-                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`;
+                  const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
+                  const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
+                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
                 }

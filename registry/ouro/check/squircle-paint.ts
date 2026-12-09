@@ -21,6 +21,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
   // Where the scan is, so a step that stalls is named with its surface instead of the page's whole deadline.
   let at = "setup";
+  // Tells the host where the scan is, so a page deadline that trips can say where it was.
+  const mark = (where: string) => {
+    at = where;
+    (window as { __ouroPaintAt?: (where: string) => void }).__ouroPaintAt?.(where);
+  };
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
     let left = count;
     /* istanbul ignore next @preserve -- runs only in a tab that paints nothing, which the script test in check-corners.test.mts drives from Node */
@@ -531,7 +536,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const [part, parts] = options.slice ?? [0, 1];
   const mine = painted.filter((_, index) => index % parts === part);
   for (const [position, el] of mine.entries()) {
-    at = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
+    mark(`surface ${position + 1} of ${mine.length} (${describe(el)})`);
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
