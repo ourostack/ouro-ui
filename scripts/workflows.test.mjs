@@ -3478,6 +3478,13 @@ const hasQuarantinedTitle = (file, title) => {
   });
 };
 
+test("a quarantined title matches a test's literal title or its it.each template, and a misspelling matches neither", () => {
+  assert.ok(hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violations, closed and with each overlay open"));
+  assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violatons, closed and with each overlay open"));
+  assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violations"));
+  assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "Overflow"));
+});
+
 test("every quarantined test names its test (project, file and title), an issue and an owner, and its file has that test", () => {
   const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
   assert.deepEqual(entryProblems(entries), []);
