@@ -1508,6 +1508,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Stryker disable next-line ArrowFunction: a snapshot of undefined reads as false, as the client's does.
   const hydrating = useSyncExternalStore(noChange, () => false, () => true);
   const firstView = hydrating ? FIRST_VIEW : Math.min(lastView ?? Infinity, window.innerHeight);
+  // The keys of the rows drawn as of the last commit.
+  const lastDrawn = useRef<ReadonlySet<string>>(new Set());
   let draws: (index: number) => boolean = () => true;
   if (windowed) {
     const last = keys.length - 1;
@@ -1533,7 +1535,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // drew whole until now, draws, to begin with, no more than the WINDOW_ABOVE children it drew whole, from the first of them:
       // the rest, and what came with the page, is space. The window then finds itself from where those children are, before the
       // browser draws, so the view stays where it is, though code moved it before the browser reported the scroll.
-      const from = indexes.get(String(edge.drawn))!;
+      // A drawn first child that moved elsewhere (to the end, as a reply does) no longer starts what was drawn: the first child
+      // that was drawn does, so the rows the reader has stay mounted instead of all going and coming back as new ones.
+      const drawnBefore = keys.findIndex((key) => lastDrawn.current.has(key));
+      // Stryker disable next-line ConditionalExpression: the edge's key is in the list and was drawn, so some key was drawn before; the guard only keeps a list with none drawn from starting the window at -1.
+      const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
       range = [from, Math.min(last, from + WINDOW_ABOVE)];
     } else {
       const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
@@ -1560,6 +1566,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The slots, with space kept for each run of children not drawn: their heights and the gaps between them, less the gap the
   // list puts before the space itself.
   const slots: ReactNode[] = [];
+  const drawnNow = new Set<string>();
   let run: number | null = null;
   const space = (end: number) => {
     let height = 0;
@@ -1617,6 +1624,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
             {child}
           </MessageListItemContext.Provider>
         );
+    drawnNow.add(key);
     slots.push(
       <div key={key} {...{ [SLOT]: key }} className="contents">
         {divider}
@@ -1630,6 +1638,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const viewRef = useRef(view);
   useLayoutEffect(() => {
     viewRef.current = view;
+    lastDrawn.current = drawnNow;
   });
   // The keys of the newest few children: when they or the first child's change, the list looks again for a switch.
   const recent = all.slice(-RECENT).map(keyOf);
@@ -2469,6 +2478,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
     moves.observe(content, { childList: true, subtree: true });
     const onScroll = (event: Event) => {
+      // Captured, like the window's listener below, so a nested scroller's scroll reaches it too, and it is none of the list's.
+      // Stryker disable next-line ConditionalExpression: not equivalent in intent, but unobservable here; a nested scroll leaves this scroller where its last scroll left it, so every read below (the held place, the end, the bottom, the space, the jump) finds what that scroll already settled, and only the wheel's own marks (when the last scroll came, whether a turn has begun) would differ, until the list's next scroll sets them again.
+      if (event.target !== scroller) return;
       scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
@@ -2503,7 +2515,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Back at the bottom: no room is owed any more.
       if (pinned.current) setJumpRoom(false);
     };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
+    // Captured, and added before the window's own captured listener, so it still reads the list's own write (ownTop) before the window's clears it,
+    // and both read the scroll before any bubble listener an app registered earlier writes style.
+    scroller.addEventListener("scroll", onScroll, { passive: true, capture: true });
     // Once the pill's held place settles, the raised pill can land over the newest message. Only an overlap the fixed
     // reserve below the list can fully absorb is cleared, once scrolling is fully done: a deeper one means the held
     // place is far from the end for its own reason (a page up, a jump elsewhere), which this leaves alone, since
@@ -2543,7 +2557,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
-    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("wheel", onWheel));
+    // Stryker disable next-line all: toBottom never changes, so outside a StrictMode remount this runs only when the list unmounts, its scroller and content with it, and nothing reads what it undoes; as with the window's cleanup below, it frees memory only.
+    return () => (["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
   }, [toBottom]);
 
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
@@ -3075,7 +3090,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const press = () => ((state.held = true), byReader());
     const release = () => void (state.held = false);
-    const onScroll = () => {
+    const onScroll = (event: Event) => {
+      // A capture listener also hears a nested scroller's scroll, which does not bubble.
+      if (event.target !== scroller) return;
       // Stryker disable next-line EqualityOperator: a scroll exactly at the gap is the reader's or code's alike.
       if (performance.now() - state.at <= READER_GAP) state.going = true;
       // The list's own move (following the end, keeping the reader's place) leaves the last scroll's say.
@@ -3088,8 +3105,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     // The reader's scroll is over: a scroll after this is code's, unless they act again.
     const onScrollEnd = () => void (state.going = false);
+    // Captured, so it reads the scroll position before any bubble listener an app or a sibling kit registered earlier can write style and move it.
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
-    scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("scroll", onScroll, { passive: true, capture: true });
     scroller.addEventListener("scrollend", onScrollEnd);
     const reading = ["wheel", "touchstart", "touchmove", "keydown"] as const;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
@@ -3119,7 +3137,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     slotWatch.current = slots;
     return () => {
       // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
-      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
+      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
       const pending = dripping.current;
       if (pending !== null) {
         cancelAnimationFrame(pending.frame);

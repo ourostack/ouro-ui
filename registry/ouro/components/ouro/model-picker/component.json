@@ -5,6 +5,7 @@
     "model-picker": [
       {"part": "trigger", "role": "combobox", "portal": false},
       {"part": "option", "role": "option", "portal": true},
+      {"part": "search", "role": "combobox", "portal": true},
       {"part": "effort", "role": "combobox", "portal": false},
       {"part": "effort-option", "role": "option", "portal": true},
       {"part": "hidden-input", "role": "textbox", "portal": false}

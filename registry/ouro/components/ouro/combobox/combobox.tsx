@@ -943,8 +943,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
   const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, phone, searchPlaceholder } = props;
   const [open, setOpen] = useState(false);
-  // A field opened as the popup while the sheet's code was on its way stays the popup until it closes.
-  const latched = useLatchedSheet(phone, open);
+  const [focused, setFocused] = useState(false);
+  // A field opened or focused as the popup while the sheet's code was on its way stays the popup until it closes and loses focus,
+  // so the code arriving never replaces the input under a person's focus.
+  const latched = useLatchedSheet(phone, open || focused);
   const sheet = latched.asSheet;
   const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
@@ -1296,7 +1298,11 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       {...extra}
       {...inputHandlers(tokenHandlers.onKeyDown)}
       onPaste={tokenHandlers.onPaste}
-      onBlur={() => setPending(null)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setPending(null);
+      }}
       readOnly={readOnly}
       ref={setInputRef}
       data-ouro-control="combobox"
@@ -1469,7 +1475,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   {(picked: Option[]) => (
                     <>
                       {picked.map(renderChip)}
-                      <div data-slot="combobox-input-row" className="flex min-w-48 flex-1 items-center">
+                      {/* A 12rem basis, so a short search wraps below the chips rather than squeezing beside them, and no
+                          minimum width, so on its own line it narrows to the field's: a round corner's inset leaves less than
+                          12rem in a narrow field. */}
+                      <div data-slot="combobox-input-row" className="flex min-w-0 flex-1 basis-48 items-center">
                         {input(chipsInputClass)}
                         <span data-slot="combobox-end" className={endSlotClass}>
                           {!readOnly && currentText !== "" && (
