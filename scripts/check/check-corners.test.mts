@@ -1836,6 +1836,19 @@ test("a slice whose tab freezes is run again in a new tab, and a second freeze f
   assert.equal(lines.filter((line) => /slice 1 starts with \d+ MB of memory free/.test(line)).length, 2);
 });
 
+test("a slice whose scan throws is reported with the error's own message, and is not run again as a freeze", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const broken = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) throw new Error("page broke"); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-throws", { "throws.html": broken });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-throws"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const failed = result.findings.filter((finding) => finding.rule === "squircle-paint" && /could not run/.test(finding.detail));
+  assert.ok(failed.length > 0);
+  for (const finding of failed) assert.match(finding.detail, /page broke/);
+  assert.equal(lines.filter((line) => /froze at|renderer froze/.test(line)).length, 0);
+});
+
 test("watchFreeze settles with a RendererFroze when its ticks stop, and passes work that ticks or ends first", async () => {
   let ticks = 0;
   const moving = setInterval(() => ticks++, 20);
