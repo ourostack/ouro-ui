@@ -853,12 +853,9 @@
   descent-override: 14.75%;
 }
 
-/* A button's label and a field's text are trimmed to their cap height, so the text sits at the middle of the button or field in every engine, whether or not the face took effect. */
+/* A button's label is trimmed to its cap height, so the text sits at the middle of the button in every engine, whether or not the face took effect. A field's text is not: trimming an input's editor clips the descenders of g, j, p, q and y at the baseline. */
 @layer base {
-  [data-slot="button-label"],
-  input[data-ouro-part="input"],
-  input[data-ouro-part="control"],
-  input[data-ouro-part="slot"] {
+  [data-slot="button-label"] {
     text-box: trim-both cap alphabetic;
   }
 }
