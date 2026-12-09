@@ -176,16 +176,19 @@ const triggerClass =
  * Each step shows when the step before it doesn't fit, judged against the buttons' own widths, so no width is fixed and
  * no script measures anything.
  *
- * Each step is a row of the picker's width that holds an invisible copy of that step's buttons and a room before it. The
- * room takes no width until the copy no longer fits on the row, which then breaks before the copy and gives the room the
- * whole row. The room is a CSS container, and container queries on its width (none, or the row's) choose the forms. A
- * room that has the row holds the next step's row, so each step is judged at the picker's full width; a room that has
- * none means its step fits, and so do the smaller ones inside it.
+ * Each step is a row of the picker's width that holds an invisible copy of that step's buttons and a room before it.
+ * While the copy fits, the room gets a thousandth of the row's spare width, under 4px; once it doesn't, the row breaks
+ * before the copy and the room gets the whole row. The room is a CSS container, and container queries on its width
+ * choose the forms. A room that has the row holds the next step's row, so each step is judged at the picker's full
+ * width; a room under 4px means its step fits, and so do the smaller ones inside it.
  *
  * The picker asks a parent that sizes to its content for the width of its whole forms, and can be squeezed to its
  * smallest form, from an invisible copy of that form. Squeezed below it, the effort button goes under the model button.
  *
  * @internal
+ * @claim "Each step is a row of the picker's width that holds an invisible copy" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "While the copy fits, the room gets a thousandth of the row's spare width, under 4px" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /full: "@min-\[4px\]\/fit1:sr-only"/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "A room that has the row holds the next step's row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
  * @claim "Each step shows when the step before it doesn't fit, judged against the buttons' own widths" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
  * @claim "The picker asks a parent that sizes to its content for the width of its whole forms" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > asks a parent that sizes to its content for its smallest form at least, and its whole forms at most)
  * @claim "Squeezed below it, the effort button goes under the model button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
@@ -196,18 +199,18 @@ const fitClasses = {
   // reverse it, so the buttons sit at the end, beside the send button.
   row: "col-start-1 row-start-1 flex min-w-0 flex-1 flex-wrap [flex-direction:var(--ouro-model-picker-flow,row)]",
   room: ["@container/fit0 flex min-w-0 basis-0 grow", "@container/fit1 flex min-w-0 basis-0 grow", "@container/fit2 flex min-w-0 basis-0 grow"],
-  copy: "invisible flex h-0 min-w-0 grow-[999999] flex-wrap gap-0.5 overflow-hidden",
+  copy: "invisible flex h-0 min-w-0 grow-[999] flex-wrap gap-0.5 overflow-hidden",
   // The buttons, at the start of the room or at its end; with no step left that fits, the effort button wraps under.
-  buttons: "flex min-w-0 flex-1 items-center gap-0.5 [justify-content:var(--ouro-model-picker-align,flex-start)] @min-[1px]/fit2:flex-wrap",
+  buttons: "flex min-w-0 flex-1 items-center gap-0.5 [justify-content:var(--ouro-model-picker-align,flex-start)] @min-[4px]/fit2:flex-wrap",
   least: "invisible col-start-1 row-start-1 flex h-0 gap-0.5 whitespace-nowrap",
   copyButton: "inline-flex items-center gap-1 border border-solid border-transparent px-2 text-sm leading-5 font-medium",
   copyIcon: "size-ouro-4 shrink-0",
-  name: { full: "@min-[1px]/fit0:sr-only", short: "hidden @min-[1px]/fit0:block" },
+  name: { full: "@min-[4px]/fit0:sr-only", short: "hidden @min-[4px]/fit0:block" },
   effort: {
-    full: "@min-[1px]/fit1:sr-only",
-    word: "hidden @min-[1px]/fit1:@max-[1px]/fit2:block",
-    only: "@min-[1px]/fit2:sr-only",
-    meter: "hidden size-ouro-4 shrink-0 @min-[1px]/fit2:block",
+    full: "@min-[4px]/fit1:sr-only",
+    word: "hidden @min-[4px]/fit1:@max-[4px]/fit2:block",
+    only: "@min-[4px]/fit2:sr-only",
+    meter: "hidden size-ouro-4 shrink-0 @min-[4px]/fit2:block",
   },
   short: "after:content-[attr(data-short)]",
   forms: "flex min-w-0 items-center whitespace-nowrap",

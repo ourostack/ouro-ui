@@ -256,10 +256,7 @@ function CopyButtons({ texts }: { texts: Array<string | null> }): JSX.Element {
   );
 }
 
-/**
- * The steps the buttons take, one row each, nested so each is judged at the picker's width: the room before a step's copy
- * has the whole row only when the copy doesn't fit, and holds the next step's row.
- */
+/** The steps the buttons take, as `fitClasses` describes them: a row a step, its room holding the next step's row. */
 function FitSteps({ steps, children, depth = 0 }: { steps: Array<Array<string | null>>; children: ReactNode; depth?: number }): JSX.Element {
   if (depth === steps.length) {
     return (

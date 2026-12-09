@@ -3,7 +3,7 @@ import { Select as BaseSelect } from "@base-ui/react/select";
 import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
+import { commands, page, server, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -1160,6 +1160,39 @@ describe("ModelPicker fitting", () => {
         </div>,
       );
       expect(Math.round(host.querySelector<HTMLElement>('[data-ouro="composer"]')!.getBoundingClientRect().height)).toBe(height);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  // The story's model at High in a Composer 1248 px wide, at 1280 px, as main drew it before the picker could step down:
+  // the text 984 px wide in Chromium and 986.55 px in WebKit, and a draft of 96 words three lines and 94 px tall in both
+  // (#5717).
+  const storyModels: ModelPickerModels = [{ value: "claude-sonnet-5", name: "Claude Sonnet 5", efforts: ["low", "medium", "high"], defaultEffort: "medium" }];
+  const draftWords = "Fix the flaky test in the composer and check that the layout holds at every width we ship".split(" ");
+  const atLaptop = async (draft: string) => {
+    await page.viewport(1280, 800);
+    const { host } = await render(
+      <div data-test-harness="" style={{ width: 1248 }}>
+        <Composer label="Ask Copilot" defaultValue={draft} onSend={() => {}} actions={<ModelPicker label="Model" models={storyModels} defaultValue="claude-sonnet-5" effort="high" />} />
+      </div>,
+    );
+    return { composer: host.querySelector<HTMLElement>('[data-ouro="composer"]')!.getBoundingClientRect(), text: host.querySelector("textarea")!.getBoundingClientRect() };
+  };
+
+  it("leaves a Composer's text as wide as before at 1280 px, taking only the room its whole forms need", async () => {
+    try {
+      const { text } = await atLaptop("");
+      expect(Math.abs(text.width - (server.browser === "webkit" ? 986.55 : 984))).toBeLessThanOrEqual(1);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  it("keeps a Composer with a three-line draft as tall as before at 1280 px", async () => {
+    try {
+      const { composer } = await atLaptop(Array.from({ length: 96 }, (_, index) => draftWords[index % draftWords.length]).join(" "));
+      expect(Math.round(composer.height)).toBe(94);
     } finally {
       await page.viewport(414, 896);
     }
