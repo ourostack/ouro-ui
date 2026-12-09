@@ -842,6 +842,13 @@ describe("Avatar shapes and icons", () => {
     expect(picture.querySelector("img")!.getBoundingClientRect().width).toBe(picture.getBoundingClientRect().width);
   });
 
+  it("draws a neutral agent shape, never a sparkle, for an agent with no icon or picture", async () => {
+    const { avatar } = await render(<Avatar name="Halden Agent" shape="agent" />);
+    const paths = [...avatar.querySelectorAll("[data-ouro-avatar-glyph] path")].map((p) => p.getAttribute("d") ?? "");
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.some((d) => d.includes("M12 2l2.4 6.6"))).toBe(false);
+  });
+
   it("shows no presence on a square, and names the fix", async () => {
     const { avatar } = await render(<Avatar name="Design reviews" shape="square" presence="available" presenceLabel="Available" />);
     expect(avatar.querySelector("[data-ouro-avatar-presence]")).toBeNull();
