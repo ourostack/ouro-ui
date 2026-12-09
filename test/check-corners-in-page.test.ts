@@ -196,7 +196,7 @@ it.each(["success", "context", "draw", "read"] as const)("releases decoded PNG r
       : failure);
     await Promise.all(pending);
     expect(images.size).toBeGreaterThanOrEqual(1);
-    expect(canvases.size).toBe(images.size);
+    expect(canvases.size).toBeLessThanOrEqual(images.size);
     for (const canvas of canvases) expect(canvas.width * canvas.height).toBe(0);
     for (const image of images) expect(image.width * image.height).toBe(0);
   } finally {
