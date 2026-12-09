@@ -790,9 +790,44 @@ describe("MessageList", () => {
     const { scroller, rerender } = await render(<Chat items={items} />);
     await wheel(scroller, -400);
     const before = firstVisible(scroller);
+    const text = before.message.textContent;
+    const view = scroller.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].filter((row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom);
     await rerender(<Chat items={[...history(10), ...items.slice(1), items[0]!]} />);
     await settle(scroller);
+    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent === text)!;
+    expect(Math.abs(live.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+    expect(live).toBe(before.message);
+    // The rows the reader sees stay mounted: none is rebuilt as the page above them arrives.
+    expect(rows.filter((row) => !row.isConnected)).toEqual([]);
+  });
+
+  it("keeps the rows in view mounted when the first message moves to the end and the first row now was already drawn", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    const view = scroller.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-ouro="message"]')].filter((row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom);
+    await rerender(<Chat items={[...items.slice(1), items[0]!]} />);
+    await settle(scroller);
+    expect(rows.filter((row) => !row.isConnected)).toEqual([]);
     expect(Math.abs(before.message.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps the reader's place when a list drawn whole grows past the window as its first message moves to the end", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} />);
+    await wheel(scroller, -400);
+    const before = firstVisible(scroller);
+    // The one that arrives is the other's, as a message of the reader's own takes the view to the end. Found by its own number, as a row that follows another of its role no longer shows its name.
+    const number = /Message \d+:/.exec(before.message.textContent!)![0];
+    await rerender(<Chat items={[...items.slice(1), items[0]!, ...history(1, 501)]} />);
+    await settle(scroller);
+    // The window starts at the first row drawn before, which is not the edge's own place further down.
+    const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent!.includes(number));
+    expect(live).toBeDefined();
+    expect(Math.abs(live!.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
   });
 
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
