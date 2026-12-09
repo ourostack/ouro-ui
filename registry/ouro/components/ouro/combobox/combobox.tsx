@@ -1020,6 +1020,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
   // Stryker disable next-line BooleanLiteral: every pointer press on a clear action sets this before the click reads it
   const searchFocusedBeforeClear = useRef(false);
+  // Stryker disable next-line ObjectLiteral,BooleanLiteral: the guard needs both flags true, and a pointer press on the input resets them before any mousedown it ends in, so the starting values never decide it
   const touchDismissed = useRef({ touch: false, dismissed: false });
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
