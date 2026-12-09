@@ -888,13 +888,14 @@ test("Form answer proof propagates a failing test command through both logged pi
 
 test("Form answer proof skips its fixture, browsers and tests only on a pull request whose change cannot reach it", () => {
   const proof = readFileSync(join(dir, "form-answer-proof.yml"), "utf8");
+  assert.match(proof, /^on:\n {2}pull_request:\n {2}merge_group:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m);
   // HEAD^1 is the pull request's base in its merge commit.
   assert.match(proof, /^ {6}- uses: actions\/checkout@\S+ # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n {10}fetch-depth: 2$/m);
   const steps = proof.slice(proof.indexOf("    steps:")).split(/\n {6}- /).slice(1);
   const at = steps.findIndex((step) => /^id: impact$/m.test(step));
   assert.ok(at > 0, "the impact step");
   const impact = steps[at];
-  assert.match(impact, /if \[ "\$EVENT" = pull_request \]; then\n\s+node scripts\/form-answer-impact\.mjs HEAD\^1 HEAD \|\| echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+else\n\s+echo "The proof runs: \$EVENT\."\n\s+echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+fi/);
+  assert.match(impact, /if \[ "\$EVENT" = pull_request \] \|\| \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = push \]; then\n\s+node scripts\/form-answer-impact\.mjs HEAD\^1 HEAD \|\| echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+else\n\s+echo "The proof runs: \$EVENT\."\n\s+echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+fi/);
   for (const step of steps.slice(0, at)) assert.doesNotMatch(step, /vitest|npm ci|playwright/, step);
   const after = steps.slice(at + 1);
   assert.ok(after.length >= 5);
@@ -1107,13 +1108,14 @@ test("the WKWebView sweep's corners step reports gaps without failing on them an
   assert.match(feel, /node feel\/corners\.mts --engine wkwebview --report-only /);
 });
 
-test("Feel corners gates a pull request, skips a merge group its pull request checked, and on a push to main a failure opens or comments on one issue", () => {
+test("Feel corners gates a pull request and a merge group by impact, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
   assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "merge_group", "push", "workflow_dispatch"]);
   assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
   assert.doesNotMatch(corners, /continue-on-error/);
-  assert.match(corners, /merge_group\) echo "Checked on the pull request\."; echo "run=false"/);
+  assert.doesNotMatch(corners, /Checked on the pull request/);
+  assert.match(corners, /- if: github\.event_name != 'workflow_dispatch'\n {8}uses: actions\/checkout/);
   const report = corners.split(/^ {2}report:\n/m)[1];
   assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
   assert.match(report, /scripts\/scheduled-failure\.sh .* "Feel corners failed on main"/);

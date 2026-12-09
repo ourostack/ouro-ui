@@ -692,12 +692,13 @@ describe("Toolbar overflow", () => {
       { type: "toggle", label: "Bold", icon: Icon, hideLabel: true },
       { label: "Link", icon: Icon, hideLabel: true },
       { type: "separator" },
-      { label: "Quote" },
+      { label: "Quote", icon: Icon },
       { type: "group", label: "Lists", items: [{ label: "Bulleted", icon: Icon, hideLabel: true }, { label: "Numbered" }] },
     ];
     const edits: Record<string, (items: ToolbarEntry[]) => ToolbarEntry[]> = {
       "a type": (items) => [{ label: "Bold", icon: Icon, hideLabel: true }, ...items.slice(1)],
-      "a label": (items) => [items[0]!, { label: "Hyperlink", icon: Icon, hideLabel: true }, ...items.slice(2)],
+      "a label": (items) => [...items.slice(0, 3), { label: "Blockquote", icon: Icon }, items[4]!],
+      "a label hidden with no icon": (items) => [...items.slice(0, 4), { type: "group", label: "Lists", items: [{ label: "Bulleted", icon: Icon, hideLabel: true }, { label: "Numbered", hideLabel: true }] }],
       "a label shown": (items) => [items[0]!, { label: "Link", icon: Icon }, ...items.slice(2)],
       "an icon": (items) => [items[0]!, { label: "Link", hideLabel: true }, ...items.slice(2)],
       "a separator for a control": (items) => [items[0]!, items[1]!, { label: "Divide" }, ...items.slice(3)],
@@ -717,6 +718,38 @@ describe("Toolbar overflow", () => {
       measured.mockRestore();
       expect(reads, name).toBeGreaterThan(0);
     }
+  });
+
+  it("measures again when a control with an icon and a shown label is renamed while it waits in More", async () => {
+    const items = (label: string): ToolbarEntry[] => [
+      { type: "toggle", label: "Bold", icon: Icon, hideLabel: true },
+      { label: "Insert a table of contents", icon: Icon },
+      { label, icon: Icon },
+    ];
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items("Quote")} />, 160);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(view.more).not.toBeNull();
+    // The renamed control is in More, so no observer sees its width: only its label in the width key measures the row.
+    const measured = vi.spyOn(window, "getComputedStyle");
+    view.commit(<Toolbar label="Formatting" size="sm" items={items("Q")} />);
+    await frame();
+    const reads = measured.mock.calls.filter(([element]) => element.getAttribute("data-ouro") === "toolbar").length;
+    measured.mockRestore();
+    expect(reads).toBeGreaterThan(0);
+  });
+
+  it("lays nothing out when an icon-only control's hidden label changes, since its width does not", async () => {
+    const items = (label: string): ToolbarEntry[] => [
+      { type: "toggle", label: "Bold", icon: Icon, hideLabel: true },
+      { label, icon: Icon, hideLabel: true },
+      { label: "Quote" },
+    ];
+    const { rerender } = await render(<Toolbar label="Formatting" size="sm" items={items("Mute")} />, 400);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const reads = watchLayoutReads();
+    await rerender(<Toolbar label="Formatting" size="sm" items={items("Unmute")} />);
+    reads.stop();
+    expect(reads.names()).toEqual([]);
   });
 
   const fontFace = (name: string, adjust: string) =>
