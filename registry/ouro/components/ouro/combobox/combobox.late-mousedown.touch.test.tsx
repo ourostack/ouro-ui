@@ -58,8 +58,9 @@ it("opens the list again for a touch press that follows the dismissal", async ()
   await expect.poll(listbox).not.toBeNull();
 });
 
-it("opens the list again for a mousedown after the list was closed by a press elsewhere", async () => {
-  await userEvent.click(document.body);
+it("opens the list for a mousedown after a touch press when a choice, not Escape, closed it", async () => {
+  await press("pointerdown", { pointerType: "touch" });
+  await userEvent.keyboard("{ArrowDown}{Enter}");
   await expect.poll(listbox).toBeNull();
   await press("mousedown");
   await expect.poll(listbox).not.toBeNull();
