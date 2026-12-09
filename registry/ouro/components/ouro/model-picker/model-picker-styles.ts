@@ -194,16 +194,16 @@ const triggerClass =
  * @claim "Squeezed below it, the effort button goes under the model button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
  */
 const fitClasses = {
-  root: "grid min-w-0 flex-1 items-center",
+  root: "flex min-w-0 flex-1 flex-col",
   // A step's row: its room, then its copy, which goes to a line of its own when it doesn't fit. A Composer's actions
   // reverse it, so the buttons sit at the end, beside the send button.
-  row: "col-start-1 row-start-1 flex min-w-0 flex-1 flex-wrap [flex-direction:var(--ouro-model-picker-flow,row)]",
+  row: "flex min-w-0 flex-1 flex-wrap [flex-direction:var(--ouro-model-picker-flow,row)]",
   room: ["@container/fit0 flex min-w-0 basis-0 grow", "@container/fit1 flex min-w-0 basis-0 grow", "@container/fit2 flex min-w-0 basis-0 grow"],
   copy: "invisible flex h-0 min-w-0 grow-[999] flex-wrap gap-0.5 overflow-hidden",
   // The buttons, at the start of the room or at its end; with no step left that fits, the effort button wraps under.
   buttons: "flex min-w-0 flex-1 items-center gap-0.5 [justify-content:var(--ouro-model-picker-align,flex-start)] @min-[4px]/fit2:flex-wrap",
-  // Its least width counts when a parent sizes the picker to its content, and never makes the picker wider than its slot.
-  least: "invisible col-start-1 row-start-1 flex h-0 min-w-0 gap-0.5 whitespace-nowrap",
+  // The least width a parent that sizes the picker to its content reads; in a narrower slot it is clipped, unseen.
+  least: "invisible flex h-0 gap-0.5 overflow-hidden whitespace-nowrap",
   copyButton: "inline-flex items-center gap-1 border border-solid border-transparent px-2 text-sm leading-5 font-medium",
   copyIcon: "size-ouro-4 shrink-0",
   name: { full: "@min-[4px]/fit0:sr-only", short: "hidden @min-[4px]/fit0:block" },
