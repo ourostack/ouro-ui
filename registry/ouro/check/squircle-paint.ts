@@ -4,7 +4,7 @@ export type { PaintCapture, PaintClip, PaintSlice };
 import type { PageIssue } from "./size-check.ts";
 
 /** Which part of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
-interface PaintSlice { count?: boolean; slice?: [number, number] }
+interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number }
 /** A rectangle in viewport CSS pixels. */
 interface PaintClip { x: number; y: number; width: number; height: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
@@ -19,19 +19,37 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   if (!capture) throw new Error("squircle-paint needs a screenshot capture supplied by its host");
   // A tab the browser never paints (hidden, occluded) never runs animation frames, so a bare wait for one never ends; the
   // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
+  // Where the scan is, so a step that stalls is named with its surface instead of the page's whole deadline.
+  let at = "setup";
+  // Tells the host where the scan is, so a page deadline that trips can say where it was.
+  let surfaceAt = "";
+  let surfaceStart = Date.now();
+  let steps = 0;
+  const budget = options.surfaceMs ?? 60_000;
+  const mark = (where: string) => {
+    at = where;
+    (window as { __ouroPaintAt?: (where: string) => void }).__ouroPaintAt?.(where);
+  };
+  // Names the step inside a surface, so a surface that takes far longer than its neighbours is reported at the step it was in.
+  const step = (what: string) => {
+    steps++;
+    mark(`${surfaceAt}, step ${steps}: ${what}`);
+    if (Date.now() - surfaceStart > budget) throw new Error(`squircle-paint: one surface took over ${budget / 1000} s, at ${at}`);
+  };
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
+    step(`wait ${count} frame${count === 1 ? "" : "s"}`);
     let left = count;
     /* istanbul ignore next @preserve -- runs only in a tab that paints nothing, which the script test in check-corners.test.mts drives from Node */
-    const dead = () => reject(new Error("squircle-paint: no frame painted in 5 s"));
+    const dead = () => reject(new Error(`squircle-paint: no frame painted in 5 s at ${at}`));
     let timer = setTimeout(dead, 5000);
-    const step = () => {
+    const onFrame = () => {
       clearTimeout(timer);
       if (--left > 0) {
         timer = setTimeout(dead, 5000);
-        requestAnimationFrame(step);
+        requestAnimationFrame(onFrame);
       } else resolve();
     };
-    requestAnimationFrame(step);
+    requestAnimationFrame(onFrame);
   });
   const names = [
     { key: "tl", property: "TopLeft", shape: "top-left" },
@@ -248,7 +266,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       ? content.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
       : atob(content);
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A decode that never settles is named with the surface instead of holding the page to its deadline.
+    const lost = new Promise<never>((_, reject) => {
+      /* istanbul ignore next @preserve -- fires only when the browser never settles a decode, which no test can stage */
+      timer = setTimeout(() => reject(new Error(`squircle-paint: decoding a capture did not finish in 20 s at ${at}`)), 20_000);
+    });
+    const image = await Promise.race([createImageBitmap(new Blob([bytes], { type: "image/png" })), lost]).finally(() => clearTimeout(timer));
     const canvas = document.createElement("canvas");
     const { width, height } = image;
     try {
@@ -521,7 +545,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   });
   if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
   const [part, parts] = options.slice ?? [0, 1];
-  for (const el of painted.slice(Math.floor(part * painted.length / parts), Math.floor((part + 1) * painted.length / parts))) {
+  const mine = painted.filter((_, index) => index % parts === part);
+  for (const [position, el] of mine.entries()) {
+    surfaceAt = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
+    surfaceStart = Date.now();
+    steps = 0;
+    mark(surfaceAt);
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -738,8 +767,19 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             return true;
           };
           const shoot = async (area: PaintClip) => {
+            step("capture");
             try {
-              return await capture(area);
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              // The host bounds a screenshot at 10 s; this names a capture whose reply never comes back.
+              const lost = new Promise<never>((_, reject) => {
+                /* istanbul ignore next @preserve -- fires only when the host's reply is lost, which no test can stage */
+                timer = setTimeout(() => reject(new Error(`capture did not return in 20 s at ${at}`)), 20_000);
+              });
+              try {
+                return await Promise.race([capture(area), lost]);
+              } finally {
+                clearTimeout(timer);
+              }
             } catch (error) {
               throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : /* istanbul ignore next @preserve -- the host's exposed function always rejects the page with an Error */ String(error)}`, { cause: error });
             }
