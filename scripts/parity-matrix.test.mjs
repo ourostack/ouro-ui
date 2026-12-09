@@ -60,6 +60,37 @@ test("Apple's file that declares several views counts each, and not its support 
   ]);
 });
 
+test("Apple's dialog, form, navigation, chat and table files map each new view to its web name and skip support types", () => {
+  const files = {
+    "Sources/OuroHX/Components/OuroDialog.swift": "public enum OuroDialogMetrics {}\npublic struct OuroDialog<Content: View, Actions: View>: View {}\npublic struct OuroConfirmDialog: View {}",
+    "Sources/OuroHX/Components/OuroField.swift": "public enum OuroFieldMetrics {}\npublic struct OuroField<Content: View>: View {}",
+    "Sources/OuroHX/Components/OuroSwitch.swift": "public struct OuroSwitchPalette: Sendable {}\npublic struct OuroSwitch: View {}",
+    "Sources/OuroHX/Components/OuroSelect.swift": "public struct OuroSelectOption<Value: Hashable>: Identifiable {}\npublic struct OuroSelect<Value: Hashable>: View {}",
+    "Sources/OuroHX/Components/OuroTabs.swift": "public struct OuroTab<Value: Hashable>: Identifiable {}\npublic struct OuroTabsPalette: Sendable {}\npublic struct OuroTabs<Value: Hashable, Panel: View>: View {}",
+    "Sources/OuroHX/Components/OuroSidebar.swift": "public struct OuroSidebarItem<ID: Hashable>: Identifiable {}\npublic struct OuroSidebarSection<ID: Hashable>: Identifiable {}\npublic struct OuroSidebar<ID: Hashable, Header: View>: View {}",
+    "Sources/OuroHX/Components/OuroConversationList.swift": "public struct OuroConversation<ID: Hashable>: Identifiable {}\npublic struct OuroConversationSection: Identifiable, Sendable {}\npublic struct OuroConversationList<ID: Hashable>: View {}",
+    "Sources/OuroHX/Components/OuroMessage.swift": "public enum OuroMessageRole: String {}\npublic struct OuroMessage<Content: View, Footer: View>: View {}\npublic struct OuroMessageList<Content: View>: View {}",
+    "Sources/OuroHX/Components/OuroComposer.swift": "public struct OuroComposerPalette: Sendable {}\npublic struct OuroComposer<Actions: View, Attachments: View>: View {}",
+    "Sources/OuroHX/Components/OuroReactionBar.swift": "public struct OuroReaction: Identifiable, Hashable, Sendable {}\npublic struct OuroReactionBar: View {}",
+    "Sources/OuroHX/Components/OuroTable.swift": "public struct OuroTableColumn<Row>: Identifiable {}\npublic struct OuroTableSort: Equatable, Sendable {}\npublic struct OuroTable<Row: Identifiable>: View {}",
+  };
+  assert.deepEqual(appleComponents(files), [
+    { name: "OuroComposer", web: "composer" },
+    { name: "OuroConfirmDialog", web: "confirm-dialog" },
+    { name: "OuroConversationList", web: "conversation-list" },
+    { name: "OuroDialog", web: "dialog" },
+    { name: "OuroField", web: "field" },
+    { name: "OuroMessage", web: "message" },
+    { name: "OuroMessageList", web: "message-list" },
+    { name: "OuroReactionBar", web: "reaction-bar" },
+    { name: "OuroSelect", web: "select" },
+    { name: "OuroSidebar", web: "sidebar" },
+    { name: "OuroSwitch", web: "switch" },
+    { name: "OuroTable", web: "table" },
+    { name: "OuroTabs", web: "tabs" },
+  ]);
+});
+
 test("Apple's view that is a part of a component (OuroCheckboxMark, Checkbox's box) is not a component, and a component beside another still is", () => {
   const files = {
     "Sources/OuroHX/Components/OuroCheckbox.swift": "public struct OuroCheckbox: View {}\npublic struct OuroCheckboxMark: View {}\npublic struct OuroCheckboxPressStyle: ButtonStyle {}",
