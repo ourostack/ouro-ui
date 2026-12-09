@@ -1087,6 +1087,23 @@ describe("ModelPicker fitting", () => {
     expect(least!.getBoundingClientRect().width).toBeCloseTo(drawn(least!), 0);
     expect([look(most!).forms, look(most!).clipped]).toEqual([["Claude Opus 4.1", "Low"], []]);
     expect(most!.getBoundingClientRect().width).toBeCloseTo(drawn(most!), 0);
+    // Without efforts: the short name's button at least, the whole name's at most.
+    const { host: plainHost } = await render(
+      <>
+        <div data-test-harness="" style={{ width: "min-content" }}>
+          <ModelPicker label="Model for this chat" models={fitting} defaultValue="opus-4-1" />
+        </div>
+        <div data-test-harness="" style={{ width: "max-content" }}>
+          <ModelPicker label="Model for this chat" models={fitting} defaultValue="opus-4-1" />
+        </div>
+      </>,
+    );
+    const [plainLeast, plainMost] = [...plainHost.querySelectorAll<HTMLElement>('[data-ouro="model-picker"]')];
+    const button = (picker: HTMLElement) => picker.querySelector('[data-ouro-part="trigger"]')!.getBoundingClientRect().width;
+    expect([look(plainLeast!).forms, look(plainLeast!).clipped]).toEqual([["Opus"], []]);
+    expect(plainLeast!.getBoundingClientRect().width).toBeCloseTo(button(plainLeast!), 0);
+    expect([look(plainMost!).forms, look(plainMost!).clipped]).toEqual([["Claude Opus 4.1"], []]);
+    expect(plainMost!.getBoundingClientRect().width).toBeCloseTo(button(plainMost!), 0);
   });
 
   it("fills the slot it sits in, with its buttons at the start", async () => {

@@ -784,6 +784,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         [short ?? name, effortShown.shortName ?? effortShown.name],
       ]
     : // As many steps either way, so the buttons keep their place in the tree, and focus, as a model's efforts come and go.
+      // Stryker disable next-line ArrayDeclaration: without an effort only the first step's width is read; the others keep the tree's depth.
       [[name], [name], [name]];
   const least = effortShown ? [short ?? name, null] : [short ?? name];
 

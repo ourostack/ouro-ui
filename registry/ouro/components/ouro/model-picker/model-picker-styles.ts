@@ -199,7 +199,8 @@ const fitClasses = {
   // reverse it, so the buttons sit at the end, beside the send button.
   row: "flex min-w-0 flex-1 flex-wrap [flex-direction:var(--ouro-model-picker-flow,row)]",
   room: ["@container/fit0 flex min-w-0 basis-0 grow", "@container/fit1 flex min-w-0 basis-0 grow", "@container/fit2 flex min-w-0 basis-0 grow"],
-  copy: "invisible flex h-0 min-w-0 grow-[999] flex-wrap gap-0.5 overflow-hidden",
+  // A copy may break anywhere, so it asks a parent for no more than the least copy does at its least.
+  copy: "invisible flex h-0 min-w-0 grow-[999] flex-wrap gap-0.5 overflow-hidden wrap-anywhere",
   // The buttons, at the start of the room or at its end; with no step left that fits, the effort button wraps under.
   buttons: "flex min-w-0 flex-1 items-center gap-0.5 [justify-content:var(--ouro-model-picker-align,flex-start)] @min-[4px]/fit2:flex-wrap",
   // The least width a parent that sizes the picker to its content reads; in a narrower slot it is clipped, unseen.
