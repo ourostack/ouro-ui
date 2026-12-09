@@ -1,1 +1,1 @@
-- Ouro check logs the seconds a sliced or slow painted-corner scan takes, with its surface count, and names a stalled scan by its surface.
+- Ouro check logs the seconds a sliced or slow painted-corner scan takes, with its surface count, and a page deadline that trips in the scan names the slice and surface it was at.
