@@ -79,6 +79,11 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "Designed motion: a prompt that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
   ...pin(
+    ["AgentChange/Changed", "AgentChange/NestedPane", "AgentChange/Reason", "AgentChange/TwoTargetsAtOnce", "AgentChange/WithUndo"],
+    ["div[data-ouro=agent-change]"],
+    "Designed motion: a receipt that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
+  ),
+  ...pin(
     ["PreviewBar/InContext", "PreviewBar/Playground", "PreviewBar/WithCountdown"],
     ["div[data-ouro=preview-bar]"],
     "Designed motion: a preview bar that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",

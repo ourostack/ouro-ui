@@ -345,11 +345,17 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
     }
   }, [changed, replayed, id, setPending]);
 
+  // After paint, so mounting reads no layout.
   useEffect(() => {
     if (!changed) return;
     const row = element.current!;
-    row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduced ? "instant" : "smooth" });
-    if (reduced) return;
+    const frame = requestAnimationFrame(() => row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduced ? "instant" : "smooth" }));
+    return () => cancelAnimationFrame(frame);
+  }, [changed, key, reduced]);
+
+  useEffect(() => {
+    if (!changed || reduced) return;
+    const row = element.current!;
     let hold: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
       hold = setTimeout(() => setShown(key), HOLD_MS);
