@@ -40,6 +40,16 @@ export function loadSheet(load: () => Promise<SheetModule> = () => import("@/reg
   return loading;
 }
 
+/**
+ * The load `loadSheet` started, while it is on its way or once it brought the code; undefined before any load and after a
+ * failed one.
+ *
+ * Internal: a test that waits for a page to settle waits on it too, so a field has its sheet form before a press.
+ */
+export function sheetLoad(): Promise<SheetModule> | undefined {
+  return loading;
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   // Stryker disable next-line ArrowFunction: React ignores a store change for an unmounted component, so a listener left behind costs memory and nothing a test can see.

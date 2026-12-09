@@ -872,6 +872,38 @@ describe("Toolbar overflow", () => {
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   });
 
+  it("reports no ResizeObserver loop error while the row's width changes at 390px", async () => {
+    const view = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 390);
+    await frames();
+    const errors: unknown[] = [];
+    const record = (event: ErrorEvent) => void errors.push(event.error ?? event.message);
+    window.addEventListener("error", record);
+    // A frame's callbacks run before it lays out and paints, so a sample sees the row as the last frame painted it, except in the first frame after a width change, which is skipped.
+    let skip = 0;
+    const overflowed: number[] = [];
+    let sampling = true;
+    const sample = () => {
+      const root = view.host.querySelector<HTMLElement>("[data-ouro=toolbar]")!;
+      if (skip > 0) skip -= 1;
+      else if (root.scrollWidth > root.clientWidth) overflowed.push(root.clientWidth);
+      if (sampling) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    try {
+      for (const width of [200, 390, 150, 390]) {
+        view.host.style.width = `${width}px`;
+        skip = 1;
+        await frames();
+        await frames();
+      }
+    } finally {
+      sampling = false;
+      window.removeEventListener("error", record);
+    }
+    expect(errors).toEqual([]);
+    expect(overflowed).toEqual([]);
+  });
+
   it("waits for its first measure when a font starts loading before the first frame", async () => {
     const host = document.createElement("div");
     host.style.width = "130px";

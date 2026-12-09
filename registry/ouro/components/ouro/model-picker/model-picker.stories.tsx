@@ -32,6 +32,33 @@ const models: ModelPickerModels = [
   },
 ];
 
+/** Many models from six providers, each with its mark. */
+const manyModels: ModelPickerModels = [
+  {
+    label: "Standard",
+    models: [
+      { value: "auto", name: "Auto", provider: "Copilot", description: "Picks a model for each request", badge: "0.9x" },
+      { value: "gpt-6-luna", name: "GPT-6 Luna", provider: "OpenAI", description: "Fast for everyday tasks", badge: "0x" },
+      { value: "claude-haiku-5-5", name: "Claude Haiku 5.5", provider: "Anthropic", description: "Quick edits and questions", badge: "0.33x" },
+      { value: "gemini-3-8-flash", name: "Gemini 3.8 Flash", provider: "Google", badge: "0.33x" },
+      { value: "mai-code-2-flash", name: "MAI Code 2 Flash", provider: "Microsoft", badge: "0.25x" },
+    ],
+  },
+  {
+    label: "Premium",
+    models: [
+      { value: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", provider: "Anthropic", description: "Best for coding agents", badge: "1x", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
+      { value: "claude-opus-5-5", name: "Claude Opus 5.5", provider: "Anthropic", description: "Hard, long problems", badge: "3x", efforts: ["medium", "high", "max"] },
+      { value: "gpt-6-2-sol", name: "GPT-6.2 Sol", provider: "OpenAI", description: "Deep reasoning", badge: "1x", efforts: ["low", "medium", "high", "xhigh"] },
+      { value: "gpt-6-2-astra", name: "GPT-6.2 Astra", provider: "OpenAI", badge: "1x" },
+      { value: "gemini-4-neon", name: "Gemini 4 Neon", provider: "Google", badge: "1x" },
+      { value: "grok-4-7", name: "Grok 4.7", provider: "xAI", badge: "1x" },
+      { value: "mai-code-2", name: "MAI Code 2", provider: "Microsoft", badge: "1x" },
+      { value: "claude-opus-6", name: "Claude Opus 6", provider: "Anthropic", badge: "Preview", disabledReason: "Needs a Pro plan" },
+    ],
+  },
+];
+
 /** A chat pane's bottom edge, where an agent's compose box sits. */
 function Pane({ children }: { children: ReactNode }) {
   return (
@@ -72,7 +99,7 @@ type Story = StoryObj<typeof meta>;
 /** Try every prop. */
 export const Playground: Story = {};
 
-/** A Copilot compose box: the model picker in the actions row, before attach and Send. Picking a model puts the caret back in the text. */
+/** A Copilot compose box: the model picker in the actions row, before attach and Send. Its six models are a short list, with no search. Picking a model puts the caret back in the text. */
 export const InComposer: Story = {
   render: function InComposerStory(args) {
     const [model, setModel] = useState("claude-sonnet-5");
@@ -132,6 +159,40 @@ export const InAutopilot: Story = {
     <Pane>
       <Composer label="Tell Autopilot what to do" placeholder="Describe a task for Autopilot" onSend={() => {}} actions={<ModelPicker {...args} />} />
     </Pane>
+  ),
+};
+
+/** A long list from six providers, each with a round mark: from eight models the list has a search at its top, which finds a model by its name, provider or line. */
+export const ManyModels: Story = {
+  args: { label: "Model", models: manyModels, defaultValue: "claude-sonnet-5-5" },
+  render: (args) => (
+    <Pane>
+      <Composer label="Ask Copilot" placeholder="Ask Copilot or type / for commands" onSend={() => {}} actions={<ModelPicker {...args} />} />
+    </Pane>
+  ),
+};
+
+/** Models with long names and the short ones a narrow button shows. */
+const fittingModels: ModelPickerModels = [
+  { value: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", shortName: "Sonnet", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+  { value: "gpt-6-2-sol", name: "GPT-6.2 Sol", shortName: "GPT-6.2", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "xhigh" },
+];
+
+/**
+ * In narrower and narrower room: the button steps down to the model's `shortName`, then the effort's one word, then a
+ * meter of the effort, with no word cut short. Screen readers hear the whole name and effort at every width.
+ */
+export const Fitting: Story = {
+  args: { label: "Model", models: fittingModels, defaultValue: "gpt-6-2-sol" },
+  render: (args) => (
+    <div style={{ display: "grid", gap: 16, color: "var(--foreground)" }}>
+      {[300, 240, 180].map((width) => (
+        <div key={width} style={{ width, display: "grid", gap: 4 }}>
+          <span style={{ fontSize: 12, color: "var(--muted-foreground)" }}>{width} px</span>
+          <ModelPicker {...args} />
+        </div>
+      ))}
+    </div>
   ),
 };
 
