@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Added: [ConversationList `outsideDrops`](registry/ouro/components/ouro/conversation-list/conversation-list.move.test.tsx "verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.move.test.tsx::ConversationList row move > with outsideDrops, follows the pointer out of the list onto an element that takes drops, lights it, and reports the row and its id once on release)") lets a row dragged with a mouse follow the pointer out of the list and drop on elements marked `data-drop-id`, such as a sidebar's folders, through the same `onItemMove` (#5500).
+- Testing: a browser test whose page stops answering is closed from Node after its timeout and a margin, keeps its trace and fails by name, so the run ends there instead of waiting for the step limit.
