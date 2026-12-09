@@ -1363,7 +1363,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           // Stryker disable next-line OptionalChaining: outside a sheet the input is mounted, so its ref is never empty
           resetInputRef.current?.focus();
         }
-        if (!next && details.reason === "escape-key") touchDismissed.current.dismissed = true;
+        touchDismissed.current.dismissed = !next;
         // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
         if (next && details.reason === "input-press" && details.event?.type === "mousedown" && touchDismissed.current.touch && touchDismissed.current.dismissed) {
           // The list is controlled, so leaving it unchanged is enough.
