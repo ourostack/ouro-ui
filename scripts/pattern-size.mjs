@@ -72,8 +72,11 @@ const prefix = "ourostack/ouro-ui/";
 // pull request's tree (run 47578475334, scripts 3/3).
 // settings-page's JavaScript ceiling raised 4 bytes more, to 106,479 (#5312): Select's fade under reduced motion, measured by
 // the merge queue over main (run 47582507813, scripts 2/2).
+// dashboard-page's JavaScript ceiling then set to its measurement (87,846 after the first-input mark, 229 over main's) for the sideways fade a Table and a
+// ScrollArea show when content runs past their edge, measured by CI over that pull request's tree (scripts 3/3). The fade's mask is
+// set inline while content is hidden, so its CSS ceiling stays.
 export const CEILINGS = {
-  "dashboard-page": { js: 87_617, css: 11_127 + 256 },
+  "dashboard-page": { js: 87_846, css: 11_127 + 256 },
   "list-detail-page": { js: 87_830, css: 10_405 + 512 },
   "settings-page": { js: 106_479, css: 14_586 + 256 },
 };

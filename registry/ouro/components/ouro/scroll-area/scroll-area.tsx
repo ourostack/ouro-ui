@@ -74,8 +74,15 @@ const focusable =
  * Makes the viewport a tab stop while its content overflows, so a keyboard user can scroll it, and
  * says how far it hides content above and below: `data-overflow-y-start` and `data-overflow-y-end`
  * while that side hides more, with `--scroll-area-overflow-y-start` and `--scroll-area-overflow-y-end`
- * in pixels. Reads sizes when the browser reports a resize or a scroll, after layout, not while React commits.
+ * in pixels, and the same sideways with `data-overflow-x-start`, `data-overflow-x-end` and `--scroll-area-overflow-x-*`. Reads sizes when the browser reports a resize or a scroll, after layout, not while React commits.
  */
+const fadeWidth = 32;
+// Fades the edge that hides content sideways with a mask, so nothing lies over the content (a contrast check sees its own
+// background) and nothing takes focus or a ring. Set inline only while content is hidden sideways, so a region that fits stays
+// unmasked and no page's stylesheet carries it.
+const fade =
+  "linear-gradient(to right,transparent,#000 var(--scroll-area-fade-left),#000 calc(100% - var(--scroll-area-fade-right)),transparent)"; // fade-ok: fades the edge of scrolled content, not a picture; gradient-ok: a mask that says more content is cut off past this edge, not a drawn gradient
+
 function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void {
   // Watching starts in the commit, not after paint: the resize observer's first report comes before the first frame is drawn,
   // so the overflow is already marked there. It reads no size itself, so the commit still forces no layout.
@@ -100,6 +107,22 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       viewport.toggleAttribute("data-overflow-y-end", scrolls && end > 1);
       viewport.style.setProperty("--scroll-area-overflow-y-start", `${scrolls ? start : 0}px`);
       viewport.style.setProperty("--scroll-area-overflow-y-end", `${scrolls ? end : 0}px`);
+      const hiddenX = viewport.scrollWidth - viewport.clientWidth;
+      const scrollsX = hiddenX > 1 && getComputedStyle(viewport).overflowX !== "hidden";
+      const rtl = getComputedStyle(viewport).direction === "rtl";
+      const left = Math.max(0, rtl ? hiddenX - Math.abs(viewport.scrollLeft) : viewport.scrollLeft);
+      const right = Math.max(0, hiddenX - left);
+      const [xStart, xEnd] = rtl ? [right, left] : [left, right];
+      // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can place a scroll offset at exactly one pixel
+      viewport.toggleAttribute("data-overflow-x-start", scrollsX && xStart > 1);
+      // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can place a scroll offset at exactly one pixel
+      viewport.toggleAttribute("data-overflow-x-end", scrollsX && xEnd > 1);
+      viewport.style.setProperty("--scroll-area-overflow-x-start", `${scrollsX ? xStart : 0}px`);
+      viewport.style.setProperty("--scroll-area-overflow-x-end", `${scrollsX ? xEnd : 0}px`);
+      // The edge fade grows with the hidden distance up to its full width, so it is gone at the end and never animates.
+      viewport.style.setProperty("--scroll-area-fade-left", `${scrollsX ? Math.min(fadeWidth, left) : 0}px`);
+      viewport.style.setProperty("--scroll-area-fade-right", `${scrollsX ? Math.min(fadeWidth, right) : 0}px`);
+      viewport.style.maskImage = viewport.hasAttribute("data-overflow-x-start") || viewport.hasAttribute("data-overflow-x-end") ? fade : "";
     };
     const observer = new ResizeObserver(update);
     // Stryker disable next-line CallExpression: the observer fires for the first child's resize too, so a height change reaches update either way
@@ -166,7 +189,9 @@ function useUnnamedRegionCheck(viewportRef: { current: HTMLDivElement | null }, 
  * that goes on past an edge is cut off there.
  * A vertical area also marks the viewport with `data-overflow-y-start` and `data-overflow-y-end`
  * while that edge hides content, and sets `--scroll-area-overflow-y-start` and `--scroll-area-overflow-y-end`
- * (pixels hidden), so a parent can draw a hairline once it is scrolled from the start. Its focus ring
+ * (pixels hidden), so a parent can draw a hairline once it is scrolled from the start. A horizontal or
+ * both-ways area does the same sideways (`data-overflow-x-start`, `data-overflow-x-end`) and fades the edge that hides
+ * content until it is scrolled to the end. The fade is static, so reduced motion sees the same. Its focus ring
  * is drawn over the content, so a header that sticks to the top never hides an edge of it.
  *
  * The viewport paints `--ouro-scroller-surface`, falling back to its local `--muted`; Card, Popover,
