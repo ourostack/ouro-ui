@@ -516,7 +516,7 @@ describe("AgentChange", () => {
     expect(second.top - first.bottom).toBeGreaterThanOrEqual(4);
   });
 
-  it("rounds the highlight to the control's radius plus its 8px inset, in the control's corner shape", async () => {
+  it("rounds the highlight to its 8px side inset, which keeps its corner clear of the control's, in the control's corner shape", async () => {
     await render(
       <AgentChange change={textSize} onDismiss={() => {}}>
         <AgentChangeTarget name="Text size" before="old" after="new">
@@ -531,7 +531,7 @@ describe("AgentChange", () => {
     const control = document.querySelector<HTMLElement>('[data-testid="control"]')!;
     const radius = (element: Element) => parseFloat(getComputedStyle(element).borderTopLeftRadius);
     expect(radius(control)).toBeGreaterThan(0);
-    expect(radius(row("Text size"))).toBeCloseTo(radius(control) + 8);
+    expect(radius(row("Text size"))).toBeCloseTo(8);
     expect(getComputedStyle(row("Text size")).getPropertyValue("corner-shape")).toBe(getComputedStyle(control).getPropertyValue("corner-shape"));
   });
 
