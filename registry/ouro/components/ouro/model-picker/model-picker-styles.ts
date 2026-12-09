@@ -102,7 +102,8 @@ const effortWords: Readonly<Record<string, readonly [string, string]>> = { low: 
 function effortsOf(model: ModelPickerModel | undefined): Array<Required<ModelPickerEffort>> {
   return (model?.efforts ?? []).map((effort) => {
     if (typeof effort !== "string") return { ...effort, shortName: effort.shortName ?? effort.name.split(" ")[0]! };
-    const [name, shortName] = effortWords[effort] ?? [effort.charAt(0).toUpperCase() + effort.slice(1), effort.charAt(0).toUpperCase() + effort.slice(1)];
+    const own = effort.charAt(0).toUpperCase() + effort.slice(1);
+    const [name, shortName] = effortWords[effort] ?? [own, own];
     return { value: effort, name, shortName };
   });
 }
