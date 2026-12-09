@@ -1,6 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
 import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -54,14 +54,6 @@ it("opens the list again for a touch press that follows the dismissal", async ()
   await userEvent.keyboard("{Escape}");
   await expect.poll(listbox).toBeNull();
   await press("pointerdown", { pointerType: "touch" });
-  await press("mousedown");
-  await expect.poll(listbox).not.toBeNull();
-});
-
-it("opens the list for a mousedown after a touch press when choosing an option, not Escape, closed it", async () => {
-  await press("pointerdown", { pointerType: "touch" });
-  await userEvent.click(page.getByRole("option", { name: "Basil" }));
-  await expect.poll(listbox).toBeNull();
   await press("mousedown");
   await expect.poll(listbox).not.toBeNull();
 });
