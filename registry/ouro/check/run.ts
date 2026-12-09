@@ -559,11 +559,11 @@ export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number
 /** The machine's free memory, so a log of a freeze shows whether it came with memory pressure. */
 const memoryFree = () => `${Math.round(freemem() / 1048576)} MB of memory free`;
 
-/** Thrown for a tab whose scan was silent for `limit` ms. */
+/** What a tab's scan settles with when it was silent for `limit` ms. */
 export class RendererFroze extends Error {}
-/** Settles with `work`, or rejects with RendererFroze when `ticks` has not changed for `limit` ms. The host watches, because a frozen page's own timers do not run. */
+/** Settles with `work`, or with a RendererFroze when `ticks` has not changed for `limit` ms. The host watches, because a frozen page's own timers do not run. */
 export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: number) =>
-  new Promise<T>((resolve, reject) => {
+  new Promise<T | RendererFroze>((resolve, reject) => {
     let seen = ticks();
     let since = Date.now();
     const timer = setInterval(() => {
@@ -573,7 +573,7 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
         since = Date.now();
       } else if (Date.now() - since > limit) {
         clearInterval(timer);
-        reject(new RendererFroze(`no progress in ${limit / 1000} s`));
+        resolve(new RendererFroze(`no progress in ${limit / 1000} s`));
       }
     }, Math.max(10, limit / 4));
     work.then(resolve, reject).finally(() => clearInterval(timer));
@@ -1343,6 +1343,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 const key = markKey(part);
                 paintMarks.set(key, "its start");
                 const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }), () => ticksOf(key), frozenAfter));
+                if (found instanceof RendererFroze) {
+                  const where = paintMarks.get(key) as string;
+                  if (attempt === 2) {
+                    shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}, with ${memoryFree()}` });
+                    return;
+                  }
+                  log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} with ${memoryFree()}; running it again in a new tab`);
+                  continue;
+                }
                 took(part);
                 const refs = [...new Set(found.map((issue) => issue.ref))];
                 const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
@@ -1351,14 +1360,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   paintFound++;
                 }
                 return;
-              } catch (error) {
-                if (!(error instanceof RendererFroze)) throw error;
-                const where = paintMarks.get(markKey(part)) as string;
-                if (attempt === 2) {
-                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}, with ${memoryFree()}` });
-                  return;
-                }
-                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} with ${memoryFree()}; running it again in a new tab`);
               } finally {
                 await own.close();
               }
