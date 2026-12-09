@@ -1836,6 +1836,17 @@ test("a slice whose tab freezes is run again in a new tab, and a second freeze f
   assert.equal(lines.filter((line) => /slice 1 starts with \d+ MB of memory free/.test(line)).length, 2);
 });
 
+test("a slice whose scan fails for another reason is not run again as if it had frozen", async () => {
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8");
+  // The page leaves for a blank one once the scan names a step, so the scan ends with an error that is no freeze.
+  const leaves = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) location.href = "about:blank"; host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-leaves", { "leaves.html": leaves });
+  const lines: string[] = [];
+  const outcome = await check({ targets: [folder], out: dir("paint-leaves"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, frozenAfter: 1500, chromium, log: (line) => lines.push(line) }).then((result) => result.findings, (error: Error) => [{ rule: "thrown", detail: error.message }]);
+  assert.equal(lines.filter((line) => /running it again in a new tab/.test(line)).length, 0);
+  assert.equal(outcome.filter((finding) => /renderer froze/.test(finding.detail)).length, 0);
+});
+
 test("watchFreeze rejects when its ticks stop, and passes work that ticks or ends first", async () => {
   let ticks = 0;
   const moving = setInterval(() => ticks++, 20);
