@@ -439,7 +439,7 @@ export function ToggleGroup(props: ToggleGroupProps): JSX.Element {
 /**
  * {@link ToggleGroupBaseProps.overflow} `"scroll"`: the one-line row itself, isolated from
  * {@link ToggleGroup} so the default `"wrap"` row stays free of its scroll handling. A layout
- * effect keeps the pressed toggle in view, on mount and whenever the value changes.
+ * effect keeps the pressed toggle in view, on mount and whenever the value changes, not when Activity shows the row again with the same value.
  *
  * @internal
  */
@@ -453,12 +453,14 @@ function ScrollRow(props: {
   const { labelId, outerRef, onKeyDown, pressedKey, children } = props;
   const pressedRef = useRef<HTMLDivElement>(null);
   const rowRef = useMergedRef(outerRef, pressedRef);
-  const mounted = useRef(false);
+  const scrolledTo = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     // Stryker disable next-line OptionalChaining: the ref is attached by the time this effect runs
     const pressedButton = pressedRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    const first = !mounted.current;
-    mounted.current = true;
+    const first = scrolledTo.current === undefined;
+    // Effects run again when Activity shows the row; a value already scrolled to would force a layout of the whole page for nothing.
+    if (scrolledTo.current === pressedKey) return;
+    scrolledTo.current = pressedKey;
     // The first toggle is already in view at scrollLeft 0; scrolling it would force a layout of the whole page mid-commit.
     if (first && !pressedButton?.previousElementSibling) return;
     pressedButton?.scrollIntoView({ inline: "nearest", block: "nearest" });

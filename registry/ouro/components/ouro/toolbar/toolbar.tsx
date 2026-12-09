@@ -399,7 +399,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         if (entry.type === "group") {
           return (
             <div key={index} role="group" aria-label={entry.label} data-ouro-toolbar-entry={index} className="flex items-center gap-[calc(4px_+_var(--spacing))]">
-              {entry.items.map((item) => control(item, context, item.label))}
+              {entry.items.map((item, place) => control(item, context, place))}
             </div>
           );
         }
@@ -557,14 +557,14 @@ function rowFits(root: HTMLElement, widths: readonly number[], alwaysMore: boole
 }
 
 /**
- * What decides an entry's width: its type, label, whether it shows its label and has an icon, and a group's
- * controls. Handlers, pressed states and shortcuts change none of it, nor does an app rendering the same items anew.
+ * What decides an entry's width: its type, its label where it shows, whether it shows its label and has an icon, and a
+ * group's controls. Handlers, pressed states and shortcuts change none of it, nor does an app rendering the same items anew.
  * @claim "Handlers, pressed states and shortcuts change none" registry/ouro/components/ouro/toolbar/toolbar.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.test.tsx::Toolbar overflow > lays nothing out when it renders again with new items that look the same, and measures again when a label changes)
  */
 function widthInputs(items: readonly ToolbarEntry[]): string {
   const shape = (entry: ToolbarEntry): unknown =>
     // Stryker disable next-line ConditionalExpression,StringLiteral,EqualityOperator: equivalent; each part only has to tell its kinds apart in the key, and a separator's string, a flipped test of a boolean and an empty name all still do, since every other entry is an array.
-    entry.type === "separator" ? "separator" : entry.type === "group" ? [entry.label, entry.items.map(shape)] : [entry.type, entry.label, entry.hideLabel === true, entry.icon !== undefined];
+    entry.type === "separator" ? "separator" : entry.type === "group" ? [entry.label, entry.items.map(shape)] : [entry.type, entry.hideLabel && entry.icon ? "" : entry.label, entry.hideLabel === true, entry.icon !== undefined];
   return JSON.stringify(items.map(shape));
 }
 
@@ -696,8 +696,14 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   },
   // Stryker disable next-line ArrayDeclaration: equivalent; a constant dependency list runs the effect once on mount and cleans up on unmount, exactly as an empty one does.
   []);
+  const watched = useRef(new Set<Element>());
   useLayoutEffect(() => {
-    for (const element of rootRef.current!.querySelectorAll(":scope > [data-ouro-toolbar-entry]")) entries.current!.observe(element);
+    const now = new Set(rootRef.current!.querySelectorAll(":scope > [data-ouro-toolbar-entry]"));
+    // An entry that left the row has no size to report; observed on, it would report 0 by 0 from outside the page, a
+    // shallower depth than the row's own, and the browser would raise a "ResizeObserver loop" error.
+    for (const element of watched.current) if (!now.has(element)) entries.current!.unobserve(element);
+    for (const element of now) entries.current!.observe(element);
+    watched.current = now;
   });
 
   const shown = measuring ? items.length : layout.shown;
