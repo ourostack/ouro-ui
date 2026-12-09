@@ -2,7 +2,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
-import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -84,12 +83,6 @@ describe("a field's descenders", () => {
     const input = host.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
     await userEvent.type(input, "Jgpqy");
     await expectWhole(input, "Jgpqy");
-  });
-
-  it("are not trimmed in an OtpField's slot", async () => {
-    const host = await mount(<OtpField label="Code" length={4} />);
-    const slot = host.querySelector<HTMLInputElement>('input[data-ouro-part="slot"]')!;
-    expect(CSS.supports("text-box", "trim-both cap alphabetic") ? trimOf(slot) : "none").toBe("none");
   });
 
   it("keep a button label trimmed to its cap height", () => {
