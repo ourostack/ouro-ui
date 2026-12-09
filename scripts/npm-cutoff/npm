@@ -1,0 +1,3 @@
+#!/bin/sh
+# npm through scripts/npm-cutoff.mjs, which steps npm's cutoff back past a family's publish window (#5129).
+exec node "${0%/*}/../npm-cutoff.mjs" npm "$@"
