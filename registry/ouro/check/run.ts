@@ -514,9 +514,9 @@ export const turnsOf = (slots: number) => {
   };
 };
 /**
- * Deals units of work to `n` shards, heaviest first, each to the shard with the least weight so far (ties go to the
- * lowest shard, and equal weights to the earlier unit), so every shard gets the same plan from the same input. Returns
- * each unit's shard, 0-based, in the units' order. A unit with no weight weighs the median of the known ones, or 1.
+ * Deals units of work to `n` shards by weight: heavier units first, to the shard with the least weight so far. Ties go to
+ * the lower shard and the earlier unit, so the shards agree on the plan. Returns the shard of the units, in their order.
+ * A unit without a weight weighs the median of the known ones.
  */
 export const dealUnits = (units: Array<{ page: string }>, weights: Record<string, number>, n: number): number[] => {
   const known = Object.values(weights).sort((a, b) => a - b);

@@ -8,6 +8,7 @@
 // A page's weight is the sum of its paint scan times (the lines `paint scan <site> <page> <w>×<h> <theme>: N surfaces,
 // slice i of j, T s`) over every size, theme and slice, in whole seconds.
 import { execFileSync } from "node:child_process";
+import { listJobs } from "./run-jobs.mjs";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,9 +32,7 @@ function logsOf(source) {
   if (existsSync(source) && statSync(source).isDirectory())
     return readdirSync(source).filter((f) => f.endsWith(".log")).map((f) => readFileSync(join(source, f), "utf8"));
   const gh = (...args) => execFileSync("gh-personal", args, { encoding: "utf8", maxBuffer: 1 << 28 });
-  // Small pages: GitHub answers 502 to a page of 100 jobs of a run this large.
-  const jobs = [];
-  for (let page = 1, got; (got = JSON.parse(gh("api", `repos/ourostack/ouro-ui/actions/runs/${source}/jobs?per_page=30&page=${page}`)).jobs).length; page++) jobs.push(...got);
+  const jobs = listJobs((url) => JSON.parse(gh("api", url)), `repos/ourostack/ouro-ui/actions/runs/${source}`);
   return jobs.filter((job) => /^design \(/.test(job.name)).map((job) => gh("api", "--allow-escape-sequences", `repos/ourostack/ouro-ui/actions/jobs/${job.id}/logs`));
 }
 
