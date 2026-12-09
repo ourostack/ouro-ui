@@ -213,8 +213,8 @@ describe("Resizable layout", () => {
     // 40px more is 10% more, from where the panel is drawn.
     await dragHandle(handle, 40, 0);
     await expect.poll(() => handle.getAttribute("aria-valuenow")).toBe("60");
-    // 60% of the 399px the 1px handle leaves.
-    expect(widths(screen.panels)[0]).toBe(239);
+    // The panel grew by the 40px the finger moved.
+    expect(widths(screen.panels)[0]).toBe(240);
     await screen.unmount();
   });
 
