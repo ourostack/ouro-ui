@@ -648,7 +648,9 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * `shortName`, then the effort button shows the effort's one word, then a small meter of the effort. Screen readers
  * hear the whole name and effort at every width. The picker fills the slot it sits in (`flex-1` in a row, or the width
  * of a block), with its buttons at the start, and chooses their forms with container queries on its own width. In a
- * Composer's `actions` it takes a row of its own under the text, up to the buttons after it.
+ * Composer's `actions` it shares the text's row, with its buttons at the end beside the send button, stepping down in
+ * the room the text leaves, and the actions go under the text only when even its smallest form can't fit there, as
+ * they did before it could step down.
  *
  * Use `Select` instead to choose a value in a form, with a label above it, and `Combobox` to search
  * something other than models, or to search on your server.
@@ -662,7 +664,8 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * @claim "as it narrows, the model button shows the model's" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
  * @claim "Screen readers hear the whole name and effort at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
  * @claim "The picker fills the slot it sits in" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > fills the slot it sits in, with its buttons at the start)
- * @claim "In a Composer's `actions` it takes a row of its own" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > fills a row of its own under a Composer's text, up to the buttons after it)
+ * @claim "In a Composer's `actions` it shares the text's row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shares a Composer's row with the text, stepping down there, and wraps under it only when its smallest form can't fit)
+ * @claim "as they did before it could step down" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps a Composer with a ModelPicker as tall as before at %i px, with draft %j)
  * @claim "The list opens above the button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > opens its list above the button, as a composer sits at the bottom of a chat)
  * @claim "On a phone the list is a bottom sheet" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::opens as a bottom sheet headed by its label, with 44px rows, and a tap chooses and closes)
  * @claim "an optional `provider`, drawn as a small round mark with its first letter" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row)
@@ -817,6 +820,27 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   };
   return (
     <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn(fitClasses.root, className)}>
+      <span data-slot="model-picker-sizer" aria-hidden="true" inert className={fitClasses.sizer}>
+        <span className={fitClasses.smallest}>
+          <span className={fitClasses.sizerButton}>
+            <span data-short={short ?? chosen?.name ?? label} className={fitClasses.short} />
+            <span className={fitClasses.sizerIcon} />
+          </span>
+          {effortShown && (
+            <span className={fitClasses.sizerButton}>
+              <span className={fitClasses.sizerIcon} />
+              <span className={fitClasses.sizerIcon} />
+            </span>
+          )}
+        </span>
+        <span className={fitClasses.widest[fit]}>
+          <span />
+          <span />
+          <span />
+          <span />
+        </span>
+      </span>
+      <span data-slot="model-picker-buttons" className={fitClasses.buttons}>
       {all.length >= searchFrom ? (
         <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
       ) : (
@@ -849,6 +873,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           returnTo={returnTo}
         />
       )}
+      </span>
     </span>
   );
 }

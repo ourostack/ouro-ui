@@ -974,13 +974,13 @@ function heard(element: Element): string {
 
 /**
  * What a width shows and what it hides: every drawn box in the picker that is narrower than its own content, and the forms
- * on show. Out of it are the boxes no one sees: absolutely placed ones (screen-reader text, a finger's hit area) and Base
- * UI's hidden form input.
+ * on show. Out of it are the boxes no one sees: absolutely placed ones (screen-reader text, a finger's hit area), Base
+ * UI's hidden form input and the picker's invisible sizer.
  */
 function look(picker: HTMLElement) {
   const box = picker.getBoundingClientRect();
   const drawn = [...picker.querySelectorAll<HTMLElement>("*")].filter(
-    (element) => element.getClientRects().length > 0 && getComputedStyle(element).position !== "absolute" && !(element instanceof SVGElement) && !(element instanceof HTMLInputElement),
+    (element) => element.getClientRects().length > 0 && getComputedStyle(element).position !== "absolute" && !(element instanceof SVGElement) && !(element instanceof HTMLInputElement) && !element.closest('[data-slot="model-picker-sizer"]'),
   );
   return {
     width: box.width,
@@ -1065,19 +1065,54 @@ describe("ModelPicker fitting", () => {
     expect(picker()).toBe(inRow);
   });
 
-  it("fills a row of its own under a Composer's text, up to the buttons after it", async () => {
-    const { host } = await render(
-      <div data-test-harness="" style={{ width: 600 }}>
-        <Composer label="Ask" onSend={() => {}} actions={<ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />} />
-      </div>,
-    );
-    const slot = host.querySelector<HTMLElement>('[data-ouro="model-picker"]')!.getBoundingClientRect();
-    const text = host.querySelector("textarea")!.getBoundingClientRect();
-    const send = host.querySelector<HTMLElement>('[data-ouro-part="send"]')!.getBoundingClientRect();
-    expect(slot.top).toBeGreaterThanOrEqual(text.bottom - 1);
-    expect(send.left - slot.right).toBeLessThan(16);
-    expect(slot.width).toBeGreaterThan(400);
-    expect(look(host.querySelector<HTMLElement>('[data-ouro="model-picker"]')!).forms).toEqual(["Claude Sonnet 4.5", "Medium"]);
+  it("shares a Composer's row with the text, stepping down there, and wraps under it only when its smallest form can't fit", async () => {
+    await page.viewport(1280, 800);
+    try {
+      const { host } = await render(
+        <div data-test-harness="" style={{ width: 1248 }}>
+          <Composer label="Ask" onSend={() => {}} actions={<ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />} />
+        </div>,
+      );
+      const frame = host.firstElementChild as HTMLElement;
+      const at = (width: number) => {
+        frame.style.width = `${width}px`;
+        const slot = host.querySelector<HTMLElement>('[data-ouro="model-picker"]')!;
+        const text = host.querySelector("textarea")!.getBoundingClientRect();
+        return { beside: slot.getBoundingClientRect().top < text.bottom, seen: look(slot) };
+      };
+      const wide = at(1248);
+      expect([wide.beside, wide.seen.forms, wide.seen.clipped]).toEqual([true, ["Claude Sonnet 4.5", "Medium"], []]);
+      // Its buttons sit at the end of the room they ask for, beside the send button, as before it could step down.
+      const effort = host.querySelector('[data-ouro-part="effort"]')!.getBoundingClientRect();
+      expect(host.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect().left - effort.right).toBeLessThan(16);
+      const narrower = at(480);
+      expect([narrower.beside, narrower.seen.forms[0], narrower.seen.clipped]).toEqual([true, "Sonnet", []]);
+      const phone = at(358);
+      expect([phone.beside, phone.seen.forms, phone.seen.clipped]).toEqual([false, ["Claude Sonnet 4.5", "Medium"], []]);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  // A Composer with a ModelPicker and its send button measured 54 px tall at 1280 px and 122 px at 390 px, empty and with
+  // a one-line draft, in Chromium and WebKit, before the picker could step down (#5717).
+  it.each([
+    [1280, "", 54],
+    [1280, "Fix the flaky test", 54],
+    [390, "", 122],
+    [390, "Fix the flaky test", 122],
+  ])("keeps a Composer with a ModelPicker as tall as before at %i px, with draft %j", async (width, draft, height) => {
+    await page.viewport(width, 800);
+    try {
+      const { host } = await render(
+        <div data-test-harness="" style={{ width: width - 32 }}>
+          <Composer label="Ask" defaultValue={draft} onSend={() => {}} actions={<ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />} />
+        </div>,
+      );
+      expect(Math.round(host.querySelector<HTMLElement>('[data-ouro="composer"]')!.getBoundingClientRect().height)).toBe(height);
+    } finally {
+      await page.viewport(414, 896);
+    }
   });
 
   it("shows a short form only where it differs, and uses an effort's own one word or its name's first", async () => {

@@ -170,21 +170,36 @@ const triggerClass =
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /**
- * The picker and the forms its buttons step down through. The picker fills the slot it sits in (`flex-1`, or the width of
- * a block) and is a CSS container; its buttons size to their content at its start, and container queries on its width
- * choose each button's form, so no script measures anything. With an effort button: the model's short name below
- * 18.5rem, the effort's one word below 13.5rem and the effort's meter below 12rem. Without one: the model's short name
- * below 11.5rem. A whole name or effort that gives way stays as screen-reader text, so it is the text that is read at
- * every width; a short form is drawn from its `data-short`, so it is no text of the button's.
+ * The picker and the forms its buttons step down through. The picker fills the slot it sits in (`flex-1` in a row, or the
+ * width of a block), and its buttons sit at the start of a CSS container as wide as the picker, so container queries on
+ * that width choose each button's form and no script measures anything. With an effort button: the model's short name
+ * below 18.5rem, the effort's one word below 13.5rem and the effort's meter below 12rem. Without one: the model's short
+ * name below 11.5rem. A whole name or effort that gives way stays as screen-reader text, so it is the text that is read
+ * at every width; a short form is drawn from its `data-short`, so it is no text of the button's.
+ *
+ * A container takes no width from its content, so an invisible sizer beside it gives the picker the widths a parent that
+ * sizes to its content reads (a Composer's actions row): its smallest form, short name and meter, as the least it can be
+ * squeezed to, and the width at which its fullest form shows as the most it asks for.
  *
  * @internal
  * @claim "The picker fills the slot it sits in" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > fills the slot it sits in, with its buttons at the start)
  * @claim "With an effort button: the model's short" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
  * @claim "A whole name or effort that gives way stays as screen-reader text" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
  * @claim "Without one: the model's short" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /plain: \{ full: "@max-\[11\.5rem\]:sr-only", short: "hidden @max-\[11\.5rem\]:block" \}/)
+ * @claim "an invisible sizer beside it gives the picker the widths a parent that sizes to its content reads" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shares a Composer's row with the text, stepping down there, and wraps under it only when its smallest form can't fit)
  */
 const fitClasses = {
-  root: "@container flex min-w-0 flex-1 items-center gap-0.5",
+  root: "grid flex-1 items-center",
+  // At the start of the slot, or where a parent asks: a Composer's actions put them at the end, beside its send button.
+  buttons: "@container col-start-1 row-start-1 flex min-w-0 items-center gap-0.5 [justify-content:var(--ouro-model-picker-align,flex-start)]",
+  sizer: "invisible col-start-1 row-start-1 h-0",
+  // The least: the short name's button and the meter's, as wide as the buttons draw them.
+  smallest: "flex gap-0.5 text-sm font-medium whitespace-nowrap",
+  sizerButton: "flex items-center gap-1 border border-solid border-transparent px-2",
+  sizerIcon: "size-ouro-4 shrink-0",
+  // The most: the width at which the fullest form shows, in four parts that wrap, so it asks that much at most and no
+  // more than a quarter of it at least.
+  widest: { effort: "flex flex-wrap *:w-[4.625rem]", plain: "flex flex-wrap *:w-[2.875rem]" },
   name: {
     effort: { full: "@max-[18.5rem]:sr-only", short: "hidden @max-[18.5rem]:block" },
     plain: { full: "@max-[11.5rem]:sr-only", short: "hidden @max-[11.5rem]:block" },
