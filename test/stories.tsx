@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
@@ -374,7 +375,31 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const style = getComputedStyle(element);
       position = { x: target.x - Number.parseFloat(style.borderLeftWidth), y: target.y - Number.parseFloat(style.borderTopWidth) };
     }
-    await userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    // The press is a round trip to Playwright. A re-render that replaces the node meanwhile (the sheet's code arriving swaps a
+    // phone Combobox's input) leaves the click's id on no element, and the press would wait out its whole timeout (#5579).
+    // So the press races the opener leaving the page before any pointer reached it, and names it gone at once; an opener
+    // its own press removes (a trigger the overlay replaces) was reached first, so it is never pressed twice.
+    let reached = false;
+    const reach = () => (reached = true);
+    element.addEventListener("pointerdown", reach, { capture: true });
+    let stop = () => {};
+    const gone = new Promise<never>((_, reject) => {
+      const observer = new MutationObserver(() => {
+        if (!reached && !element.isConnected) reject(new OpenerGoneError("the opener left the page while it was pressed"));
+      });
+      observer.observe(element.ownerDocument, { childList: true, subtree: true });
+      stop = () => observer.disconnect();
+    });
+    const press = userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
+    press.catch(() => {});
+    gone.catch(() => {});
+    try {
+      await Promise.race([press, gone]);
+    } finally {
+      stop();
+      element.removeEventListener("pointerdown", reach, { capture: true });
+    }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
     else element.setAttribute("data-testid", own);
@@ -441,7 +466,14 @@ export async function settle(): Promise<void> {
   // the page must read as quiet twice in a row.
   let quiet = 0;
   let before = scrollPositions();
-  for (let round = 0; round < 20; round++) {
+  // A smooth scroll takes real time and a round is only a frame or two now that animations are finished, not waited out:
+  // rounds that only watched a scroll move do not count toward the limit (the scroll ends on its own).
+  for (let round = 0, scrolling = 0; round < 20 && scrolling < 600; ) {
+    // On a phone a picker draws as the popup until the sheet's code arrives, then draws its field again in the sheet's
+    // form, a new node: a press aimed at the field the page had before finds nothing to click (#5541). The page has
+    // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
+    const load = sheetLoad();
+    if (load !== undefined) await load.catch(() => undefined);
     // Base UI clears the starting style in a deferred React update. Before that
     // commit a sheet is offscreen but has no running transition to await, and a toast (which has
     // no data-open) is still drawn in its starting colours: axe read one at 4.11:1 mid-fade (#3934).
@@ -457,11 +489,22 @@ export async function settle(): Promise<void> {
     const after = scrollPositions();
     const scrolled = after !== before;
     before = after;
+    if (scrolled && unsettled.length === 0) scrolling++;
+    else round++;
     if (unsettled.length === 0 && !scrolled && !document.querySelector("[data-starting-style]")) {
       if (++quiet === 2) return;
       continue;
     }
     quiet = 0;
+    // Drive each to its end state instead of waiting its duration out on the wall clock: a loaded runner stretches
+    // that wait (4.6x on Lightbox/MosaicWithMore, #5652), while what is read after is the same final state.
+    for (const animation of unsettled) {
+      try {
+        animation.finish();
+      } catch {
+        // Cannot finish (it was cancelled in the meantime): the next round reads the page again.
+      }
+    }
     await Promise.all(unsettled.map((animation) => animation.finished.catch(() => undefined)));
   }
   throw new Error("animations did not settle");

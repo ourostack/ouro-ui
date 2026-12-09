@@ -1185,7 +1185,7 @@
   },
   "https://vitest.dev/guide/projects": {
     "status": 200,
-    "checked": "2026-11-06"
+    "checked": "2026-12-08"
   },
   "https://w3c.github.io/event-timing/": {
     "status": 200,
@@ -1198,6 +1198,10 @@
   "https://webpack.js.org/configuration/mode/": {
     "status": 200,
     "checked": "2026-11-06"
+  },
+  "https://wpewebkit.org/reference/stable/wpe-webkit-2.0/environment-variables.html": {
+    "status": 200,
+    "checked": "2026-12-08"
   },
   "https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html": {
     "status": 200,

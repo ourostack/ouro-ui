@@ -37,8 +37,8 @@ test(`Ouro Feel inspects the final scene without exposing its contents and keeps
       return { before, run: feel.stop(true) };
     });
     assert.equal(results.before.measures.offscreenOverlays, 1);
-    assert.equal(results.before.measures.clippedTextLines, undefined);
-    assert.match(results.before.unmeasured.clippedTextLines, /range boxes are not glyph ink/);
+    assert.equal(results.before.measures.clippedTextLines, 1);
+    assert.equal(results.before.unmeasured.clippedTextLines, undefined);
     assert.equal(results.before.details.filter((entry) => entry.measure === "clippedTextLines").length, 1);
     assert.equal(results.before.measures.invisibleSeparators, 1);
     assert.equal(results.before.measures.unformattedLargeCounts, 1);
@@ -100,12 +100,8 @@ for (const fixture of [
       await page.setContent(`<body style="background:white">${fixture.html}</body>`);
       await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
       const result = await page.evaluate((options) => globalThis.ouroFeel.inspect(options), fixture.options);
-      if (fixture.measure === "clippedTextLines" && fixture.expected !== 0) {
-        assert.equal(result.measures.clippedTextLines, undefined);
-        assert.match(result.unmeasured.clippedTextLines, /visual verification/);
-      } else {
-        assert.equal(result.measures[fixture.measure], fixture.expected ?? 1);
-      }
+      assert.equal(result.measures[fixture.measure], fixture.expected ?? 1);
+      assert.equal(result.unmeasured[fixture.measure], undefined);
       assert.equal(result.details.filter((entry) => entry.measure === fixture.measure).length, fixture.details ?? 1);
       assert.doesNotMatch(JSON.stringify(result), /secret|1284/);
     } finally {
@@ -137,6 +133,11 @@ for (const fixture of [
   { title: "text an inner scroller reveals inside an outer clip that holds the scroller", html: '<div style="width:100px;height:60px;overflow:hidden"><div style="height:40px;overflow-y:auto;line-height:20px"><div style="height:30px"></div>secret<div style="height:80px"></div></div></div>', candidates: 0 },
   { title: "text a scroll-locked root clips with no inner scroller", html: '<style>html{overflow:hidden}</style><div style="position:fixed;top:290px;left:0;line-height:20px">secret</div>', candidates: 1 },
   { title: "text a plain clip loses beside a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 1 },
+  { title: "a page with no text", html: '<div style="width:20px;height:20px"></div>', candidates: 0 },
+  { title: "a cut line whose clip box is offscreen", html: '<div style="position:fixed;left:-100px;top:0;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 0 },
+  { title: "a line cut by an inner clip and left unseen by an outer one", html: '<div style="width:10px;height:30px;overflow:hidden"><div style="margin-left:40px;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div></div>', candidates: 0 },
+  { title: "a whole second line lost in a one-line overflow box", html: '<div style="width:200px;height:20px;line-height:20px;overflow:hidden">secret<br>secret</div>', candidates: 1 },
+  { title: "the same two lines under a one-line clamp", html: '<div style="width:200px;height:20px;line-height:20px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1">secret<br>secret</div>', candidates: 0 },
 ]) {
   test(`Ouro Feel checks ${fixture.title} without treating range boxes as glyph ink in ${name}`, async () => {
     const browser = await launch();
@@ -146,8 +147,8 @@ for (const fixture of [
       await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
       const result = await page.evaluate(() => globalThis.ouroFeel.inspect());
       assert.equal(result.details.filter((detail) => detail.measure === "clippedTextLines").length, fixture.candidates);
-      assert.equal(result.measures.clippedTextLines, undefined);
-      assert.match(result.unmeasured.clippedTextLines, /range boxes are not glyph ink/);
+      assert.equal(result.measures.clippedTextLines, fixture.candidates);
+      assert.equal(result.unmeasured.clippedTextLines, undefined);
       assert.doesNotMatch(JSON.stringify(result), /secret/);
     } finally {
       await browser.close();
@@ -166,7 +167,8 @@ test(`Ouro Feel checks revealability at a scrolled position in ${name}`, async (
       return globalThis.ouroFeel.inspect();
     });
     assert.equal(result.details.filter((detail) => detail.measure === "clippedTextLines").length, 0);
-    assert.match(result.unmeasured.clippedTextLines, /range boxes are not glyph ink/);
+    assert.equal(result.measures.clippedTextLines, 0);
+    assert.equal(result.unmeasured.clippedTextLines, undefined);
   } finally {
     await browser.close();
   }
