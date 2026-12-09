@@ -1,0 +1,1 @@
+- Ouro check's page deadline counts only the time a page's own painted-corner scans spend running, not the time they wait for a slot behind other pages.

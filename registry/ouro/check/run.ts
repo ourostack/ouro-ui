@@ -507,6 +507,52 @@ const paintTurns = (() => {
     }
   };
 })();
+/** What a page's deadline spends: time all of the page's paint scans spend waiting for a slot, behind other pages' scans, is not the page's own, so it is not counted. */
+export const pageClock = (turns: <T>(work: () => Promise<T>) => Promise<T> = paintTurns) => {
+  let waiting = 0;
+  let running = 0;
+  let idle = 0;
+  let since: number | undefined;
+  const move = (waited: number, ran: number) => {
+    const now = Date.now();
+    if (since !== undefined) idle += now - since;
+    waiting += waited;
+    running += ran;
+    since = waiting > 0 && running === 0 ? now : undefined;
+  };
+  return {
+    /** Runs a paint scan through the shared turns, counting the wait for its slot as idle. */
+    turn: <T,>(work: () => Promise<T>): Promise<T> => {
+      move(1, 0);
+      return turns(async () => {
+        move(-1, 1);
+        try {
+          return await work();
+        } finally {
+          move(0, -1);
+        }
+      });
+    },
+    /** Milliseconds the page waited for a slot with none of its own scans running, so far. */
+    idled: () => idle + (since === undefined ? 0 : Date.now() - since),
+  };
+};
+/** Resolves `hung` once the page has spent `limit` ms of its own time: the wall time less what its clock counted as idle. `hold` receives each timer so the caller can clear it. */
+export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number, hung: H, hold: (timer: NodeJS.Timeout) => void) => {
+  const started = Date.now();
+  return new Promise<H>((resolve) => {
+    const arm = (ms: number) => {
+      hold(
+        setTimeout(() => {
+          const left = limit - (Date.now() - started - clock.idled());
+          if (left > 0) arm(left);
+          else resolve(hung);
+        }, ms),
+      );
+    };
+    arm(limit);
+  });
+};
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
@@ -1172,7 +1218,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
   const lightArt = new Map<string, HeroArt | null>();
-  const checkPage = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+  const checkPage = async (page: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
@@ -1250,7 +1296,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const scanStart = Date.now();
         const took = (part: number) => (parts > 1 || Date.now() - scanStart >= 20_000) && log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: ${surfaces} surfaces, slice ${part + 1} of ${parts}, ${Math.round((Date.now() - scanStart) / 1000)} s`);
         if (parts === 1) {
-          shown.push(...(await paintTurns(() => scanPaint(page))));
+          shown.push(...(await clock.turn(() => scanPaint(page))));
           took(0);
         } else {
           // Each slice loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split.
@@ -1259,7 +1305,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             try {
               const tab = await own.newPage();
               await reach(tab, target);
-              const found = await paintTurns(() => scanPaint(tab, { slice: [part, parts] }));
+              const found = await clock.turn(() => scanPaint(tab, { slice: [part, parts] }));
               took(part);
               const refs = [...new Set(found.map((issue) => issue.ref))];
               const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
@@ -1375,9 +1421,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const context = await contextFor(width, height, theme);
               let timer: NodeJS.Timeout | undefined;
               const hung = Symbol("hung");
-              const deadline = new Promise<typeof hung>((resolve) => {
-                timer = setTimeout(() => resolve(hung), pageDeadline);
-              });
+              const clock = pageClock();
+              const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
               try {
                 const tab = await context.newPage();
                 // What the page was last asked to do, so a page that hangs is named with the rule it hung in.
@@ -1387,7 +1432,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   doing = typeof fn === "function" ? `${fn.name}` : "a script";
                   return evaluate(fn, arg);
                 };
-                const work = checkPage(tab, target, width, height, theme);
+                const work = checkPage(tab, target, width, height, theme, clock);
                 void Promise.allSettled([work]);
                 if ((await Promise.race([work, deadline])) === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;

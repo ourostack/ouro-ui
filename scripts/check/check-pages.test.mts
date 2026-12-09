@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, group, imagesReport, merge, placeOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -442,4 +442,31 @@ describe("Ouro check", () => {
     assert.equal(merged.findings.filter((f) => f.closeUp).length, 40);
     assert.equal(merged.findings.filter((f) => f.box).length, 40);
   });
+});
+
+test("a page's deadline does not count the time its scans wait for a slot behind other pages", async () => {
+  let release!: () => void;
+  const blocker = new Promise<void>((resolve) => (release = resolve));
+  let open = false;
+  const turns = async <T,>(work: () => Promise<T>): Promise<T> => {
+    if (!open) await blocker;
+    return work();
+  };
+  const clock = pageClock(turns);
+  const ran = clock.turn(async () => "scanned");
+  const timers: NodeJS.Timeout[] = [];
+  const hung = Symbol("hung");
+  const state = { done: false };
+  const deadline = pageDeadlineOf(clock, 200, hung, (timer) => timers.push(timer)).then((value) => ((state.done = true), value));
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(state.done, false, "waiting for a slot spends none of the deadline");
+  assert.ok(clock.idled() >= 400);
+  open = true;
+  release();
+  assert.equal(await ran, "scanned");
+  assert.equal(await deadline, hung, "once the scan has its slot, the page's own time runs out");
+  const idle = clock.idled();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(clock.idled(), idle, "nothing counts as idle while no scan waits");
+  timers.forEach(clearTimeout);
 });
