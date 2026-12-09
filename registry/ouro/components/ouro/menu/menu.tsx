@@ -5,6 +5,7 @@ import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Menubar } from "@base-ui/react/menubar";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -484,6 +485,15 @@ function MenuSurface({
 }): JSX.Element {
   const Positioner = context ? ContextMenu.Positioner : BaseMenu.Positioner;
   const portal = usePortalContainer("Menu", true);
+  // A menu the app opens at an anchor takes focus in the task its popup attaches. Base UI focuses it a frame later, and
+  // a frame can take 300 ms on a slow machine: keys pressed meanwhile went to the trigger, and Enter reopened the menu.
+  const anchored = anchor !== undefined;
+  const takeFocus = useCallback(
+    (popup: HTMLDivElement | null) => {
+      if (anchored && popup && !popup.contains(popup.ownerDocument.activeElement)) popup.focus({ preventScroll: true });
+    },
+    [anchored],
+  );
   // An open menu leaves two focus guards beside its trigger (Base UI's FloatingPortal): a menubar's menu leaves them in
   // the bar, a submenu in its menu. In WebKit on Apple platforms they are role="button", so that VoiceOver's cursor
   // lands on them and is sent into the popup (Base UI utils/FocusGuard), and a menubar or a menu may hold no buttons
@@ -532,6 +542,7 @@ function MenuSurface({
           align={align}
         >
           <BaseMenu.Popup
+            ref={takeFocus}
             data-ouro="menu"
             data-ouro-presentation={sheet ? "sheet" : "menu"}
             aria-label={label}
