@@ -183,12 +183,14 @@ function useEarlyLetters() {
     () => ({
       onFocusCapture: (event: FocusEvent<HTMLElement>) => {
         const button = event.currentTarget;
+        // Stryker disable next-line ArrayDeclaration: a key of more than one character is no letter, so Base UI's typeahead ignores it when typed again.
         const letters: string[] = [];
         held.current = letters;
         setTimeout(() =>
           setTimeout(() => {
             if (held.current !== letters) return;
             held.current = null;
+            // Stryker disable next-line BooleanLiteral: Base UI's typeahead reads the key alone, so whether the event can be cancelled changes nothing.
             for (const key of letters) button.dispatchEvent(new globalThis.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
           }),
         );

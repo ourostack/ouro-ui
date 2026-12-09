@@ -358,6 +358,33 @@ describe("ModelPicker", () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
+  it("acts on a key at once when the closed button has had focus a moment", async () => {
+    const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
+    trigger().focus();
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(() => setTimeout(done))));
+    });
+    expect(trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))).toBe(false);
+    await act(async () => {});
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("picks once from a letter held after Base UI is ready but before it is typed again", async () => {
+    const onPick = vi.fn();
+    const { trigger } = await render(<Kept onPick={onPick} models={models} />);
+    trigger().focus();
+    // One turn in, Base UI has its labels and the hold is still on, so the letter must reach Base UI once.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true, cancelable: true }));
+    await expect.poll(() => onPick.mock.lastCall).toEqual(["haiku-5", null]);
+    await act(async () => {
+      await new Promise((done) => setTimeout(() => setTimeout(done)));
+    });
+    expect(onPick.mock.calls).toEqual([["haiku-5", null]]);
+  });
+
   it("opens at an arrow key as the closed button takes focus, holding nothing back", async () => {
     const { trigger } = await render(<Kept onPick={vi.fn()} models={models} />);
     keyOnFocus(trigger(), { key: "ArrowDown" });
