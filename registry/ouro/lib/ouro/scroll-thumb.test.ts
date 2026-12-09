@@ -268,6 +268,12 @@ describe("drawScrollThumbs", () => {
     element.append(more);
     await expect.poll(() => Math.round(box(y).height)).toBe(Math.round(96 / 4));
     expect(element.scrollHeight).toBe(400);
+    // Content that grows while the surface is scrolled keeps the scroll where it was, with no scroll to move the thumb:
+    // measured again, it is placed from the scroll, 300 of 500 hidden along a 72px travel.
+    element.scrollTop = 300;
+    await expect.poll(() => Math.round(box(y).bottom)).toBe(Math.round(box(element).bottom - 2));
+    more.style.height = "400px";
+    await expect.poll(() => box(y).top - box(element).top).toBeCloseTo(2 + (72 * 300) / 500, 0);
     // The thumbs are beside the scroller, not in it, and say nothing to a screen reader.
     expect(element.contains(y)).toBe(false);
     expect(y.previousElementSibling).toBe(element);
