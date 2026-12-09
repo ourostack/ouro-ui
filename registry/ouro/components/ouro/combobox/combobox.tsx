@@ -1365,7 +1365,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         if (!next && details.reason === "escape-key") touchDismissed.current.dismissed = true;
         // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
         if (next && details.reason === "input-press" && details.event?.type === "mousedown" && touchDismissed.current.touch && touchDismissed.current.dismissed) {
-          details.cancel();
+          // The list is controlled, so leaving it unchanged is enough.
           return;
         }
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
