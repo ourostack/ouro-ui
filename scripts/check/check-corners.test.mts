@@ -432,6 +432,19 @@ test("squircle-paint finds a descendant's square fill beyond a squircle, but pas
   assert.deepEqual(clipped, []);
 });
 
+test("a page's paint scan split into slices of one surface finds what the whole scan finds, each finding in its own tab", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const page = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const folder = site("paint-sliced", { "paint.html": page });
+  const options = { targets: [folder], sizes: [[390, 844]] as [number, number][], themes: ["light"], axe: false as const, measured: false, chromium, log: quiet };
+  const whole = await check({ ...options, out: dir("paint-whole") });
+  const sliced = await check({ ...options, paintSlice: 1, out: dir("paint-slices") });
+  const paint = (report: typeof whole) => report.findings.filter((finding) => finding.rule === "squircle-paint").map((finding) => [finding.element, finding.detail]).sort();
+  assert.equal(page.split('class="surface"').length - 1, 2);
+  assert.equal(paint(whole).length, 2);
+  assert.deepEqual(paint(sliced), paint(whole));
+});
+
 test("a page whose paint capture fails fails the run, naming the rule, the surface, the size and the theme", async () => {
   const folder = site("corner-capture-fails", { "paint.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
   const failing = {
@@ -471,6 +484,29 @@ test("squircle-paint fails by name, fast, when a capture cannot be taken", async
     const started = Date.now();
     await assert.rejects(tab.evaluate(findSquirclePaint), /squircle-paint could not capture \S+: Timeout 10000ms exceeded/);
     assert.ok(Date.now() - started < 5000);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("squircle-paint fails by name, and quickly, in a tab that never runs an animation frame", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const found: string[][] = [];
+    for (const frames of [true, false]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
+      await bindCapture(tab);
+      await tab.setContent(readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8"));
+      if (!frames) await tab.evaluate(() => { window.requestAnimationFrame = () => 0; });
+      const started = Date.now();
+      if (frames) found.push((await tab.evaluate(findSquirclePaint)).map((issue) => issue.element));
+      else {
+        await assert.rejects(tab.evaluate(findSquirclePaint), /squircle-paint: no frame painted in 5 s/);
+        assert.ok(Date.now() - started < 20_000);
+      }
+      await tab.close();
+    }
+    assert.ok(found[0]!.length > 0);
   } finally {
     await browser.close();
   }

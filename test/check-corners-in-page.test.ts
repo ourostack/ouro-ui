@@ -217,6 +217,18 @@ it("compares painted corners against the actual browser pixels", async () => {
   expect(state.__ouroCheckRef).toBeGreaterThan(0);
 }, paintTimeout);
 
+it("counts the painted surfaces, and a slice judges only its share of them", async () => {
+  const surface = (id: string) => `<div id="${id}" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>`;
+  render(`${surface("one")}${surface("two")}`);
+  expect((await findSquirclePaint({ count: true }))[0]).toMatchObject({ element: "count", detail: "2" });
+  const first = (await findSquirclePaint({ slice: [0, 2] })).map((issue) => issue.element);
+  const second = (await findSquirclePaint({ slice: [1, 2] })).map((issue) => issue.element);
+  expect(first).toContain("div#one");
+  expect(first).not.toContain("div#two");
+  expect(second).toContain("div#two");
+  expect(second).not.toContain("div#one");
+}, paintTimeout);
+
 it("finds inset descendant paint outside a transparent squircle", async () => {
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:1px;background:#f40"></div></div>');
   const child = root.querySelector<HTMLElement>("#surface > div")!;

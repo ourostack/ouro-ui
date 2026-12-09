@@ -20,7 +20,15 @@
           },
           "tests": ["registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge > fades its line in on a drag with opacity only, at rest and with reduced motion"]
         }
-      }
+      },
+      "gestures": [
+        {
+          "name": "resize",
+          "tests": [
+            "registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge spring > follows the pointer between whole lines, gives less and less past its ceiling and floor, and springs back to whole lines on release"
+          ]
+        }
+      ]
     }
   },
   "controls": {

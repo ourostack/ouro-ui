@@ -345,10 +345,11 @@ describe("NavigationRail counts", () => {
       { label: "Tasks", href: "/tasks", icon: icon("tasks"), count: 99 },
     ];
     const { items: links } = await render(<NavigationRail label="Main" items={counted} />);
-    expect(links.map((link) => link.querySelector("[data-ouro-navigation-rail-count]")?.textContent ?? null)).toEqual(["5", "99+", null, "2", null, "99"]);
+    expect(links.map((link) => link.querySelector("[data-ouro-navigation-rail-count]")?.getAttribute("data-count") ?? null)).toEqual(["5", "99+", null, "2", null, "99"]);
     await expect.element(page.getByRole("link", { name: "Activity, 5 new" })).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Chat, 128 new" })).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Calendar", exact: true })).toBeVisible();
+    expect(links[0]!.querySelector("[data-ouro-navigation-rail-count]")!.textContent).toBe("");
     const badge = links[0]!.querySelector<HTMLElement>("[data-ouro-navigation-rail-count]")!;
     expect(badge.closest('[aria-hidden="true"]')).not.toBeNull();
     // On the icon's top end corner.
@@ -491,7 +492,7 @@ describe("NavigationRail overflow", () => {
     expect(shown.map((item) => item.tabIndex)).toEqual([0, -1, -1, -1]);
     expect(more!.getBoundingClientRect().bottom).toBeLessThanOrEqual(more!.closest("ul")!.getBoundingClientRect().bottom);
     // The menu's count is the sum of the moved items'.
-    expect(more!.querySelector("[data-ouro-navigation-rail-count]")!.textContent).toBe("5");
+    expect(more!.querySelector("[data-ouro-navigation-rail-count]")!.getAttribute("data-count")).toBe("5");
     await userEvent.click(page.getByRole("button", { name: "More, 5 new" }));
     const menu = page.getByRole("menu");
     await expect.element(menu).toBeVisible();
@@ -652,7 +653,7 @@ describe("NavigationRail fit", () => {
       reads.stop();
       await frames();
       expect(reads.names()).toEqual([]);
-      expect(rail.items[0]!.querySelector("[data-ouro-navigation-rail-count]")!.textContent).toBe(String(count));
+      expect(rail.items[0]!.querySelector("[data-ouro-navigation-rail-count]")!.getAttribute("data-count")).toBe(String(count));
     }
     // A parent that renders again with a new array of the same items, then with a new icon.
     const same = watchLayoutReads();
