@@ -15,7 +15,7 @@ afterEach(async () => {
   host.remove();
 });
 
-it("shows the trigger busy and pressed while a tap waits for the sheet's code, then opens as a sheet", async () => {
+it("shows a Command trigger busy and pressed while a tap waits for the sheet's code, then opens as a sheet", async () => {
   let arrive!: () => void;
   const held = new Promise<void>((resolve) => (arrive = resolve));
   const loading = loadSheet(async () => {
