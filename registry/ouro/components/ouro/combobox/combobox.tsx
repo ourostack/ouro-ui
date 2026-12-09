@@ -1020,7 +1020,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
   // Stryker disable next-line BooleanLiteral: every pointer press on a clear action sets this before the click reads it
   const searchFocusedBeforeClear = useRef(false);
-  const touchDismissed = useRef({ touch: false, dismissed: false });
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
@@ -1298,7 +1297,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       {...extra}
       {...inputHandlers(tokenHandlers.onKeyDown)}
       onPaste={tokenHandlers.onPaste}
-      onPointerDownCapture={(event) => { touchDismissed.current = { touch: event.pointerType === "touch", dismissed: false }; }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
@@ -1361,12 +1359,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           (document.activeElement === selectionClearRef.current || document.activeElement === fieldSelectionClearRef.current)) {
           // Stryker disable next-line OptionalChaining: outside a sheet the input is mounted, so its ref is never empty
           resetInputRef.current?.focus();
-        }
-        if (!next && details.reason === "escape-key") touchDismissed.current.dismissed = true;
-        // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
-        if (next && details.reason === "input-press" && details.event?.type === "mousedown" && touchDismissed.current.touch && touchDismissed.current.dismissed) {
-          details.cancel();
-          return;
         }
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
         if (!sheet || details.reason !== "trigger-press") changeOpen(next);
