@@ -1870,17 +1870,17 @@ describe("MessageList windowing", () => {
       let items = conversation(100, 0, true);
       const { scroller, root } = await render(<Chat items={items} />);
       let most = 0;
-      for (let next = 100; next < 300; next++) {
-        items = [...items, { id: next, text: `Message ${next}${" and more".repeat(next % 7)}` }];
-        await act(() => {
+      // One act() around the loop: flushSync still runs the layout effects that sync the window on every append, so
+      // the count read each time reflects it, and the per-append act() overhead drops out.
+      await act(() => {
+        for (let next = 100; next < 300; next++) {
+          items = [...items, { id: next, text: `Message ${next}${" and more".repeat(next % 7)}` }];
           flushSync(() => root.render(<Chat items={items} />));
           // A chat that sticks to the bottom itself, on top of the list's own following.
           if (app) scroller.scrollTop = scroller.scrollHeight;
-        });
-        // The window syncs in a useLayoutEffect, flushed inside the act() above: the count read here already reflects
-        // it, so settling for real animation frames on the way through buys nothing but turns the loop into real time.
-        most = Math.max(most, messages(scroller).length);
-      }
+          most = Math.max(most, messages(scroller).length);
+        }
+      });
       await settle(scroller);
       expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
       expect(most).toBeLessThan(40);

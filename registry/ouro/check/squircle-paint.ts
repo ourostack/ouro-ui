@@ -305,6 +305,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       Math.abs(first[index + 2]! - second[index + 2]!),
       Math.abs(first[index + 3]! - second[index + 3]!),
     );
+    // Chromium paints an unfragmented box on its pixel-snapped rectangle: the origin and the far edge each round to a whole CSS pixel, before any device scale.
+    const snapped = !fragmented && Math.abs(rect.width - width) < 0.01 && Math.abs(rect.height - height) < 0.01;
+    const snap = (value: number) => snapped ? Math.round(value) : value;
+    const box = { left: snap(rect.left), right: snap(rect.right), top: snap(rect.top), bottom: snap(rect.bottom) };
     const snappedEdge = (position: number, start: number, end: number, halfPixel: number) => {
       const edge = position < start ? start : end;
       const snapped = Math.round(edge);
@@ -314,8 +318,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (!corner.squircle) continue;
       const left = cornerIndex === 0 || cornerIndex === 3;
       const top = cornerIndex < 2;
-      const cornerX = left ? rect.left + corner.x * rect.width / width : rect.right - corner.x * rect.width / width;
-      const cornerY = top ? rect.top + corner.y * rect.height / height : rect.bottom - corner.y * rect.height / height;
+      const cornerX = left ? box.left + corner.x * rect.width / width : box.right - corner.x * rect.width / width;
+      const cornerY = top ? box.top + corner.y * rect.height / height : box.bottom - corner.y * rect.height / height;
       const availableGuard = (radius: number) => Math.max(0, Math.floor(radius * (1 - 2 ** -0.25) - 1));
       const nearbyX = Math.min(guardX, availableGuard(corner.x * rect.width / width * a.width / clip.width));
       const nearbyY = Math.min(guardY, availableGuard(corner.y * rect.height / height * a.height / clip.height));
@@ -346,13 +350,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
           const straddlesCurve = insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1;
           if (straddlesCurve && (!fragmented || !native)) continue;
-          const outsideX = px < rect.left || px >= rect.right;
-          const outsideY = py < rect.top || py >= rect.bottom;
+          const outsideX = px < box.left || px >= box.right;
+          const outsideY = py < box.top || py >= box.bottom;
           const outsideCorner = outsideX || outsideY;
           // The browser's native clip can antialias differently from the analytic mask.
           if (clippedContents && !outsideCorner) continue;
-          const detached = px < rect.left - clip.width / a.width / 2 || px >= rect.right + clip.width / a.width / 2 ||
-            py < rect.top - clip.height / a.height / 2 || py >= rect.bottom + clip.height / a.height / 2;
+          const detached = px < box.left - clip.width / a.width / 2 || px >= box.right + clip.width / a.width / 2 ||
+            py < box.top - clip.height / a.height / 2 || py >= box.bottom + clip.height / a.height / 2;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && badges.some((badge) => {
@@ -365,13 +369,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             return dx * dx + dy * dy <= (radius + pixelRadius) ** 2;
           }) && (difference(noBadges.data, c.data, index) < 2 || clippedBadgeBackground?.(px, py))) continue;
           // A pixel straddling the box edge can contain the surface's own antialiasing, even when its centre is inside.
-          const edgeX = Math.min(Math.abs(px - rect.left), Math.abs(px - rect.right)) <= clip.width / a.width / 2 + 0.001;
-          const edgeY = Math.min(Math.abs(py - rect.top), Math.abs(py - rect.bottom)) <= clip.height / a.height / 2 + 0.001;
+          const edgeX = Math.min(Math.abs(px - box.left), Math.abs(px - box.right)) <= clip.width / a.width / 2 + 0.001;
+          const edgeY = Math.min(Math.abs(py - box.top), Math.abs(py - box.bottom)) <= clip.height / a.height / 2 + 0.001;
           if ((outsideX && edgeX) || (outsideY && edgeY) || (own && difference(a.data, own.data, index) < 2 && (edgeX || edgeY))) continue;
           // Chromium can snap an inline fragment's painted edge to a CSS pixel beyond its fractional client rect.
           if (fragmented && own && difference(a.data, own.data, index) < 2 &&
-            ((outsideX && snappedEdge(px, rect.left, rect.right, clip.width / a.width / 2)) ||
-             (outsideY && snappedEdge(py, rect.top, rect.bottom, clip.height / a.height / 2)))) continue;
+            ((outsideX && snappedEdge(px, box.left, box.right, clip.width / a.width / 2)) ||
+             (outsideY && snappedEdge(py, box.top, box.bottom, clip.height / a.height / 2)))) continue;
           const ownReference = own && !ownBorderImage && (native || outsideCorner);
           const reference = fragmented && !(native && ownReference) ? c.data : ownReference ? own.data : outsideCorner ? c.data : b.data;
           const delta = difference(a.data, reference, index);
