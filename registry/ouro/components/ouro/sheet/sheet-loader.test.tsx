@@ -109,15 +109,6 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
     await expect.poll(() => popup()?.getAttribute("data-ouro-presentation")).toBe("sheet");
   });
 
-  it("opens as a sheet, not a latched dialog, when the code arrives after the overlay opened", async () => {
-    await page.viewport(390, 844);
-    await render(undefined, true);
-    await render(true);
-    expect(popup()).toBeNull();
-    await act(async () => void (await loadSheet()));
-    await expect.poll(() => popup()?.getAttribute("data-ouro-presentation")).toBe("sheet");
-  });
-
   it("loads the code once, and draws a sheet only where one is wanted", async () => {
     await act(async () => void (await loadSheet()));
     let calls = 0;

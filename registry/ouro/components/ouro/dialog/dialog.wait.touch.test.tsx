@@ -35,7 +35,7 @@ it("shows the trigger busy and pressed while a tap waits for the sheet's code, t
   await commands.tap('[data-ouro="button"]');
   await expect.poll(() => trigger().getAttribute("aria-busy")).toBe("true");
   expect(document.querySelector("[data-ouro-presentation]")).toBeNull();
-  expect(getComputedStyle(trigger()).getPropertyValue("--ouro-state")).toBe("14%");
+  await expect.poll(() => getComputedStyle(trigger()).getPropertyValue("--ouro-state")).toBe("14%");
   arrive();
   await act(() => loading);
   await expect.poll(() => document.querySelector("[data-ouro-presentation]")?.getAttribute("data-ouro-presentation")).toBe("sheet");

@@ -59,7 +59,7 @@ describe("Popover on a phone", () => {
     await commands.tap(TRIGGER);
     await expect.poll(() => document.querySelector(TRIGGER)!.getAttribute("aria-busy")).toBe("true");
     expect(popup()).toBeNull();
-    expect(getComputedStyle(document.querySelector(TRIGGER)!).getPropertyValue("--ouro-state")).toBe("14%");
+    await expect.poll(() => getComputedStyle(document.querySelector(TRIGGER)!).getPropertyValue("--ouro-state")).toBe("14%");
     arrive();
     await act(() => loading);
     const element = await opened();
