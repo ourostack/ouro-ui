@@ -585,9 +585,10 @@ const PAGE_DEADLINE_MS = 280_000;
 const paintMarks = new Map<string, string>();
 /** The count of marks set per slice, which the host compares between polls. */
 const paintTicks = new Map<string, number>();
+const ticksOf = (key: string) => paintTicks.get(key) ?? 0;
 const setMark = (key: string, where: string) => {
   paintMarks.set(key, where);
-  paintTicks.set(key, (paintTicks.get(key) ?? 0) + 1);
+  paintTicks.set(key, ticksOf(key) + 1);
 };
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
@@ -1340,7 +1341,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 const tab = await own.newPage();
                 await reach(tab, target);
                 const key = markKey(part);
-                const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }), () => paintTicks.get(key) ?? 0, frozenAfter));
+                paintMarks.set(key, "its start");
+                const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }), () => ticksOf(key), frozenAfter));
                 took(part);
                 const refs = [...new Set(found.map((issue) => issue.ref))];
                 const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
@@ -1351,7 +1353,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 return;
               } catch (error) {
                 if (!(error instanceof RendererFroze)) throw error;
-                const where = paintMarks.get(markKey(part)) ?? "its start";
+                const where = paintMarks.get(markKey(part)) as string;
                 if (attempt === 2) {
                   shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}, with ${memoryFree()}` });
                   return;
