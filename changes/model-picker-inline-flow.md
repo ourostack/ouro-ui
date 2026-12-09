@@ -1,0 +1,1 @@
+- ModelPicker: its Composer-actions flow and alignment (`--ouro-model-picker-flow`, `--ouro-model-picker-align`) are set as inline styles, so an app whose stylesheet scans the picker's source no longer carries two arbitrary-value utilities that only the picker uses.
