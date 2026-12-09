@@ -90,8 +90,9 @@ function isModelGroup(entry: ModelPickerModel | ModelPickerGroup): entry is Mode
   return "models" in entry;
 }
 
-/** The names ModelPicker gives the efforts runtimes name, with the word for a narrow button. */
-const effortWords: Readonly<Record<string, readonly [string, string]>> = { low: ["Low", "Low"], medium: ["Medium", "Medium"], high: ["High", "High"], xhigh: ["Extra high", "X-high"], max: ["Max", "Max"] };
+/** The names ModelPicker gives the efforts runtimes name, and the one word for a narrow button where it is not the name. */
+const effortWords: Readonly<Record<string, string>> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+const effortShortWords: Readonly<Record<string, string>> = { xhigh: "X-high" };
 
 /**
  * A model's efforts as `{ value, name, shortName }`: a plain value takes its words, or its own value with the first
@@ -103,8 +104,8 @@ function effortsOf(model: ModelPickerModel | undefined): Array<Required<ModelPic
   return (model?.efforts ?? []).map((effort) => {
     if (typeof effort !== "string") return { ...effort, shortName: effort.shortName ?? effort.name.split(" ")[0]! };
     const own = effort.charAt(0).toUpperCase() + effort.slice(1);
-    const [name, shortName] = effortWords[effort] ?? [own, own];
-    return { value: effort, name, shortName };
+    const name = effortWords[effort] ?? own;
+    return { value: effort, name, shortName: effortShortWords[effort] ?? name };
   });
 }
 
