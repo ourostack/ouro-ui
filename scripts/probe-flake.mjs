@@ -18,6 +18,9 @@ const targets = {
   // #5543: the Toaster's stack never moves to the top in WebKit after two Tab presses under a held clock.
   "5543": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/toast/toaster.test.tsx", "-t", "falls to nothing after it has rested"] },
 };
+// A browser shard as CI runs it, WebKit only, with the event log openOverlay keeps on a failure: "shard5" is shard 5/18.
+const shard = /^shard(\d+)$/.exec(target)?.[1];
+if (shard) targets[target] = { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--retry=0", `--shard=${shard}/18`] };
 const spec = targets[target];
 if (!spec || !["unloaded", "loaded"].includes(mode)) {
   console.error("usage: node scripts/probe-flake.mjs <4477|4641|5543> <unloaded|loaded> [repeats] [seconds per run]");
@@ -44,6 +47,7 @@ async function loop() {
     const status = result.code === 0 ? "pass" : hung ? "HANG" : "fail";
     console.log(`${target} ${mode} run ${n}/${spec.runs}: ${status} in ${result.seconds.toFixed(1)} s (exit ${result.code})`);
     const lines = result.out.split("\n");
+    for (const line of lines) if (/PROBE-|opened no overlay|FAIL /.test(line)) console.log(line);
     if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
     else console.log(lines.filter((line) => /\b\d+ (passed|failed|flaky)\b/.test(line)).join("\n"));
     results.push({ status, out: result.out });

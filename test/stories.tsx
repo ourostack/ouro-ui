@@ -520,10 +520,29 @@ export function openPopup(): HTMLElement | null {
 
 /** Uses an opener and waits for its overlay to finish opening. */
 export async function openOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
-  await vi.waitFor(() => {
-    if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-  }, waitOptions);
+  const log: string[] = [];
+  const t0 = performance.now();
+  const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "focusin", "focusout", "pointermove", "keydown"];
+  const note = (event: Event) => {
+    const el = event.target instanceof Element ? event.target : null;
+    log.push(`${(performance.now() - t0).toFixed(0)}ms ${event.type} ${el?.tagName}${el?.getAttribute("aria-label") ? `[${el.getAttribute("aria-label")}]` : ""}${el?.getAttribute("aria-expanded") ? ` exp=${el.getAttribute("aria-expanded")}` : ""}`);
+  };
+  for (const kind of kinds) document.addEventListener(kind, note, true);
+  const watch = new MutationObserver((records) => {
+    for (const record of records) if (record.type === "attributes" && record.attributeName === "aria-expanded") log.push(`${(performance.now() - t0).toFixed(0)}ms aria-expanded=${(record.target as Element).getAttribute("aria-expanded")}`);
+  });
+  watch.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
+  try {
+    await opener.open();
+    await vi.waitFor(() => {
+      if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
+    }, waitOptions);
+  } catch (error) {
+    throw new Error(`${(error as Error).message}\nPROBE-LOG ${log.join(" | ")}\nPROBE-ACTIVE ${document.activeElement?.tagName}`, { cause: error });
+  } finally {
+    for (const kind of kinds) document.removeEventListener(kind, note, true);
+    watch.disconnect();
+  }
   const popup = openPopup()!;
   await settle();
   return popup;
