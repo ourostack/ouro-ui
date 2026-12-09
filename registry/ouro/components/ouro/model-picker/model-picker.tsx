@@ -245,6 +245,7 @@ function CheckIcon(): JSX.Element {
 /**
  * The effort as a small meter, for a button too narrow for its word: one bar per effort the model offers (up to five),
  * filled up to the chosen one.
+ * @claim "one bar per effort the model offers (up to five)" registry/ouro/components/ouro/model-picker/model-picker.tsx verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker.tsx, /const bars = Math\.min\(Math\.max\(count, 2\), 5\);/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > draws the effort as a meter filled to the chosen effort, one bar per effort, while screen readers hear its name)
  */
 function EffortMeter({ level, count }: { level: number; count: number }): JSX.Element {
   const bars = Math.min(Math.max(count, 2), 5);
@@ -643,6 +644,11 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * Opened from the Composer's text, the list gives focus back to the text when it closes, with the
  * caret where it was, so the person goes on writing; opened otherwise, focus goes back to the button.
  *
+ * The buttons fit the room the picker has, with no word cut short: as it narrows, the model button shows the model's
+ * `shortName`, then the effort button shows the effort's one word, then a small meter of the effort. Screen readers
+ * hear the whole name and effort at every width. The picker chooses its form with container queries on its own box,
+ * which takes the width its fullest form needs where its parent leaves the room, and narrows with its parent below that.
+ *
  * Use `Select` instead to choose a value in a form, with a label above it, and `Combobox` to search
  * something other than models, or to search on your server.
  *
@@ -651,6 +657,10 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * @claim "The model an agent's reply will come from" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > lists the models under their headings, each with its line and badge, and checks the chosen one)
  * @claim "A model that can't be chosen now says why on its row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > shows why a model is off on its row, which can't be chosen)
  * @claim "a second button beside it shows and changes the reasoning effort" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > shows the reasoning effort of a model that has efforts, as a second button that changes it)
+ * @claim "The buttons fit the room the picker has, with no word cut short" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
+ * @claim "as it narrows, the model button shows the model's" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "Screen readers hear the whole name and effort at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
+ * @claim "which takes the width its fullest form needs" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > takes its widest form's width in a parent that leaves the room, and narrows with a narrower one)
  * @claim "The list opens above the button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > opens its list above the button, as a composer sits at the bottom of a chat)
  * @claim "On a phone the list is a bottom sheet" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::opens as a bottom sheet headed by its label, with 44px rows, and a tap chooses and closes)
  * @claim "an optional `provider`, drawn as a small round mark with its first letter" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row)
@@ -816,7 +826,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     returnTo,
   };
   return (
-    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center gap-0.5", fitClasses.root[fit], className)}>
+    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center justify-end gap-0.5", fitClasses.root[fit], className)}>
       {all.length >= searchFrom ? (
         <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
       ) : (

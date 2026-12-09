@@ -29,6 +29,8 @@ interface ModelPickerModel {
    * What the button shows when it is too narrow for `name`: `"Sonnet"` for `"Claude Sonnet 5"`. The list
    * shows `name`, and screen readers hear `name` at every width. Without it the button shows `name` at
    * every width, so give one to a long name.
+   * @claim "The list shows `name`, and screen readers hear `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > lists every model by its whole name, whatever its short one) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
+   * @claim "Without it the button shows `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shows a short form only where it differs, and uses an effort's own one word or its name's first)
    */
   shortName?: string | undefined;
   /** Not a field: the short form is `shortName`. */
@@ -88,7 +90,7 @@ function isModelGroup(entry: ModelPickerModel | ModelPickerGroup): entry is Mode
   return "models" in entry;
 }
 
-/** The names ModelPicker gives the efforts runtimes name, and the one word each shows on a narrow button. */
+/** The names ModelPicker gives the efforts runtimes name, with the word for a narrow button. */
 const effortWords: Readonly<Record<string, readonly [string, string]>> = { low: ["Low", "Low"], medium: ["Medium", "Medium"], high: ["High", "High"], xhigh: ["Extra high", "X-high"], max: ["Max", "Max"] };
 
 /**
@@ -167,14 +169,15 @@ const triggerClass =
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /**
- * The forms the buttons step down through as the picker narrows, chosen by container queries on the picker itself,
- * never by measuring in script. With an effort button: the model's short name below 18.5rem, the effort's one word
+ * The forms the buttons step down through as the picker narrows, chosen by container queries on the picker itself
+ * rather than by script. With an effort button: the model's short name below 18.5rem, the effort's one word
  * below 13.5rem and the effort's meter below 12rem. Without one: the model's short name below 11.5rem. The picker
  * takes the width of its widest form where its parent leaves the room (`contain-intrinsic-inline-size`), and narrows
- * with its parent below that. Each threshold leaves room for the test's longest names in a wide fallback font.
+ * with its parent below that. The thresholds leave room for the test's longest names in a wide fallback font.
  *
  * @internal
  * @claim "With an effort button: the model's short name below 18.5rem" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "Without one: the model's short name below 11.5rem" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /hidden @min-\[11\.5rem\]\/model-picker:block/)
  * @claim "The picker takes the width of its widest form where its parent leaves the room" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > takes its widest form's width in a parent that leaves the room, and narrows with a narrower one)
  */
 const fitClasses = {

@@ -172,6 +172,33 @@ export const ManyModels: Story = {
   ),
 };
 
+/** Models with long names and the short ones a narrow button shows. */
+const fittingModels: ModelPickerModels = [
+  { value: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", shortName: "Sonnet", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+  { value: "gpt-6-2-sol", name: "GPT-6.2 Sol", shortName: "GPT-6.2", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "xhigh" },
+];
+
+/**
+ * In narrower and narrower room: the button steps down to the model's `shortName`, then the effort's one word, then a
+ * meter of the effort, and never cuts a word short. Screen readers hear the whole name and effort at every width.
+ */
+export const Fitting: Story = {
+  args: { label: "Model", models: fittingModels, defaultValue: "claude-sonnet-4-5" },
+  render: (args) => (
+    <div style={{ display: "grid", gap: 16, color: "var(--foreground)" }}>
+      {[600, 300, 240, 180].map((width) => (
+        <div key={width} style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: 12, color: "var(--muted-foreground)" }}>{width} px</span>
+          <div style={{ width, display: "grid", gap: 4, justifyItems: "start" }}>
+            <ModelPicker {...args} />
+            <ModelPicker {...args} defaultValue="gpt-6-2-sol" />
+          </div>
+        </div>
+      ))}
+    </div>
+  ),
+};
+
 /** Off while a reply streams: the model can be seen but not changed. */
 export const Disabled: Story = { args: { disabled: true } };
 
