@@ -599,7 +599,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   const custom = allowCustomValue && !multiple;
   // Stryker disable next-line BooleanLiteral: only a phone's custom field, never focused, differs, and mutation's Chromium project cannot be a phone; combobox.custom-unfocused.touch.test.tsx holds it.
   const [typing, setTyping] = useState(false);
-  const sheet = useLatchedSheet(phone, custom && typing).asSheet;
+  const sheet = useLatchedSheet(phone, custom && typing, true).asSheet;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
   const resetCustom = customProps && customProps.value === undefined ? () => {
     const next = customProps.defaultValue ?? "";
@@ -944,8 +944,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   // A field opened or focused as the popup while the sheet's code was on its way stays the popup until it closes and loses focus,
-  // so the code arriving never replaces the input under a person's focus.
-  const latched = useLatchedSheet(phone, open || focused);
+  // so the code arriving never replaces the input under a person's focus; typing is input, so it never waits for the code.
+  const latched = useLatchedSheet(phone, open || focused, true);
   const sheet = latched.asSheet;
   const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
