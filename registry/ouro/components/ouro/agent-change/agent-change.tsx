@@ -21,7 +21,7 @@ import { reachable, tabbable, useFocusHandoff } from "@/registry/ouro/lib/ouro/f
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
-/** How long a changed setting shows its old value, once it is in view, before it moves to the new one. Corner pictures drop timers of a second or more, so a still picture never catches the replay half done. */
+/** How long a changed setting shows its old value, once it is in view, before it moves to the new one. Corner pictures drop timers of a second or more, so a still picture is taken before the replay starts. */
 const HOLD_MS = 1000;
 
 /** How long a dismissed receipt takes to fold away: the theme's base duration, with a little slack for the animation to end first. */
@@ -232,7 +232,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     <div ref={ref} data-ouro="agent-change" data-slot="agent-change" className={cn(changeClass, className)}>
       {shown === null ? null : (
         <div data-slot="agent-change-fold" data-leaving={change === null ? "" : undefined} inert={change === null} className={foldClass}>
-        <div data-leaving={change === null ? "" : undefined} className={foldInnerClass}>
+        <div data-slot="agent-change-fold-inner" data-leaving={change === null ? "" : undefined} className={foldInnerClass}>
         <div ref={handoff} data-slot="agent-change-receipt" className={receiptClass}>
           <p data-slot="agent-change-text" className={lineClass}>
             {replaying ? (
@@ -390,6 +390,8 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       data-ouro="agent-change-target"
       data-slot="agent-change-target"
       data-name={name}
+      data-ouro-allow="near-miss"
+      data-ouro-allow-why="The row's fading wash is a highlight behind a setting, not a surface standing apart from its neighbours."
       data-highlighted={highlighted ? "" : undefined}
       className={cn(targetClass, className)}
       onPointerDownCapture={finish}

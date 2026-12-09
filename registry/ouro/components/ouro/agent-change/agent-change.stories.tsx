@@ -108,7 +108,7 @@ export const NestedPane: Story = {
     return (
       <Surface>
         <AgentChange change={change} onDismiss={() => setChange(null)}>
-          <div style={{ display: "grid", gap: 12, maxHeight: 180, overflowY: "auto", padding: 4 }}>
+          <div style={{ display: "grid", gap: 12, maxHeight: 180, overflowY: "auto", padding: "4px 8px" }}>
             <Switch label="Show previews" defaultChecked />
             <Switch label="Play sounds" />
             <Switch label="Keep me signed in" defaultChecked />
