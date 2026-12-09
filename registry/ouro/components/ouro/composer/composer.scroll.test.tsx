@@ -1,7 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -84,8 +83,9 @@ describe("Composer scroll thumb", () => {
     const was = thumb.getBoundingClientRect().height;
     text.focus();
     (text as HTMLTextAreaElement).setSelectionRange(0, 0);
-    // Words that wrap onto a line or two, so the caret stays in view and nothing scrolls.
-    await userEvent.keyboard("More words go in at the top of the draft here ".repeat(2));
+    // Words that wrap onto a line or two, so the caret stays in view and nothing scrolls. They go in as one edit, as a paste
+    // does, with the input a keystroke fires: typed a key at a time they take most of the test's budget on a loaded runner.
+    await act(async () => void document.execCommand("insertText", false, "More words go in at the top of the draft here ".repeat(2)));
     expect(text.scrollTop).toBe(0);
     await expect.poll(() => thumb.getBoundingClientRect().height).toBeLessThan(was - 1);
   });
