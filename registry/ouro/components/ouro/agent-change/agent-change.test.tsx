@@ -310,6 +310,32 @@ describe("AgentChange", () => {
     expect(onDismiss).toHaveBeenCalledExactlyOnceWith("changed");
   });
 
+  it("tells the app's latest handler when a named setting changes again", async () => {
+    const first = vi.fn();
+    const latest = vi.fn();
+    const Probe = ({ a, onDismiss }: { a: string; onDismiss: () => void }) => (
+      <AgentChange change={{ ...textSize, targets: ["A"] }} onDismiss={onDismiss}>
+        <AgentChangeTarget name="A" before="old" after={a}>
+          {(value) => <Field label="A" value={value} />}
+        </AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(<Probe a="new" onDismiss={first} />);
+    await view.rerender(<Probe a="new" onDismiss={latest} />);
+    await view.rerender(<Probe a="newer" onDismiss={latest} />);
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledExactlyOnceWith("changed");
+  });
+
+  it("shows a setting's value as it is when no receipt wraps it", async () => {
+    await render(
+      <AgentChangeTarget name="Text size" before="medium" after="large">
+        {(value) => <Field label="Text size" value={value} />}
+      </AgentChangeTarget>,
+    );
+    expect(field("Text size").value).toBe("large");
+  });
+
   it("hands focus to the changed setting's control on Dismiss, not to a setting before it", async () => {
     await render(<Pane before={<input aria-label="Suggestions" />} onUndo={() => {}} />);
     const scrolled = window.scrollY;
