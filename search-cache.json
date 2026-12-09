@@ -484,8 +484,8 @@
   },
   "ourostack/desk": {
     "defineCommand": {
-      "commit": "04d84ff9437ffbb21f42c435b9380246c70542af",
-      "at": "2026-12-09T05:22:02.490Z",
+      "commit": "06cfd2b86eb46aa39dc14ee6a0d82dc232a5eb19",
+      "at": "2026-12-09T06:30:14.104Z",
       "total": 26,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -517,8 +517,8 @@
       ]
     },
     "bindAx": {
-      "commit": "04d84ff9437ffbb21f42c435b9380246c70542af",
-      "at": "2026-12-09T05:22:08.936Z",
+      "commit": "06cfd2b86eb46aa39dc14ee6a0d82dc232a5eb19",
+      "at": "2026-12-09T06:30:44.220Z",
       "total": 5,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -529,8 +529,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "04d84ff9437ffbb21f42c435b9380246c70542af",
-      "at": "2026-12-09T05:22:15.411Z",
+      "commit": "06cfd2b86eb46aa39dc14ee6a0d82dc232a5eb19",
+      "at": "2026-12-09T06:30:50.583Z",
       "total": 3,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
