@@ -242,6 +242,46 @@ function CheckIcon(): JSX.Element {
   );
 }
 
+/** Invisible buttons with these texts (null for the meter), as wide as the picker's buttons draw them. */
+function CopyButtons({ texts }: { texts: Array<string | null> }): JSX.Element {
+  return (
+    <>
+      {texts.map((text, index) => (
+        <span key={index} data-slot="model-picker-sizer-button" className={fitClasses.copyButton}>
+          {text === null ? <span data-slot="model-picker-sizer-icon" className={fitClasses.copyIcon} /> : <span data-slot="model-picker-sizer-name" data-short={text} className={fitClasses.short} />}
+          <span data-slot="model-picker-sizer-icon" className={fitClasses.copyIcon} />
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * The steps the buttons take, one row each, nested so each is judged at the picker's width: the room before a step's copy
+ * has the whole row only when the copy doesn't fit, and holds the next step's row.
+ */
+function FitSteps({ steps, children, depth = 0 }: { steps: Array<Array<string | null>>; children: ReactNode; depth?: number }): JSX.Element {
+  if (depth === steps.length) {
+    return (
+      <span data-slot="model-picker-fit-buttons" className={fitClasses.buttons}>
+        {children}
+      </span>
+    );
+  }
+  return (
+    <span data-slot="model-picker-fit" className={fitClasses.row}>
+      <span data-slot="model-picker-fit-room" className={fitClasses.room[depth]}>
+        <FitSteps steps={steps} depth={depth + 1}>
+          {children}
+        </FitSteps>
+      </span>
+      <span data-slot="model-picker-sizer-copy" aria-hidden="true" inert className={fitClasses.copy}>
+        <CopyButtons texts={steps[depth]!} />
+      </span>
+    </span>
+  );
+}
+
 /**
  * The effort as a small meter, for a button too narrow for its word: one bar per effort the model offers (up to five),
  * filled up to the chosen one.
@@ -737,9 +777,17 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const effortShown = efforts.find((entry) => entry.value === chosenEffort) ?? defaultEffortOf(chosen);
   const reason = useDisabledReason(props);
   const [rootRef, returnTo] = useReturnToText();
-  // Which steps the buttons take as the picker narrows: with an effort button, or without.
-  const fit = effortShown ? "effort" : "plain";
   const short = chosen?.shortName !== undefined && chosen.shortName !== chosen.name ? chosen.shortName : undefined;
+  const name = chosen?.name ?? label;
+  // The steps the buttons take as the picker narrows, each as the texts of its buttons (null for the meter), and the least.
+  const steps: Array<Array<string | null>> = effortShown
+    ? [
+        [name, effortShown.name],
+        [short ?? name, effortShown.name],
+        [short ?? name, effortShown.shortName ?? effortShown.name],
+      ]
+    : [[name]];
+  const least = effortShown ? [short ?? name, null] : [short ?? name];
 
   useAppearanceClassNameCheck(
     "ModelPicker",
@@ -809,10 +857,10 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     shown: (
       // The whole name is the button's text at every width, so screen readers hear it; the short form is for the eye.
       <span data-slot="model-picker-forms" className={fitClasses.forms}>
-        <span data-slot="model-picker-value" className={short ? fitClasses.name[fit].full : undefined}>
-          {chosen?.name ?? label}
+        <span data-slot="model-picker-value" className={short ? fitClasses.name.full : undefined}>
+          {name}
         </span>
-        {short && <span data-slot="model-picker-name-short" aria-hidden="true" data-short={short} className={cn(fitClasses.short, fitClasses.name[fit].short)} />}
+        {short && <span data-slot="model-picker-name-short" aria-hidden="true" data-short={short} className={cn(fitClasses.short, fitClasses.name.short)} />}
       </span>
     ),
     triggerRef,
@@ -820,27 +868,10 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   };
   return (
     <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn(fitClasses.root, className)}>
-      <span data-slot="model-picker-sizer" aria-hidden="true" inert className={fitClasses.sizer}>
-        <span data-slot="model-picker-sizer-least" className={fitClasses.smallest}>
-          <span data-slot="model-picker-sizer-button" className={fitClasses.sizerButton}>
-            <span data-slot="model-picker-sizer-name" data-short={short ?? chosen?.name ?? label} className={fitClasses.short} />
-            <span data-slot="model-picker-sizer-icon" className={fitClasses.sizerIcon} />
-          </span>
-          {effortShown && (
-            <span data-slot="model-picker-sizer-button" className={fitClasses.sizerButton}>
-              <span data-slot="model-picker-sizer-icon" className={fitClasses.sizerIcon} />
-              <span data-slot="model-picker-sizer-icon" className={fitClasses.sizerIcon} />
-            </span>
-          )}
-        </span>
-        <span data-slot="model-picker-sizer-most" className={fitClasses.widest[fit]}>
-          <span />
-          <span />
-          <span />
-          <span />
-        </span>
+      <span data-slot="model-picker-sizer-least" aria-hidden="true" inert className={fitClasses.least}>
+        <CopyButtons texts={least} />
       </span>
-      <span data-slot="model-picker-buttons" className={fitClasses.buttons}>
+      <FitSteps steps={steps}>
       {all.length >= searchFrom ? (
         <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
       ) : (
@@ -873,7 +904,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           returnTo={returnTo}
         />
       )}
-      </span>
+      </FitSteps>
     </span>
   );
 }
