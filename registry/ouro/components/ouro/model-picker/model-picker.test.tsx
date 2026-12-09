@@ -986,10 +986,10 @@ function look(picker: HTMLElement) {
     width: box.width,
     clipped: [picker, ...drawn].filter((element) => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > box.right + 0.5).map((element) => element.getAttribute("data-slot") ?? element.tagName),
     ellipsis: [picker, ...picker.querySelectorAll("*")].some((element) => getComputedStyle(element).textOverflow === "ellipsis") || (picker.textContent ?? "").includes("\u2026"),
-    // The forms on show, in order: a form out of its stage is sized to nothing.
+    // The forms on show, in order: one out of its widths is not drawn, or is screen-reader text.
     forms: [...picker.querySelectorAll<Element>('[data-slot="model-picker-value"], [data-slot="model-picker-name-short"], [data-slot="model-picker-effort-word"], [data-slot="model-picker-meter"]')]
-      .filter((form) => form.getBoundingClientRect().width > 0)
-      .map((form) => (form.getAttribute("data-slot") === "model-picker-meter" ? `meter ${form.getAttribute("data-level")}/${form.getAttribute("data-bars")}` : (form.getAttribute("data-count") ?? form.textContent))),
+      .filter((form) => form.getClientRects().length > 0 && getComputedStyle(form).position !== "absolute")
+      .map((form) => (form.getAttribute("data-slot") === "model-picker-meter" ? `meter ${form.getAttribute("data-level")}/${form.getAttribute("data-bars")}` : (form.getAttribute("data-short") ?? form.textContent))),
   };
 }
 
@@ -1039,20 +1039,45 @@ describe("ModelPicker fitting", () => {
     expect(at(180)).toEqual(["GPT-6.2", "meter 4/4"]);
   });
 
-  it("takes its widest form's width in a parent that leaves the room, and narrows with a narrower one", async () => {
+  it("fills the slot it sits in, with its buttons at the start", async () => {
     const { host, picker } = await render(
-      <div data-test-harness="" style={{ display: "flex", width: 520 }}>
-        <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />
-        <button type="button" data-test-harness="">
-          Send
-        </button>
+      <>
+        <div data-test-harness="" style={{ display: "flex", width: 520 }}>
+          <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />
+          <button type="button" data-test-harness="">
+            Send
+          </button>
+        </div>
+        <div data-test-harness="" style={{ width: 400 }}>
+          <ModelPicker label="Model" models={fitting} defaultValue="opus-4-1" />
+        </div>
+      </>,
+    );
+    const [inRow, inBlock] = [...host.querySelectorAll<HTMLElement>('[data-ouro="model-picker"]')];
+    const row = (host.firstElementChild as HTMLElement).getBoundingClientRect();
+    const send = host.querySelector("button")!.getBoundingClientRect();
+    expect(inRow!.getBoundingClientRect().width).toBeCloseTo(row.width - send.width, 0);
+    expect(inBlock!.getBoundingClientRect().width).toBeCloseTo(400, 0);
+    for (const slot of [inRow!, inBlock!]) {
+      expect(slot.querySelector('[data-ouro-part="trigger"]')!.getBoundingClientRect().left).toBeCloseTo(slot.getBoundingClientRect().left, 0);
+      expect(look(slot).clipped).toEqual([]);
+    }
+    expect(picker()).toBe(inRow);
+  });
+
+  it("fills a row of its own under a Composer's text, up to the buttons after it", async () => {
+    const { host } = await render(
+      <div data-test-harness="" style={{ width: 600 }}>
+        <Composer label="Ask" onSend={() => {}} actions={<ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />} />
       </div>,
     );
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    expect(picker().getBoundingClientRect().width).toBeCloseTo(18.5 * rem, 0);
-    (host.firstElementChild as HTMLElement).style.width = "260px";
-    expect(picker().getBoundingClientRect().width).toBeLessThan(18.5 * rem);
-    expect(look(picker()).clipped).toEqual([]);
+    const slot = host.querySelector<HTMLElement>('[data-ouro="model-picker"]')!.getBoundingClientRect();
+    const text = host.querySelector("textarea")!.getBoundingClientRect();
+    const send = host.querySelector<HTMLElement>('[data-ouro-part="send"]')!.getBoundingClientRect();
+    expect(slot.top).toBeGreaterThanOrEqual(text.bottom - 1);
+    expect(send.left - slot.right).toBeLessThan(16);
+    expect(slot.width).toBeGreaterThan(400);
+    expect(look(host.querySelector<HTMLElement>('[data-ouro="model-picker"]')!).forms).toEqual(["Claude Sonnet 4.5", "Medium"]);
   });
 
   it("shows a short form only where it differs, and uses an effort's own one word or its name's first", async () => {
@@ -1085,10 +1110,9 @@ describe("ModelPicker fitting", () => {
         <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" effort="low" />
       </div>,
     );
-    const meter = picker().querySelector<HTMLElement>('[data-slot="model-picker-meter"]')!;
+    const meter = picker().querySelector<SVGElement>('[data-slot="model-picker-meter"]')!;
     expect(look(picker()).forms).toEqual(["Sonnet", "meter 1/4"]);
-    expect([...meter.children].map((bar) => bar.getAttribute("data-bar"))).toEqual(["on", "off", "off", "off"]);
-    expect([...meter.children].map((bar) => getComputedStyle(bar).opacity)).toEqual(["1", "0.3", "0.3", "0.3"]);
+    expect([...meter.querySelectorAll("rect")].map((bar) => bar.getAttribute("opacity"))).toEqual(["1", "0.3", "0.3", "0.3"]);
     expect(meter.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(heard(picker().querySelector('[data-ouro-part="effort"]')!)).toBe("Low");
   });

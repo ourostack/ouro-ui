@@ -10,7 +10,6 @@ import {
   effortsOf,
   emptyClass,
   fitClasses,
-  fitStyles,
   flattenModels,
   isModelGroup,
   listWidthClass,
@@ -251,18 +250,15 @@ function CheckIcon(): JSX.Element {
 function EffortMeter({ level, count }: { level: number; count: number }): JSX.Element {
   const bars = Math.min(Math.max(count, 2), 5);
   const filled = Math.min(level + 1, bars);
-  // Bars drawn as borders, in em of a font size that is zero where the meter is not shown, so the whole meter shrinks to
-  // nothing there; a border keeps its colour in forced colours.
+  const width = 2;
+  const step = (16 - width) / (bars - 1);
   return (
-    <span data-slot="model-picker-meter" data-level={filled} data-bars={bars} aria-hidden="true" style={fitStyles.meter}>
-      {Array.from({ length: bars }, (_, bar) => (
-        <span
-          key={bar}
-          data-bar={bar < filled ? "on" : "off"}
-          style={{ height: `${(5 + (bar * 9) / (bars - 1)) / 16}em`, borderInlineStart: "0.125em solid currentColor", borderRadius: "0.0625em", opacity: bar < filled ? 1 : 0.3 }}
-        />
-      ))}
-    </span>
+    <svg data-slot="model-picker-meter" data-level={filled} data-bars={bars} aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className={fitClasses.effort.meter}>
+      {Array.from({ length: bars }, (_, bar) => {
+        const height = 5 + (bar * 9) / (bars - 1);
+        return <rect key={bar} x={bar * step} y={14.5 - height} width={width} height={height} rx="1" opacity={bar < filled ? 1 : 0.3} />;
+      })}
+    </svg>
   );
 }
 
@@ -650,8 +646,9 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  *
  * The buttons fit the room the picker has, with no word cut short: as it narrows, the model button shows the model's
  * `shortName`, then the effort button shows the effort's one word, then a small meter of the effort. Screen readers
- * hear the whole name and effort at every width. The picker chooses its form with container queries on its own box,
- * which takes the width its fullest form needs where its parent leaves the room, and narrows with its parent below that.
+ * hear the whole name and effort at every width. The picker fills the slot it sits in (`flex-1` in a row, or the width
+ * of a block), with its buttons at the start, and chooses their forms with container queries on its own width. In a
+ * Composer's `actions` it takes a row of its own under the text, up to the buttons after it.
  *
  * Use `Select` instead to choose a value in a form, with a label above it, and `Combobox` to search
  * something other than models, or to search on your server.
@@ -664,7 +661,8 @@ const defaultEffortOf = (model: ModelPickerModel | undefined) => {
  * @claim "The buttons fit the room the picker has, with no word cut short" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
  * @claim "as it narrows, the model button shows the model's" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
  * @claim "Screen readers hear the whole name and effort at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
- * @claim "which takes the width its fullest form needs" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > takes its widest form's width in a parent that leaves the room, and narrows with a narrower one)
+ * @claim "The picker fills the slot it sits in" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > fills the slot it sits in, with its buttons at the start)
+ * @claim "In a Composer's `actions` it takes a row of its own" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > fills a row of its own under a Composer's text, up to the buttons after it)
  * @claim "The list opens above the button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > opens its list above the button, as a composer sits at the bottom of a chat)
  * @claim "On a phone the list is a bottom sheet" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::opens as a bottom sheet headed by its label, with 44px rows, and a tap chooses and closes)
  * @claim "an optional `provider`, drawn as a small round mark with its first letter" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > marks each model with its provider's letter, hidden from screen readers, and reads the provider with the row)
@@ -808,17 +806,17 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     shown: (
       // The whole name is the button's text at every width, so screen readers hear it; the short form is for the eye.
       <span data-slot="model-picker-forms" className={fitClasses.forms}>
-        <span data-slot="model-picker-value" style={short ? fitStyles.name[fit].full : undefined}>
+        <span data-slot="model-picker-value" className={short ? fitClasses.name[fit].full : undefined}>
           {chosen?.name ?? label}
         </span>
-        {short && <span data-slot="model-picker-name-short" aria-hidden="true" data-count={short} className={fitClasses.short} style={fitStyles.name[fit].short} />}
+        {short && <span data-slot="model-picker-name-short" aria-hidden="true" data-short={short} className={cn(fitClasses.short, fitClasses.name[fit].short)} />}
       </span>
     ),
     triggerRef,
     returnTo,
   };
   return (
-    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn("inline-flex min-w-0 max-w-full items-center justify-end gap-0.5", fitClasses.root, className)} style={fitStyles.root[fit]}>
+    <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn(fitClasses.root, className)}>
       {all.length >= searchFrom ? (
         <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
       ) : (
@@ -839,11 +837,11 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           groups={[{ rows: efforts }]}
           shown={
             <span data-slot="model-picker-forms" className={fitClasses.forms}>
-              <span data-slot="model-picker-value" style={effortShown.shortName !== effortShown.name ? fitStyles.effortFull : fitStyles.effortOnly}>
+              <span data-slot="model-picker-value" className={effortShown.shortName !== effortShown.name ? fitClasses.effort.full : fitClasses.effort.only}>
                 {effortShown.name}
               </span>
               {effortShown.shortName !== effortShown.name && (
-                <span data-slot="model-picker-effort-word" aria-hidden="true" data-count={effortShown.shortName} className={fitClasses.short} style={fitStyles.effortWord} />
+                <span data-slot="model-picker-effort-word" aria-hidden="true" data-short={effortShown.shortName} className={cn(fitClasses.short, fitClasses.effort.word)} />
               )}
               <EffortMeter level={efforts.findIndex((entry) => entry.value === effortShown.value)} count={efforts.length} />
             </span>

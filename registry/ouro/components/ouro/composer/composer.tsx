@@ -1574,8 +1574,8 @@ export function Composer(props: ComposerProps): JSX.Element {
             className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
           />
           )}
-          {/* On a line of their own the actions narrow with the frame, so a control in them that fits itself to its room (ModelPicker) steps down rather than running past the edge. */}
-          <div className="ms-auto flex min-w-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad)">
+          {/* A ModelPicker fills the slot it sits in, so with one the actions take a row of their own under the text, which the picker fills up to the buttons after it. */}
+          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:basis-full has-[[data-ouro=model-picker]]:ps-(--ouro-composer-action-pad)">
             {canExpand && (
               <Tooltip
                 content={
