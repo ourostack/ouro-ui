@@ -202,7 +202,8 @@ const fitClasses = {
   copy: "invisible flex h-0 min-w-0 grow-[999] flex-wrap gap-0.5 overflow-hidden",
   // The buttons, at the start of the room or at its end; with no step left that fits, the effort button wraps under.
   buttons: "flex min-w-0 flex-1 items-center gap-0.5 [justify-content:var(--ouro-model-picker-align,flex-start)] @min-[4px]/fit2:flex-wrap",
-  least: "invisible col-start-1 row-start-1 flex h-0 gap-0.5 whitespace-nowrap",
+  // Its least width counts when a parent sizes the picker to its content, and never makes the picker wider than its slot.
+  least: "invisible col-start-1 row-start-1 flex h-0 min-w-0 gap-0.5 whitespace-nowrap",
   copyButton: "inline-flex items-center gap-1 border border-solid border-transparent px-2 text-sm leading-5 font-medium",
   copyIcon: "size-ouro-4 shrink-0",
   name: { full: "@min-[4px]/fit0:sr-only", short: "hidden @min-[4px]/fit0:block" },
