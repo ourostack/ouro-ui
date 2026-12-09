@@ -1474,7 +1474,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   {(picked: Option[]) => (
                     <>
                       {picked.map(renderChip)}
-                      <div data-slot="combobox-input-row" className="flex min-w-48 flex-1 items-center">
+                      {/* A 12rem basis, so a short search wraps below the chips rather than squeezing beside them, and no
+                          minimum width, so on its own line it narrows to the field's: a round corner's inset leaves less than
+                          12rem in a narrow field. */}
+                      <div data-slot="combobox-input-row" className="flex min-w-0 flex-1 basis-48 items-center">
                         {input(chipsInputClass)}
                         <span data-slot="combobox-end" className={endSlotClass}>
                           {!readOnly && currentText !== "" && (

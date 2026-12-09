@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, handoff, summary, type Gate } from "../../registry/ouro/check/run.ts";
+import { check, handoff, RendererFroze, summary, watchFreeze, type Gate } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -1818,5 +1818,45 @@ test("a surface that runs past its budget in the painted-corner scan fails namin
     await assert.rejects(tab.evaluate(findSquirclePaint, { surfaceMs: 200 }), /squircle-paint: one surface took over 0\.2 s, at surface \d+ of \d+ \(.+\), step \d+: wait \d frames?/);
   } finally {
     await browser.close();
+  }
+});
+
+test("a slice whose tab freezes is run again in a new tab, and a second freeze fails naming the surface", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  // Once the scan names a step, the page blocks its own thread, so no timer in it can say so.
+  const frozen = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) for (;;); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-froze", { "froze.html": frozen });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-froze"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.equal(froze.length, 2);
+  for (const finding of froze) assert.match(finding.detail, /could not run at 390×844 light: renderer froze on surface \d+ of \d+ \(.+\), with \d+ MB of memory free/);
+  assert.equal(lines.filter((line) => /froze at .+ with \d+ MB of memory free; running it again in a new tab/.test(line)).length, 2);
+  assert.equal(lines.filter((line) => /slice 1 starts with \d+ MB of memory free/.test(line)).length, 2);
+});
+
+test("a slice whose scan throws is reported with the error's own message, and is not run again as a freeze", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const broken = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) throw new Error("page broke"); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-throws", { "throws.html": broken });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-throws"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const failed = result.findings.filter((finding) => finding.rule === "squircle-paint" && /could not run/.test(finding.detail));
+  assert.ok(failed.length > 0);
+  for (const finding of failed) assert.match(finding.detail, /page broke/);
+  assert.equal(lines.filter((line) => /froze at|renderer froze/.test(line)).length, 0);
+});
+
+test("watchFreeze settles with a RendererFroze when its ticks stop, and passes work that ticks or ends first", async () => {
+  let ticks = 0;
+  const moving = setInterval(() => ticks++, 20);
+  try {
+    assert.equal(await watchFreeze(new Promise((done) => setTimeout(() => done("done"), 400)), () => ticks, 100), "done");
+    assert.ok((await watchFreeze(new Promise(() => {}), () => 0, 100)) instanceof RendererFroze);
+    await assert.rejects(watchFreeze(Promise.reject(new Error("boom")), () => 0, 100), /boom/);
+  } finally {
+    clearInterval(moving);
   }
 });

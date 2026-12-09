@@ -24,6 +24,20 @@ export const agentCases: AgentCase[] = [
     dev: "<ModelPicker searchFrom={0} />",
     names: ["tsc", "dev"],
   },
+  {
+    id: "modelPicker05",
+    habit: "a short field for the narrow button's name",
+    tsc: [hint("string", "Use shortName")],
+    dev: '<ModelPicker models={[{ value: "claude-sonnet-5", name: "Claude Sonnet 5", shortName: "Sonnet" }]} />',
+    names: ["tsc", "dev"],
+  },
+  {
+    id: "modelPicker06",
+    habit: "an abbreviation field for the narrow button's name",
+    tsc: [hint("string", "Use shortName")],
+    dev: '<ModelPicker models={[{ value: "claude-sonnet-5", name: "Claude Sonnet 5", shortName: "Sonnet" }]} />',
+    names: ["tsc", "dev"],
+  },
 ];
 
 /** Valid model-picker snippets: no type error, no development message, and hover on every prop. */
