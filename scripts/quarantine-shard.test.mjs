@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -120,4 +120,70 @@ test("shard fails a run with an unquarantined failure beside a quarantined one, 
   assert.equal(closed.code, 1);
   assert.match(closed.out, /::warning title=Stale quarantine entry::/);
   assert.equal((await shardRun(report([flaky]), [listed(entry(flaky))], {})).code, 1);
+});
+
+/**
+ * Runs install-test.sh's shipped-tests tail as an install shard in CI does, with `npx` standing for the app's Vitest:
+ * it writes `written` as the quarantine reporter's report and fails, writes none and fails for "none", and passes otherwise.
+ */
+async function installShard(written, entries, states) {
+  const dir = scratchDir("ouro-install-shard-");
+  const tail = readFileSync(join(root, "scripts/install-test.sh"), "utf8");
+  const script = tail.slice(tail.indexOf("# The shipped tests to run:"));
+  for (const file of ["src/components/ouro/button/button.test.tsx", "e2e/ouro/button.spec.ts"]) {
+    mkdirSync(join(dir, file, ".."), { recursive: true });
+    writeFileSync(join(dir, file), "");
+  }
+  writeFileSync(join(dir, "quarantine.json"), JSON.stringify(entries));
+  const stubs = `npx() {
+  case "$1" in
+    vitest)
+      [ -z "\${WRITE:-}" ] || { [ "$WRITE" = none ] || { mkdir -p .tmp/quarantine && printf '%s' "$WRITE" > .tmp/quarantine/report.json; }; return 1; } ;;
+    *) echo "npx $*" ;;
+  esac
+}
+pgrep() { return 1; }`;
+  const server = createServer((request, response) => {
+    const number = /\/issues\/(\d+)$/.exec(request.url ?? "")?.[1];
+    response.writeHead(states[number] ? 200 : 404, { "content-type": "application/json" });
+    response.end(JSON.stringify({ state: states[number] }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const child = spawn("bash", ["-e", "-u", "-o", "pipefail", "-c", `${stubs}\nroot=${JSON.stringify(root)}\n${script}`], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      CI: "1",
+      OURO_SYSTEM_PACKAGES: "image",
+      OURO_SHARD: "1/1",
+      WRITE: typeof written === "string" ? written : written ? JSON.stringify(written) : "",
+      OURO_QUARANTINE_FILE: join(dir, "quarantine.json"),
+      OURO_GITHUB_API: `http://127.0.0.1:${server.address().port}`,
+      GITHUB_STEP_SUMMARY: "",
+    },
+  });
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  const code = await new Promise((done) => child.on("close", done));
+  server.close();
+  return { code, out };
+}
+
+const installed = (test) => ({ ...test, file: `src/${test.file.slice("registry/ouro/".length)}` });
+
+test("an install shard passes a run that failed only on a quarantined test, under the installed copy's path, and then runs its specs", async () => {
+  const { code, out } = await installShard(report([installed(flaky)]), [listed(entry(flaky))], { 5646: "open" });
+  assert.equal(code, 0, out);
+  assert.match(out, /::warning title=Quarantined failure forgiven::/);
+  assert.match(out, /^npx playwright test /m);
+});
+
+test("an install shard still fails on an unquarantined failure, on a quarantined one whose issue is closed, on a run that left no report, and passes a run with no failure", async () => {
+  const unquarantined = await installShard(report([installed(flaky), installed(other)]), [listed(entry(flaky))], { 5646: "open" });
+  assert.equal(unquarantined.code, 1);
+  assert.match(unquarantined.out, /Not forgiven: .* failed and is not quarantined/);
+  assert.doesNotMatch(unquarantined.out, /^npx playwright test /m);
+  assert.equal((await installShard(report([installed(flaky)]), [listed(entry(flaky))], { 5646: "closed" })).code, 1);
+  assert.equal((await installShard("none", [listed(entry(flaky))], { 5646: "open" })).code, 1);
+  assert.equal((await installShard(undefined, [], {})).code, 0);
 });
