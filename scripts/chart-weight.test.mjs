@@ -43,8 +43,11 @@ test("a chart drawn with type adds about 15 KB gzip to an app's build, with no r
     built.map(() => 0),
     "no chunk holds a recharts module",
   );
-  assert.equal(built.length, 1, `one chunk, and no lazy one: ${built.map((chunk) => chunk.file).join(", ")}`);
-  const total = built.reduce((sum, chunk) => sum + chunk.gzip, 0);
+  // Only engines without corner-shape load the squircle size chunk, after the page.
+  const lazy = built.filter((chunk) => !chunk.entry && !/^assets\/squircle-size-/.test(chunk.file));
+  assert.equal(lazy.length, 0, `no lazy chunk but the squircle size runtime: ${lazy.map((chunk) => chunk.file).join(", ")}`);
+  assert.equal(built.filter((chunk) => chunk.entry).length, 1, "one entry chunk");
+  const total = built.filter((chunk) => chunk.entry).reduce((sum, chunk) => sum + chunk.gzip, 0);
   assert.ok(total <= CEILING, `${total} bytes gzip, over the ${CEILING} ceiling`);
   assert.ok(total >= FLOOR, `${total} bytes gzip, under the ${FLOOR} floor: update "about 15 KB" in chart.tsx and the range`);
 });
