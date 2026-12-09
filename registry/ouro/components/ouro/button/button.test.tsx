@@ -327,6 +327,21 @@ describe("loading", () => {
     expect(getComputedStyle(button).opacity).toBe("1");
   });
 
+  it("lets a command, control or alt chord through while it holds focus, and still holds the other keys", async () => {
+    const seen = new Map<string, boolean>();
+    const onKey = (e: KeyboardEvent) => seen.set(e.key, e.defaultPrevented);
+    document.addEventListener("keydown", onKey);
+    const screen = await render(<Button loading>Save recipe</Button>);
+    (screen.button as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Meta>}1{/Meta}");
+    await userEvent.keyboard("{Control>}e{/Control}");
+    await userEvent.keyboard("{Alt>}x{/Alt}");
+    await userEvent.keyboard("a");
+    document.removeEventListener("keydown", onKey);
+    expect([seen.get("1"), seen.get("e"), seen.get("x")]).toEqual([false, false, false]);
+    expect(seen.get("a")).toBe(true);
+  });
+
   it("draws the spinner at once when the button mounts loading, and fades it in when loading turns on later", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     const host = document.createElement("div");
