@@ -109,6 +109,10 @@ export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_con
 # published minutes ago can name a dependency version the registry doesn't serve yet (ETARGET), and the day is a minimum
 # release age for what an add installs. So SHADCN_VERSION=latest is the newest shadcn published a day or more ago.
 export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+# A cutoff can fall inside a family's publish window, where a parent is out and the exact version it names is not yet: every
+# npm and npx, the ones the CLIs start too, runs through scripts/npm-cutoff.mjs, which steps the cutoff back past it (#5129) and
+# keeps the stepped cutoff for the rest of the run.
+export PATH="$root/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$(mktemp)}"
 ref=${3:-$(git -C "$root" rev-parse HEAD)}
 # The pinned CLI, or SHADCN_VERSION (CI's install-latest job sets "latest" on a release branch,
 # so a release is tagged only when every item also installs with the newest shadcn).

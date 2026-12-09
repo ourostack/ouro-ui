@@ -13,6 +13,8 @@ export class HeadroomReporter implements Reporter {
   #vitest: Vitest | undefined;
   #intervals: number[] = [];
   #timer: NodeJS.Timeout | undefined;
+  /** What this run fails for, once it has ended: read by the quarantine's reporter, which forgives none of it (scripts/quarantine-reporter.mts). */
+  failures: readonly string[] = [];
 
   onInit(vitest: Vitest): void {
     this.#vitest = vitest;
@@ -48,6 +50,7 @@ export class HeadroomReporter implements Reporter {
       mkdirSync(".tmp/headroom", { recursive: true });
       writeFileSync(".tmp/headroom/breaches.txt", `${breaches.map((breach) => breach.replace(/^\[ouro-ui\] Headroom: /, "").replace(/;.*$/, "")).join("\n")}\n`);
     }
+    this.failures = failures;
     if (failures.length > 0) process.exitCode = 1;
   }
 }

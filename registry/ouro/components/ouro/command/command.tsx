@@ -18,7 +18,6 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { usePlatform } from "@/registry/ouro/lib/ouro/use-platform";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
-import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import type { SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
@@ -46,7 +45,6 @@ import {
   commandListClass,
   commandListboxClass,
   commandLoadingClass,
-  commandLoadingRowClass,
   commandSearchClass,
   commandSheetListClass,
   commandSheetSearchClass,
@@ -311,14 +309,20 @@ export interface CommandBaseProps {
    * empty state while nothing matches yet ("No chats by that name." over "Searching the
    * directory…"), and announces it politely for the first load of each opening (not again while
    * typing goes on). Set it back to false when the request fails or aborts. While it is true,
-   * rows in a result's shape, as tall as a result, hold the place of the results on their way
-   * under the ones already shown (none while nothing matches), and screen readers skip them.
-   * @claim "rows in a result's shape" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command server search > holds the place of results on their way with rows a result's height, gone once loading ends)
+   * the results shown stay drawn and the list is `aria-busy`, until the new results replace them
+   * whole; no placeholder rows are drawn.
+   * @claim "the results shown stay drawn" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command server search > keeps the results shown, marked busy, while loading, with no placeholder rows, and unmarked once loading ends)
    * @claim "Whether results are on their way" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command server search > says it is searching politely, once while typing goes on, and shows the empty state only after loading)
    * @claim "Whether results are on their way" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command server search > shows the empty state at once while loading finds nothing yet, with the loading line under it, and alone once loading ends)
    * @claim "Whether results are on their way" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command server search > announces loading again after the palette closes and opens)
    */
   loading?: boolean | undefined;
+  /**
+   * How long `loading` runs before the loading line shows, in milliseconds: a quick answer arrives before the line would show.
+   * The list holds its height, and screen readers hear the search, from the start of `loading` either way.
+   * @default 0
+   */
+  loadingDelay?: number | undefined;
   /** What shows, and is announced, while `loading`. @default "Searching…" */
   loadingLabel?: string | undefined;
   /**
@@ -428,9 +432,6 @@ function toGroups(entries: readonly CommandEntry[]): Group[] {
   }
   return groups;
 }
-
-/** The widths of the rows that hold the place of results on their way. */
-const LOADING_ROWS = ["w-2/3", "w-1/2", "w-3/4"] as const;
 
 const shown = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false;
 
@@ -546,7 +547,8 @@ export function Command(props: CommandProps): JSX.Element {
     closeLabel = "Close",
     className,
     onQueryChange,
-    loading = false,
+    loading: searching = false,
+    loadingDelay = 0,
     loadingLabel = "Searching…",
     resultsLabel = countResults,
     unreadLabel = "Unread",
@@ -561,6 +563,18 @@ export function Command(props: CommandProps): JSX.Element {
     commands,
   } = props as CommandBaseProps & { trigger?: ReactElement; open?: boolean; onOpenChange?: (open: boolean) => void };
   const searchLabel = givenSearchLabel ?? "Search commands";
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!searching) return;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: with no delay `loading` is `searching` already, so a 0 ms timer that sets `late` changes nothing but a render.
+    if (loadingDelay <= 0) return;
+    const timer = setTimeout(() => setLate(true), loadingDelay);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [searching, loadingDelay]);
+  const loading = searching && (loadingDelay <= 0 || late);
 
   checkOpenMode("Command", "command palette", trigger !== undefined, open, onOpenChange);
   if (items === undefined) {
@@ -743,8 +757,9 @@ export function Command(props: CommandProps): JSX.Element {
     if (isOpenNow) searchCurrent.current?.();
   }, [isOpenNow, sheet]);
   // Adjusted while rendering, as React suggests for state that follows props.
-  if (loading && isOpenNow && announcement === "idle") setAnnouncement("on");
-  if (!loading && announcement === "on") setAnnouncement("done");
+  if (searching && isOpenNow && announcement === "idle") setAnnouncement("on");
+  // Stryker disable next-line StringLiteral: only "idle" and "on" are ever read, so any other value after a search is the same.
+  if (!searching && announcement === "on") setAnnouncement("done");
   if (!isOpenNow && announcement !== "idle") setAnnouncement("idle");
 
   // Kept mounted, the hidden palette has no width to hold: each opening lets go of the last one and holds the width it
@@ -959,6 +974,7 @@ export function Command(props: CommandProps): JSX.Element {
         )}
         <div
           data-ouro-command-list=""
+          aria-busy={searching || undefined}
           onPointerMove={(event) => {
             // Stryker disable next-line ConditionalExpression,LogicalOperator: focusing the search while it already has focus changes nothing, and the touch case is the next test.
             if (chipActive && event.pointerType !== "touch") searchInputRef.current!.focus();
@@ -979,8 +995,7 @@ export function Command(props: CommandProps): JSX.Element {
           <CommandList
             className={inSheet ? "outline-none" : commandListboxClass}
             snap={!inSheet}
-            // While results are on their way, rows in their shape hold their place under the ones already shown, scrolling with them.
-            after={loading && <LoadingRows />}
+            holding={searching}
           >
             {(group: Group, index: number) => (
               <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
@@ -1043,7 +1058,7 @@ export function Command(props: CommandProps): JSX.Element {
           </CommandList>
         </div>
         <KeepHighlight heldRef={held} query={query} idle={showRecents} />
-        <ResultCount query={query} loading={loading} label={resultsLabel} />
+        <ResultCount query={query} loading={searching} label={resultsLabel} />
       </div>
     </Autocomplete.Root>
   );
@@ -1241,29 +1256,15 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
   );
 }
 
-/** Rows in a result's shape under the results shown, while some match; otherwise the empty state speaks. */
-function LoadingRows(): JSX.Element | null {
-  if (Autocomplete.useFilteredItems().length === 0) return null;
-  return (
-    <div data-ouro-command-loading-rows="" aria-hidden="true">
-      {LOADING_ROWS.map((width) => (
-        <div key={width} className={commandLoadingRowClass}>
-          <Skeleton shape="circle" size="xs" className="shrink-0" />
-          <Skeleton shape="text" className={width} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
-function CommandList({ children, className, after, snap }: { children: (group: Group, index: number) => ReactNode; className: string; after: ReactNode; snap: boolean }): JSX.Element {
+function CommandList({ children, className, holding, snap }: { children: (group: Group, index: number) => ReactNode; className: string; holding: boolean; snap: boolean }): JSX.Element {
   const empty = Autocomplete.useFilteredItems().length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
+  const settled = useRef(0);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
@@ -1309,6 +1310,7 @@ function CommandList({ children, className, after, snap }: { children: (group: G
         const cut = best > 0 ? `${Math.round(best)}px` : "";
         // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
         if (node.style.maxHeight !== cut) node.style.maxHeight = cut;
+        settled.current = node.hidden ? 0 : node.offsetHeight;
       };
       const watch = new ResizeObserver(fit);
       observer.current = watch;
@@ -1331,7 +1333,15 @@ function CommandList({ children, className, after, snap }: { children: (group: G
   );
   const shown = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
   const fitted = useRef<{ shown: CommandItem[]; loading: boolean } | null>(null);
-  const loading = Boolean(after);
+  const loading = holding;
+  // While results are on their way, the list never draws shorter than it did: a key's first frame holds the height the last fit saw until the answer
+  // replaces the rows. Nothing is read here (a key's commit reads no layout); the height is the one the fit saw, once the browser had laid it out.
+  // The fit measures the list with this minimum in place, so the height it saw is never less than the one held already.
+  useLayoutEffect(() => {
+    const node = list.current!;
+    if (!loading || node.hidden) node.style.minHeight = "";
+    else node.style.minHeight = `${settled.current}px`;
+  });
   // A change in the rows asks for a fit once the browser has laid out what it drew: observing the box afresh delivers its size again.
   // The box is watched, not the list, whose cut the fit changes: a callback that resizes what it watches never settles.
   useLayoutEffect(() => {
@@ -1348,7 +1358,6 @@ function CommandList({ children, className, after, snap }: { children: (group: G
   return (
     <Autocomplete.List ref={list} hidden={empty} className={className}>
       <Autocomplete.Collection>{children}</Autocomplete.Collection>
-      {after}
     </Autocomplete.List>
   );
 }
