@@ -19,10 +19,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   if (!capture) throw new Error("squircle-paint needs a screenshot capture supplied by its host");
   // A tab the browser never paints (hidden, occluded) never runs animation frames, so a bare wait for one never ends; the
   // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
+  // Where the scan is, so a step that stalls is named with its surface instead of the page's whole deadline.
+  let at = "setup";
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
     let left = count;
     /* istanbul ignore next @preserve -- runs only in a tab that paints nothing, which the script test in check-corners.test.mts drives from Node */
-    const dead = () => reject(new Error("squircle-paint: no frame painted in 5 s"));
+    const dead = () => reject(new Error(`squircle-paint: no frame painted in 5 s at ${at}`));
     let timer = setTimeout(dead, 5000);
     const step = () => {
       clearTimeout(timer);
@@ -521,7 +523,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   });
   if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
   const [part, parts] = options.slice ?? [0, 1];
-  for (const el of painted.filter((_, index) => index % parts === part)) {
+  const mine = painted.filter((_, index) => index % parts === part);
+  for (const [position, el] of mine.entries()) {
+    at = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -739,7 +743,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           };
           const shoot = async (area: PaintClip) => {
             try {
-              return await capture(area);
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              // The host bounds a screenshot at 10 s; this names a capture whose reply never comes back.
+              const lost = new Promise<never>((_, reject) => {
+                /* istanbul ignore next @preserve -- fires only when the host's reply is lost, which no test can stage */
+                timer = setTimeout(() => reject(new Error(`capture did not return in 20 s at ${at}`)), 20_000);
+              });
+              try {
+                return await Promise.race([capture(area), lost]);
+              } finally {
+                clearTimeout(timer);
+              }
             } catch (error) {
               throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : /* istanbul ignore next @preserve -- the host's exposed function always rejects the page with an Error */ String(error)}`, { cause: error });
             }

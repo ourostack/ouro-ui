@@ -1,0 +1,2 @@
+- Ouro check logs how long each painted-corner scan takes, per slice, for a page that is sliced or slow, so a page that runs past its deadline is named with its surface count and times.
+- Ouro check names a stalled painted-corner scan by its step and surface, and a capture whose reply is lost fails after 20 s instead of holding the page to its deadline.
