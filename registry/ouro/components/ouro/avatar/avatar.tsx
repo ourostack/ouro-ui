@@ -429,12 +429,12 @@ function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" 
 }
 
 /** The first letters of the first and last words, by code point so emoji stay whole. */
-// An agent with no icon or picture shows this sparkle in its hue, not an initial.
+// An agent with no icon or picture shows this neutral agent shape (a hexagon within a hexagon) in its hue, not an initial.
+// Never a sparkle: that says "AI" for every product alike. An app that has its agent's own mark passes it as `icon`.
 function AgentGlyph(): ReactNode {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-ouro-avatar-glyph="">
-      <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
-      <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z" />
+    <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true" data-ouro-avatar-glyph="">
+      <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 5l-6 3.5v7L12 19l6-3.5v-7zM12 9.2l2.4 1.4v2.8L12 14.8l-2.4-1.4v-2.8z" />
     </svg>
   );
 }
