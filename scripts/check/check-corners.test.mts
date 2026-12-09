@@ -1798,3 +1798,13 @@ test("corners-nest finds a popover whose footer paints square corners outside it
     }
   }
 });
+
+test("a page deadline that trips in the painted-corner scan names the slice and the surface it was at", async () => {
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8");
+  // Frames stop once the scan has begun, so the scan waits on a frame that never comes.
+  const stalled = `<script>setTimeout(() => { window.requestAnimationFrame = () => 0; }, 0);</script>${html}`;
+  const folder = site("paint-stall", { "stall.html": stalled });
+  const result = await check({ targets: [folder], out: dir("paint-stall"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, pageDeadline: 3000, chromium, log: quiet });
+  const stuck = result.findings.find((finding) => finding.rule === "not-ready");
+  assert.match(stuck?.detail ?? "", /did not finish its checks in 3 s, in findSquirclePaint \(slice 1: surface \d+ of \d+ \(.+\)\)$/);
+});
