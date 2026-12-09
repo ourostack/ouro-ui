@@ -526,6 +526,27 @@ describe("MessageList actions", () => {
     }
   });
 
+  it("opens the menu of the message whose bar was pressed when the browser reports the resting pointer over another message mid-press", async () => {
+    await render(<Channel count={3} />);
+    await ready("m1");
+    const button = page.getByRole("button", { name: "More actions" }).element();
+    const box = button.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    await userEvent.hover(button);
+    // WebKit, as the page changes under a pointer that has not moved: a hit-test sends it to the message beneath the bar's spot.
+    const other = message("m2").querySelector("[data-ouro-message-content]")!;
+    const resting = (type: string) => new PointerEvent(type, { bubbles: true, composed: true, pointerType: "mouse", clientX: x, clientY: y });
+    await act(async () => {
+      other.dispatchEvent(resting("pointerover"));
+      other.dispatchEvent(resting("pointermove"));
+    });
+    await frame();
+    expect(barIn("m1")).not.toBeNull();
+    await userEvent.click(button);
+    await expect.element(page.getByRole("menu", { name: "Message actions for Ana Lind" })).toBeVisible();
+  });
+
   it("opens the menu from the keyboard on the focused message, and Escape puts focus back on it", async () => {
     await render(<Channel count={3} before={<button type="button">Before</button>} />);
     await ready("m2");
