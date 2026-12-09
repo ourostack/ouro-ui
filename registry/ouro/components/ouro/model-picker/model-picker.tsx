@@ -821,19 +821,19 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   return (
     <span ref={rootRef} data-slot="model-picker" data-ouro="model-picker" className={cn(fitClasses.root, className)}>
       <span data-slot="model-picker-sizer" aria-hidden="true" inert className={fitClasses.sizer}>
-        <span className={fitClasses.smallest}>
-          <span className={fitClasses.sizerButton}>
-            <span data-short={short ?? chosen?.name ?? label} className={fitClasses.short} />
-            <span className={fitClasses.sizerIcon} />
+        <span data-slot="model-picker-sizer-least" className={fitClasses.smallest}>
+          <span data-slot="model-picker-sizer-button" className={fitClasses.sizerButton}>
+            <span data-slot="model-picker-sizer-name" data-short={short ?? chosen?.name ?? label} className={fitClasses.short} />
+            <span data-slot="model-picker-sizer-icon" className={fitClasses.sizerIcon} />
           </span>
           {effortShown && (
-            <span className={fitClasses.sizerButton}>
-              <span className={fitClasses.sizerIcon} />
-              <span className={fitClasses.sizerIcon} />
+            <span data-slot="model-picker-sizer-button" className={fitClasses.sizerButton}>
+              <span data-slot="model-picker-sizer-icon" className={fitClasses.sizerIcon} />
+              <span data-slot="model-picker-sizer-icon" className={fitClasses.sizerIcon} />
             </span>
           )}
         </span>
-        <span className={fitClasses.widest[fit]}>
+        <span data-slot="model-picker-sizer-most" className={fitClasses.widest[fit]}>
           <span />
           <span />
           <span />

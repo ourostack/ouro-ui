@@ -1049,19 +1049,19 @@ describe("ModelPicker fitting", () => {
   });
 
   it("asks a parent that sizes to its content for its smallest form at least, and the width its fullest shows at at most", async () => {
-    const plain = [{ value: "opus", name: "Claude Opus 4.1", efforts: ["low", "high"] }];
+    const opus = [{ value: "opus", name: "Claude Opus 4.1", shortName: "Opus", efforts: ["low", "high"] }];
     const { host } = await render(
       <>
         <div data-test-harness="" style={{ display: "flex", width: 1 }}>
-          <ModelPicker label="Model" models={plain} defaultValue="opus" />
+          <ModelPicker label="Model for this chat" models={opus} defaultValue="opus" />
         </div>
         <div data-test-harness="" style={{ display: "flex", width: "max-content" }}>
-          <ModelPicker label="Model" models={plain} defaultValue="opus" />
+          <ModelPicker label="Model for this chat" models={opus} defaultValue="opus" />
         </div>
       </>,
     );
     const [least, most] = [...host.querySelectorAll<HTMLElement>('[data-ouro="model-picker"]')];
-    expect([look(least!).forms, look(least!).clipped]).toEqual([["Claude Opus 4.1", "meter 1/2"], []]);
+    expect([look(least!).forms, look(least!).clipped]).toEqual([["Opus", "meter 1/2"], []]);
     const drawn = least!.querySelector('[data-ouro-part="effort"]')!.getBoundingClientRect().right - least!.getBoundingClientRect().left;
     expect(least!.getBoundingClientRect().width - drawn).toBeGreaterThanOrEqual(-0.5);
     expect(least!.getBoundingClientRect().width - drawn).toBeLessThan(8);
