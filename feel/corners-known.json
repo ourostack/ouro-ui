@@ -1,9 +1,13 @@
 {
   "reason": "the squircle fallback's corners that build-time CSS cannot draw as corner-shape does yet: capsules, a radius over half a non-square box, a translucent border's seam, glass inset highlights, components with their own ::before or ::after, and shadows that follow the holding circle",
   "issue": 4682,
+  "notes": {
+    "agent-change/Changed": "The 2 gap pixels are the Select trigger's bottom-left corner on hover and active, not AgentChange's own corners (ourostack/ouro-ui#5722)."
+  },
   "budgets": {
     "webkit": {
       "1": {
+        "agent-change/Changed": 2,
         "agent-presence/Compact": 55,
         "app-window/InContext": 773,
         "attachment/Files": 668,
