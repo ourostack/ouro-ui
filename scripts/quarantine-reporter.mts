@@ -45,3 +45,5 @@ export class QuarantineReporter implements Reporter {
     writeFileSync(quarantineReport, `${JSON.stringify({ reason, failed, unexplained }, null, 2)}\n`);
   }
 }
+
+export default QuarantineReporter;
