@@ -778,7 +778,7 @@ describe("TimeGrid", () => {
       await render({ view: "day", events: crowd(5), onEventSelect }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
       await expect.poll(shown).toEqual(["Event 0", "Event 1"]);
       expect(plain(chip()!.textContent)).toBe("+3");
-      expect(chip()!.getAttribute("aria-label")).toMatch(/^\+3 more events \S/);
+      expect(chip()!.getAttribute("aria-label")).toMatch(/^\+3 more \S/);
       // The chip is the folded events' Tab stop, after the shown ones.
       expect(chip()!.tabIndex).toBe(-1);
       await userEvent.click(chip()!);
@@ -857,6 +857,13 @@ describe("TimeGrid", () => {
       }
     });
 
+    it("names a single folded event \"+1 more\", never a plural noun", async () => {
+      await render({ view: "day", events: crowd(2) }, (grid) => <div style={{ width: "170px" }}>{grid}</div>);
+      await expect.poll(shown).toEqual(["Event 0"]);
+      expect(plain(chip()!.textContent)).toBe("+1");
+      expect(chip()!.getAttribute("aria-label")).toMatch(/^\+1 more \S/);
+    });
+
     it("keeps an arrow key on the +N chip for the grid's own movement, never opening its list", async () => {
       await render({ view: "day", events: crowd(5) }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
       await expect.poll(shown).toEqual(["Event 0", "Event 1"]);
@@ -879,7 +886,7 @@ describe("TimeGrid", () => {
       await render({ view: "day", events: crowd(5), selectedId: "c3" }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
       await expect.poll(chip).not.toBeNull();
       expect([chip()!.getAttribute("aria-current"), chip()!.tabIndex]).toEqual(["true", 0]);
-      expect(chip()!.getAttribute("aria-label")).toMatch(/^\+3 more events \S/);
+      expect(chip()!.getAttribute("aria-label")).toMatch(/^\+3 more \S/);
     });
 
     it("folds at 200% text, where a day of about 8 rem is too narrow for three", async () => {
@@ -969,7 +976,7 @@ describe("TimeGrid", () => {
       const day = slot.closest<HTMLElement>("[data-ouro-time-grid-day]")!.getBoundingClientRect();
       const chipBox = slot.getBoundingClientRect();
       expect(chipBox.width + day.right - chipBox.right).toBeCloseTo(2 * rem, 0);
-      expect(chip()!.getAttribute("aria-label")).toMatch(/^\+2 more events 9:15\D*1:00/);
+      expect(chip()!.getAttribute("aria-label")).toMatch(/^\+2 more 9:15\D*1:00/);
       const strip = slot.getBoundingClientRect().left;
       const gap = day.right - chipBox.right;
       for (const element of shown().map((_, index) => events()[index]!)) expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(strip - gap + 1);

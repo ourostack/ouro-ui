@@ -294,7 +294,7 @@ export interface TimeGridOwnProps {
    * The words on the chip that folds a day's overlapping events when its columns are too narrow to
    * read a few characters of a title: the earliest events stay in their columns and the rest fold
    * into a chip that opens their list. Translate it with your app.
-   * @default (count) => `+${count} more events`
+   * @default (count) => `+${count} more`
    */
   moreLabel?: ((count: number) => string) | undefined;
   /**
@@ -515,7 +515,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     backgroundEvents = noEvents,
     backgroundLabel = "Other calendars",
     stackLabel = (count: number) => `${count} events`,
-    moreLabel = (count: number) => `+${count} more events`,
+    moreLabel = (count: number) => `+${count} more`,
     expandedId,
     renderDaySummary,
     markedDays,
