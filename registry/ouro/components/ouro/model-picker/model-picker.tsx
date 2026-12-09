@@ -251,15 +251,18 @@ function CheckIcon(): JSX.Element {
 function EffortMeter({ level, count }: { level: number; count: number }): JSX.Element {
   const bars = Math.min(Math.max(count, 2), 5);
   const filled = Math.min(level + 1, bars);
-  const width = 2;
-  const step = (16 - width) / (bars - 1);
+  // Bars drawn as borders, in em of a font size that is zero where the meter is not shown, so the whole meter shrinks to
+  // nothing there; a border keeps its colour in forced colours.
   return (
-    <svg data-slot="model-picker-meter" data-level={filled} data-bars={bars} aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="shrink-0" style={fitStyles.meter}>
-      {Array.from({ length: bars }, (_, bar) => {
-        const height = 5 + (bar * 9) / (bars - 1);
-        return <rect key={bar} x={bar * step} y={14.5 - height} width={width} height={height} rx="1" opacity={bar < filled ? 1 : 0.3} />;
-      })}
-    </svg>
+    <span data-slot="model-picker-meter" data-level={filled} data-bars={bars} aria-hidden="true" style={fitStyles.meter}>
+      {Array.from({ length: bars }, (_, bar) => (
+        <span
+          key={bar}
+          data-bar={bar < filled ? "on" : "off"}
+          style={{ height: `${(5 + (bar * 9) / (bars - 1)) / 16}em`, borderInlineStart: "0.125em solid currentColor", borderRadius: "0.0625em", opacity: bar < filled ? 1 : 0.3 }}
+        />
+      ))}
+    </span>
   );
 }
 

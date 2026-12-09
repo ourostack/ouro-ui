@@ -989,7 +989,7 @@ function look(picker: HTMLElement) {
     // The forms on show, in order: a form out of its stage is sized to nothing.
     forms: [...picker.querySelectorAll<Element>('[data-slot="model-picker-value"], [data-slot="model-picker-name-short"], [data-slot="model-picker-effort-word"], [data-slot="model-picker-meter"]')]
       .filter((form) => form.getBoundingClientRect().width > 0)
-      .map((form) => (form.tagName === "svg" ? `meter ${form.getAttribute("data-level")}/${form.getAttribute("data-bars")}` : (form.getAttribute("data-count") ?? form.textContent))),
+      .map((form) => (form.getAttribute("data-slot") === "model-picker-meter" ? `meter ${form.getAttribute("data-level")}/${form.getAttribute("data-bars")}` : (form.getAttribute("data-count") ?? form.textContent))),
   };
 }
 
@@ -1085,9 +1085,10 @@ describe("ModelPicker fitting", () => {
         <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" effort="low" />
       </div>,
     );
-    const meter = picker().querySelector<SVGElement>('[data-slot="model-picker-meter"]')!;
+    const meter = picker().querySelector<HTMLElement>('[data-slot="model-picker-meter"]')!;
     expect(look(picker()).forms).toEqual(["Sonnet", "meter 1/4"]);
-    expect([...meter.querySelectorAll("rect")].map((bar) => bar.getAttribute("opacity"))).toEqual(["1", "0.3", "0.3", "0.3"]);
+    expect([...meter.children].map((bar) => bar.getAttribute("data-bar"))).toEqual(["on", "off", "off", "off"]);
+    expect([...meter.children].map((bar) => getComputedStyle(bar).opacity)).toEqual(["1", "0.3", "0.3", "0.3"]);
     expect(meter.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(heard(picker().querySelector('[data-ouro-part="effort"]')!)).toBe("Low");
   });

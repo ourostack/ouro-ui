@@ -208,7 +208,7 @@ const fitStyles = {
   effortFull: { fontSize: shownBetween("1em", "13.5rem") },
   effortWord: { fontSize: shownBetween("1em", "12rem", "13.5rem") },
   effortOnly: { fontSize: shownBetween("1em", "12rem") },
-  meter: { width: shownBetween("1rem", undefined, "12rem"), height: shownBetween("1rem", undefined, "12rem") },
+  meter: { fontSize: shownBetween("1rem", undefined, "12rem"), display: "flex", flexShrink: 0, alignItems: "flex-end", justifyContent: "space-between", width: "1em", height: "1em" },
 } as const;
 
 
