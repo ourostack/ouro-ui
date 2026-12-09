@@ -3467,8 +3467,10 @@ const hasQuarantinedTitle = (file, title) => {
   // Vitest joins describe and title with " > "; Playwright's failure lines join them with "›" (playwrightFailLine).
   const last = title.split(/ > | › /).at(-1);
   if (text.includes(last)) return true;
-  return [...text.matchAll(/test(?:\.\w+)?\(`([^`]*)`/g)].some((match) => {
-    const pattern = match[1]
+  // A Vitest `it.each` title names its row's fields with `$id`: "$id has no axe violations" is one test per story.
+  const templates = [...[...text.matchAll(/test(?:\.\w+)?\(`([^`]*)`/g)].map((match) => match[1]), ...[...text.matchAll(/"([^"\n]*\$\w+[^"\n]*)"/g)].map((match) => match[1].replace(/\$(\w+)/g, "${$1}"))];
+  return templates.some((template) => {
+    const pattern = template
       .split(/\$\{[^}]*\}/)
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*?");
