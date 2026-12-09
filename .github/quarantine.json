@@ -72,6 +72,102 @@
     "expiry": "2026-12-05T01:00:00Z"
   },
   {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 1280 px > light > NavigationRail/Overflow has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 1280 px > dark > NavigationRail/Overflow has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 390 px > light > NavigationRail/Overflow has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 390 px > dark > NavigationRail/Overflow has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 1280 px > light > Message/Posts has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 1280 px > dark > Message/Posts has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 390 px > light > Message/Posts has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/stories.test.tsx",
+    "title": "at 390 px > dark > Message/Posts has no axe violations, closed and with each overlay open",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/feel-chrome.test.tsx",
+    "title": "Ouro Feel reading panes at 1280 px > MessageList/Actions keeps chrome within budget and clear of readable content",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/feel-chrome.test.tsx",
+    "title": "Ouro Feel reading panes at 390 px > MessageList/Actions keeps chrome within budget and clear of readable content",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/controls.test.tsx",
+    "title": "no control is left unmarked at 1280 px > NavigationRail/Overflow leaves no control unmarked",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
+    "project": "ouro-webkit",
+    "file": "test/controls.test.tsx",
+    "title": "no control is left unmarked at 390 px > NavigationRail/Overflow leaves no control unmarked",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
+    "owner": "arimendelow",
+    "expiry": "2026-12-10T13:30:00Z"
+  },
+  {
     "project": "ouro-touch",
     "file": "registry/ouro/components/ouro/combobox/combobox.arrival.touch.test.tsx",
     "title": "keeps an open picker's input, focus and text when the sheet's code arrives while it is typed in",

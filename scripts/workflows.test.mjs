@@ -3465,18 +3465,38 @@ test("CI rehearses the release commit on every run: release.yml's own edits, for
  * own un-executed source.
  */
 const hasQuarantinedTitle = (file, title) => {
-  const text = readFileSync(join(root, file), "utf8");
+  let text = readFileSync(join(root, file), "utf8");
+  // A suite whose tests a shared helper declares (test/control-suite.tsx) names them there, in a file it imports.
+  for (const [, from] of text.matchAll(/from "(\.\/[^"]+\.tsx?)"/g)) {
+    const helper = join(root, dirname(file), from);
+    if (existsSync(helper)) text += `\n${readFileSync(helper, "utf8")}`;
+  }
   // Vitest joins describe and title with " > "; Playwright's failure lines join them with "›" (playwrightFailLine).
   const last = title.split(/ > | › /).at(-1);
   if (text.includes(last)) return true;
-  return [...text.matchAll(/test(?:\.\w+)?\(`([^`]*)`/g)].some((match) => {
-    const pattern = match[1]
+  // A Vitest `it.each` title names its row's fields with `$id`: "$id has no axe violations" is one test per story.
+  const templates = [...[...text.matchAll(/test(?:\.\w+)?\(`([^`]*)`/g)].map((match) => match[1]), ...[...text.matchAll(/"([^"\n]*\$\w+[^"\n]*)"/g)].map((match) => match[1].replace(/\$(\w+)/g, "${$1}"))];
+  return templates.some((template) => {
+    // A template that is mostly placeholder matches any title, so it proves nothing.
+    if (template.replace(/\$\{[^}]*\}/g, "").trim().length < 12) return false;
+    const pattern = template
       .split(/\$\{[^}]*\}/)
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*?");
     return new RegExp(`^${pattern}$`, "s").test(last);
   });
 };
+
+test("a quarantined title matches a test's literal title or its it.each template, and a misspelling matches neither", () => {
+  assert.ok(hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violations, closed and with each overlay open"));
+  assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violatons, closed and with each overlay open"));
+  assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violatons, closed and with each overlay open "));
+});
+
+test("a quarantined title may be a test a suite's imported helper declares", () => {
+  assert.ok(hasQuarantinedTitle("test/controls.test.tsx", "no control is left unmarked at 1280 px > NavigationRail/Overflow leaves no control unmarked"));
+  assert.ok(!hasQuarantinedTitle("test/controls.test.tsx", "no control is left unmarked at 1280 px > NavigationRail/Overflow leaves every control unmarked"));
+});
 
 test("every quarantined test names its test (project, file and title), an issue and an owner, and its file has that test", () => {
   const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
