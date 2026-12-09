@@ -1,15 +1,17 @@
 export { findSquirclePaint };
-export type { PaintCapture, PaintClip };
+export type { PaintCapture, PaintClip, PaintSlice };
 
 import type { PageIssue } from "./size-check.ts";
 
+/** Which part of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
+interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number }
 /** A rectangle in viewport CSS pixels. */
 interface PaintClip { x: number; y: number; width: number; height: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
 type PaintCapture = (clip: PaintClip) => Promise<string>;
 
 // Runs in the page. The host supplies __ouroPaintCapture, which returns a PNG of the requested viewport rectangle.
-async function findSquirclePaint(): Promise<PageIssue[]> {
+async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]> {
   type Corner = { x: number; y: number; squircle: boolean };
   type Saved = { value: string; priority: string };
   type InlineElement = Element & { style: CSSStyleDeclaration };
@@ -17,19 +19,37 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   if (!capture) throw new Error("squircle-paint needs a screenshot capture supplied by its host");
   // A tab the browser never paints (hidden, occluded) never runs animation frames, so a bare wait for one never ends; the
   // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
+  // Where the scan is, so a step that stalls is named with its surface instead of the page's whole deadline.
+  let at = "setup";
+  // Tells the host where the scan is, so a page deadline that trips can say where it was.
+  let surfaceAt = "";
+  let surfaceStart = Date.now();
+  let steps = 0;
+  const budget = options.surfaceMs ?? 60_000;
+  const mark = (where: string) => {
+    at = where;
+    (window as { __ouroPaintAt?: (where: string) => void }).__ouroPaintAt?.(where);
+  };
+  // Names the step inside a surface, so a surface that takes far longer than its neighbours is reported at the step it was in.
+  const step = (what: string) => {
+    steps++;
+    mark(`${surfaceAt}, step ${steps}: ${what}`);
+    if (Date.now() - surfaceStart > budget) throw new Error(`squircle-paint: one surface took over ${budget / 1000} s, at ${at}`);
+  };
   const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
+    step(`wait ${count} frame${count === 1 ? "" : "s"}`);
     let left = count;
     /* istanbul ignore next @preserve -- runs only in a tab that paints nothing, which the script test in check-corners.test.mts drives from Node */
-    const dead = () => reject(new Error("squircle-paint: no frame painted in 5 s"));
+    const dead = () => reject(new Error(`squircle-paint: no frame painted in 5 s at ${at}`));
     let timer = setTimeout(dead, 5000);
-    const step = () => {
+    const onFrame = () => {
       clearTimeout(timer);
       if (--left > 0) {
         timer = setTimeout(dead, 5000);
-        requestAnimationFrame(step);
+        requestAnimationFrame(onFrame);
       } else resolve();
     };
-    requestAnimationFrame(step);
+    requestAnimationFrame(onFrame);
   });
   const names = [
     { key: "tl", property: "TopLeft", shape: "top-left" },
@@ -246,7 +266,13 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       ? content.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
       : atob(content);
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A decode that never settles is named with the surface instead of holding the page to its deadline.
+    const lost = new Promise<never>((_, reject) => {
+      /* istanbul ignore next @preserve -- fires only when the browser never settles a decode, which no test can stage */
+      timer = setTimeout(() => reject(new Error(`squircle-paint: decoding a capture did not finish in 20 s at ${at}`)), 20_000);
+    });
+    const image = await Promise.race([createImageBitmap(new Blob([bytes], { type: "image/png" })), lost]).finally(() => clearTimeout(timer));
     const canvas = document.createElement("canvas");
     const { width, height } = image;
     try {
@@ -307,7 +333,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           if (stable && difference(a.data, stable.data, index) >= 2) continue;
           const px = clip.x + (x + 0.5) * clip.width / a.width;
           const py = clip.y + (y + 0.5) * clip.height / a.height;
-          // A fragment also owns the antialiased pixel straddling its rectangular edge.
+          // A fragment also owns the partly covered pixel straddling its rectangular edge.
           if (otherFragments.some((other) =>
             px >= other.left - clip.width / a.width / 2 && px < other.right + clip.width / a.width / 2 &&
             py >= other.top - clip.height / a.height / 2 && py < other.bottom + clip.height / a.height / 2,
@@ -333,7 +359,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             const radius = Math.min(badge.width, badge.height) / 2;
             const dx = Math.max(0, Math.abs(px - (badge.left + badge.right) / 2) - (badge.width / 2 - radius));
             const dy = Math.max(0, Math.abs(py - (badge.top + badge.bottom) / 2) - (badge.height / 2 - radius));
-            // Fractional badge placement can extend the antialiased edge by another quarter physical pixel.
+            // Fractional badge placement can extend the soft edge by another quarter physical pixel.
             const pixelRadius = Math.hypot(clip.width / a.width, clip.height / a.height) / 2
               + Math.max(clip.width / a.width, clip.height / a.height) / 4;
             return dx * dx + dy * dy <= (radius + pixelRadius) ** 2;
@@ -513,9 +539,19 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   const targets = [document.documentElement, document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
     .filter((el) => !el.closest("svg, script, style, template") && !optedOut(el) && visible(el));
   const svgLayers = [...document.querySelectorAll<SVGSVGElement>("svg")].filter((svg) => visible(svg) && !optedOut(svg));
-  for (const el of targets) {
+  const painted = targets.filter((el) => {
     const initial = geometry(el);
-    if (!initial || inverseCutout(el, initial)) continue;
+    return initial && !inverseCutout(el, initial);
+  });
+  if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
+  const [part, parts] = options.slice ?? [0, 1];
+  const mine = painted.filter((_, index) => index % parts === part);
+  for (const [position, el] of mine.entries()) {
+    surfaceAt = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
+    surfaceStart = Date.now();
+    steps = 0;
+    mark(surfaceAt);
+    const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
     const transform = style.transform;
@@ -731,8 +767,19 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             return true;
           };
           const shoot = async (area: PaintClip) => {
+            step("capture");
             try {
-              return await capture(area);
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              // The host bounds a screenshot at 10 s; this names a capture whose reply never comes back.
+              const lost = new Promise<never>((_, reject) => {
+                /* istanbul ignore next @preserve -- fires only when the host's reply is lost, which no test can stage */
+                timer = setTimeout(() => reject(new Error(`capture did not return in 20 s at ${at}`)), 20_000);
+              });
+              try {
+                return await Promise.race([capture(area), lost]);
+              } finally {
+                clearTimeout(timer);
+              }
             } catch (error) {
               throw new Error(`squircle-paint could not capture ${describe(el)}: ${error instanceof Error ? error.message.split("\n")[0] : /* istanbul ignore next @preserve -- the host's exposed function always rejects the page with an Error */ String(error)}`, { cause: error });
             }
@@ -897,18 +944,25 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
-                const isolated = () => [...el.querySelectorAll("*")].every((node) => getComputedStyle(node).opacity === "0") &&
+                // A descendant without a box paints nothing, and some never take the probe's style: Chromium keeps a
+                // video's <source> and <track> out of its rendered tree, so their opacity stays 1 (ouro-ui#5565).
+                const painting = () => [...el.querySelectorAll("*")].find((node) => getComputedStyle(node).opacity !== "0" && node.getClientRects().length > 0);
+                const isolated = () => !painting() &&
                   (["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).every((pseudo) => {
                     const computed = getComputedStyle(el, `::${pseudo}`);
                     return computed.content === "none" || computed.content === "normal" || computed.opacity === "0";
                   });
+                const unisolated = () => {
+                  const node = painting();
+                  return new Error(`squircle-paint could not isolate a surface's descendant paint: ${node ? `${describe(node)} in ${describe(el)}` : `${describe(el)}::before or ::after`}`);
+                };
                 // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
                 for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
                   await nextFrame(1);
                 }
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 const frame = await captureFrame();
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 return frame;
               } finally {
                 // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.

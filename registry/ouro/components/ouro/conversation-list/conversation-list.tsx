@@ -1,5 +1,6 @@
 "use client";
 
+import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import {
   isValidElement,
   memo,
@@ -270,6 +271,14 @@ export interface ConversationListOwnProps {
    * <ConversationList sections={[{ id: "projects", title: "Projects", acceptsItems: true }]} onItemMove={(id, section) => file(id, section)} />
    */
   onItemMove?: ((id: string, sectionId: string) => void) | undefined;
+  /**
+   * Whether a row dragged with a mouse can also be dropped on elements outside the list that carry `data-drop-id="<id>"`,
+   * such as the folders of a sidebar. The row then follows the pointer on both axes, the element under the pointer is marked
+   * `data-drop="into"` for you to light, and `onItemMove` is called with the row's `id` and that element's. Name the element
+   * for screen readers with `data-drop-label`; it is spoken as the section's title is.
+   * @default false
+   */
+  outsideDrops?: boolean | undefined;
   /** The `id` of the open conversation. Its row is highlighted and marked `aria-current`. */
   selectedId?: string | null | undefined;
   /** Whether a changed selection brings its row into view. Disable for an automatic restore that must retain the viewport. @default true */
@@ -732,6 +741,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSectionOpenChange,
     onSectionsReorder,
     onItemMove,
+    outsideDrops = false,
     reorderLabel = "Move section",
     reorderMessages,
     itemMovedMessage = "{label} moved to {section}.",
@@ -1341,11 +1351,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (held?.el !== el) return 0;
     return held.handle.stop().value;
   };
-  type Held = { own: HTMLElement; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
+  type Held = { own: HTMLElement; ghost?: HTMLElement | undefined; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
   const clearDrag = (held: Held) => {
     for (const spot of held.spots) spot.el.removeAttribute("data-drop");
     held.own.style.transform = "";
     held.own.removeAttribute("data-dragging");
+    held.own.style.opacity = "";
+    held.ghost?.remove();
   };
   // Escape puts what is dragged back where it began, and its release then moves nothing.
   const lift = (held: Held) => {
@@ -1417,12 +1429,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Dragging a row with a mouse onto a section that takes rows: the row follows the pointer, and the section it would land
   // in lights, its header and its rows, since the row it carries may cover the header. A finger or pen scrolls and
   // long-presses the row as before.
-  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number };
-  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
+  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number; left: number; right: number };
+  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; ghost?: HTMLElement | undefined; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
   const rowGesture = useDrag({
     // Stryker disable next-line StringLiteral: any axis but "x" is the vertical one.
     axis: "y",
-    crossAxis: "ignore",
+    crossAxis: outsideDrops ? "follow" : "ignore",
     onPress: (event) => {
       const key = rowAt(event.target!)!;
       carry.current = { item: itemOf(key)!, mouse: event.pointerType === "mouse", own: controls.current.get(key)!.parentElement!, spots: [], to: undefined, cancelled: false };
@@ -1441,18 +1453,41 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         const boxes = parts.map((part) => part.getBoundingClientRect());
         const top = Math.min(...boxes.map((box) => box.top));
         const bottom = Math.max(...boxes.map((box) => box.bottom));
-        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom });
+        const left = listRef.current!.getBoundingClientRect().left;
+        const right = listRef.current!.getBoundingClientRect().right;
+        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom, left: outsideDrops ? left : -Infinity, right: outsideDrops ? right : Infinity });
+      }
+      if (outsideDrops) {
+        for (const el of document.querySelectorAll<HTMLElement>("[data-drop-id]")) {
+          if (listRef.current!.contains(el)) continue;
+          const box = el.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          held.spots.push({ id: el.dataset.dropId!, title: el.dataset.dropLabel ?? el.textContent, el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
+        }
       }
       if (held.spots.length === 0) return false;
       lift(held);
+      if (outsideDrops) {
+        // The list clips what leaves it, so a copy of the row follows the pointer over the page, and the row itself stays, dimmed, where it is.
+        const box = held.own.getBoundingClientRect();
+        const ghost = held.own.cloneNode(true) as HTMLElement;
+        for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>("[id]")]) el.removeAttribute("id");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        ghost.style.cssText = `position:fixed;margin:0;pointer-events:none;z-index:2147483000;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;`;
+        document.body.append(ghost);
+        held.ghost = ghost;
+        held.own.style.opacity = "0.4";
+      }
       return undefined;
     },
-    onMove: ({ delta, event }) => {
+    onMove: ({ delta, crossDelta, event }) => {
       const held = carry.current!;
       if (held.cancelled) return;
-      held.own.style.transform = `translateY(${delta}px)`;
+      if (held.ghost) held.ghost.style.transform = `translate(${crossDelta}px, ${delta}px)`;
+      else held.own.style.transform = `translateY(${delta}px)`;
       // Stryker disable next-line EqualityOperator: a pointer exactly on a section's top or bottom edge may land in it or not.
-      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom);
+      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom && event.clientX >= spot.left && event.clientX <= spot.right);
       for (const spot of held.spots) {
         if (spot.id === held.to?.id) spot.el.setAttribute("data-drop", "into");
         else spot.el.removeAttribute("data-drop");
@@ -1577,7 +1612,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
             const key = `section:${section.id}`;
             const open = isOpen(section);
             const groupId = `${baseId}-section-${index}`;
-            const shownRows = open ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
+            const shownRows = open || !windowed ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
             if (windowed && !rendered(key) && shownRows.length === 0) return null;
             const withMore = hasMenu(section);
             const reorderable = section.reorderable === true;
@@ -1681,16 +1716,25 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 className={windowed ? "m-0 p-0" : "m-0 p-0 not-first:mt-2"}
               >
                 {!windowed ? header : rendered(key) && <div {...slot(key)}>{header}</div>}
-                {open &&
+                {windowed ? (
+                  open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--ouro-gap-min)")}>
+                    <ul id={groupId} aria-label={section.title} className="m-0 list-none p-0">
                       {shownRows}
                     </ul>
                   ) : (
                     // The section's rows are all outside the window: no list, so none reads as empty, but the header's aria-controls still finds this.
                     <div id={groupId} />
-                  ))}
+                  ))
+                ) : (
+                  // The rows stay mounted so the section's height eases to and from its rows instead of snapping the whole list.
+                  <CssPanel open={open} onFound={() => toggle(section, true)}>
+                    <ul id={groupId} data-slot="conversation-list-section-rows" aria-label={section.title} className={cn(listClass, "mt-(--ouro-gap-min)")}>
+                      {shownRows}
+                    </ul>
+                  </CssPanel>
+                )}
               </li>
             );
           })}
