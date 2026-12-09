@@ -19,10 +19,11 @@
 //   node scripts/size-gate.mjs base <check>   fetch the base commit's report (CI, on a pull request or in the merge queue)
 //   node scripts/size-gate.mjs main <check>…  list the sizes over their ceilings in this commit's tree (CI, on main)
 import { Buffer } from "node:buffer";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { badRaise } from "./ceiling-fold.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Where the size checks write their reports, and where CI puts the base's. */
@@ -38,6 +39,26 @@ export const reportName = (check, tree) => `size-${check}-${tree}`;
 export function gateMode(env = process.env) {
   if (env.SIZE_GATE === "pull" || env.SIZE_GATE === "main") return env.SIZE_GATE;
   return "local";
+}
+
+/**
+ * A raise as a delta: each file in ceiling-raises/ holds lines `ceiling-raise: <size name> +<bytes> <reason>`, and a size's
+ * ceiling is its constant plus every delta named for it. Pull requests whose raises are deltas stack in a merge group in any
+ * order, where absolute ceilings made whichever sat behind measure the sum against one pull request's number.
+ */
+export function readRaises(dir = join(repo, "ceiling-raises")) {
+  const raises = {};
+  if (!existsSync(dir)) return raises;
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
+    for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
+      if (!line.startsWith("ceiling-raise:")) continue;
+      const bad = badRaise(line);
+      if (bad) throw new Error(`ceiling-raises/${file}: "${line}": ${bad}`);
+      const m = /^ceiling-raise: (.+?) \+(\d+) /.exec(line);
+      raises[m[1]] = (raises[m[1]] ?? 0) + Number(m[2]);
+    }
+  }
+  return raises;
 }
 
 /** How many commits of main's first-parent history the base step looks through for a report. */
@@ -62,9 +83,15 @@ export function writeReport(check, sizes, dir = reportDir) {
   writeFileSync(join(dir, `${check}.json`), `${JSON.stringify(sizes, null, 2)}\n`);
 }
 
+/** A size's ceiling as the gate judges it: its constant plus every delta the raises name for it. */
+export function effectiveCeiling(name, ceiling, raises = readRaises()) {
+  return ceiling + (raises[name] ?? 0);
+}
+
 /** The sizes over their ceilings. */
-export function mainBreaches(sizes) {
+export function mainBreaches(sizes, raises = readRaises()) {
   return Object.entries(sizes)
+    .map(([name, size]) => [name, { ...size, ceiling: size.ceiling + (raises[name] ?? 0) }])
     .filter(([, size]) => size.bytes > size.ceiling)
     .map(([name, size]) => `${name}: ${size.bytes} bytes, over its ceiling of ${size.ceiling}`);
 }
@@ -75,7 +102,8 @@ export function mainBreaches(sizes) {
  * base, not only its own growth over budget), a tip naming the failures where this change is the first to carry a
  * size past its ceiling (its base was still under), and a line for every size for the job's log.
  */
-export function judgeSizes(sizes, { mode, base }) {
+export function judgeSizes(rawSizes, { mode, base, raises = readRaises() }) {
+  const sizes = Object.fromEntries(Object.entries(rawSizes).map(([name, size]) => [name, { ...size, ceiling: size.ceiling + (raises[name] ?? 0) }]));
   const lines = [];
   const failures = [];
   const tips = [];
@@ -92,7 +120,7 @@ export function judgeSizes(sizes, { mode, base }) {
         failures.push(`${name}: ${size.bytes} bytes, ${growth}, over the ${allowed} a pull request may add. Make it smaller, or raise its ceiling with the new measurement and why`);
         lines.push(failures.at(-1));
       } else if (over) {
-        const first = was.bytes <= was.ceiling;
+        const first = was.bytes <= size.ceiling;
         const failure = `${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, but ${first ? `past its ceiling of ${size.ceiling} for the first time: this pull request tips it over` : `still over its ceiling of ${size.ceiling}: its base was over too`}. Raise the ceiling with the new measurement and why, or make it smaller`;
         failures.push(failure);
         if (first) tips.push(failure);

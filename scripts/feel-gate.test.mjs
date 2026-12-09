@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { scratchDir } from "./scratch.mjs";
+import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, gatedStability, motionNotCovered, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, stabilityNotCovered, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("the Feel gate sweeps every story when a change reaches anything shared, its own files included", async () => {
+  for (const path of [
+    "registry/ouro/lib/ouro/touch-target.tsx",
+    "registry/ouro/theme/ouro-base.css",
+    "feel/layout-stability.ts",
+    "feel/stability.mts",
+    "scripts/feel-gate.mjs",
+    "scripts/test-impact.mjs",
+    ".github/workflows/ci.yml",
+    "app.css",
+    "pnpm-lock.yaml",
+  ]) {
+    const plan = await feelGatePlan(["registry/ouro/components/ouro/resizable/resizable.tsx", path]);
+    assert.deepEqual([plan.run, plan.full, plan.stories, plan.shards], [true, true, [], fullShards], path);
+    assert.ok(plan.reasons.some((reason) => reason.startsWith(path)), path);
+  }
+  // Whatever scripts/test-impact.mjs cannot map sweeps everything too, and so does an empty diff.
+  assert.equal((await feelGatePlan(["scripts/some-other-check.mjs"])).full, true);
+  assert.equal((await feelGatePlan([])).full, true);
+});
+
+test("the Feel gate sweeps a changed component's stories and those of every component that renders it, in the jobs they need", async () => {
+  const plan = await feelGatePlan(["registry/ouro/components/ouro/resizable/resizable-styles.ts"]);
+  assert.equal(plan.full, false);
+  assert.ok(plan.stories.includes("resizable"));
+  assert.ok(plan.stories.includes("time-grid"), "time-grid renders Resizable");
+  assert.ok(!plan.stories.includes("button"));
+  assert.equal(plan.shards, 1);
+  const wide = await feelGatePlan(["registry/ouro/components/ouro/button/button.tsx"]);
+  assert.equal(wide.full, false);
+  assert.ok(wide.shards > 1 && wide.shards <= fullShards, String(wide.shards));
+});
+
+test("the Feel gate does not run for a change no story renders", async () => {
+  for (const path of ["changes/resizable-ring-inside.md", "registry/ouro/components/ouro/resizable/resizable.test.tsx", "docs/guides/claims.md"]) {
+    const plan = await feelGatePlan([path]);
+    assert.deepEqual([plan.run, plan.shards], [false, 0], path);
+  }
+});
+
+test("the Feel gate's jobs pass every gated measure to the sweep, and every story or the planned story files", () => {
+  assert.deepEqual(gatedMeasures, ["focusRingDrops"]);
+  assert.deepEqual(engines, ["chromium", "webkit"]);
+  assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
+    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops",
+    "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`, "--out", "o",
+  ]);
+  assert.deepEqual(sweepArgs({ engine: "chromium", shard: "1/1", stories: ["resizable", "time-grid"], out: "o" }).slice(5, 9), ["--story", "resizable", "--story", "time-grid"]);
+  assert.throws(() => sweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
+  assert.throws(() => sweepArgs({ engine: "webkit", shard: "1/0x", stories: [], out: "o" }), /--shard takes/);
+  assert.deepEqual(outputsFor({ run: true, stories: ["resizable", "time-grid"], shards: 2 }), ["run=true", "stories=resizable,time-grid", "shards=2", "matrix=[1,2]"]);
+  assert.deepEqual(outputsFor({ run: false, stories: [], shards: 0 }), ["run=false", "stories=", "shards=0", "matrix=[1]"]);
+  assert.deepEqual([shardsFor(1), shardsFor(storiesPerShard), shardsFor(storiesPerShard + 1), shardsFor(10_000)], [1, 1, 2, fullShards]);
+});
+
+test("the Feel gate plans a full run with nothing installed, as on a push whose tree already passed", () => {
+  const scratch = scratchDir("ouro-feel-gate-");
+  try {
+    // The script alone, with no node_modules beside it: only a pull request's plan loads scripts/test-impact.mjs.
+    mkdirSync(join(scratch, "scripts"));
+    copyFileSync(join(root, "scripts/feel-gate.mjs"), join(scratch, "scripts/feel-gate.mjs"));
+    const output = join(scratch, "output.txt");
+    const run = spawnSync(process.execPath, ["scripts/feel-gate.mjs", "plan", "--full"], { cwd: scratch, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(readFileSync(output, "utf8"), `run=true\nstories=\nshards=${fullShards}\nmatrix=[${Array.from({ length: fullShards }, (_, i) => i + 1)}]\n`);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("the Feel gate's motion sweep gates each motion measure on its components among the planned story files", () => {
+  assert.deepEqual(Object.keys(gatedMotion), ["motionSettleJumps"]);
+  const [args, ...more] = motionSweepArgs({ engine: "webkit", shard: "1/1", stories: ["composer", "message-list", "time-grid"], out: "o" });
+  assert.deepEqual(more, []);
+  assert.deepEqual(args, ["feel/motion.mts", "--engine", "webkit", "--shard", "1/1", "--story", "composer", "--story", "time-grid", "--gate", "motionSettleJumps", "--out", "o/motionSettleJumps"]);
+  // A planned story file no motion measure gates starts no motion sweep.
+  assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "1/1", stories: ["message-list", "conversation-find"], out: "o" }), []);
+  // The jobs share the components out whole, each once: a component's stories all run in one job.
+  const stems = (job) => job.flatMap((sweep) => sweep.filter((_, index) => sweep[index - 1] === "--story"));
+  const jobs = Array.from({ length: 3 }, (_, index) => motionSweepArgs({ engine: "chromium", shard: `${index + 1}/3`, stories: [], out: "o" }));
+  assert.deepEqual(jobs.flatMap(stems).sort(), [...gatedMotion.motionSettleJumps].sort());
+  assert.ok(jobs.every((job) => job.every((sweep) => sweep.includes("1/1"))));
+  assert.deepEqual(motionSweepArgs({ engine: "chromium", shard: "2/2", stories: ["composer"], out: "o" }), []);
+  assert.throws(() => motionSweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
+});
+
+test("the Feel gate's job summary lists the components a motion measure does not cover, each with its issue, none of them gated", () => {
+  for (const [measure, components] of Object.entries(motionNotCovered)) {
+    assert.deepEqual(Object.keys(components).filter((component) => gatedMotion[measure].includes(component)), [], measure);
+    for (const issue of Object.values(components)) assert.match(issue, /^#\d+$/, measure);
+  }
+  const summary = notCoveredSummary();
+  assert.match(summary, /^### Not covered by the motionSettleJumps gate$/m);
+  assert.match(summary, /^\| message-list \| #5667 \|$/m);
+  assert.match(summary, /^\| combobox \| #5671 \|$/m);
+});
+
+test("bootGeometryJumps gates each story file that read 0 in both engines on main's full sweep, a story file named once and in order, and those with findings wait for #5695", () => {
+  const dir = join(root, "registry/ouro/components/ouro");
+  const stems = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, "")));
+  const files = gatedStability.bootGeometryJumps;
+  assert.deepEqual(files, [...new Set(files)].sort());
+  assert.deepEqual(files.filter((file) => !stems.includes(file)), []);
+  const waiting = Object.keys(stabilityNotCovered.bootGeometryJumps);
+  assert.deepEqual(waiting, ["composer", "conversation-find", "live-captions", "markdown", "message-list", "porthole", "resizable"]);
+  assert.deepEqual(waiting.filter((file) => files.includes(file)), []);
+  // Every story file is gated or waits for its issue: none is left out unnamed.
+  assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), []);
+  assert.match(notCoveredSummary(), /^### Not covered by the bootGeometryJumps gate$/m);
+  assert.match(notCoveredSummary(), /^\| resizable \| #5695 \|$/m);
+});
+
+test("each gated motion component is a story file, named once and in order, and MessageList and ConversationFind wait for #5667", () => {
+  const dir = join(root, "registry/ouro/components/ouro");
+  const stems = new Set(readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, ""))));
+  for (const [measure, components] of Object.entries(gatedMotion)) {
+    assert.deepEqual(components, [...new Set(components)].sort(), measure);
+    assert.deepEqual(components.filter((component) => !stems.has(component)), [], measure);
+  }
+  assert.ok(!gatedMotion.motionSettleJumps.includes("message-list") && !gatedMotion.motionSettleJumps.includes("conversation-find"));
+});
