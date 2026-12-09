@@ -111,6 +111,14 @@ test("--gate fails only on findings for the measures it names: a cut focus ring 
     const unknown = await sweep(["--fixtures", "--reuse-build", "--story", "feel-fixture/RingWhole", "--engine", "chromium", "--gate", "focusRingDrop", "--out", out], work);
     assert.equal(unknown.status, 1, unknown.output);
     assert.match(unknown.output, /No run reported focusRingDrop, measured or unmeasured/);
+    // A measure gated for some story files fails only on those: BootShift's boot jumps fail it when its file is listed.
+    const elsewhere = await sweep(["--fixtures", "--reuse-build", "--story", "feel-fixture/BootShift", "--engine", "chromium", "--gate-for", "bootGeometryJumps=composer", "--out", out], work);
+    assert.equal(elsewhere.status, 0, elsewhere.output);
+    assert.ok(read().findings.some((f) => f.measure === "bootGeometryJumps"), "BootShift's jumps, which the gate leaves alone");
+    const listed = await sweep(["--fixtures", "--reuse-build", "--story", "feel-fixture/BootShift", "--engine", "chromium", "--gate-for", "bootGeometryJumps=composer,feel-fixture", "--out", out], work);
+    assert.equal(listed.status, 1, listed.output);
+    assert.ok(read().gated.length > 0 && read().gated.every((f) => f.measure === "bootGeometryJumps"));
+    assert.match(listed.output, /Ouro Feel gate \(bootGeometryJumps\): fail/);
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });

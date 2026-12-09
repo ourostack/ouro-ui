@@ -443,6 +443,8 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /** Pass it in the render where `hidden` changes because the layout changed (a fold when the room narrows) rather than because the person asked. */
+  instant?: boolean | undefined;
   /**
    * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
    */
@@ -505,7 +507,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
   const { release } = group;
-  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, () => release(index));
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true, () => release(index));
   const kept = group.kept[index] === true;
   useEffect(() => {
     if (kept && !slide.leaving) release(index);

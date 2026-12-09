@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
@@ -70,7 +71,7 @@ export interface OuroStoryParameters {
   mode?: string;
   /** Storybook's layout: the frame Ouro check gives the story (`fullscreen` none, the others 1rem of padding). */
   layout?: string;
-  /** Hold a continuously updating story's intervals while checking its shown state. */
+  /** Hold a continuously updating story's intervals while checking its shown state: Ouro check, and Ouro Feel's motion sweep once it waits for the story to rest. */
   ouroCheck?: { holdIntervals?: boolean };
   conformance?: ConformanceParameters;
 }
@@ -468,6 +469,11 @@ export async function settle(): Promise<void> {
   // A smooth scroll takes real time and a round is only a frame or two now that animations are finished, not waited out:
   // rounds that only watched a scroll move do not count toward the limit (the scroll ends on its own).
   for (let round = 0, scrolling = 0; round < 20 && scrolling < 600; ) {
+    // On a phone a picker draws as the popup until the sheet's code arrives, then draws its field again in the sheet's
+    // form, a new node: a press aimed at the field the page had before finds nothing to click (#5541). The page has
+    // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
+    const load = sheetLoad();
+    if (load !== undefined) await load.catch(() => undefined);
     // Base UI clears the starting style in a deferred React update. Before that
     // commit a sheet is offscreen but has no running transition to await, and a toast (which has
     // no data-open) is still drawn in its starting colours: axe read one at 4.11:1 mid-fade (#3934).

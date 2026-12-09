@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, handoff, summary, type Gate } from "../../registry/ouro/check/run.ts";
+import { check, handoff, RendererFroze, summary, watchFreeze, type Gate } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -432,6 +432,19 @@ test("squircle-paint finds a descendant's square fill beyond a squircle, but pas
   assert.deepEqual(clipped, []);
 });
 
+test("a page's paint scan split into slices of one surface finds what the whole scan finds, each finding in its own tab", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const page = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const folder = site("paint-sliced", { "paint.html": page });
+  const options = { targets: [folder], sizes: [[390, 844]] as [number, number][], themes: ["light"], axe: false as const, measured: false, chromium, log: quiet };
+  const whole = await check({ ...options, out: dir("paint-whole") });
+  const sliced = await check({ ...options, paintSlice: 1, out: dir("paint-slices") });
+  const paint = (report: typeof whole) => report.findings.filter((finding) => finding.rule === "squircle-paint").map((finding) => [finding.element, finding.detail]).sort();
+  assert.equal(page.split('class="surface"').length - 1, 2);
+  assert.equal(paint(whole).length, 2);
+  assert.deepEqual(paint(sliced), paint(whole));
+});
+
 test("a page whose paint capture fails fails the run, naming the rule, the surface, the size and the theme", async () => {
   const folder = site("corner-capture-fails", { "paint.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
   const failing = {
@@ -576,6 +589,46 @@ test("squircle-paint finds a square fill just inside a small transparent surface
         }
         await tab.locator("#fill").evaluate((fill) => fill.remove());
         assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x: empty surface`);
+        await tab.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle-paint judges a squircle on the browser's snapped box at every density and fractional offset", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    try {
+      // The model is Chromium's snap and the check runs only in Chromium. WebKit snaps to device pixels (Linux WebKit fails at 3x), so 1x and 2x here are not proof it holds there; if the check ever runs in WebKit, the model must change.
+      for (const density of engine === webkit ? [1, 2] : [1, 2, 3]) {
+        const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+        await bindCapture(tab);
+        await tab.setContent(`<style>
+          body { margin: 0; background: #f8f8fc; }
+          #surface { position: absolute; width: 160px; height: 100px; isolation: isolate; overflow: hidden; border-radius: 25.2px;
+            corner-shape: squircle; --sq-tl: 25.2px; --sq-tr: 25.2px; --sq-br: 25.2px; --sq-bl: 25.2px; }
+          #fill { position: absolute; inset: 0; background: linear-gradient(#724, #412); }
+          #ring { position: absolute; inset: 0; z-index: 1; border-radius: inherit; corner-shape: squircle;
+            box-shadow: inset 0 0 0 3px #44c, inset 0 0 0 4px #fff; }
+        </style><div id="surface"><div id="fill"></div><span id="ring"></span></div>`);
+        for (const x of [.25, .5, .65625, .75]) {
+          for (const y of [.25, .5, .65625, .75]) {
+            await tab.locator("#surface").evaluate((surface, [left, top]) => {
+              surface.style.left = `${40 + left}px`;
+              surface.style.top = `${40 + top}px`;
+              surface.style.overflow = "hidden";
+              document.getElementById("ring")!.style.borderRadius = "inherit";
+            }, [x, y]);
+            assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x at ${x},${y}: correct radius`);
+            await tab.locator("#surface").evaluate((surface) => {
+              surface.style.overflow = "visible";
+              document.getElementById("ring")!.style.borderRadius = "12px";
+            });
+            assert.notDeepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x at ${x},${y}: wrong radius`);
+          }
+        }
         await tab.close();
       }
     } finally {
@@ -808,7 +861,7 @@ test("squircle-paint separates a matching native surface's edge from the shadow 
     await tab.setContent(`<style>
       body { margin: 0; background: #f8f8fc; }
       #surface { position: absolute; left: 20px; top: 399.546875px; width: 72.921875px; height: 44px;
-        border-radius: 14.4px; corner-shape: squircle; box-shadow: 0 0 0 2px #f8f8fc, 0 0 0 4px #1d1d1f; }
+        border-radius: 14.4px; corner-shape: squircle; box-shadow: 0 0 0 1px #f8f8fc, 0 0 0 4px #1d1d1f; }
       #fill { position: absolute; inset: 0; box-sizing: border-box; border: 1px solid #e3e3e8;
         border-radius: inherit; corner-shape: inherit; background: #fffaf3; }
       #fill.leaking::before { content: ""; position: absolute; inset: 0; background: inherit; }
@@ -1783,5 +1836,87 @@ test("corners-nest finds a popover whose footer paints square corners outside it
     } finally {
       await browser.close();
     }
+  }
+});
+
+test("a page deadline that trips in the painted-corner scan names the slice and the surface it was at", async () => {
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8");
+  // Frames stop once the scan has begun, so the scan waits on a frame that never comes.
+  const stalled = `<script>setTimeout(() => { window.requestAnimationFrame = () => 0; }, 0);</script>${html}`;
+  const folder = site("paint-stall", { "stall.html": stalled });
+  const result = await check({ targets: [folder], out: dir("paint-stall"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, pageDeadline: 3000, chromium, log: quiet });
+  const stuck = result.findings.find((finding) => finding.rule === "not-ready");
+  assert.match(stuck?.detail ?? "", /did not finish its checks in 3 s, in findSquirclePaint \(slice 1: surface \d+ of \d+ \(.+\), step \d+: wait 2 frames\)$/);
+});
+
+test("a surface that runs past its budget in the painted-corner scan fails naming the surface and the step", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
+  try {
+    await tab.exposeFunction("__ouroPaintCapture", () => Promise.reject(new Error("unused")));
+    await tab.setContent(`<script>window.requestAnimationFrame = (run) => setTimeout(() => run(performance.now()), 150);</script>${readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8")}`);
+    await assert.rejects(tab.evaluate(findSquirclePaint, { surfaceMs: 200 }), /squircle-paint: one surface took over 0\.2 s, at surface \d+ of \d+ \(.+\), step \d+: wait \d frames?/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a slice whose tab freezes is run again in a new tab, and a second freeze fails naming the surface", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  // Once the scan names a step, the page blocks its own thread, so no timer in it can say so.
+  const frozen = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) for (;;); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-froze", { "froze.html": frozen });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-froze"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.equal(froze.length, 2);
+  for (const finding of froze) assert.match(finding.detail, /could not run at 390×844 light: renderer froze on surface \d+ of \d+ \(.+\), with \d+ MB of memory free/);
+  assert.equal(lines.filter((line) => /froze at .+ with \d+ MB of memory free; running it again in a new tab/.test(line)).length, 2);
+  assert.equal(lines.filter((line) => /slice 1 starts with \d+ MB of memory free/.test(line)).length, 2);
+});
+
+test("a page painted in one scan is watched too: its frozen tab is run again, then named", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const frozen = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) for (;;); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-froze-whole", { "froze.html": frozen });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-froze-whole"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
+  assert.equal(froze.length, 1);
+  assert.match(froze[0]!.detail, /renderer froze on surface \d+ of \d+/);
+  assert.equal(lines.filter((line) => /froze at .+; running it again in a new tab/.test(line)).length, 1);
+});
+
+test("a page painted in one scan, with no slicing, finishes and judges its surfaces", async () => {
+  const folder = site("paint-one-scan", { "one.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
+  const result = await check({ targets: [folder], out: dir("paint-one-scan"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, chromium, log: quiet });
+  assert.equal(result.findings.filter((finding) => /needs a screenshot capture/.test(finding.detail)).length, 0);
+  assert.ok(result.findings.some((finding) => finding.rule === "squircle-paint"));
+});
+
+test("a slice whose scan throws is reported with the error's own message, and is not run again as a freeze", async () => {
+  const surface = '<div class="surface"><div class="fill"></div></div>';
+  const html = readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8").replace(surface, `${surface}<div style="height: 16px"></div>${surface}`);
+  const broken = `<script>(() => { let at; Object.defineProperty(window, "__ouroPaintAt", { configurable: true, get: () => at, set: (host) => { at = (where) => { if (/step/.test(where)) throw new Error("page broke"); host(where); }; } }); })();</script>${html}`;
+  const folder = site("paint-throws", { "throws.html": broken });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-throws"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
+  const failed = result.findings.filter((finding) => finding.rule === "squircle-paint" && /could not run/.test(finding.detail));
+  assert.ok(failed.length > 0);
+  for (const finding of failed) assert.match(finding.detail, /page broke/);
+  assert.equal(lines.filter((line) => /froze at|renderer froze/.test(line)).length, 0);
+});
+
+test("watchFreeze settles with a RendererFroze when its ticks stop, and passes work that ticks or ends first", async () => {
+  let ticks = 0;
+  const moving = setInterval(() => ticks++, 20);
+  try {
+    assert.equal(await watchFreeze(new Promise((done) => setTimeout(() => done("done"), 400)), () => ticks, 100), "done");
+    assert.ok((await watchFreeze(new Promise(() => {}), () => 0, 100)) instanceof RendererFroze);
+    await assert.rejects(watchFreeze(Promise.reject(new Error("boom")), () => 0, 100), /boom/);
+  } finally {
+    clearInterval(moving);
   }
 });
