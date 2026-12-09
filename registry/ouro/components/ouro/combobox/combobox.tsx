@@ -944,8 +944,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   // A field opened or focused as the popup while the sheet's code was on its way stays the popup until it closes and loses focus,
-  // so the code arriving never replaces the input under a person's focus.
-  const latched = useLatchedSheet(phone, open || focused);
+  // so the code arriving never replaces the input under a person's focus; typing is input, so it never waits for the code.
+  const latched = useLatchedSheet(phone, open || focused, true);
   const sheet = latched.asSheet;
   const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
