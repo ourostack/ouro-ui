@@ -247,7 +247,7 @@ interface CheckOptions {
   pageDeadline?: number;
   /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
   paintSlice?: number;
-  /** Milliseconds a painted-corner slice may go without saying where it is before its tab is replaced; 30 s when left out. */
+  /** Milliseconds a painted-corner slice may stay silent before its tab is replaced. The default is in the code below. */
   frozenAfter?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
@@ -559,7 +559,7 @@ export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number
 /** The machine's free memory, so a log of a freeze shows whether it came with memory pressure. */
 const memoryFree = () => `${Math.round(freemem() / 1048576)} MB of memory free`;
 
-/** A tab whose scan said nothing for `limit` ms: its page froze, so no timer inside it can say so. */
+/** Thrown for a tab whose scan was silent for `limit` ms. */
 export class RendererFroze extends Error {}
 /** Settles with `work`, or rejects with RendererFroze when `ticks` has not changed for `limit` ms. The host watches, because a frozen page's own timers do not run. */
 export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: number) =>
@@ -583,7 +583,7 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
 const PAGE_DEADLINE_MS = 280_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
-/** How many times each of those marks has been set, so a host can tell a scan that moved from one that froze. */
+/** The count of marks set per slice, which the host compares between polls. */
 const paintTicks = new Map<string, number>();
 const setMark = (key: string, where: string) => {
   paintMarks.set(key, where);
