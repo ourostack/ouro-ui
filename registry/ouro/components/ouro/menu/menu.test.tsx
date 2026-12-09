@@ -26,6 +26,7 @@ import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
 import { settled as settledBox } from "@/registry/ouro/lib/ouro/testing/settled";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
 import { isTransparent } from "@/registry/ouro/lib/ouro/testing/color";
@@ -1613,6 +1614,22 @@ describe("Menu anchor", () => {
     await userEvent.click(item("Choose"));
     await expect.poll(menu).toBeNull();
     expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Elsewhere" }).element());
+  });
+
+  it("takes focus in the task that opens it, so keys pressed before the page's next frame reach its items", async () => {
+    const onCopy = vi.fn();
+    await render(<Shared at={(target) => target} onCopy={onCopy} />);
+    page.getByRole("button", { name: "Open" }).element().focus();
+    const frames = holdFrames();
+    // A slow machine holds the frame Base UI focuses the menu on: Enter opens it, and the next keys come before that frame.
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    frames.release();
+    await expect.poll(menu).toBeNull();
+    expect(onCopy).toHaveBeenCalledTimes(1);
   });
 
   it("leaves focus where a chosen item moved it once the menu had gone, as a dialog it opens does", async () => {
