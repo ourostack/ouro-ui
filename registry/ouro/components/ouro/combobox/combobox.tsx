@@ -942,8 +942,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
   const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, phone, searchPlaceholder } = props;
   const [open, setOpen] = useState(false);
-  // A field opened while the sheet's code was on its way stays the popup until it closes: the person is typing in it.
-  const latched = useLatchedSheet(phone, open, true);
+  const [focused, setFocused] = useState(false);
+  // A field opened or focused as the popup while the sheet's code was on its way stays the popup until it closes and loses focus,
+  // so the code arriving never replaces the input under a person's focus.
+  const latched = useLatchedSheet(phone, open || focused);
   const sheet = latched.asSheet;
   const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
@@ -1295,7 +1297,11 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       {...extra}
       {...inputHandlers(tokenHandlers.onKeyDown)}
       onPaste={tokenHandlers.onPaste}
-      onBlur={() => setPending(null)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setPending(null);
+      }}
       readOnly={readOnly}
       ref={setInputRef}
       data-ouro-control="combobox"
