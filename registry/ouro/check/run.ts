@@ -247,6 +247,8 @@ interface CheckOptions {
   pageDeadline?: number;
   /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
   paintSlice?: number;
+  /** Milliseconds a painted-corner slice may go without saying where it is before its tab is replaced; 30 s when left out. */
+  frozenAfter?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
   fetch?: typeof fetch;
@@ -554,11 +556,36 @@ export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number
     arm(limit);
   });
 };
+/** A tab whose scan said nothing for `limit` ms: its page froze, so no timer inside it can say so. */
+export class RendererFroze extends Error {}
+/** Settles with `work`, or rejects with RendererFroze when `ticks` has not changed for `limit` ms. The host watches, because a frozen page's own timers do not run. */
+export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: number) =>
+  new Promise<T>((resolve, reject) => {
+    let seen = ticks();
+    let since = Date.now();
+    const timer = setInterval(() => {
+      const now = ticks();
+      if (now !== seen) {
+        seen = now;
+        since = Date.now();
+      } else if (Date.now() - since > limit) {
+        clearInterval(timer);
+        reject(new RendererFroze(`no progress in ${limit / 1000} s`));
+      }
+    }, Math.max(10, limit / 4));
+    work.then(resolve, reject).finally(() => clearInterval(timer));
+  });
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
+/** How many times each of those marks has been set, so a host can tell a scan that moved from one that froze. */
+const paintTicks = new Map<string, number>();
+const setMark = (key: string, where: string) => {
+  paintMarks.set(key, where);
+  paintTicks.set(key, (paintTicks.get(key) ?? 0) + 1);
+};
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
 // browser refuses.
@@ -829,7 +856,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, log = console.log, fetch: ask = fetch } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -1273,14 +1300,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       const markKey = (part: number) => `${pageOf(target)} ${width}×${height} ${theme} slice ${part + 1}`;
-      await page.exposeBinding("__ouroPaintAt", (_, where: string) => void paintMarks.set(markKey(0), where));
+      await page.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(0), where));
       await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
         (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
       );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
       const scanPaint = async (tab: Page, slice?: PaintSlice) => {
         try {
-          if (slice) await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void paintMarks.set(markKey(slice.slice![0]), where));
+          if (slice) await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(slice.slice![0]), where));
           if (slice) await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
             (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
           );
@@ -1302,20 +1329,33 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         } else {
           // Each slice loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split.
           await Promise.all(Array.from({ length: parts }, async (_, part) => {
-            const own = await contextFor(width, height, theme);
-            try {
-              const tab = await own.newPage();
-              await reach(tab, target);
-              const found = await clock.turn(() => scanPaint(tab, { slice: [part, parts] }));
-              took(part);
-              const refs = [...new Set(found.map((issue) => issue.ref))];
-              const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
-              for (const issue of found.filter((one) => !hidden.has(one.ref))) {
-                await record(tab, target, issue, width, height, theme);
-                paintFound++;
+            // A slice whose tab freezes is closed and run again in a fresh one; a second freeze is a finding that names the surface.
+            for (let attempt = 1; ; attempt++) {
+              const own = await contextFor(width, height, theme);
+              try {
+                const tab = await own.newPage();
+                await reach(tab, target);
+                const key = markKey(part);
+                const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }), () => paintTicks.get(key) ?? 0, frozenAfter));
+                took(part);
+                const refs = [...new Set(found.map((issue) => issue.ref))];
+                const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
+                for (const issue of found.filter((one) => !hidden.has(one.ref))) {
+                  await record(tab, target, issue, width, height, theme);
+                  paintFound++;
+                }
+                return;
+              } catch (error) {
+                if (!(error instanceof RendererFroze)) throw error;
+                const where = paintMarks.get(markKey(part)) ?? "its start";
+                if (attempt === 2) {
+                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}` });
+                  return;
+                }
+                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where}; running it again in a new tab`);
+              } finally {
+                await own.close();
               }
-            } finally {
-              await own.close();
             }
           }));
         }
