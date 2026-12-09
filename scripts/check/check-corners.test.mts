@@ -1831,8 +1831,9 @@ test("a slice whose tab freezes is run again in a new tab, and a second freeze f
   const result = await check({ targets: [folder], out: dir("paint-froze"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
   const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
   assert.equal(froze.length, 2);
-  for (const finding of froze) assert.match(finding.detail, /could not run at 390×844 light: renderer froze on surface \d+ of \d+ \(.+\), step \d+: /);
-  assert.equal(lines.filter((line) => /froze at .+; running it again in a new tab/.test(line)).length, 2);
+  for (const finding of froze) assert.match(finding.detail, /could not run at 390×844 light: renderer froze on surface \d+ of \d+ \(.+\), with \d+ MB of memory free/);
+  assert.equal(lines.filter((line) => /froze at .+ with \d+ MB of memory free; running it again in a new tab/.test(line)).length, 2);
+  assert.equal(lines.filter((line) => /slice 1 starts with \d+ MB of memory free/.test(line)).length, 2);
 });
 
 test("watchFreeze rejects when its ticks stop, and passes work that ticks or ends first", async () => {

@@ -7,7 +7,7 @@ import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } f
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism, freemem, tmpdir } from "node:os";
 import type { Browser, BrowserType, Page, Request } from "playwright";
 import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
@@ -556,6 +556,9 @@ export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number
     arm(limit);
   });
 };
+/** The machine's free memory, so a log of a freeze shows whether it came with memory pressure. */
+const memoryFree = () => `${Math.round(freemem() / 1048576)} MB of memory free`;
+
 /** A tab whose scan said nothing for `limit` ms: its page froze, so no timer inside it can say so. */
 export class RendererFroze extends Error {}
 /** Settles with `work`, or rejects with RendererFroze when `ticks` has not changed for `limit` ms. The host watches, because a frozen page's own timers do not run. */
@@ -1333,6 +1336,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             for (let attempt = 1; ; attempt++) {
               const own = await contextFor(width, height, theme);
               try {
+                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} starts with ${memoryFree()}`);
                 const tab = await own.newPage();
                 await reach(tab, target);
                 const key = markKey(part);
@@ -1349,10 +1353,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 if (!(error instanceof RendererFroze)) throw error;
                 const where = paintMarks.get(markKey(part)) ?? "its start";
                 if (attempt === 2) {
-                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}` });
+                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}, with ${memoryFree()}` });
                   return;
                 }
-                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where}; running it again in a new tab`);
+                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} with ${memoryFree()}; running it again in a new tab`);
               } finally {
                 await own.close();
               }
