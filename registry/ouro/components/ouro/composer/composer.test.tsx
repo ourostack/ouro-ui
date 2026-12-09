@@ -1501,7 +1501,7 @@ describe("Composer expanded motion", () => {
     const ring = ringOf(root);
     await userEvent.click(textarea);
     for (const open of [true, false]) {
-      const seen: Array<{ inset: number; topGap: number; bottomGap: number; sides: number; border: string; outline: string; corners: string; shape: string }> = [];
+      const seen: Array<{ inset: number; topGap: number; bottomGap: number; sides: number; border: string; outline: string; corners: string; shape: string; own: string }> = [];
       let sampling = true;
       const loop = () => {
         if (frame.hasAttribute("data-ouro-moving")) {
@@ -1518,6 +1518,7 @@ describe("Composer expanded motion", () => {
             outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`,
             corners: `${style.borderTopLeftRadius} ${style.getPropertyValue("corner-shape")}`,
             shape: getComputedStyle(frame).clipPath,
+            own: `${getComputedStyle(frame).borderTopColor} ${getComputedStyle(frame).outlineColor}`,
           });
         }
         if (sampling) requestAnimationFrame(loop);
@@ -1542,9 +1543,15 @@ describe("Composer expanded motion", () => {
         expect(sample.outline).toBe(outline);
         expect(sample.corners).toBe(corners);
         expect(sample.shape).toMatch(/^polygon\(/);
+        // The ring alone draws the edge: the frame's own border and focus ring, under it, paint nothing.
+        expect(sample.own).toBe("rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)");
       }
       expect(open ? seen[0]!.inset : seen.at(-1)!.inset).toBeGreaterThan(20);
       expect(getComputedStyle(ring).display).toBe("none");
+      // At rest the frame draws its own edge again, as it did before the move.
+      const after = getComputedStyle(frame);
+      expect(`${after.borderTopStyle} ${after.borderTopWidth} ${after.borderTopColor}`).toBe(border);
+      expect(`${after.outlineStyle} ${after.outlineWidth} ${after.outlineColor} ${after.outlineOffset}`).toBe(outline);
     }
   });
 
