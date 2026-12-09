@@ -33,7 +33,6 @@ async function render() {
 
 const trigger = () => host!.querySelector<HTMLButtonElement>("button")!;
 const presentation = () => document.querySelector<HTMLElement>("[data-ouro-presentation]")?.dataset.ouroPresentation;
-const skinTone = () => document.querySelector<HTMLButtonElement>('[data-ouro-control="emoji-picker"][data-ouro-part="skin-tone"]');
 
 describe("EmojiPicker tapped before the sheet's code is here", () => {
   it("opens its panel as a sheet, preview row and all, when the code arrives within the wait", async () => {
