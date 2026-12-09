@@ -2,7 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
-import { loadSheet, useLatchedSheet, useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
+import { loadSheet, sheetLoad, useLatchedSheet, useLoadedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // This file imports no sheet itself, so the sheet's code arrives only through sheet-loader.ts, as it does in an app whose
@@ -57,9 +57,12 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
   it("draws the wide form when the load fails, and tries again, and an overlay that opened before the code came keeps its form until it closes", async () => {
     await render(undefined);
     expect(lastFailed()).toBe(false);
+    // Nothing asked for the code yet, so there is no load to wait on.
+    expect(sheetLoad()).toBeUndefined();
 
     let fail: (error: Error) => void = () => {};
     const first = loadSheet(() => new Promise((_, reject) => (fail = reject)));
+    expect(sheetLoad()).toBe(first);
     // Wanted but not here yet: still the wide form.
     await render(undefined, true);
     expect(asSheet()).toBe("false");
@@ -71,6 +74,7 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
       await first.catch(() => {});
     });
     expect(lastFailed()).toBe(true);
+    expect(sheetLoad()).toBeUndefined();
     expect(popup()?.getAttribute("data-ouro-presentation")).toBe("dialog");
 
     // A retry clears the failure as it starts, not when it ends.
@@ -92,6 +96,8 @@ describe("the sheet's code loads only once a narrow window could want it", () =>
     await expect.poll(lastFailed).toBe(false);
     await act(async () => void (await loadSheet()));
     expect(loaded()).toBe(true);
+    // The load that brought the code stays, so a wait on it ends at once.
+    expect(sheetLoad()).toBe(loadSheet());
     expect(popup()?.getAttribute("data-ouro-presentation")).toBe("dialog");
 
     await render(false);

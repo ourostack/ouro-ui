@@ -104,6 +104,22 @@ describe("keepClear", () => {
     expect(reads).toBeGreaterThan(0);
   });
 
+  it("reads no layout when the page changes while nothing is matched and nothing is lifted", async () => {
+    start("[data-call]");
+    let reads = 0;
+    const read = element.getBoundingClientRect.bind(element);
+    element.getBoundingClientRect = () => (reads++, read());
+    const clientHeight = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight")!;
+    Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, get: () => (reads++, clientHeight.get!.call(document.documentElement)) });
+    try {
+      document.body.append(document.createElement("p"));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      expect(reads).toBe(0);
+    } finally {
+      delete (document.documentElement as { clientHeight?: number }).clientHeight;
+    }
+  });
+
   it("measures when the page changes in the same moment as the element does", async () => {
     const join = control("display: none");
     start();

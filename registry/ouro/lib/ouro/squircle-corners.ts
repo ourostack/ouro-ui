@@ -63,8 +63,10 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       const root = input as Node;
       // The elements whose own rules set an outline the ring's layer redraws: only those hide their native outline.
       const ringed = new Set<string>();
+      let stroked = false;
       root.walkDecls?.((decl) => {
         if (decl.value?.includes("squircle-stroke()")) {
+          stroked = true;
           decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
           for (const [prop, value] of strokeVars()) decl.parent!.insertBefore!(decl, { prop, value });
         }
@@ -134,7 +136,11 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
         parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }] }] });
       }
-      if (selectors.size + lone.size + native.size + nativeLone.size === 0) return;
+      if (selectors.size + lone.size + native.size + nativeLone.size === 0) {
+        // A stroke alone still reads --sq-m, so it needs the property's initial value.
+        if (stroked) root.prepend({ name: "property", params: "--sq-m", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "50%" }] });
+        return;
+      }
       // A selector list is dropped whole by an engine that cannot parse one of its selectors (WebKit on ::-moz-color-swatch), so a vendor pseudo-element gets a rule of its own.
       const lists = [...(selectors.size ? [[...selectors].join(",\n")] : []), ...lone];
       const nativeOnly = [...native].filter((s) => !selectors.has(s));
@@ -157,6 +163,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "color-mix(in srgb, var(--sq-oc) calc(var(--sq-oi) * 100%), transparent)", important: true }]) : []),
             { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
+            // The hosts' selectors, once, for the runtime that sizes their corners; a state pseudo-class would match a host only while it is in that state.
+            ...(selectors.size ? [{ selector: ":root", nodes: [{ prop: "--sq-hosts", value: [...new Set([...selectors].filter(queryable).map((s) => s.replace(/(?<!\\):(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g, "")))].join(",") }] }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER}):focus-visible`, nodes: ringHost() }] : []),
           ] }]),
@@ -178,6 +186,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
 // The layers draw from the host's border and outline, which their pseudo-elements cannot read, so every rule that sets one also
 // sets a copy the layers can: widths, offset, colours, and whether the style draws at all (Tailwind's via --tw-*-style).
 const PROPERTIES: [string, string, string | null][] = [
+  ["--sq-m", '"<length-percentage>"', "50%"],
   ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-oi", '"<number>"', "0"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
   ["--sq-wt", '"<length>"', "0px"], ["--sq-wr", '"<length>"', "0px"], ["--sq-wb", '"<length>"', "0px"], ["--sq-wl", '"<length>"', "0px"],
   ["--sq-bon", '"<number>"', "0"], ["--sq-tw-bon", '"<number>"', "1"], ["--sq-bc", '"*"', null],
@@ -275,6 +284,13 @@ function guarded(lists: string[], pseudo: "before" | "after", suffix: string, no
  * The element a selector picks, as its last compound without pseudo-classes (`.a:focus-visible` is `.a`, and a bare
  * `:focus-visible` is ""), or null for a pseudo-element's selector.
  */
+// Whether `querySelectorAll` can take the selector: no pseudo-element, and no pseudo-class outside the structural ones. One selector it rejects voids the whole list.
+function queryable(selector: string): boolean {
+  if (selector.includes("::")) return false;
+  const bare = selector.replace(/\\[\s\S]/g, "").replace(/\[[^\]]*\]/g, "");
+  return [...bare.matchAll(/:([\w-]+)/g)].every((m) => /^(?:is|where|has|not|first-child|last-child|hover|focus|focus-visible|focus-within|active)$/.test(m[1]!));
+}
+
 function subjectOf(selector: string): string | null {
   if (/::|:(before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\b/.test(selector)) return null;
   let start = 0, depth = 0;
@@ -513,7 +529,7 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner.
-    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), ${zero(shift) ? "var(--sq-m)" : `var(--sq-m) - ${shift}`})`;
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
@@ -553,7 +569,7 @@ const STROKE_CORNERS = ["tl", "tr", "br", "bl"] as const;
 // The stroke names its radii and widths once, as custom properties on the host, so its two long subpaths stay short.
 function strokeVars(): [string, string][] {
   return [
-    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), 50%)`]),
+    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), var(--sq-m))`]),
     ...STROKE_SIDES.map((side): [string, string] => [`--sq-s-${side}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
   ];
 }

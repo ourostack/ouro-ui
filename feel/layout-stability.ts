@@ -442,8 +442,39 @@ function redrawn(indicator: FocusIndicator, side: Side): boolean {
 }
 
 /**
+ * The element a focus indicator was handed to: its owner keeps the ring's or the cue's stroke but paints it in a transparent
+ * colour, and another element in its component draws the same stroke around all the owner still shows of it (Composer's
+ * ring layer while its box moves, so the edge is painted once). Null when none does, and the ring has gone.
+ */
+function handedTo(owner: Element, kind: FocusIndicator["kind"], ownerStyle: CSSStyleDeclaration): Element | null {
+  const sides = ["top", "right", "bottom", "left"] as const;
+  const handed = kind === "outline"
+    ? ownerStyle.outlineStyle !== "none" && Number.parseFloat(ownerStyle.outlineWidth) > 0 && alpha(ownerStyle.outlineColor) === 0
+    : owner.matches(".ouro-field-cue[data-ouro-pressed-within]") && sides.every((side) => Number.parseFloat(ownerStyle[`border${SIDE_NAMES[side]}Width`]) > 0 && alpha(ownerStyle[`border${SIDE_NAMES[side]}Color`]) === 0);
+  const scope = owner.parentElement?.closest("[data-ouro]") ?? owner.parentElement;
+  const visible = handed ? shown(grow(owner.getBoundingClientRect(), kind === "outline" ? outlineReach(ownerStyle) : 0), clipsOf(owner)) : null;
+  if (!scope || !visible) return null;
+  for (const other of scope.querySelectorAll("*")) {
+    if (other === owner || owner.contains(other)) continue;
+    const style = getComputedStyle(other);
+    if (style.display === "none" || style.visibility !== "visible" || style.opacity === "0") continue;
+    const same = kind === "outline"
+      ? drawsOutline(style) && style.outlineWidth === ownerStyle.outlineWidth && style.outlineOffset === ownerStyle.outlineOffset
+      : sides.every((side) => drawsBorder(style, side) && style[`border${SIDE_NAMES[side]}Width`] === ownerStyle[`border${SIDE_NAMES[side]}Width`]);
+    if (!same) continue;
+    const reach = kind === "outline" ? outlineReach(style) : 0;
+    const edge = grow(other.getBoundingClientRect(), reach);
+    // Around what the owner shows, within a pixel, or out by no more than its own ring where a clip cut the owner's.
+    const outward = [visible.x - edge.x, visible.y - edge.y, edge.x + edge.width - (visible.x + visible.width), edge.y + edge.height - (visible.y + visible.height)];
+    if (outward.every((px) => px >= -1 && px <= reach + 1)) return other;
+  }
+  return null;
+}
+
+/**
  * The focused element and what draws its focus: its own outline (unless it is visually hidden, as a native input a
- * custom control wraps is), else the nearest element around it that draws an outline or is a pressed field cue.
+ * custom control wraps is), else the nearest element around it that draws an outline or is a pressed field cue, or the
+ * element either was handed to.
  */
 function focusSample(): FocusSample {
   let element = document.activeElement;
@@ -452,10 +483,17 @@ function focusSample(): FocusSample {
   const rect = element.getBoundingClientRect();
   const hidden = rect.width <= 1 && rect.height <= 1;
   for (let owner: Element | null = element; owner && owner !== document.body && owner !== document.documentElement; owner = owner.parentElement) {
-    const style = getComputedStyle(owner);
-    const outline = drawsOutline(style) && !(owner === element && hidden);
+    let style = getComputedStyle(owner);
+    let outline = drawsOutline(style) && !(owner === element && hidden);
     const cue = !outline && isFieldCue(owner, style);
-    if (!outline && !cue) continue;
+    if (!outline && !cue) {
+      const ring = handedTo(owner, "outline", style);
+      const stand = ring ?? handedTo(owner, "field-cue", style);
+      if (!stand) continue;
+      outline = ring !== null;
+      owner = stand;
+      style = getComputedStyle(stand);
+    }
     const kind = outline ? "outline" : "field-cue";
     const box = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
     const visible = shown(box, clipsOf(owner));

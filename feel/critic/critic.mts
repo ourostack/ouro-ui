@@ -187,7 +187,7 @@ ${craft}
 
 Start from what the person was trying to do, and ask whether the screen made it easy. The incumbent's shape (the platform's own app for the job) is the starting point: where the app departs from it, the departure has to earn its place.
 
-Report every distinct visual, layout, motion, information-architecture or interaction defect you can see, small ones too. Compare frames to catch what changes between them (things that jump, vanish, pop in, or lag). Use these classes; use "other" with a "suggestedClass" only when none fits:
+Report every distinct visual, layout, motion, information-architecture or interaction defect you can see, small ones too. Compare frames to catch what changes between them (things that jump, vanish, pop in, or lag). Frames are sampled when the picture changes, so some are caught mid-motion: a control whose marker sits one step behind the content it selects, or a pane half way in, is moving, not stuck. Call it a defect only if the next frame still shows it. Use these classes; use "other" with a "suggestedClass" only when none fits:
 ${classes}
 
 Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "<short>", "frames": ["<frame id>", ...], "observation": "<what is wrong, with positions or text you read>", "fix": "<what a good app does>", "confidence": 0 to 1}. One item per distinct defect; cite only frame ids from the list; say only what you can see.`;
