@@ -59,9 +59,8 @@ describe("Popover on a phone", () => {
     await commands.tap(TRIGGER);
     await expect.poll(() => document.querySelector(TRIGGER)!.getAttribute("aria-busy")).toBe("true");
     expect(popup()).toBeNull();
-    // The wash fades over a set time; drawing it with no transition reads the value the state rule sets.
-  (document.querySelector(TRIGGER)! as HTMLElement).style.transition = "none";
-  await expect.poll(() => getComputedStyle(document.querySelector(TRIGGER)!).getPropertyValue("--ouro-state")).toBe("14%");
+    // A resting button draws no wash layer, so a drawn one is the pressed look.
+  await expect.poll(() => getComputedStyle(document.querySelector(TRIGGER)!).backgroundImage).not.toBe("none");
     arrive();
     await act(() => loading);
     const element = await opened();

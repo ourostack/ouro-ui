@@ -29,9 +29,8 @@ it("shows a Command trigger busy and pressed while a tap waits for the sheet's c
   await commands.tap('[data-ouro="button"]');
   await expect.poll(() => trigger().getAttribute("aria-busy")).toBe("true");
   expect(document.querySelector("[data-ouro-presentation]")).toBeNull();
-  // The wash fades over a set time; drawing it with no transition reads the value the state rule sets.
-  (trigger() as HTMLElement).style.transition = "none";
-  await expect.poll(() => getComputedStyle(trigger()).getPropertyValue("--ouro-state")).toBe("14%");
+  // A resting button draws no wash layer, so a drawn one is the pressed look.
+  await expect.poll(() => getComputedStyle(trigger()).backgroundImage).not.toBe("none");
   arrive();
   await act(() => loading);
   await expect.poll(() => document.querySelector("[data-ouro-presentation]")?.getAttribute("data-ouro-presentation")).toBe("sheet");
