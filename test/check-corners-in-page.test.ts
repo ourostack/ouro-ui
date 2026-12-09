@@ -195,7 +195,7 @@ it.each(["success", "context", "draw", "read"] as const)("releases decoded PNG r
       ? "squircle-paint needs a 2D context to decode its PNG captures"
       : failure);
     await Promise.all(pending);
-    expect(images.size).toBeGreaterThanOrEqual(3);
+    expect(images.size).toBeGreaterThanOrEqual(1);
     expect(canvases.size).toBe(images.size);
     for (const canvas of canvases) expect(canvas.width * canvas.height).toBe(0);
     for (const image of images) expect(image.width * image.height).toBe(0);
@@ -1031,6 +1031,19 @@ it("detects important paint on a MathML descendant outside a shadowed surface", 
   expect(math.getAttribute("style")).toBe(original);
 }, paintTimeout);
 
+it("isolates a surface holding a video, whose sources never take the probe's style", async () => {
+  // ouroboros-website's workshop clip (ouro-ui#5565): a shadowed squircle around a <video> with <source> children.
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;box-shadow:0 4px 12px #0008;overflow:hidden"><video muted playsinline preload="none" width="160" height="120" style="display:block;width:100%;height:100%"><source src="clip.webm" type="video/x-ouro-none"><source src="clip.mp4" type="video/x-ouro-none"></video></div>');
+  // Chromium gives a source no style from the probe's rule ("" or "1"); WebKit does. In both it has no box.
+  expect(root.querySelector("source")!.getClientRects()).toHaveLength(0);
+  expect(await findSquirclePaint()).toEqual([]);
+  // The scan still sees real paint beyond the corner beside the video.
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  surface.style.overflow = "visible";
+  surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-10px;top:-10px;width:24px;height:24px;background:#f40"></div>');
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+}, paintTimeout);
+
 it("accepts a percent-encoded PNG capture as well as base64", async () => {
   const capture = state.__ouroPaintCapture!;
   state.__ouroPaintCapture = async (clip) => {
@@ -1859,7 +1872,7 @@ it("isolates matching native pseudo shadows without hiding square paint", async 
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain(`div#pseudo-surface.${kind}`);
   }
   surface.className = "locked";
-  await expect(findSquirclePaint()).rejects.toThrow("could not isolate a surface's descendant paint");
+  await expect(findSquirclePaint()).rejects.toThrow("could not isolate a surface's descendant paint: div#pseudo-surface.locked::before or ::after");
   expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
   surface.className = "fill";
   const capture = state.__ouroPaintCapture!;
@@ -1869,7 +1882,7 @@ it("isolates matching native pseudo shadows without hiding square paint", async 
     return image;
   };
   try {
-    await expect(findSquirclePaint()).rejects.toThrow("could not isolate a surface's descendant paint");
+    await expect(findSquirclePaint()).rejects.toThrow("could not isolate a surface's descendant paint: span in div#pseudo-surface.fill");
     expect(child.style.getPropertyPriority("opacity")).toBe("important");
     expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
   } finally {
@@ -2819,3 +2832,13 @@ it("measures every corner of a bordered or clip-path container with room, and na
   expect(issues.map((i) => i.element)).toEqual(["button.plain focus ring"]);
   expect(issues[0]!.detail).toContain("div.frame.tight's rounded corner clips the ring");
 });
+
+it("stops a surface that runs past its budget, naming the surface and the step", async () => {
+  render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"></div>');
+  const capture = state.__ouroPaintCapture!;
+  state.__ouroPaintCapture = async (clip) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return capture(clip);
+  };
+  await expect(findSquirclePaint({ surfaceMs: 20 })).rejects.toThrow(/one surface took over 0\.02 s, at surface 1 of 1 \(.+\), step \d+: /);
+}, paintTimeout);

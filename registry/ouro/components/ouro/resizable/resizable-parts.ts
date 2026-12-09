@@ -110,7 +110,7 @@ const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => 
  *
  * @internal
  */
-export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming, onLeft?: () => void): { leaving: boolean; style: CSSProperties | undefined } {
+export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming, instant: boolean, onLeft?: () => void): { leaving: boolean; style: CSSProperties | undefined } {
   const [seen, setSeen] = useState(hidden);
   const [leaving, setLeaving] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
@@ -124,8 +124,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   });
   if (seen !== hidden) {
     setSeen(hidden);
-    setLeaving(hidden && box !== null && !!panel.current!.getClientRects().length);
+    setLeaving(hidden && box !== null && !instant && !!panel.current!.getClientRects().length);
   }
+  // A fold the layout makes while a hide is sliding out ends the slide, so the group takes the panel at once.
+  if (instant && leaving) setLeaving(false);
 
   // The timing's two strings, not the object an app may write anew each render, decide when the slide is set up again.
   const duration = own.duration;
@@ -133,6 +135,11 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   useLayoutEffect(() => {
     const element = panel.current!;
     const row = element.parentElement!;
+    // Noted here, not after paint, so a parent that clears `instant` in its own layout effect gets no slide in.
+    if (instant) {
+      wasHidden.current = hidden;
+      return;
+    }
     const at = boxRef.current;
     const timing = { duration, ease };
     if (reduced()) {
@@ -164,7 +171,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
         left.current?.();
       });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
-  }, [hidden, leaving, panel, duration, ease]);
+  }, [hidden, leaving, panel, duration, ease, instant]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {

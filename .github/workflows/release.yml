@@ -328,6 +328,7 @@ jobs:
     # Deploys Pages as soon as the tag is out and checks the @ouro namespace it serves, Pages' build
     # names GitHub's newest release, this one, whatever main says.
     needs: release
+    if: ${{ needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # deploy Pages
@@ -464,7 +465,7 @@ jobs:
     # the release that follows is started from here once the tag is out; a release that failed before its tag starts nothing, so a failure cannot repeat itself, and the next push's green CI starts the next.
     # The run id says this run no longer counts as a release in progress.
     needs: [release, pages, publish]
-    if: ${{ needs.release.result == 'success' }}
+    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # start Release auto
@@ -480,7 +481,7 @@ jobs:
     # Starts docs-pin.yml, which points main's docs at this release through a pull request. Only the
     # release's own result gates it, and nothing waits for it: a failure there changes no release.
     needs: release
-    if: ${{ needs.release.result == 'success' }}
+    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # start Released, Docs pin and Ouro Current
@@ -506,7 +507,7 @@ jobs:
     # Attaches the tag's registry.json to the release and attests it, so the file an install reads has
     # a signed subject that says which workflow and commit built it. A failure here changes no release.
     needs: release
-    if: ${{ needs.release.result == 'success' }}
+    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # attach the file to the release
