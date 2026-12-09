@@ -1030,7 +1030,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     .map((part) => part.value)
     .join("")
     .trim();
-  const hourLabels = Array.from({ length: 23 }, (_, index) => index + 1).filter((hour) => !nowAt || todayIndex < 0 || Math.abs(hour * 60 - nowAt.minutes) > 20);
+  // Labels are one line (1rem) tall, so two overlap when their centres are under 1rem apart: 60 / (rem per hour) minutes, 20 at the default 3rem hour.
+  const hourLabels = Array.from({ length: 23 }, (_, index) => index + 1).filter((hour) => !nowAt || todayIndex < 0 || Math.abs(hour * 60 - nowAt.minutes) > 60 / (hourHeight !== undefined && hourHeight > 0 ? hourHeight : 3));
 
   const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => {
     const { event, status, background } = piece;

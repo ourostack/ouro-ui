@@ -2455,6 +2455,13 @@ describe("TimeGrid", () => {
     expect(hours).toContain("10 AM");
   });
 
+  it("hides an hour only where the now label would cover it at the hour drawn", async () => {
+    const { grid } = await render({ view: "day", now: at(12, "08:41"), hourHeight: 5 });
+    const hours = [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden] > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
+    expect(hours).toContain("9 AM");
+    expect(hours).toContain("8 AM");
+  });
+
   it("lays its header, row of whole days and body out in one column per day after the hours", async () => {
     const { grid } = await render({ events: everyDay });
     const tracks = (element: Element) => getComputedStyle(element).gridTemplateColumns.split(" ").length;
