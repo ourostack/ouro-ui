@@ -1037,6 +1037,36 @@ describe("ModelPicker fitting", () => {
     expect(at(240)).toEqual(["GPT-6.2", "Extra high"]);
     expect(at(200)).toEqual(["GPT-6.2", "X-high"]);
     expect(at(180)).toEqual(["GPT-6.2", "meter 4/4"]);
+    // An effort whose one word is its name keeps it until the meter takes over.
+    const { host: other, picker: medium } = await render(
+      <div data-test-harness="" style={{ width: 200 }}>
+        <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />
+      </div>,
+    );
+    expect(look(medium()).forms).toEqual(["Sonnet", "Medium"]);
+    (other.firstElementChild as HTMLElement).style.width = "180px";
+    expect(look(medium()).forms).toEqual(["Sonnet", "meter 2/4"]);
+  });
+
+  it("asks a parent that sizes to its content for its smallest form at least, and the width its fullest shows at at most", async () => {
+    const plain = [{ value: "opus", name: "Claude Opus 4.1", efforts: ["low", "high"] }];
+    const { host } = await render(
+      <>
+        <div data-test-harness="" style={{ display: "flex", width: 1 }}>
+          <ModelPicker label="Model" models={plain} defaultValue="opus" />
+        </div>
+        <div data-test-harness="" style={{ display: "flex", width: "max-content" }}>
+          <ModelPicker label="Model" models={plain} defaultValue="opus" />
+        </div>
+      </>,
+    );
+    const [least, most] = [...host.querySelectorAll<HTMLElement>('[data-ouro="model-picker"]')];
+    expect([look(least!).forms, look(least!).clipped]).toEqual([["Claude Opus 4.1", "meter 1/2"], []]);
+    const drawn = least!.querySelector('[data-ouro-part="effort"]')!.getBoundingClientRect().right - least!.getBoundingClientRect().left;
+    expect(least!.getBoundingClientRect().width - drawn).toBeGreaterThanOrEqual(-0.5);
+    expect(least!.getBoundingClientRect().width - drawn).toBeLessThan(8);
+    expect(most!.getBoundingClientRect().width).toBeCloseTo(18.5 * parseFloat(getComputedStyle(document.documentElement).fontSize), 0);
+    expect([look(most!).forms, look(most!).clipped]).toEqual([["Claude Opus 4.1", "Low"], []]);
   });
 
   it("fills the slot it sits in, with its buttons at the start", async () => {
@@ -1148,6 +1178,13 @@ describe("ModelPicker fitting", () => {
     const meter = picker().querySelector<SVGElement>('[data-slot="model-picker-meter"]')!;
     expect(look(picker()).forms).toEqual(["Sonnet", "meter 1/4"]);
     expect([...meter.querySelectorAll("rect")].map((bar) => bar.getAttribute("opacity"))).toEqual(["1", "0.3", "0.3", "0.3"]);
+    // Bars rise from 5 to 14 units, evenly spaced across the 16-unit box, all standing on one line.
+    expect([...meter.querySelectorAll("rect")].map((bar) => ["x", "y", "height"].map((name) => Number(Number(bar.getAttribute(name)).toFixed(2))))).toEqual([
+      [0, 9.5, 5],
+      [4.67, 6.5, 8],
+      [9.33, 3.5, 11],
+      [14, 0.5, 14],
+    ]);
     expect(meter.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(heard(picker().querySelector('[data-ouro-part="effort"]')!)).toBe("Low");
   });
@@ -1189,7 +1226,9 @@ describe("ModelPicker dev messages", () => {
 
   it.each(["short", "abbreviation"])("names the fix for a model's guessed field %s", async (field) => {
     await render(<ModelPicker label="Model" models={[{ value: "sonnet", name: "Claude Sonnet 5", ...({ [field]: "Sonnet" } as object) }]} defaultValue="sonnet" />);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[ouro-ui] ModelPicker: a model's short form is shortName, so the button showed its name. Fix:"));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('[ouro-ui] ModelPicker: a model\'s short form is shortName, so the button showed its name. Fix: <ModelPicker models={[{ value: "claude-sonnet-5", name: "Claude Sonnet 5", shortName: "Sonnet" }]} />.'),
+    );
   });
 
   it("names the fix for an appearance class", async () => {
