@@ -211,7 +211,6 @@ const fitClasses = {
   effort: {
     full: "@min-[4px]/fit1:sr-only",
     word: "hidden @min-[4px]/fit1:@max-[4px]/fit2:block",
-    only: "@min-[4px]/fit2:sr-only",
     meter: "hidden size-ouro-4 shrink-0 @min-[4px]/fit2:block",
   },
   short: "after:content-[attr(data-short)]",

@@ -891,12 +891,11 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
           groups={[{ rows: efforts }]}
           shown={
             <span data-slot="model-picker-forms" className={fitClasses.forms}>
-              <span data-slot="model-picker-value" className={effortShown.shortName !== effortShown.name ? fitClasses.effort.full : fitClasses.effort.only}>
+              <span data-slot="model-picker-value" className={fitClasses.effort.full}>
                 {effortShown.name}
               </span>
-              {effortShown.shortName !== effortShown.name && (
-                <span data-slot="model-picker-effort-word" aria-hidden="true" data-short={effortShown.shortName} className={cn(fitClasses.short, fitClasses.effort.word)} />
-              )}
+              {/* An effort whose one word is its name never shows it: the word's step is then the same width as the one before. */}
+              <span data-slot="model-picker-effort-word" aria-hidden="true" data-short={effortShown.shortName} className={cn(fitClasses.short, fitClasses.effort.word)} />
               <EffortMeter level={efforts.findIndex((entry) => entry.value === effortShown.value)} count={efforts.length} />
             </span>
           }
