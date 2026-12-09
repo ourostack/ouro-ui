@@ -305,11 +305,44 @@
         "Gatefold/Library/LibraryView.swift"
       ]
     },
+    "OuroBanner": {
+      "commit": "37d09d95eef106375468aa2e88c3b1c222882a17",
+      "at": "2026-12-09T23:24:05.897Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "GatefoldUITests/SyncSafetyUITests.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroSheet": {
+      "commit": "37d09d95eef106375468aa2e88c3b1c222882a17",
+      "at": "2026-12-09T23:24:33.108Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
     "\"import OuroAX\"": {
       "commit": "37d09d95eef106375468aa2e88c3b1c222882a17",
       "at": "2026-12-09T21:25:44.213Z",
       "total": 0,
       "paths": []
+    }
+  },
+  "ourostack/ouroboros": {
+    "components/ouro/": {
+      "commit": "c6bf098cf584eb6740d5d5a68f4b658bf7f85d6f",
+      "at": "2026-12-09T23:25:13.596Z",
+      "total": 4,
+      "paths": [
+        "deploy/eval/u/build/kit-config.mjs",
+        "deploy/eval/u/results/k1-package.json",
+        "deploy/eval/u/results/ouro-baseline-summary.json",
+        "deploy/eval/u/results/ouro-rewrite.json"
+      ]
     }
   },
   "ourostack/ouro-native-apple-app-shell": {
