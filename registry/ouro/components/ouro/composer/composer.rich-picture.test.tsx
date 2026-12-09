@@ -227,7 +227,7 @@ describe("Composer pictures", () => {
     }
   });
 
-  it("draws a picture as a labelled, undraggable frame around a decorative image that is capped in height", async () => {
+  it("draws a picture as a labelled, undraggable frame around a decorative image that fills its slot", async () => {
     const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![x](https://example.com/a.png) b" onValueChange={() => {}} />);
     const frame = await vi.waitFor(() => screen.container.querySelector<HTMLElement>("[data-ouro-picture]")!, { timeout: 10_000 });
     const image = frame.querySelector("img")!;
@@ -237,7 +237,27 @@ describe("Composer pictures", () => {
     expect(image.getAttribute("alt")).toBe("");
     expect(image.draggable).toBe(false);
     expect(getComputedStyle(image).display).toBe("block");
-    expect(getComputedStyle(image).maxHeight).toBe("320px");
+    expect(getComputedStyle(image).objectFit).toBe("cover");
+  });
+
+  // A picture's line is as tall from the first frame as once it has decoded (#5695): its slot is a fixed size, whatever its shape.
+  it("keeps a picture's slot, and the line it sits on, the same size before it decodes and after, whatever its shape", async () => {
+    const svg = (width: number, height: number) =>
+      `data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27${width}%27%20height=%27${height}%27%3E%3Crect%20width=%27${width}%27%20height=%27${height}%27%20fill=%27%23888%27%2F%3E%3C/svg%3E`;
+    const sizes: string[] = [];
+    for (const src of [svg(160, 90), svg(40, 200), "https://example.invalid/never.png"]) {
+      const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={`a ![x](${src}) b`} />);
+      const frame = await vi.waitFor(() => screen.container.querySelector<HTMLElement>("[data-ouro-picture]")!, { timeout: 10_000 });
+      const line = frame.parentElement!;
+      const size = () => `${frame.getBoundingClientRect().width}x${frame.getBoundingClientRect().height} on a ${line.getBoundingClientRect().height}px line`;
+      const first = size();
+      await frame.querySelector("img")!.decode().catch(() => {});
+      expect(size()).toBe(first);
+      sizes.push(first);
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    }
+    expect(new Set(sizes).size).toBe(1);
+    expect(sizes[0]).toMatch(/^160x80 /);
   });
 
   it("reads a picture from a web address with or without a secure connection, and gives each its own number", async () => {
