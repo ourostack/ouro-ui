@@ -1,6 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
-import { page } from "vitest/browser";
 import { loadSheet, useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -12,7 +11,6 @@ let host: HTMLElement | undefined;
 afterEach(async () => {
   await act(async () => root?.unmount());
   host?.remove();
-  await page.viewport(1280, 800);
 });
 
 function Probe({ open }: { open: boolean }) {
@@ -23,7 +21,6 @@ function Probe({ open }: { open: boolean }) {
 const read = () => host?.querySelector("span")?.dataset;
 
 it("keeps the form an overlay opened in while a person types in it, never waiting, and takes the sheet at the next open", async () => {
-  await page.viewport(390, 844);
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   host = document.body.appendChild(document.createElement("div"));

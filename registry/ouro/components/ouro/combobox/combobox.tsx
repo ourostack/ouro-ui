@@ -599,7 +599,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   const custom = allowCustomValue && !multiple;
   // Stryker disable next-line BooleanLiteral: only a phone's custom field, never focused, differs, and mutation's Chromium project cannot be a phone; combobox.custom-unfocused.touch.test.tsx holds it.
   const [typing, setTyping] = useState(false);
-  const sheet = useLatchedSheet(phone, custom && typing).asSheet;
+  const sheet = useLatchedSheet(phone, custom && typing, true).asSheet;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
   const resetCustom = customProps && customProps.value === undefined ? () => {
     const next = customProps.defaultValue ?? "";
