@@ -181,6 +181,10 @@ interface Gate {
   // each.
   press?: string[];
   pressRepeat?: number;
+  // How long each page took in a measured run, in seconds, by page. With it, a sharded run deals the pages out heaviest
+  // first, each to the shard with the least so far (dealUnits), so no shard draws the slow pages together; a page it
+  // does not list weighs the median of those it does. Without it, pages go round the shards by count.
+  pageWeights?: Record<string, number>;
   // true: inp also presses every Ouro control that is a button, switch, checkbox, tab or menu item (AUTO_PRESS), with the
   // page opened again after each one, up to pressLimit of them a page (24 unless it says). Off unless set.
   pressAll?: boolean;
@@ -508,6 +512,27 @@ export const turnsOf = (slots: number) => {
       else free++;
     }
   };
+};
+/**
+ * Deals units of work to `n` shards, heaviest first, each to the shard with the least weight so far (ties go to the
+ * lowest shard, and equal weights to the earlier unit), so every shard gets the same plan from the same input. Returns
+ * each unit's shard, 0-based, in the units' order. A unit with no weight weighs the median of the known ones, or 1.
+ */
+export const dealUnits = (units: Array<{ page: string }>, weights: Record<string, number>, n: number): number[] => {
+  const known = Object.values(weights).sort((a, b) => a - b);
+  const median = known.length ? known[Math.floor(known.length / 2)]! : 1;
+  const weigh = (page: string) => weights[page] ?? median;
+  const load = Array.from({ length: n }, () => 0);
+  const dealt = Array.from({ length: units.length }, () => 0);
+  units
+    .map((unit, i) => ({ i, w: weigh(unit.page) }))
+    .sort((a, b) => b.w - a.w || a.i - b.i)
+    .forEach(({ i, w }) => {
+      const to = load.indexOf(Math.min(...load));
+      load[to]! += w;
+      dealt[i] = to;
+    });
+  return dealt;
 };
 const paintTurns = turnsOf(availableParallelism());
 /** Tracks how long a page's paint scans wait for a slot behind other pages' scans, so a page deadline can set that time aside. */
@@ -875,7 +900,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   let stride = 7;
   while (gcd(stride, n) !== 1) stride++;
   // A page's sizes and themes are each a unit, so the heaviest page's visits fall to as many shards as it has visits.
-  const unit = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  const diagonal = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  // With measured page times, the triples are dealt by weight instead (every shard computes the same deal).
+  const triples = list.flatMap((t, p) => sizes.flatMap((_, s) => themes.map((_, h) => ({ page: t.page, p, s, h }))));
+  const dealt = config.pageWeights ? new Map(dealUnits(triples, config.pageWeights, n).map((shardOf, i) => [`${triples[i]!.s}/${triples[i]!.h}/${triples[i]!.p}`, shardOf])) : undefined;
+  const unit = (size: number, theme: number, page: number) => (dealt ? dealt.get(`${size}/${theme}/${page}`) === k - 1 : diagonal(size, theme, page));
   const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
   const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
@@ -2024,7 +2053,7 @@ async function readJson<T>(file: string): Promise<T> {
 }
 
 // What is wrong with a config's press and state settings, which JSON leaves unchecked: a string would read as its letters.
-function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets }: Gate): string | null {
+function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets }: Gate): string | null {
   const waived = Object.entries(waive ?? {}).find(([, rules]) => Object.hasOwn(Object(rules), "blurry-image"));
   if (waived)
     return `"waive" > "${waived[0]}" waives blurry-image, which cannot be waived: remove it, and give each picture it reports a larger source, or a srcset whose largest file covers its drawn width at 2x.`;
@@ -2047,6 +2076,8 @@ function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive
   )) return '"windowInsets" takes non-negative top, right, bottom and left in CSS pixels.';
   if (press !== undefined && !(Array.isArray(press) && press.every((selector) => typeof selector === "string" && selector.trim() !== ""))) return '"press" takes a list of CSS selectors, such as ["[role=tab]"].';
   if (pressRepeat !== undefined && !(Number.isInteger(pressRepeat) && pressRepeat >= 1)) return '"pressRepeat" takes a whole number of presses, 1 or more.';
+  if (pageWeights !== undefined && !(typeof pageWeights === "object" && pageWeights !== null && !Array.isArray(pageWeights) && Object.values(pageWeights).every((seconds) => typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0)))
+    return '"pageWeights" takes pages, each with the seconds it took in a measured run, as a positive number, such as {"/docs/message-list/": 471}.';
   if (pressAll !== undefined && typeof pressAll !== "boolean") return '"pressAll" takes true or false.';
   if (pressLimit !== undefined && !(Number.isInteger(pressLimit) && pressLimit >= 1)) return '"pressLimit" takes a whole number of controls, 1 or more.';
   const listOf = (steps: unknown) => Array.isArray(steps) && steps.length > 0 && steps.every((step) => typeof step === "string" && step.trim() !== "");

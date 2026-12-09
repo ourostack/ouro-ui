@@ -77,5 +77,27 @@
       "[data-theme=\"pearl\"].dark .stage-console, .dark[data-theme=\"pearl\"] .stage-console sets box-shadow: oklab(0 none none / 0.6) 0px 28px 56px -28px, a fixed shadow",
       "[data-theme=\"pearl\"].dark .stage-crew, .dark[data-theme=\"pearl\"] .stage-crew sets box-shadow: oklab(1 0 5.96046e-8 / 0.08) 0px 1px inset, a fixed shadow"
     ]
+  },
+  "pageWeights": {
+    "/adoption/": 142,
+    "/docs/accordion/": 175,
+    "/docs/announce-updated/": 97,
+    "/docs/ax-mcp/": 88,
+    "/docs/ax-standalone/": 270,
+    "/docs/chart-legend/": 115,
+    "/docs/confirm-dialog/": 135,
+    "/docs/create-chime-context/": 125,
+    "/docs/fieldset/": 137,
+    "/docs/menu-group/": 33,
+    "/docs/message-list/": 1264,
+    "/docs/ouro-provider/": 190,
+    "/docs/permission-prompt/": 521,
+    "/docs/reorderable/": 148,
+    "/docs/review-volume/": 336,
+    "/docs/show-more/": 428,
+    "/docs/stack/": 421,
+    "/docs/toast/": 49,
+    "/docs/tooltip/": 526,
+    "/proof/": 53
   }
 }
