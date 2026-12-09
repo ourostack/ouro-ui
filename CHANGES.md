@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Fixed: [Composer shows a thin thumb beside its text while the words run past the box](registry/ouro/components/ouro/composer/composer.scroll.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.scroll.test.tsx::Composer scroll thumb > shows a thumb beside %s text only while it runs past the box, sized and placed by the scroll, with no scrollbar of the browser's own)"), sized and placed by the scroll, in every engine. Overlay scrollbars (macOS, iOS) hide while the page is still, which left a long draft looking like it ended at the box. The text's own scrollbar is hidden, and its scroll stays inside the box (overscroll-behavior: contain).
