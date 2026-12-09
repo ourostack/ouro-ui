@@ -45,13 +45,13 @@ const actionsClass = "flex flex-wrap items-center gap-1 @max-sm:-ms-3 @max-sm:sm
 /**
  * A changed setting's row. The highlight is the row's own background, which fades by itself, so the setting's text sits
  * on it and keeps its contrast, and it stays inside the row's box so it adds nothing to a scrolling pane's height. The
- * row sits outside the control it wraps, in the control's corner shape; its radius is the side inset, the largest
- * whose corner stays clear of the control's own corner.
+ * row sits outside the control it wraps, in the control's corner shape; its radius is the smaller, vertical inset, so its corner
+ * stays clear of the control's own corner.
  *
  * @internal
  */
 const targetClass =
-  "relative -mx-2 -my-1 min-w-0 rounded-[0.5rem] " +
+  "relative -mx-2 -my-1 min-w-0 rounded-[0.25rem] " +
   "[corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] px-2 py-1 " +
   "data-[highlighted]:bg-primary/10 dark:data-[highlighted]:bg-primary/35 " +
   "data-[faded]:bg-transparent! data-[faded]:transition-[background-color] data-[faded]:duration-[1800ms] data-[faded]:ease-(--ouro-ease-out) " +

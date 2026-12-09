@@ -223,6 +223,41 @@ describe("AgentChange", () => {
     expect(row("Days").hasAttribute("data-highlighted")).toBe(false);
   });
 
+  it("counts an array that differs in length, in one entry, or from a non-array as changed", async () => {
+    await render(
+      <AgentChange change={textSize} onDismiss={() => {}}>
+        <AgentChangeTarget name="Longer" before={["Mon"]} after={["Mon", "Tue"]}>
+          {(value) => <Field label="Longer" value={value.join()} />}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="Swapped" before={["Mon", "Tue"]} after={["Mon", "Wed"]}>
+          {(value) => <Field label="Swapped" value={value.join()} />}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="Mixed" before={["Mon"] as unknown} after={"Mon" as unknown}>
+          {(value) => <Field label="Mixed" value={String(value)} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    await expect.poll(() => field("Swapped").value).toBe("Mon,Wed");
+    expect(["Longer", "Swapped", "Mixed"].map((name) => row(name).hasAttribute("data-highlighted"))).toEqual([true, true, true]);
+  });
+
+  it("names the fix for a guessed prop and an empty summary in development", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // @ts-expect-error onClose is not a prop.
+    await render(<AgentChange change={textSize} onDismiss={() => {}} onClose={() => {}} />);
+    // @ts-expect-error text is not a field.
+    await render(<AgentChange change={{ ...textSize, text: "Text size set to Large" }} onDismiss={() => {}} />);
+    await render(<AgentChange change={{ summary: " ", by: "Your agent" }} onDismiss={() => {}} />);
+    const said = warn.mock.calls.map((call: unknown[]) => String(call[0]));
+    expect(said).toEqual(
+      expect.arrayContaining([
+        "[ouro-ui] AgentChange: onClose is not a prop; dismissing is onDismiss. Fix: <AgentChange onDismiss={(kind) => setChange(null)}>.",
+        "[ouro-ui] AgentChange: change.text is not a field; what changed is summary. Fix: change={{ summary, by }}.",
+        "[ouro-ui] AgentChange: change.summary is empty; name the setting, as in 'Text size set to Large'. Fix: <AgentChange change={{ summary: 'Text size set to Large', by: 'Your agent' }}>.",
+      ]),
+    );
+  });
+
   it("replays only the targets the receipt names, and every one it names", async () => {
     await render(
       <AgentChange change={{ ...textSize, targets: ["A", "C"] }} onDismiss={() => {}}>
@@ -516,7 +551,7 @@ describe("AgentChange", () => {
     expect(second.top - first.bottom).toBeGreaterThanOrEqual(4);
   });
 
-  it("rounds the highlight to its 8px side inset, which keeps its corner clear of the control's, in the control's corner shape", async () => {
+  it("rounds the highlight to its 4px top and bottom inset, which keeps its corner clear of the control's, in the control's corner shape", async () => {
     await render(
       <AgentChange change={textSize} onDismiss={() => {}}>
         <AgentChangeTarget name="Text size" before="old" after="new">
@@ -531,7 +566,7 @@ describe("AgentChange", () => {
     const control = document.querySelector<HTMLElement>('[data-testid="control"]')!;
     const radius = (element: Element) => parseFloat(getComputedStyle(element).borderTopLeftRadius);
     expect(radius(control)).toBeGreaterThan(0);
-    expect(radius(row("Text size"))).toBeCloseTo(8);
+    expect(radius(row("Text size"))).toBeCloseTo(4);
     expect(getComputedStyle(row("Text size")).getPropertyValue("corner-shape")).toBe(getComputedStyle(control).getPropertyValue("corner-shape"));
   });
 
