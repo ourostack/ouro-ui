@@ -71,6 +71,22 @@ function edgePoint(edge: HTMLElement): [number, number] {
   return [x, y];
 }
 
+describe("Composer commit layout", () => {
+  it("reads no layout while committing a render that leaves the box as it was", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Composer label="Reply" onSend={() => {}} />));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const reads = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+    await act(async () => root.render(<Composer label="Reply" placeholder="Again" onSend={() => {}} />));
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+  });
+});
+
 describe("Composer resizable edge", () => {
   it("is a focusable horizontal separator named by resizeLabel, with its range in px that refreshes on focus", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={2} maxRows={6} onSend={() => {}} />);

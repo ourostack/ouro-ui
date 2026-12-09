@@ -1285,6 +1285,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       });
       return;
     }
+    // A render that changes nothing about the box reads no layout in its commit: the height it would read
+    // is taken in the next frame, where the browser has laid out anyway.
+    if (!running && height.current.expanded === expanded) {
+      const settled = height.current;
+      requestAnimationFrame(() => {
+        if (height.current === settled && !move.current) settled.px = frame.offsetHeight;
+      });
+      return;
+    }
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
