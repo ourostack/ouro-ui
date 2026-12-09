@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, handoff, RendererFroze, summary, watchFreeze, type Gate } from "../../registry/ouro/check/run.ts";
+import { check, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -1831,8 +1831,8 @@ test("a slice whose tab freezes is run again in a new tab, and a second freeze f
   const result = await check({ targets: [folder], out: dir("paint-froze"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, paintSlice: 1, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
   const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
   assert.equal(froze.length, 2);
-  for (const finding of froze) assert.match(finding.detail, /could not run at 390×844 light: renderer froze on surface \d+ of \d+ \(.+\), with \d+ MB of memory free/);
-  assert.equal(lines.filter((line) => /froze at .+ with \d+ MB of memory free; running it again in a new tab/.test(line)).length, 2);
+  for (const finding of froze) assert.match(finding.detail, /could not run at 390×844 light: renderer froze on surface \d+ of \d+ \(.+\) \(eval=unanswered, cpu=\[renderer:\d+\.\d{2}s[^\]]*\].*\), with \d+ MB of memory free/);
+  assert.equal(lines.filter((line) => /froze at .+ \(eval=unanswered, cpu=\[renderer:[^\]]*\].*\) with \d+ MB of memory free; running it again in a new tab/.test(line)).length, 2);
   assert.equal(lines.filter((line) => /slice 1 starts with \d+ MB of memory free/.test(line)).length, 2);
 });
 
@@ -1845,8 +1845,119 @@ test("a page painted in one scan is watched too: its frozen tab is run again, th
   const result = await check({ targets: [folder], out: dir("paint-froze-whole"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, frozenAfter: 1500, chromium, log: (line) => lines.push(line) });
   const froze = result.findings.filter((finding) => finding.rule === "squircle-paint");
   assert.equal(froze.length, 1);
-  assert.match(froze[0]!.detail, /renderer froze on surface \d+ of \d+/);
-  assert.equal(lines.filter((line) => /froze at .+; running it again in a new tab/.test(line)).length, 1);
+  assert.match(froze[0]!.detail, /renderer froze on surface \d+ of \d+ \(.+\) \(eval=unanswered/);
+  assert.equal(lines.filter((line) => /froze at .+ \(eval=unanswered.+; running it again in a new tab/.test(line)).length, 1);
+});
+
+test("diagnoseFreeze reports eval state, renderer CPU delta, and Chromium compositor scheduler state without throwing", async () => {
+  const makeCdp = (opts: {
+    procs?: Array<{ processInfo?: Array<{ type: string; id: number; cpuTime: number }> } | null>;
+    tracingFail?: boolean;
+    stream?: string | null;
+    endReject?: boolean;
+    endTimeout?: boolean;
+    chunks?: Array<{ data?: string; eof?: boolean } | null | Error>;
+    closeReject?: boolean;
+  }): FreezeCdp => {
+    const listeners = new Map<string, Set<(payload: unknown) => void>>();
+    let procIndex = 0;
+    let chunkIndex = 0;
+    return {
+      on(event, fn) {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)!.add(fn);
+      },
+      off(event, fn) {
+        listeners.get(event)?.delete(fn);
+      },
+      async send(method) {
+        if (method === "SystemInfo.getProcessInfo") return opts.procs?.[procIndex++] ?? null;
+        if (method === "Tracing.start") {
+          if (opts.tracingFail) throw new Error("tracing off");
+          return {};
+        }
+        if (method === "Tracing.end") {
+          if (opts.endReject) throw new Error("end failed");
+          if (!opts.endTimeout) {
+            queueMicrotask(() => {
+              for (const fn of [...(listeners.get("Tracing.tracingComplete") ?? [])]) {
+                fn(opts.stream === null ? {} : { stream: opts.stream ?? "s1" });
+              }
+            });
+          }
+          return {};
+        }
+        if (method === "IO.read") {
+          const next = opts.chunks?.[chunkIndex++] ?? { eof: true };
+          if (next instanceof Error) throw next;
+          return next;
+        }
+        if (method === "IO.close") {
+          if (opts.closeReject) throw new Error("close failed");
+          return {};
+        }
+        return {};
+      },
+      async detach() {
+        return {};
+      },
+    };
+  };
+
+  // No CDP session (for example WebKit) or a session open that rejects returns only the eval state.
+  assert.equal(await diagnoseFreeze({ evaluate: async () => "frame" } as never, {}, 20), "eval=frame");
+  assert.equal(await diagnoseFreeze({ evaluate: async () => "no-frame" } as never, { newBrowserCDPSession: async () => { throw new Error("no cdp"); } }, 20), "eval=no-frame");
+
+  // Full Chromium freeze: unresponsive eval, renderer + GPU CPU deltas sorted descending, and compositor scheduler state across multiple stream chunks.
+  const schedulerLine = '{"begin_main_frame_state":"READY_TO_COMMIT","has_pending_tree":true,"pending_tree_is_ready_for_activation":false}';
+  const full = await diagnoseFreeze(
+    { evaluate: () => new Promise(() => {}) } as never,
+    {
+      newBrowserCDPSession: async () =>
+        makeCdp({
+          procs: [
+            { processInfo: [{ type: "browser", id: 1, cpuTime: 1 }, { type: "GPU", id: 2, cpuTime: 2.0 }, { type: "renderer", id: 3, cpuTime: 5.0 }] },
+            { processInfo: [{ type: "browser", id: 1, cpuTime: 1.5 }, { type: "GPU", id: 2, cpuTime: 2.1 }, { type: "renderer", id: 3, cpuTime: 5.45 }, { type: "renderer", id: 4, cpuTime: 0.2 }] },
+          ],
+          chunks: [{}, { data: schedulerLine.slice(0, 40), eof: false }, { data: schedulerLine.slice(40), eof: true }],
+        }),
+    },
+    20,
+  );
+  assert.equal(full, "eval=unanswered, cpu=[renderer:0.45s,GPU:0.10s], scheduler=READY_TO_COMMIT(pending=true,ready=false)");
+
+  // Missing process samples, empty renderer list, tracing failure, and non-matching trace all degrade cleanly.
+  assert.equal(
+    await diagnoseFreeze(
+      { evaluate: async () => "frame" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ procs: [{ processInfo: [] }, { processInfo: [] }], tracingFail: true }) },
+      20,
+    ),
+    "eval=frame",
+  );
+  assert.equal(
+    await diagnoseFreeze(
+      { evaluate: async () => "no-frame" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ procs: [null, null], chunks: [{ data: "{}", eof: true }] }) },
+      20,
+    ),
+    "eval=no-frame",
+  );
+  assert.equal(
+    await diagnoseFreeze(
+      { evaluate: async () => "frame" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ procs: [{ processInfo: [] }, null], tracingFail: true }) },
+      20,
+    ),
+    "eval=frame",
+  );
+
+  // readSchedulerTrace edge cases: no stream, Tracing.end rejection, timeout, IO.read failure, non-eof cap, and IO.close failure.
+  assert.equal(await readSchedulerTrace(makeCdp({ stream: null }), 50), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ endReject: true }), 50), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ endTimeout: true }), 20), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ chunks: [new Error("read failed")], closeReject: true }), 50), null);
+  assert.equal(await readSchedulerTrace(makeCdp({ chunks: Array.from({ length: 10 }, () => ({ data: "x", eof: false })) }), 50), null);
 });
 
 test("a page painted in one scan, with no slicing, finishes and judges its surfaces", async () => {

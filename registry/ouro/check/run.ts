@@ -1,5 +1,5 @@
-export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, SIZES, summary, transportIssues };
-export type { Budgets, CheckOptions, CheckResult, Finding, Gate, ImageEntry, MergeOptions, Report };
+export { blank, BUDGETS, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, SIZES, summary, transportIssues };
+export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, Report };
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -558,6 +558,107 @@ export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number
 };
 /** The machine's free memory, so a log of a freeze shows whether it came with memory pressure. */
 const memoryFree = () => `${Math.round(freemem() / 1048576)} MB of memory free`;
+
+/** A browser-level CDP session (Chromium only), read when diagnosing a frozen tab. */
+interface FreezeCdp {
+  send(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  on(event: string, listener: (payload: unknown) => void): void;
+  off(event: string, listener: (payload: unknown) => void): void;
+  detach(): Promise<unknown>;
+}
+
+interface ProcessSample {
+  type: string;
+  id: number;
+  cpuTime: number;
+}
+
+const race = <T,>(work: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    work.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(timer));
+  });
+
+/** Stops an active `disabled-by-default-cc.debug.scheduler` trace and reads the first compositor scheduler state tuple, if present. */
+async function readSchedulerTrace(cdp: FreezeCdp, limitMs: number): Promise<string | null> {
+  const stream = await new Promise<string | null>((resolve) => {
+    const onComplete = (payload: unknown) => {
+      clearTimeout(timer);
+      cdp.off("Tracing.tracingComplete", onComplete);
+      resolve((payload as { stream?: string }).stream ?? null);
+    };
+    const timer = setTimeout(() => onComplete({}), limitMs);
+    cdp.on("Tracing.tracingComplete", onComplete);
+    void cdp.send("Tracing.end").catch(() => onComplete({}));
+  });
+  if (!stream) return null;
+  let text = "";
+  try {
+    for (let reads = 0; reads < 8; reads++) {
+      const chunk = (await cdp.send("IO.read", { handle: stream, size: 262_144 }).catch(() => null)) as { data?: string; eof?: boolean } | null;
+      if (!chunk) break;
+      text += chunk.data ?? "";
+      if (chunk.eof) break;
+    }
+  } finally {
+    await cdp.send("IO.close", { handle: stream }).catch(() => {});
+  }
+  const match = /"begin_main_frame_state":"([^"]+)"[^}]{0,600}"has_pending_tree":(true|false)[^}]{0,600}"pending_tree_is_ready_for_activation":(true|false)/.exec(text);
+  return match ? `${match[1]}(pending=${match[2]},ready=${match[3]})` : null;
+}
+
+/** Reads whether a frozen tab still answers script and animation frames, plus its browser's renderer CPU delta and Chromium compositor scheduler state over `sampleMs`. */
+async function diagnoseFreeze(
+  tab: Pick<Page, "evaluate">,
+  browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> },
+  sampleMs = 500,
+): Promise<string> {
+  const parts: string[] = [];
+  const frameState = await race(
+    tab.evaluate(
+      `new Promise((done) => { const t = setTimeout(() => done("no-frame"), ${sampleMs}); requestAnimationFrame(() => { clearTimeout(t); done("frame"); }); })`,
+    ) as Promise<string>,
+    sampleMs + 500,
+    "unanswered",
+  );
+  parts.push(`eval=${frameState}`);
+  const cdp = browser.newBrowserCDPSession ? await race(browser.newBrowserCDPSession(), 1000, null) : null;
+  if (!cdp) return parts.join(", ");
+  try {
+    const readProcs = async () =>
+      ((await race(cdp.send("SystemInfo.getProcessInfo"), 1000, null)) as { processInfo?: ProcessSample[] } | null)?.processInfo;
+    const before = await readProcs();
+    const tracing = await race(
+      cdp
+        .send("Tracing.start", {
+          transferMode: "ReturnAsStream",
+          traceConfig: { recordMode: "recordUntilFull", includedCategories: ["disabled-by-default-cc.debug.scheduler"] },
+        })
+        .then(() => true),
+      1000,
+      false,
+    );
+    await new Promise((done) => setTimeout(done, sampleMs));
+    const after = await readProcs();
+    if (before && after) {
+      const prior = new Map(before.map((p) => [p.id, p.cpuTime]));
+      const busy = after
+        .filter((p) => (p.type === "renderer" || p.type === "GPU") && prior.has(p.id))
+        .map((p) => ({ type: p.type, delta: Math.max(0, p.cpuTime - prior.get(p.id)!) }))
+        .sort((a, b) => b.delta - a.delta)
+        .slice(0, 4)
+        .map((p) => `${p.type}:${p.delta.toFixed(2)}s`);
+      if (busy.length) parts.push(`cpu=[${busy.join(",")}]`);
+    }
+    if (tracing) {
+      const trace = await readSchedulerTrace(cdp, 2000);
+      if (trace) parts.push(`scheduler=${trace}`);
+    }
+  } finally {
+    await race(cdp.detach(), 500, null);
+  }
+  return parts.join(", ");
+}
 
 /** What a tab's scan settles with when it was silent for `limit` ms. */
 export class RendererFroze extends Error {}
@@ -1346,6 +1447,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }, inPlace), () => ticksOf(key), frozenAfter));
               if (found instanceof RendererFroze) {
                 const where = paintMarks.get(key) as string;
+                const diagnosis = await diagnoseFreeze(tab, browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> });
                 if (inPlace) {
                   // The page's own renderer is frozen: the rest of its checks run on a fresh load of it.
                   const frozen = page;
@@ -1354,10 +1456,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   await reach(page, target);
                 }
                 if (attempt === 2) {
-                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where}, with ${memoryFree()}` });
+                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where} (${diagnosis}), with ${memoryFree()}` });
                   return;
                 }
-                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} with ${memoryFree()}; running it again in a new tab`);
+                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} (${diagnosis}) with ${memoryFree()}; running it again in a new tab`);
                 continue;
               }
               took(part);
