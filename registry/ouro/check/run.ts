@@ -514,7 +514,7 @@ export const turnsOf = (slots: number) => {
   };
 };
 /**
- * Deals units of work to `n` shards by weight: heavier units first, to the shard with the least weight so far. Ties go to
+ * Deals units of work to `n` shards by weight: heavier units first, each to the shard carrying the lighter load. Ties go to
  * the lower shard and the earlier unit, so the shards agree on the plan. Returns the shard of the units, in their order.
  * A unit without a weight weighs the median of the known ones.
  */
