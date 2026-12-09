@@ -123,6 +123,10 @@
     "status": 200,
     "checked": "2026-11-27"
   },
+  "https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter": {
+    "status": 200,
+    "checked": "2026-12-06"
+  },
   "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow": {
     "status": 200,
     "checked": "2026-11-14"
@@ -815,6 +819,18 @@
     "status": 200,
     "checked": "2026-11-24"
   },
+  "https://github.com/ourostack/ouro-ui/actions/runs/47977669718/job/147184503497": {
+    "status": 200,
+    "checked": "2026-12-08"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48297833032/job/148282612551": {
+    "status": 200,
+    "checked": "2026-12-09"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48306818735/job/148314028805": {
+    "status": 200,
+    "checked": "2026-12-09"
+  },
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-11-18"
@@ -1306,21 +1322,5 @@
   "https://www.w3.org/community/design-tokens/2025/10/28/design-tokens-specification-reaches-first-stable-version/": {
     "status": 200,
     "checked": "2026-11-06"
-  },
-  "https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter": {
-    "status": 200,
-    "checked": "2026-12-06"
-  },
-  "https://github.com/ourostack/ouro-ui/actions/runs/47977669718/job/147184503497": {
-    "status": 200,
-    "checked": "2026-12-08"
-  },
-  "https://github.com/ourostack/ouro-ui/actions/runs/48297833032/job/148282612551": {
-    "status": 200,
-    "checked": "2026-12-09"
-  },
-  "https://github.com/ourostack/ouro-ui/actions/runs/48306818735/job/148314028805": {
-    "status": 200,
-    "checked": "2026-12-09"
   }
 }
