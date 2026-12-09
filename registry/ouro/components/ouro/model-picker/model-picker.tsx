@@ -783,7 +783,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         [short ?? name, effortShown.name],
         [short ?? name, effortShown.shortName ?? effortShown.name],
       ]
-    : [[name]];
+    : // As many steps either way, so the buttons keep their place in the tree, and focus, as a model's efforts come and go.
+      [[name], [name], [name]];
   const least = effortShown ? [short ?? name, null] : [short ?? name];
 
   useAppearanceClassNameCheck(
