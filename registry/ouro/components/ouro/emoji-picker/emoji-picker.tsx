@@ -495,7 +495,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
 
   // A presentation that is not one of Popover's is a popover there, and is no sheet here either. Until the sheet's code is
   // here, Popover draws its wide form, and keeps it while open: the panel follows the form Popover draws.
-  const { asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow, true);
+  const { asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
 
   const triggerRef = useRef<HTMLElement>(null);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.

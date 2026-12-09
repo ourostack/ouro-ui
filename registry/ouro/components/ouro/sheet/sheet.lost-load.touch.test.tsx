@@ -35,4 +35,11 @@ it("stops waiting the moment the sheet's code fails to load, without running out
   });
   expect(read()?.waiting).toBe("false");
   expect(read()?.asSheet).toBe("false");
+
+  // A later load that succeeds does not turn the open overlay into a sheet: it keeps the wide form until it closes.
+  await act(async () => void (await loadSheet(() => import("@/registry/ouro/components/ouro/sheet/sheet-lazy"))));
+  expect(read()?.asSheet).toBe("false");
+  await act(async () => root!.render(<Probe open={false} />));
+  await act(async () => root!.render(<Probe open />));
+  expect(read()?.asSheet).toBe("true");
 });

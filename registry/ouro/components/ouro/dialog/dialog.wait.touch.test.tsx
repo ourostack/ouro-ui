@@ -34,6 +34,7 @@ it("shows the trigger busy and pressed while a tap waits for the sheet's code, t
   const trigger = () => host.querySelector<HTMLElement>('[data-ouro="button"]')!;
   await commands.tap('[data-ouro="button"]');
   await expect.poll(() => trigger().getAttribute("aria-busy")).toBe("true");
+  expect(trigger().getAttribute("data-ouro-waiting")).toBe("");
   expect(document.querySelector("[data-ouro-presentation]")).toBeNull();
   // A resting button draws no wash layer, so a drawn one is the pressed look.
   await expect.poll(() => getComputedStyle(trigger()).backgroundImage).not.toBe("none");
