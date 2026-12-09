@@ -208,12 +208,12 @@ function stacksOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>): Array<Arra
 
 /**
  * Which of a day's overlapping events show, in a day `widthRem` wide, and which fold into a chip.
- * A shown event keeps a step wide enough for a few characters of its title; a day that can't
+ * A shown event keeps a step wide enough for its title and its start time; a day that can't
  * give the first event its minimum beside the chip's strip folds the whole stack into one.
  */
 function foldsOf<Key>(placements: ReadonlyArray<DayPlacement<Key>>, widthRem: number, strip = 2) {
-  const minStep = 3;
-  const minWidth = 4.5;
+  const minStep = 5.5;
+  const minWidth = 6.5;
   const folds: Array<{ shown: Array<DayPlacement<Key>>; folded: Array<DayPlacement<Key>> }> = [];
   for (const stack of stacksOf(placements)) {
     // A stack is one group of overlapping events, so its events share their column count.

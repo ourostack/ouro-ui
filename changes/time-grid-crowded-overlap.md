@@ -1,0 +1,1 @@
+- Fixed: a crowded overlap in the time grid folds into the "+N" chip sooner, so the events it still draws keep their title and start time instead of shrinking to a strip with a wrapped title.

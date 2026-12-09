@@ -262,3 +262,9 @@ const crowded: TimeGridEvent[] = [
 export const CrowdedDay: Story = {
   args: { view: "week", events: crowded },
 };
+
+/** The same crowded day in a narrow host: each event drawn keeps its title and its time, and the ones that would not fit fold into the "+N" chip. */
+export const NarrowDay: Story = {
+  args: { view: "day", events: crowded },
+  decorators: [(Story) => <div style={{ width: "26rem", maxWidth: "100%" }}><Story /></div>],
+};
