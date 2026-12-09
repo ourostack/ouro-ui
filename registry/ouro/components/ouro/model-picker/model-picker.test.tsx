@@ -959,6 +959,324 @@ describe("ModelPicker marks", () => {
   });
 });
 
+/** Long names with short forms, efforts with long words, a long name with no short one, and a model without efforts. */
+const fitting: ModelPickerModels = [
+  { value: "sonnet-4-5", name: "Claude Sonnet 4.5", shortName: "Sonnet", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+  { value: "sol", name: "GPT-6.2 Sol", shortName: "GPT-6.2", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "xhigh" },
+  { value: "haiku-4-5", name: "Claude Haiku 4.5", efforts: ["low", "medium", "high"], defaultEffort: "high" },
+  { value: "opus-4-1", name: "Claude Opus 4.1", shortName: "Opus" },
+];
+
+/** The elements a screen reader reads in an element: neither hidden from it nor out of the page. */
+function heard(element: Element): string {
+  if (element.getAttribute("aria-hidden") === "true" || getComputedStyle(element).display === "none") return "";
+  return [...element.childNodes].map((node) => (node.nodeType === Node.TEXT_NODE ? node.textContent : node instanceof Element ? heard(node) : "")).join("");
+}
+
+/**
+ * What a width shows and what it hides: every drawn box in the picker that is narrower than its own content, and the forms
+ * on show, and any that reaches out of the picker's box. Out of it are the boxes no one sees: absolutely placed ones
+ * (screen-reader text, a finger's hit area), Base UI's hidden form input, the picker's invisible copies of its buttons,
+ * and the rows and rooms that judge its steps, which draw nothing and let the buttons run past them.
+ */
+function look(picker: HTMLElement) {
+  const box = picker.getBoundingClientRect();
+  const drawn = [...picker.querySelectorAll<HTMLElement>("*")].filter(
+    (element) =>
+      element.getClientRects().length > 0 &&
+      getComputedStyle(element).position !== "absolute" &&
+      !(element instanceof SVGElement) &&
+      !(element instanceof HTMLInputElement) &&
+      !element.closest('[data-slot^="model-picker-sizer"]') &&
+      !element.getAttribute("data-slot")?.startsWith("model-picker-fit"),
+  );
+  const outside = (element: Element) => {
+    const edge = element.getBoundingClientRect();
+    return edge.right > box.right + 0.5 || edge.left < box.left - 0.5 || edge.bottom > box.bottom + 0.5;
+  };
+  return {
+    width: box.width,
+    clipped: [picker, ...drawn].filter((element) => element.scrollWidth > element.clientWidth || outside(element)).map((element) => element.getAttribute("data-slot") ?? element.tagName),
+    ellipsis: [picker, ...picker.querySelectorAll("*")].some((element) => getComputedStyle(element).textOverflow === "ellipsis") || (picker.textContent ?? "").includes("\u2026"),
+    // The forms on show, in order: one out of its widths is not drawn, or is screen-reader text.
+    forms: [...picker.querySelectorAll<Element>('[data-slot="model-picker-value"], [data-slot="model-picker-name-short"], [data-slot="model-picker-effort-word"], [data-slot="model-picker-meter"]')]
+      .filter((form) => form.getClientRects().length > 0 && getComputedStyle(form).position !== "absolute")
+      .map((form) => (form.getAttribute("data-slot") === "model-picker-meter" ? `meter ${form.getAttribute("data-level")}/${form.getAttribute("data-bars")}` : (form.getAttribute("data-short") ?? form.textContent))),
+  };
+}
+
+const widths = Array.from({ length: 22 }, (_, step) => 180 + step * 20);
+
+describe("ModelPicker fitting", () => {
+  it.each([
+    ["Claude Sonnet 4.5 at Medium", "sonnet-4-5", "Claude Sonnet 4.5", "Medium"],
+    ["GPT-6.2 Sol at Extra high", "sol", "GPT-6.2 Sol", "Extra high"],
+    ["Claude Haiku 4.5 at High, which has no short name", "haiku-4-5", "Claude Haiku 4.5", "High"],
+    ["Claude Opus 4.1, which has no efforts", "opus-4-1", "Claude Opus 4.1", null],
+  ])("keeps every word of %s whole from 180 to 600 px, reading the same at every width", async (_case, value, name, effort) => {
+    const { host, picker, trigger } = await render(
+      <div data-test-harness="" style={{ width: 180 }}>
+        <ModelPicker label="Model" models={fitting} defaultValue={value} />
+      </div>,
+    );
+    const frame = host.firstElementChild as HTMLElement;
+    const effortButton = () => picker().querySelector<HTMLElement>('[data-ouro-part="effort"]');
+    for (const width of widths) {
+      frame.style.width = `${width}px`;
+      const seen = look(picker());
+      expect({ width, clipped: seen.clipped, ellipsis: seen.ellipsis }).toEqual({ width, clipped: [], ellipsis: false });
+      expect(seen.width).toBeLessThanOrEqual(width + 0.5);
+      expect(heard(trigger())).toBe(name);
+      expect(effortButton() && heard(effortButton()!)).toBe(effort);
+      await expect.element(trigger()).toHaveAccessibleName("Model");
+      await expect.element(trigger()).not.toHaveAccessibleDescription();
+      if (effort) await expect.element(effortButton()!).toHaveAccessibleName("Reasoning effort");
+    }
+  });
+
+  it("steps down through its forms as it narrows, and shows each at the widths it fits", async () => {
+    const ladders: Array<[string, string[][]]> = [
+      ["sol", [["GPT-6.2 Sol", "Extra high"], ["GPT-6.2", "Extra high"], ["GPT-6.2", "X-high"], ["GPT-6.2", "meter 4/4"]]],
+      // An effort whose one word is its name keeps it until the meter takes over.
+      ["sonnet-4-5", [["Claude Sonnet 4.5", "Medium"], ["Sonnet", "Medium"], ["Sonnet", "meter 2/4"]]],
+      ["haiku-4-5", [["Claude Haiku 4.5", "High"], ["Claude Haiku 4.5", "meter 3/3"]]],
+      ["opus-4-1", [["Claude Opus 4.1"], ["Opus"]]],
+    ];
+    for (const [value, steps] of ladders) {
+      const { host, picker } = await render(
+        <div data-test-harness="" style={{ width: 420 }}>
+          <ModelPicker label="Model" models={fitting} defaultValue={value} />
+        </div>,
+      );
+      const frame = host.firstElementChild as HTMLElement;
+      // The width each step's buttons drew, from the widest room down, to show that the step before never fits where a
+      // smaller one shows, and that each one shown fits; the smallest may wrap the effort button under the model's.
+      const drew: number[] = [];
+      const shown: number[] = [];
+      for (let width = 420; width >= 100; width -= 2) {
+        frame.style.width = `${width}px`;
+        const step = steps.findIndex((forms) => JSON.stringify(forms) === JSON.stringify(look(picker()).forms));
+        const buttons = [...picker().querySelectorAll('[data-ouro-part="trigger"], [data-ouro-part="effort"]')].map((button) => button.getBoundingClientRect());
+        const oneLine = buttons.every((button) => Math.abs(button.top - buttons[0]!.top) < 1);
+        const extent = buttons.at(-1)!.right - buttons[0]!.left;
+        expect({ value, width, step: step >= 0 }).toEqual({ value, width, step: true });
+        if (shown.at(-1) !== step) shown.push(step);
+        if (step < steps.length - 1) expect({ value, width, fits: oneLine && extent <= width + 0.5 }).toEqual({ value, width, fits: true });
+        if (step > 0) expect({ value, width, before: drew[step - 1]! > width - 0.5 }).toEqual({ value, width, before: true });
+        if (oneLine) drew[step] = extent;
+      }
+      expect({ value, shown }).toEqual({ value, shown: steps.map((_, step) => step) });
+    }
+  });
+
+  it("asks a parent that sizes to its content for its smallest form at least, and its whole forms at most", async () => {
+    const opus = [{ value: "opus", name: "Claude Opus 4.1", shortName: "Opus", efforts: ["low", "high"] }];
+    const { host } = await render(
+      <>
+        <div data-test-harness="" style={{ width: "min-content" }}>
+          <ModelPicker label="Model for this chat" models={opus} defaultValue="opus" />
+        </div>
+        <div data-test-harness="" style={{ width: "max-content" }}>
+          <ModelPicker label="Model for this chat" models={opus} defaultValue="opus" />
+        </div>
+      </>,
+    );
+    const [least, most] = [...host.querySelectorAll<HTMLElement>('[data-ouro="model-picker"]')];
+    const drawn = (picker: HTMLElement) => picker.querySelector('[data-ouro-part="effort"]')!.getBoundingClientRect().right - picker.querySelector('[data-ouro-part="trigger"]')!.getBoundingClientRect().left;
+    expect([look(least!).forms, look(least!).clipped]).toEqual([["Opus", "meter 1/2"], []]);
+    expect(least!.getBoundingClientRect().width).toBeCloseTo(drawn(least!), 0);
+    expect([look(most!).forms, look(most!).clipped]).toEqual([["Claude Opus 4.1", "Low"], []]);
+    expect(most!.getBoundingClientRect().width).toBeCloseTo(drawn(most!), 0);
+    // Without efforts: the short name's button at least, the whole name's at most.
+    const { host: plainHost } = await render(
+      <>
+        <div data-test-harness="" style={{ width: "min-content" }}>
+          <ModelPicker label="Model for this chat" models={fitting} defaultValue="opus-4-1" />
+        </div>
+        <div data-test-harness="" style={{ width: "max-content" }}>
+          <ModelPicker label="Model for this chat" models={fitting} defaultValue="opus-4-1" />
+        </div>
+      </>,
+    );
+    const [plainLeast, plainMost] = [...plainHost.querySelectorAll<HTMLElement>('[data-ouro="model-picker"]')];
+    const button = (picker: HTMLElement) => picker.querySelector('[data-ouro-part="trigger"]')!.getBoundingClientRect().width;
+    expect([look(plainLeast!).forms, look(plainLeast!).clipped]).toEqual([["Opus"], []]);
+    expect(plainLeast!.getBoundingClientRect().width).toBeCloseTo(button(plainLeast!), 0);
+    expect([look(plainMost!).forms, look(plainMost!).clipped]).toEqual([["Claude Opus 4.1"], []]);
+    expect(plainMost!.getBoundingClientRect().width).toBeCloseTo(button(plainMost!), 0);
+  });
+
+  it("fills the slot it sits in, with its buttons at the start", async () => {
+    const { host, picker } = await render(
+      <>
+        <div data-test-harness="" style={{ display: "flex", width: 520 }}>
+          <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />
+          <button type="button" data-test-harness="">
+            Send
+          </button>
+        </div>
+        <div data-test-harness="" style={{ width: 400 }}>
+          <ModelPicker label="Model" models={fitting} defaultValue="opus-4-1" />
+        </div>
+      </>,
+    );
+    const [inRow, inBlock] = [...host.querySelectorAll<HTMLElement>('[data-ouro="model-picker"]')];
+    const row = (host.firstElementChild as HTMLElement).getBoundingClientRect();
+    const send = host.querySelector("button")!.getBoundingClientRect();
+    expect(inRow!.getBoundingClientRect().width).toBeCloseTo(row.width - send.width, 0);
+    expect(inBlock!.getBoundingClientRect().width).toBeCloseTo(400, 0);
+    for (const slot of [inRow!, inBlock!]) {
+      expect(slot.querySelector('[data-ouro-part="trigger"]')!.getBoundingClientRect().left).toBeCloseTo(slot.getBoundingClientRect().left, 0);
+      expect(look(slot).clipped).toEqual([]);
+    }
+    expect(picker()).toBe(inRow);
+  });
+
+  it("shares a Composer's row with the text, stepping down there, and wraps under it only when its smallest form can't fit", async () => {
+    await page.viewport(1280, 800);
+    try {
+      const { host } = await render(
+        <div data-test-harness="" style={{ width: 1248 }}>
+          <Composer label="Ask" onSend={() => {}} actions={<ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />} />
+        </div>,
+      );
+      const frame = host.firstElementChild as HTMLElement;
+      const at = (width: number) => {
+        frame.style.width = `${width}px`;
+        const slot = host.querySelector<HTMLElement>('[data-ouro="model-picker"]')!;
+        const text = host.querySelector("textarea")!.getBoundingClientRect();
+        return { beside: slot.getBoundingClientRect().top < text.bottom, seen: look(slot) };
+      };
+      const wide = at(1248);
+      expect([wide.beside, wide.seen.forms, wide.seen.clipped]).toEqual([true, ["Claude Sonnet 4.5", "Medium"], []]);
+      // Its buttons sit at the end of the room they ask for, beside the send button, as before it could step down.
+      const effort = host.querySelector('[data-ouro-part="effort"]')!.getBoundingClientRect();
+      expect(host.querySelector('[data-ouro-part="send"]')!.getBoundingClientRect().left - effort.right).toBeLessThan(16);
+      const narrower = at(480);
+      expect([narrower.beside, narrower.seen.forms[0], narrower.seen.clipped]).toEqual([true, "Sonnet", []]);
+      const phone = at(358);
+      expect([phone.beside, phone.seen.forms, phone.seen.clipped]).toEqual([false, ["Claude Sonnet 4.5", "Medium"], []]);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  // A Composer with a ModelPicker and its send button measured 54 px tall at 1280 px and 122 px at 390 px, empty and with
+  // a one-line draft, in Chromium and WebKit, before the picker could step down (#5717).
+  it.each([
+    [1280, "", 54],
+    [1280, "Fix the flaky test", 54],
+    [390, "", 122],
+    [390, "Fix the flaky test", 122],
+  ])("keeps a Composer with a ModelPicker as tall as before at %i px, with draft %j", async (width, draft, height) => {
+    await page.viewport(width, 800);
+    try {
+      const { host } = await render(
+        <div data-test-harness="" style={{ width: width - 32 }}>
+          <Composer label="Ask" defaultValue={draft} onSend={() => {}} actions={<ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" />} />
+        </div>,
+      );
+      expect(Math.round(host.querySelector<HTMLElement>('[data-ouro="composer"]')!.getBoundingClientRect().height)).toBe(height);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  // Before the picker could step down, a Composer's actions were as wide as the picker's buttons drew. A stand-in that
+  // wide in the actions is that layout, under any theme: main measured the text 984 px wide in Chromium and 986.55 px in
+  // WebKit, and a 96-word draft three lines and 94 px tall, with the story's model at High (#5717).
+  const storyModels: ModelPickerModels = [{ value: "claude-sonnet-5", name: "Claude Sonnet 5", efforts: ["low", "medium", "high"], defaultEffort: "medium" }];
+  const draftWords = "Fix the flaky test in the composer and check that the layout holds at every width we ship".split(" ");
+  const sideBySide = async (draft: string) => {
+    await page.viewport(1280, 800);
+    const { host } = await render(
+      <div data-test-harness="" style={{ width: 1248 }}>
+        <Composer label="Ask Copilot" defaultValue={draft} onSend={() => {}} actions={<ModelPicker label="Model" models={storyModels} defaultValue="claude-sonnet-5" effort="high" />} />
+      </div>,
+    );
+    const buttons = [...host.querySelectorAll('[data-ouro-part="trigger"], [data-ouro-part="effort"]')].map((button) => button.getBoundingClientRect());
+    const drew = buttons.at(-1)!.right - buttons[0]!.left;
+    const { host: before } = await render(
+      <div data-test-harness="" style={{ width: 1248 }}>
+        <Composer label="Ask Copilot" defaultValue={draft} onSend={() => {}} actions={<span data-test-harness="" style={{ display: "inline-block", width: drew, height: 1 }} />} />
+      </div>,
+    );
+    const measure = (root: HTMLElement) => ({
+      text: root.querySelector("textarea")!.getBoundingClientRect().width,
+      height: root.querySelector<HTMLElement>('[data-ouro="composer"]')!.getBoundingClientRect().height,
+    });
+    return { now: measure(host), before: measure(before) };
+  };
+
+  it("leaves a Composer's text as wide as before at 1280 px, taking only the room its whole forms need", async () => {
+    try {
+      const { now, before } = await sideBySide("");
+      expect(Math.abs(now.text - before.text)).toBeLessThanOrEqual(1);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  it("keeps a Composer with a three-line draft as tall as before at 1280 px", async () => {
+    try {
+      const { now, before } = await sideBySide(Array.from({ length: 96 }, (_, index) => draftWords[index % draftWords.length]).join(" "));
+      expect(Math.round(now.height)).toBe(Math.round(before.height));
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  it("shows a short form only where it differs, and uses an effort's own one word or its name's first", async () => {
+    const { host, picker } = await render(
+      <div data-test-harness="" style={{ width: 160 }}>
+        <ModelPicker
+          label="Model"
+          models={[{ value: "auto", name: "Auto", shortName: "Auto", efforts: ["medium", { value: "deep", name: "Deep thought" }, { value: "q", name: "Quick pass", shortName: "Fast" }] }]}
+          defaultValue="auto"
+          effort="deep"
+        />
+      </div>,
+    );
+    expect(picker().querySelector('[data-slot="model-picker-name-short"]')).toBeNull();
+    expect(picker().querySelector('[data-ouro-part="trigger"]')!.textContent).toBe("Auto");
+    expect(picker().querySelector('[data-ouro-part="effort"]')!.textContent).toBe("Deep thought");
+    expect(look(picker()).forms).toEqual(["Auto", "Deep"]);
+    const { picker: other } = await render(
+      <div data-test-harness="" style={{ width: 160 }}>
+        <ModelPicker label="Model" models={[{ value: "auto", name: "Auto", efforts: [{ value: "q", name: "Quick pass", shortName: "Fast" }] }]} defaultValue="auto" />
+      </div>,
+    );
+    expect(look(other()).forms).toEqual(["Auto", "Fast"]);
+    void host;
+  });
+
+  it("draws the effort as a meter filled to the chosen effort, one bar per effort, while screen readers hear its name", async () => {
+    const { picker } = await render(
+      <div data-test-harness="" style={{ width: 100 }}>
+        <ModelPicker label="Model" models={fitting} defaultValue="sonnet-4-5" effort="low" />
+      </div>,
+    );
+    const meter = picker().querySelector<SVGElement>('[data-slot="model-picker-meter"]')!;
+    expect(look(picker()).forms).toEqual(["Sonnet", "meter 1/4"]);
+    expect([...meter.querySelectorAll("rect")].map((bar) => bar.getAttribute("opacity"))).toEqual(["1", "0.3", "0.3", "0.3"]);
+    // Bars rise from 5 to 14 units, evenly spaced across the 16-unit box, all standing on one line.
+    expect([...meter.querySelectorAll("rect")].map((bar) => ["x", "y", "height"].map((name) => Number(Number(bar.getAttribute(name)).toFixed(2))))).toEqual([
+      [0, 9.5, 5],
+      [4.67, 6.5, 8],
+      [9.33, 3.5, 11],
+      [14, 0.5, 14],
+    ]);
+    expect(meter.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(heard(picker().querySelector('[data-ouro-part="effort"]')!)).toBe("Low");
+  });
+
+  it("lists every model by its whole name, whatever its short one", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={fitting} defaultValue="sol" />);
+    await open(trigger());
+    expect(shown()).toEqual(["Claude Sonnet 4.5", "GPT-6.2 Sol", "Claude Haiku 4.5", "Claude Opus 4.1"]);
+  });
+});
+
 describe("ModelPicker dev messages", () => {
   it("names the fix for a value no model has", async () => {
     await render(<ModelPicker label="Model" models={models} value="gpt-4" />);
@@ -985,6 +1303,13 @@ describe("ModelPicker dev messages", () => {
     await render(<ModelPicker label="Model" models={models} {...({ [prop]: "x" } as object)} />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`[ouro-ui] ModelPicker: ${prop} is not a prop`));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Fix: ${fix}.`));
+  });
+
+  it.each(["short", "abbreviation"])("names the fix for a model's guessed field %s", async (field) => {
+    await render(<ModelPicker label="Model" models={[{ value: "sonnet", name: "Claude Sonnet 5", ...({ [field]: "Sonnet" } as object) }]} defaultValue="sonnet" />);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('[ouro-ui] ModelPicker: a model\'s short form is shortName, so the button showed its name. Fix: <ModelPicker models={[{ value: "claude-sonnet-5", name: "Claude Sonnet 5", shortName: "Sonnet" }]} />.'),
+    );
   });
 
   it("names the fix for an appearance class", async () => {
