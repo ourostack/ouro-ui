@@ -508,7 +508,7 @@ export const turnsOf = (slots: number) => {
   };
 };
 const paintTurns = turnsOf(availableParallelism());
-/** What a page's deadline spends: time all of the page's paint scans spend waiting for a slot, behind other pages' scans, is not the page's own, so it is not counted. */
+/** Tracks how long a page's paint scans wait for a slot behind other pages' scans, so a page deadline can set that time aside. */
 export const pageClock = (turns: <T>(work: () => Promise<T>) => Promise<T> = paintTurns) => {
   let waiting = 0;
   let running = 0;
@@ -534,11 +534,11 @@ export const pageClock = (turns: <T>(work: () => Promise<T>) => Promise<T> = pai
         }
       });
     },
-    /** Milliseconds the page waited for a slot with none of its own scans running, so far. */
+    /** Milliseconds the page has waited for a slot while its own scans were idle, so far. */
     idled: () => idle + (since === undefined ? 0 : Date.now() - since),
   };
 };
-/** Resolves `hung` once the page has spent `limit` ms of its own time: the wall time less what its clock counted as idle. `hold` receives each timer so the caller can clear it. */
+/** Resolves `hung` once the page has spent `limit` ms of its own time: the wall time less what its clock counted as idle. `hold` receives the timers so the caller can clear them. */
 export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number, hung: H, hold: (timer: NodeJS.Timeout) => void) => {
   const started = Date.now();
   return new Promise<H>((resolve) => {
@@ -557,7 +557,7 @@ export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
-/** Where each painted-corner scan last said it was, by page, size, theme and slice, for a page deadline to report. */
+/** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
