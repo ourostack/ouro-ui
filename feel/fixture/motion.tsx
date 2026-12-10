@@ -513,7 +513,16 @@ const calls = {
       point = moving ? undefined : reachablePoint(element);
     }
     const rect = element.getBoundingClientRect();
-    return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
+    const li = element.closest("[data-ouro-conversation-section]");
+    const head = li?.querySelector('[data-ouro-part="section"]');
+    const hit0 = document.elementFromPoint(point?.x ?? 0, point?.y ?? 0);
+    const diag = { hiddenAnc: element.closest("[hidden]")?.getAttribute("hidden") ?? null, cv: element.closest("[hidden]") ? getComputedStyle(element.closest("[hidden]")!).contentVisibility + "/" + getComputedStyle(element.closest("[hidden]")!).display : null,
+      rect: [Math.round(rect.x), Math.round(rect.y), Math.round(rect.width), Math.round(rect.height)], point: point ? [Math.round(point.x), Math.round(point.y)] : null,
+      hit: hit0 ? hit0.tagName + (hit0.id ? "#" + hit0.id : "") + (hit0.getAttribute("data-ouro-part") ? "[" + hit0.getAttribute("data-ouro-part") + "]" : "") : null,
+      exp: head?.getAttribute("aria-expanded") ?? null, ctl: head?.getAttribute("aria-controls") ?? null, panelOpen: li?.querySelector("[data-open]") ? 1 : 0,
+      anims: li ? li.getAnimations({ subtree: true }).length : -1,
+      active: document.activeElement ? document.activeElement.tagName + "[" + (document.activeElement.getAttribute("data-ouro-part") ?? "") + "]" + (document.activeElement.textContent ?? "").slice(0, 12) : null, t: Math.round(performance.now()) };
+    return { diag, ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
       reachable: !!point,
       concealed: !point && !moving && visuallyHidden(element),
       ...(point ? {} : { blocked: moving ? `its box was still moving ${REST_MS / 1000} s after the sweep found it` : blocked(element) }),

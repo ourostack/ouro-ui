@@ -525,6 +525,7 @@ for (const engine of engines) {
             async function reset(target: string, ancestors: string[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
+              (attempt.skipped ??= []).push(`DIAG reset for ${target}`);
               const playError = await call<string | undefined>(service, "reset", story);
               count("reset");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
@@ -595,6 +596,7 @@ for (const engine of engines) {
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   const position = await locate(target.target, ancestors, false);
+                  (attempt.skipped ??= []).push(`DIAG hover-locate ${target.target}: reachable=${position?.reachable} ${JSON.stringify((position as unknown as { diag?: unknown })?.diag)}`);
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {
                     attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
@@ -669,8 +671,9 @@ for (const engine of engines) {
                       await paint(page);
                       continue;
                     }
+                    (attempt.skipped ??= []).push(`DIAG key ${key} ${target.target}: focused=${located?.focused} reachable=${located?.reachable} ${JSON.stringify((located as unknown as { diag?: unknown })?.diag)}`);
                     if (!located?.focused) {
-                      attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`}`);
+                      attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`} DIAG ${JSON.stringify((located as unknown as { diag?: unknown })?.diag)}`);
                       continue;
                     }
                     await page.keyboard.press(key);
@@ -780,7 +783,8 @@ for (const engine of engines) {
                 if (!position?.reachable) {
                   // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
                   await page.mouse.move(0, 0);
-                  const playError = await call<string | undefined>(service, "reset", story);
+                  (attempt.skipped ??= []).push(`DIAG reset for ${target}`);
+              const playError = await call<string | undefined>(service, "reset", story);
                   frequent.actions.reset = (frequent.actions.reset ?? 0) + 1;
                   const failed = `Storybook play function failed on a fresh render: ${playError}`;
                   if (playError && !frequent.incomplete.includes(failed)) frequent.incomplete.push(failed);
