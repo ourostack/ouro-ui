@@ -895,17 +895,17 @@ describe("ConversationList sections", () => {
     });
     observer.observe(host, { attributes: true, subtree: true, attributeFilter: ["aria-controls", "hidden"] });
     onTestFinished(() => observer.disconnect());
-    // The list's exit is held part way, so the header is read while the list is still easing out.
+    // The list's exit is drawn out, so the header is read while the list is still easing out, however slow the runner.
+    panel.style.transitionDuration = "60s";
     await act(async () => recent.click());
-    const exit = panel.getAnimations();
-    for (const animation of exit) animation.pause();
-    expect(exit.length).toBeGreaterThan(0);
+    await expect.poll(() => panel.getAnimations().length).toBeGreaterThan(0);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
     expect(panel.hasAttribute("hidden")).toBe(false);
     expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
-    for (const animation of exit) animation.finish();
+    for (const animation of panel.getAnimations()) animation.finish();
     await expect.poll(() => panel.hasAttribute("hidden")).toBe(true);
     expect(recent.hasAttribute("aria-controls")).toBe(false);
+    panel.style.transitionDuration = "";
     await act(async () => recent.click());
     expect(recent.getAttribute("aria-expanded")).toBe("true");
     expect(panel.hasAttribute("hidden")).toBe(false);
