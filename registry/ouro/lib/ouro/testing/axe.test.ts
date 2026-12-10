@@ -813,6 +813,7 @@ describe("audit", () => {
     afterEach(() => {
       root.className = rootClass;
       root.style.removeProperty("--kept-ink");
+      root.style.removeProperty("--made-up-ink");
     });
     const text = 'id="kept" style="margin:0;color:#111;font-size:16px;line-height:24px"';
     // A white surface under a light gradient, so axe leaves the text's contrast to the measurement.
@@ -899,6 +900,24 @@ describe("audit", () => {
       const found = await afterKeeping(`<div id="ancestor" style="${surface}"><p ${text}>Measured once</p></div>`, (main) => {
         main.querySelector<HTMLElement>("#ancestor")!.style.filter = "brightness(0.3)";
       });
+      expect(found).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("is measured again once a made-up custom property on <html> that the text's colour reads through var() changes", async () => {
+      const found = await afterKeeping(`<p id="kept" style="margin:0;${surface};color:var(--made-up-ink,#111);font-size:16px;line-height:24px">Measured once</p>`, () => {
+        root.style.setProperty("--made-up-ink", "#bbb");
+      });
+      expect(found).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("is measured again once text-transform, which no list of colour or box properties names, widens the text onto a dark part", async () => {
+      // Twenty lowercase l's end well inside the white part in any sans-serif face; as capitals they run past it.
+      const found = await afterKeeping(
+        `<div style="width:400px;padding:8px;background:linear-gradient(90deg,#fff 0 130px,#222 130px)"><p ${text}>llllllllllllllllllll</p></div>`,
+        (main) => {
+          main.querySelector<HTMLElement>("#kept")!.style.textTransform = "uppercase";
+        },
+      );
       expect(found).toEqual(["undecided color-contrast #kept"]);
     });
 

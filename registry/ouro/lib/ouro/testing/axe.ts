@@ -199,16 +199,18 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 // A text's measured pass, kept for the next audit: a page scanned again with a popup open shows the same text against the
 // same pixels, and measuring it again costs a screenshot or more each time. The pass holds only while nothing that can
 // paint where the text is drawn has changed: no element whose paint reaches the text's lines (its box and its own text,
-// with its shadow and outline) changes a property that decides what it paints, its box, or what it shows. A change that
-// reaches inside an element (its opacity, clip, transform or stacking) reaches everything in it too, and one to a
-// pseudo-element or a filter can reach anywhere. An open popup's own layer is left out, as the measuring leaves out what a
-// popup paints over page text. Only a pass measured over the whole page is kept: with no popup layer showing and the
-// page not held.
+// with its shadow and outline) changes any computed property but the few that paint nothing (paintIgnores), its box, or
+// what it shows. A change reaches everything inside the element too, unless it is one that paints only the element's own
+// box and text (paintsOwnBox), and one to a pseudo-element, a filter or an SVG marker can reach anywhere. An open popup's
+// own layer is left out, as the measuring leaves out what a popup paints over page text. Only a pass measured over the
+// whole page is kept: with no popup layer showing and the page not held.
 
 /** What an element paints, for {@link paintSnapshot}. */
 interface Paint {
-  /** Its computed {@link paintProperties}, in order. */
-  properties: string[];
+  /** The names of its computed properties in the browser's order, leaving out {@link paintIgnores}, as a list shared by the elements that list the same. */
+  names: string[];
+  /** The values of those properties, joined. */
+  values: string;
   /** Its ::before and ::after, which lack a box to read, so a change to them can paint anywhere. */
   pseudo: string;
   /** Its box, its scroll, and what it shows beyond its properties: its text, a field's value, an image's source. */
@@ -235,27 +237,50 @@ interface Keeping {
 
 const keptPasses = new WeakMap<Element, { required: number; paint: PaintSnapshot }>();
 
-// The computed properties that decide what an element paints.
-const paintProperties = [
-  "display", "visibility", "opacity", "position", "z-index", "transform", "overflow-x", "overflow-y", "clip", "clip-path",
-  "mask-image", "-webkit-mask-image", "filter", "backdrop-filter", "-webkit-backdrop-filter", "mix-blend-mode", "isolation", "-webkit-box-reflect", "content-visibility",
-  "color", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color", "text-decoration-line", "text-decoration-color",
-  "text-decoration-style", "text-decoration-thickness", "text-shadow", "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "writing-mode", "direction",
-  "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "background-origin", "background-blend-mode",
-  "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
-  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
-  "border-bottom-left-radius", "corner-shape", "border-image-source", "outline-color", "outline-style", "outline-width", "outline-offset", "box-shadow",
-  "fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "list-style-type", "list-style-image", "list-style-position",
-  "color-scheme", "accent-color", "appearance", "object-fit", "object-position", "scrollbar-color", "scrollbar-width",
+// The computed properties that paint nothing, so the snapshot leaves them out. Every other computed property is read, so
+// a property the browser adds later is read too.
+const paintIgnores = [
+  // How a change eases or a keyframe runs, not what is drawn: a running animation marks its element unreadable instead.
+  /^transition(?:-|$)/, /^animation(?:-|$)/,
+  // What a scroll or a scroll-driven timeline does, not what a page at rest draws.
+  /^scroll-behavior$/, /^overscroll-behavior/, /^scroll-snap-/, /^scroll-margin/, /^scroll-padding/, /^scroll-timeline/, /^view-timeline/, /^timeline-scope$/,
+  // How the page answers a pointer or a touch: the cursor and the tap highlight are drawn by no screenshot of a page at rest.
+  /^cursor$/, /^pointer-events$/, /^touch-action$/, /^(?:-webkit-)?user-select$/, /^-webkit-user-drag$/, /^-webkit-tap-highlight-color$/,
+  // The caret is hidden while text is measured.
+  /^caret-color$/,
+  // A custom property paints nothing itself: whatever reads it through var() resolves into a property read here.
+  /^--/,
+  // Only a view transition, which no measurement runs during, reads these.
+  /^view-transition-/,
 ];
-// The properties whose change reaches the paint of everything inside the element, though none of its children's own
-// properties change: it composites, clips, moves or stacks them.
-const reachesInside = new Set([
-  "display", "opacity", "position", "z-index", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "mask-image", "-webkit-mask-image",
-  "filter", "backdrop-filter", "-webkit-backdrop-filter", "mix-blend-mode", "isolation", "-webkit-box-reflect", "content-visibility",
-]);
-// A pseudo-element has no box of its own to read, so its place is in its key too.
-const pseudoProperties = [...paintProperties, "content", "top", "right", "bottom", "left", "width", "height", "margin-top", "margin-right", "margin-bottom", "margin-left"];
+const ignoresPaint = (name: string) => paintIgnores.some((pattern) => pattern.test(name));
+// will-change stays read: will-change: transform or opacity makes a stacking context, which changes what paints over what.
+
+// The properties whose change paints only the element's own box and its own text, so it reaches nothing inside it: its
+// backgrounds, borders, corners, shadow, outline, scrollbars and text colour. A change to any other property reaches the
+// paint of everything inside it, as an opacity, a clip, a transform or a stacking change does though no child's own
+// properties change. The list names what stays in the box, so a property not on it is taken to reach inside.
+const paintsOwnBox = (name: string) =>
+  /^(?:background-|border-(?:top|right|bottom|left)-(?:color|style|width)$|border-(?:top|bottom)-(?:left|right)-radius$|corner-|box-shadow$|outline-|scrollbar-|color$|-webkit-text-fill-color$|-webkit-text-stroke-color$|text-decoration-|text-emphasis-color$|accent-color$)/.test(name);
+
+// One list of property names for every element whose computed style lists the same, so a snapshot holds it once.
+const nameLists = new Map<string, string[]>();
+
+// An element's computed properties but those that paint nothing, read by index. `blank` empties the ones that paint
+// nothing on this element.
+function computedPaint(style: CSSStyleDeclaration, blank: (name: string) => boolean = () => false): { names: string[]; values: string } {
+  const names: string[] = [];
+  const values: string[] = [];
+  for (let index = 0; index < style.length; index++) {
+    const name = style.item(index);
+    if (ignoresPaint(name)) continue;
+    names.push(name);
+    values.push(blank(name) ? "" : style.getPropertyValue(name));
+  }
+  const listed = names.join(" ");
+  if (!nameLists.has(listed)) nameLists.set(listed, names);
+  return { names: nameLists.get(listed)!, values: values.join("\u0001") };
+}
 
 // Bumped for each paint the page cannot show in its properties (a canvas, a video, an image a style loads), so it never matches.
 let unreadable = 0;
@@ -292,14 +317,15 @@ function paintOf(element: Element, moving: boolean, pseudoMoving: boolean): Pain
   // The overflow of <html>, and of <body> under an <html> that leaves it visible, is the viewport's: it holds the page
   // still or lets it scroll, and clips nothing a measurement shows.
   const viewports = element === document.documentElement || (element === document.body && getComputedStyle(document.documentElement).overflowX === "visible");
-  // Only a box that scrolls draws a scrollbar, and its colors pass down to every child.
-  const blank = (property: string) => (property.startsWith("scrollbar-") && !scrolls) || (property.startsWith("overflow-") && viewports);
-  const properties = paintProperties.map((property) => (blank(property) ? "" : style.getPropertyValue(property)));
+  // Only a box that scrolls draws a scrollbar, and its colors pass down to every child, which draws none.
+  const blank = (property: string) => (property.startsWith("scrollbar-") && !scrolls) || (/^overflow(?:-x|-y|-block|-inline)?$/.test(property) && viewports);
+  const { names, values } = computedPaint(style, blank);
   const pseudo: string[] = [];
   for (const which of ["::before", "::after"]) {
     const own = getComputedStyle(element, which);
     if (own.content === "none" || own.content === "normal" || !pseudoPaints(own)) continue;
-    pseudo.push(which, ...pseudoProperties.map((property) => own.getPropertyValue(property)));
+    const read = computedPaint(own);
+    pseudo.push(which, read.names.join(" "), read.values);
   }
   const box = element.getBoundingClientRect();
   // Whether it is hidden from assistive technology too: over such text, what an exposed element paints is left out.
@@ -310,16 +336,17 @@ function paintOf(element: Element, moving: boolean, pseudoMoving: boolean): Pain
   if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && document.activeElement === element) content.push(`selected ${element.selectionStart}-${element.selectionEnd}`);
   if (element instanceof HTMLImageElement) content.push(element.currentSrc, String(element.complete), String(element.naturalWidth));
   if (element instanceof SVGElement) content.push(...[...element.attributes].map((attribute) => `${attribute.name}=${attribute.value}`));
-  if (moving || element.matches("canvas, video, iframe, embed, object") || [...properties, ...pseudo].some((value) => value.includes("url("))) content.push(`unreadable ${++unreadable}`);
-  const paint = { properties, pseudo: pseudo.join("\u0001"), content: content.join("\u0001"), box, usedElsewhere: false };
+  if (moving || element.matches("canvas, video, iframe, embed, object") || [values, ...pseudo].some((value) => value.includes("url("))) content.push(`unreadable ${++unreadable}`);
+  const paint = { names, values, pseudo: pseudo.join("\u0001"), content: content.join("\u0001"), box, usedElsewhere: false };
   if (element instanceof SVGElement && (!(element instanceof SVGGraphicsElement) || element.closest("defs, symbol, clipPath, mask, pattern, marker") !== null)) {
     return { ...paint, reach: [], usedElsewhere: true };
   }
-  // A pseudo-element's box, a filter's, a reflection's, a border image's, a list marker's, and a dialog's or a popover's
-  // backdrop in the top layer reach past the element by an amount the page does not give.
+  // A pseudo-element's box, a filter's, a reflection's, a border image's, an SVG marker's, a list marker's, and a dialog's
+  // or a popover's backdrop in the top layer reach past the element by an amount the page does not give.
   const set = (property: string) => !["", "none"].includes(style.getPropertyValue(property));
   if (
-    pseudo.length > 0 || pseudoMoving || ["filter", "backdrop-filter", "-webkit-backdrop-filter", "-webkit-box-reflect", "border-image-source"].some(set) ||
+    pseudo.length > 0 || pseudoMoving ||
+    ["filter", "backdrop-filter", "-webkit-backdrop-filter", "-webkit-box-reflect", "border-image-source", "marker-start", "marker-mid", "marker-end"].some(set) ||
     (style.display.includes("list-item") && set("list-style-type")) || element.matches("dialog, [popover]")
   ) {
     return { ...paint, reach: null };
@@ -337,6 +364,7 @@ function pseudoPaints(style: CSSStyleDeclaration): boolean {
   const edged = ["top", "right", "bottom", "left"].some((side) => !["none", "hidden"].includes(style.getPropertyValue(`border-${side}-style`)) && Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0);
   return (
     style.content !== '""' || !clear(style.backgroundColor) || style.backgroundImage !== "none" || edged || style.boxShadow !== "none" || style.outlineStyle !== "none" ||
+    !["", "none"].includes(style.getPropertyValue("border-image-source")) ||
     !["", "none"].includes(style.filter) || !["", "none"].includes(style.getPropertyValue("backdrop-filter")) || !["", "none"].includes(style.getPropertyValue("-webkit-backdrop-filter"))
   );
 }
@@ -352,6 +380,15 @@ function scrollbarStrips(box: DOMRect): DOMRect[] {
   return [new DOMRect(box.left, box.top, strip, box.height), new DOMRect(box.right - strip, box.top, strip, box.height), new DOMRect(box.left, box.bottom - strip, box.width, strip)];
 }
 
+// The properties whose values differ between two reads of one element: all of them, when the browser listed different ones.
+function changedNames(was: Paint, is: Paint): string[] {
+  if (was.values === is.values && was.names === is.names) return [];
+  if (was.names !== is.names) return ["(the browser listed other properties)"];
+  const before = was.values.split("\u0001");
+  const after = is.values.split("\u0001");
+  return was.names.filter((_, index) => before[index] !== after[index]);
+}
+
 // Where the page's paint differs between two snapshots: where each element that changed, came or went paints, and,
 // for a change that reaches inside it, where everything in it paints. Null: anywhere.
 function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | null {
@@ -365,10 +402,10 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | 
   for (const element of new Set([...before.elements.keys(), ...after.elements.keys()])) {
     const was = before.elements.get(element);
     const is = after.elements.get(element);
-    const changed = was && is ? paintProperties.filter((_, index) => was.properties[index] !== is.properties[index]) : [];
+    const changed = was && is ? changedNames(was, is) : [];
     if (was && is && changed.length === 0 && was.pseudo === is.pseudo && was.content === is.content) continue;
     if (was?.usedElsewhere || is?.usedElsewhere || (was && is && was.pseudo !== is.pseudo)) return null;
-    if (changed.some((property) => reachesInside.has(property))) {
+    if (changed.some((property) => !paintsOwnBox(property))) {
       for (const snapshot of [before, after]) for (const inside of subtree(element)) if (!add(snapshot.elements.get(inside))) return null;
     } else if (was && is && was.content === is.content && changed.every((property) => property.startsWith("scrollbar-"))) {
       reach.push(...scrollbarStrips(was.box), ...scrollbarStrips(is.box));
