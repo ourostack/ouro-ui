@@ -3,9 +3,10 @@
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, webkit, type Page } from "playwright";
 import { buildAll, work } from "./engines.mts";
@@ -27,6 +28,20 @@ type Finished = RunResult & { stillMoving?: string[] };
  */
 const CATALOGUE = 12;
 const ALIKE = 3;
+/**
+ * Tooltip's own timing, read from its source so the sweep keeps in step with it: how long a resting pointer waits before
+ * one opens (`open`), how long after one closes a neighbour in its group still opens at once (`group`), and how long one
+ * stays after the pointer leaves its trigger (`close`).
+ */
+const restingTiming = (() => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../registry/ouro/components/ouro/tooltip/tooltip.tsx"), "utf8");
+  const read = (name: string) => {
+    const found = new RegExp(`^const ${name} = (\\d+);$`, "m").exec(source);
+    if (!found) throw new Error(`feel/motion.mts reads Tooltip's ${name} from tooltip.tsx, which no longer declares \`const ${name} = <ms>;\`: update restingTiming.`);
+    return Number(found[1]);
+  };
+  return { open: read("OPEN_DELAY"), group: read("GROUP_TIMEOUT"), close: read("CLOSE_DELAY") };
+})();
 /** Whether to exercise each of `targets` in full, in order: false for a catalogue's controls past its first `ALIKE`. */
 function sample(targets: Target[]): boolean[] {
   const sizes = new Map<string, number>();
@@ -410,6 +425,8 @@ for (const engine of engines) {
           const started = performance.now();
           const gestures = new Map<string, "range" | "drag">();
           const seen = new Set<string>();
+          // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
+          const restedOn = new Map<string, string>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -432,6 +449,14 @@ for (const engine of engines) {
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
+              // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
+              // to the control it rests on is opened first, then the pointer rests there.
+              const trigger = restedOn.get(target);
+              if (trigger !== undefined && ancestors.at(-1) === trigger) {
+                const way = await locate(trigger, ancestors.slice(0, -1), false);
+                if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                return found;
+              }
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
                 if (!opener?.reachable) continue;
@@ -468,6 +493,24 @@ for (const engine of engines) {
               await page.mouse.click(third.x, third.y);
               await paint(page);
               return { presses: 3, after: await call<Pressed>(service, "pressed", target, third.x, third.y, true), between: [...first.targets, ...moved.targets] };
+            }
+            /**
+             * Rests the pointer on a control past the open delay of what a resting pointer shows (a tooltip), with focus
+             * taken off the control so the pointer alone shows it, after keeping away for longer than a group of tooltips
+             * opens the next at once: so it opens as it does for a person who rests the pointer there, delayed, and
+             * leaves as theirs does. Whether the pointer reached the control.
+             */
+            async function restOn(target: string): Promise<boolean> {
+              const at = await call<Located | undefined>(service, "locate", target, false, true);
+              if (!at?.reachable) return false;
+              await call(service, "blurFocus", target);
+              await page.mouse.move(0, 0);
+              await page.waitForTimeout(restingTiming.close + restingTiming.group);
+              await page.mouse.move(at.x, at.y);
+              await page.waitForTimeout(restingTiming.open);
+              await paint(page);
+              await paint(page);
+              return true;
             }
             /**
              * Rests the pointer on a control something covers, and looks again: a stack of toasts fans out under the
@@ -568,16 +611,28 @@ for (const engine of engines) {
                       await paint(page);
                       count("hover", target.target);
                     }
+                    const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, after: state, between } = await press(target.target, position, attempt);
                     for (let i = 0; i < presses; i++) count("click", target.target);
                     if (presses > 1) count("reversal", target.target);
+                    // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
+                    // tooltip, opened at once beside one that had just shown), is shown again by a resting pointer, delayed
+                    // as a person sees it; what it shows is visited first, while the pointer still holds it open.
+                    const pressedAway = new Set((await call<Target[]>(service, "targets")).map((item) => item.target));
+                    const shownNames = new Set(shown.map((item) => item.target));
+                    const plain = (item: Target) => /^[a-z]+\{\}:\d+(>|$)/.test(item.target);
+                    const hoverShown = hovered.some((item) => plain(item) && !shownNames.has(item.target) && !pressedAway.has(item.target));
+                    const restedNow = hoverShown && await restOn(target.target);
+                    if (restedNow) count("hover", target.target);
                     const after = await call<Target[]>(service, "targets");
                     for (const name of await call<string[]>(service, "closing")) {
                       const note = `${name}: in a popup on its way out, so not visited`;
                       if (!seen.has(name) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
                     }
-                    const revealed = revealedBy(shown, after, between);
+                    const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
+                    for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
+                    const revealed = revealedBy(shown, after, between).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
