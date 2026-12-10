@@ -5,6 +5,7 @@ import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { audit } from "@/registry/ouro/lib/ouro/testing/axe";
 
 // Its own file, so the find layer's code can be held: the list's import of it waits until the last test releases it. The path
 // is relative, which the install leaves as it is, so it names the same module in an app.
@@ -50,6 +51,34 @@ describe("MessageList find, at the list's opening", () => {
     const { root, host } = mount();
     flushSync(() => root.render(chat("m12")));
     expect(getComputedStyle(host.querySelector("[data-ouro-message-list-content]")!).visibility).toBe("visible");
+  });
+
+  it("is a Tab stop while it holds its messages, and hands focus to a message once they show", async () => {
+    const { root, host } = mount();
+    flushSync(() => root.render(chat()));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    expect(getComputedStyle(content).visibility).toBe("hidden");
+    expect(scroller.getAttribute("tabindex")).toBe("0");
+    await act(async () => scroller.focus());
+    expect(document.activeElement).toBe(scroller);
+    await expect.poll(() => getComputedStyle(content).visibility).toBe("visible");
+    expect(scroller.hasAttribute("tabindex")).toBe(false);
+    expect(content.contains(document.activeElement)).toBe(true);
+  });
+
+  it("leaves axe no scrollable region out of keyboard reach while it holds its messages", async () => {
+    // The cap's timer is the held clock's, so the hold lasts through the scan, as long as the code is held.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { root, host } = mount();
+    try {
+      flushSync(() => root.render(chat()));
+    } finally {
+      vi.useRealTimers();
+    }
+    const findings = await audit({ include: [host] });
+    expect(getComputedStyle(host.querySelector("[data-ouro-message-list-content]")!).visibility).toBe("hidden");
+    expect(findings.filter((finding) => finding.rule === "scrollable-region-focusable")).toEqual([]);
   });
 
   it("hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held", async () => {

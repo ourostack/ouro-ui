@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type JSX, type ReactNode, type Ref } from "react";
+import { useMemo, useState, type JSX, type ReactNode, type Ref } from "react";
 import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass } from "@/registry/ouro/components/ouro/markdown/markdown-styles";
@@ -29,8 +29,11 @@ export interface MarkdownProps {
   /**
    * Whether the reply is still coming in. It marks the reply busy, code whose closing fence hasn't arrived yet
    * has no Copy until it does, and a link still arriving at the end shows its words alone until it closes, so they
-   * don't move when it does. So does an emphasis or code mark still open at the end.
+   * don't move when it does. So does an emphasis or code mark still open at the end. A table's header waits for its
+   * delimiter row, and its columns are laid out once, from its header, so its rows arrive without moving it.
    *
+   * @claim "A table's header waits for its delimiter row" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > holds a streaming table's header until its delimiter row ends, then shows each row as it arrives, its header and alignment never changing)
+   * @claim "its columns are laid out once, from its header" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends)
    * @claim "So does an emphasis or code mark still open at the end." registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
    * @claim "a link still arriving at the end shows its words alone until it closes" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > keeps a link's words where they are while its address arrives)
    * @claim "It marks the reply busy" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
@@ -189,26 +192,8 @@ function renderBlock(block: MarkdownBlock, key: number, context: Context): React
       );
     case "rule":
       return <hr key={key} data-slot="markdown-rule" className={ruleClass} />;
-    case "table": {
-      const headers = block.header.map((cell) => plainText(cell));
-      return (
-        <Table
-          key={key}
-          data-slot="markdown-table"
-          caption={headers.join(", ")}
-          hideCaption
-          columns={block.header.map((_, column) => ({
-            key: String(column),
-            header: headers[column]!,
-            align: block.align[column],
-            // Only a column with long text wraps: a wrapping column is at least 192px wide, and short ones fit as they are.
-            wrap: block.rows.some((row) => plainText(row[column]!).length > 32),
-            cell: (row: MarkdownInline[][]) => renderInline(row[column]!, context),
-          }))}
-          rows={block.rows}
-        />
-      );
-    }
+    case "table":
+      return <MarkdownTable key={key} block={block} context={context} />;
   }
 }
 
@@ -253,6 +238,45 @@ function renderInline(runs: readonly MarkdownInline[], context: Context): ReactN
         );
     }
   });
+}
+
+/**
+ * A table of the reply. One that first draws while the reply streams lays its columns out once, from its header: each the
+ * same width, at least 6rem, scrolling sideways past that, with every cell wrapping inside its column. Its rows then
+ * arrive without moving its header, as a table laid out from its rows would each time a wider one came, and it keeps that
+ * layout once the reply ends, so the finished table doesn't reflow either.
+ *
+ * @claim "Its rows then arrive without moving its header" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends)
+ * @claim "lays its columns out once, from its header" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends)
+ */
+function MarkdownTable({ block, context }: { block: Extract<MarkdownBlock, { type: "table" }>; context: Context }): JSX.Element {
+  const [fixed] = useState(context.streaming);
+  const headers = block.header.map((cell) => plainText(cell));
+  return (
+    <Table
+      data-slot="markdown-table"
+      caption={headers.join(", ")}
+      hideCaption
+      // Set on the table itself, which no class of Markdown reaches, so it adds no rule to the page's style sheet.
+      ref={
+        fixed
+          ? (table: HTMLTableElement | null) => {
+              if (table) Object.assign(table.style, { tableLayout: "fixed", minWidth: `${headers.length * 6}rem` });
+            }
+          : undefined
+      }
+      columns={block.header.map((_, column) => ({
+        key: String(column),
+        header: headers[column]!,
+        align: block.align[column],
+        // Only a column with long text wraps: a wrapping column is at least 192px wide, and short ones fit as they are.
+        // In columns laid out from the header, every cell wraps inside its column.
+        wrap: fixed || block.rows.some((row) => plainText(row[column]!).length > 32),
+        cell: (row: MarkdownInline[][]) => renderInline(row[column]!, context),
+      }))}
+      rows={block.rows}
+    />
+  );
 }
 
 /** A cell's words without their marks, for a table's caption and headers. */

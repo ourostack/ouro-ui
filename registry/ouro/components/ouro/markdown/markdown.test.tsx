@@ -193,6 +193,31 @@ describe("Markdown", () => {
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
   });
 
+  it("shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends", async () => {
+    const reply = "Three dinners:\n\n| Dinner | Time | Oven |\n|:--|--:|:-:|\n| Roast squash with feta and thyme | 35 min | 200°C |\n| Dal | 30 min | no |\n\nDone.";
+    const from = reply.indexOf("| Roast");
+    // Wide enough that a table laid out from its rows would share out the room by what each column holds.
+    const view = await render(<Markdown streaming>{reply.slice(0, from)}</Markdown>, 900);
+    const headerAt = () => [...view.host.querySelectorAll("thead th")].map((cell) => JSON.stringify(cell.getBoundingClientRect()));
+    const header = headerAt();
+    expect(header).toHaveLength(3);
+    let rowsWhileStreaming = 0;
+    for (let length = from + 4; length < reply.length; length += 4) {
+      await view.rerender(<Markdown streaming>{reply.slice(0, length)}</Markdown>);
+      expect(headerAt(), reply.slice(0, length)).toEqual(header);
+      rowsWhileStreaming = Math.max(rowsWhileStreaming, view.host.querySelectorAll("tbody tr").length);
+    }
+    expect(rowsWhileStreaming).toBe(2);
+    await view.rerender(<Markdown>{reply}</Markdown>);
+    expect(headerAt()).toEqual(header);
+    // On a narrow reply its columns keep their least width, 6rem each, and the table scrolls sideways.
+    const narrow = await render(<Markdown streaming>{reply.slice(0, from)}</Markdown>, 200);
+    expect(narrow.host.querySelector("table")!.getBoundingClientRect().width).toBeGreaterThanOrEqual(3 * 96 - 1);
+    // A table in a reply that did not stream when it first drew keeps its own layout.
+    const finished = await render(<Markdown>{reply}</Markdown>);
+    expect(getComputedStyle(finished.host.querySelector("table")!).tableLayout).toBe("auto");
+  });
+
   it("keeps a link's words where they are while its address arrives", async () => {
     /** Where `words` start on screen, in whichever text node of `paragraph` holds them. */
     const leftOf = (paragraph: Element, words: string) => {
