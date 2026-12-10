@@ -67,8 +67,9 @@ jobs:
             echo "::notice::$1"
             printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
             [ -n "$last" ] || return 0
-            git fetch -q --no-tags --depth=2 origin "refs/tags/$last:refs/tags/$last"
-            git fetch -q --no-tags --shallow-since="$(git log -1 --format=%cI "$last^")" origin main
+            # GitHub's shallow negotiation fails now and then ("error processing shallow info"), so each fetch gets three tries.
+            for try in 1 2 3; do git fetch -q --no-tags --depth=2 origin "refs/tags/$last:refs/tags/$last" && break; [ "$try" -lt 3 ] || exit 1; sleep 5; done
+            for try in 1 2 3; do git fetch -q --no-tags --shallow-since="$(git log -1 --format=%cI "$last^")" origin main && break; [ "$try" -lt 3 ] || exit 1; sleep 5; done
             age=$(node scripts/release-wait.mjs "$last")
             read -r oldest minutes state <<< "$age" || true
             [ "${state:-}" = over ] || return 0
