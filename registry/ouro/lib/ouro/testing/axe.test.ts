@@ -901,7 +901,8 @@ describe("audit", () => {
       `<div style="height:80px"></div><div style="padding:0 32px"><p id="kept" style="${onGradient}">Measured once</p></div><div style="height:400px"></div></div></div>`;
 
     it("holds while the box that scrolls it moves the text with everything behind it, so the scan takes no picture of it again", async () => {
-      mountPage(scrollingBox("background:#fff"));
+      // A frosted bar elsewhere on the page, as another calendar's sticky header is, paints only inside its own box.
+      mountPage(scrollingBox("background:#fff") + '<div aria-hidden="true" style="height:40px;background:rgb(255 255 255 / 0.8);backdrop-filter:blur(8px)"></div>');
       expect(await keepingScan()).toEqual([]);
       document.querySelector("#list")!.scrollTop = 20;
       expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);

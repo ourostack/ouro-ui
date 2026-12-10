@@ -395,11 +395,12 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
     pseudo.push(which, read.names.join(" "), read.values);
   }
   // A pseudo-element's box, a filter's, a reflection's, a border image's, an SVG marker's, a list marker's, and a dialog's
-  // or a popover's backdrop in the top layer reach past the element by an amount the page does not give.
+  // or a popover's backdrop in the top layer reach past the element by an amount the page does not give. A backdrop filter
+  // does not: it paints only inside the element's own border box.
   const set = (property: string) => !["", "none"].includes(style.getPropertyValue(property));
   const anywhere =
     pseudo.length > 0 || pseudoMoving ||
-    ["filter", "backdrop-filter", "-webkit-backdrop-filter", "-webkit-box-reflect", "border-image-source", "marker-start", "marker-mid", "marker-end"].some(set) ||
+    ["filter", "-webkit-box-reflect", "border-image-source", "marker-start", "marker-mid", "marker-end"].some(set) ||
     (style.display.includes("list-item") && set("list-style-type")) || element.matches("dialog, [popover]");
   const outline = style.outlineStyle === "none" ? 0 : Number.parseFloat(style.outlineWidth) + Math.abs(Number.parseFloat(style.outlineOffset) || 0);
   const stroke = element instanceof SVGElement ? Number.parseFloat(style.strokeWidth) || 0 : 0;
