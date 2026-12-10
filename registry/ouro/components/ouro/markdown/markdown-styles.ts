@@ -8,7 +8,7 @@ export { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClas
  *
  * @internal
  */
-const rootClass = "box-border grid min-w-0 gap-[0.75em] leading-relaxed wrap-break-word";
+const rootClass = "box-border grid min-w-0 gap-[0.75em] leading-relaxed pointer-fine:leading-5.5 wrap-break-word";
 
 /**
  * A heading's size by its depth: `#` a step above the text, the rest the text's size in bold.

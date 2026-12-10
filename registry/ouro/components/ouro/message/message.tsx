@@ -976,7 +976,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
