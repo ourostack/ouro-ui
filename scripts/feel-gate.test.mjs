@@ -127,7 +127,7 @@ test("each layout-stability measure gates every story file it does not list as w
   const stems = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, "")));
   assert.deepEqual(Object.keys(gatedStability), ["bootGeometryJumps", "bootScrollJumps"]);
-  const waitingFor = { bootGeometryJumps: {}, bootScrollJumps: { "conversation-find": "#5797" } };
+  const waitingFor = { bootGeometryJumps: {}, bootScrollJumps: {} };
   for (const [measure, files] of Object.entries(gatedStability)) {
     assert.deepEqual(files, [...new Set(files)].sort(), measure);
     assert.deepEqual(files.filter((file) => !stems.includes(file)), [], measure);

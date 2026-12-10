@@ -88,8 +88,8 @@ export const gatedStability = {
     "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
-    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover",
-    "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar",
+    "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button",
+    "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar",
     "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero", "hover-card",
     "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd", "level-meter", "lightbox",
     "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
@@ -197,7 +197,7 @@ export const motionNotCovered = {
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
 export const stabilityNotCovered = {
   bootGeometryJumps: {},
-  bootScrollJumps: { "conversation-find": "#5797" },
+  bootScrollJumps: {},
 };
 
 /** The job summary's list of what the gate's per-component measures do not cover. */
