@@ -897,7 +897,7 @@ describe("ConversationList sections", () => {
     onTestFinished(() => observer.disconnect());
     // The list's exit is drawn out, so the header is read while the list is still easing out, however slow the runner.
     panel.style.transitionDuration = "60s";
-    await act(async () => recent.click());
+    await userEvent.click(recent);
     await expect.poll(() => panel.getAnimations().length).toBeGreaterThan(0);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
     expect(panel.hasAttribute("hidden")).toBe(false);
@@ -906,7 +906,7 @@ describe("ConversationList sections", () => {
     await expect.poll(() => panel.hasAttribute("hidden")).toBe(true);
     expect(recent.hasAttribute("aria-controls")).toBe(false);
     panel.style.transitionDuration = "";
-    await act(async () => recent.click());
+    await userEvent.click(recent);
     expect(recent.getAttribute("aria-expanded")).toBe("true");
     expect(panel.hasAttribute("hidden")).toBe(false);
     expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
