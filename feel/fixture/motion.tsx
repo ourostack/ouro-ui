@@ -442,6 +442,17 @@ const calls = {
     const active = document.activeElement;
     if (element && active instanceof HTMLElement && element.contains(active)) active.blur();
   },
+  /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
+  hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** Waits up to `REST_MS` for a modal to stop hiding the control a name was given to; whether it did. */
+  async unhidden(target: string) {
+    const start = performance.now();
+    while (hiddenByModal(target)) {
+      if (performance.now() - start >= REST_MS) return false;
+      await frame();
+    }
+    return true;
+  },
   /** Controls in a popup playing its exit, which the sweep does not operate. */
   closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
   /**

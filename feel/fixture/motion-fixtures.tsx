@@ -302,6 +302,35 @@ function Modal({ jump: jumps, hides = false }: { jump: boolean; hides?: boolean 
 }
 
 /**
+ * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
+ * Escape closes it and hands focus back to the button.
+ */
+function ModalEscape() {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      requestAnimationFrame(() => trigger.current?.focus());
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <div>
+      <div aria-hidden={open ? true : undefined}>
+        <button ref={trigger} type="button" onClick={() => setOpen(true)}>Open picture</button>
+      </div>
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label="Picture" style={{ position: "fixed", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)" }} />
+      )}
+    </div>
+  );
+}
+
+/**
  * Two buttons that each open a panel in the body, from their own side, in place of any panel open: its Close button is
  * one name, found by each.
  */
@@ -561,6 +590,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalSmooth": () => <Modal jump={false} />,
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
+  "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/StealsFocus": StealsFocus,
