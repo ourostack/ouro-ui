@@ -99,6 +99,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   // one before and before the frame is drawn: placed from the scroll as it is then, it is never drawn where the scroll isn't.
   let placed = false;
   let placing = 0;
+  // Stryker disable next-line ObjectLiteral,BooleanLiteral: every measure writes both before the frame that reads them, and only a measure asks for that frame.
   const shows = { y: false, x: false };
   // Sizes each thumb and sets where it rests at the start of the scroll. Called only from the resize observer, after layout.
   const measure = () => {
