@@ -16,7 +16,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string };
+type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string };
 type Pressed = { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string };
 type Finished = RunResult & { stillMoving?: string[] };
@@ -518,6 +518,8 @@ for (const engine of engines) {
               await page.waitForTimeout(restingTiming.close + restingTiming.group);
               await page.mouse.move(at.x, at.y);
               await page.waitForTimeout(restingTiming.open);
+              // A slow runner may show the tooltip later than its delay: wait, up to 1.5 s, for its trigger to say it is open.
+              await call(service, "tooltipOpen", target);
               await paint(page);
               await paint(page);
               return true;
@@ -633,7 +635,9 @@ for (const engine of engines) {
                     const shownNames = new Set(shown.map((item) => item.target));
                     const plain = (item: Target) => /^[a-z]+\{\}:\d+(>|$)/.test(item.target);
                     const hoverShown = hovered.some((item) => plain(item) && !shownNames.has(item.target) && !pressedAway.has(item.target));
-                    const restedNow = hoverShown && await restOn(target.target);
+                    // A tooltip's trigger is rested on whether or not its hovers showed the tooltip in time: on a slow runner
+                    // the two hovers end before its open delay, and the tooltip would go unvisited.
+                    const restedNow = (hoverShown || !!target.tooltip) && await restOn(target.target);
                     if (restedNow) count("hover", target.target);
                     const after = await call<Target[]>(service, "targets");
                     for (const name of await call<string[]>(service, "closing")) {
