@@ -161,7 +161,7 @@ const interactive =
 // text-[0.625rem], leading-none), so this feature's CSS costs nothing on a page that already renders either pill, and
 // tabular-nums alone already sets font-variant-numeric: a second, bracketed copy of the same property was dead weight.
 const countClass =
-  "h-ouro-4 min-w-ouro-4 justify-center gap-0 rounded-full px-[3px] text-[0.625rem] leading-none font-semibold tabular-nums [text-box:trim-both_cap_alphabetic] " +
+  "h-ouro-4 min-w-ouro-4 justify-center gap-0 rounded-full px-[3px] text-[0.625rem] leading-none font-semibold tabular-nums " +
   "[--ouro-bd:transparent] [--ouro-bg:var(--ouro-count,#c50f1f)] text-white contrast-more:[--ouro-bd:currentColor]";
 const countOverlayClass = "absolute end-(--ouro-count-x,-6px) top-(--ouro-count-y,-4px) z-10";
 

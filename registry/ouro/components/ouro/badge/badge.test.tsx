@@ -277,16 +277,17 @@ describe("Badge", () => {
     expect(getComputedStyle(badge).marginInlineStart).toBe("8px");
   });
 
-  it("trims its text label to cap height so the words sit centred in every kind of badge", async () => {
+  it("trims its text label to cap height so the words sit centred in static, button, link and numeric badges", async () => {
     const { host } = await render(
       <OuroProvider linkComponent={RouterLink}>
         <Badge tone="success" variant="soft">Accepted</Badge>
         <Badge onClick={() => {}}>Filter</Badge>
         <Badge href="/tags/vegan">Vegan</Badge>
+        <Badge>{42}</Badge>
       </OuroProvider>,
     );
     const badges = [...host.querySelectorAll<HTMLElement>('[data-ouro="badge"]')];
-    expect(badges).toHaveLength(3);
+    expect(badges).toHaveLength(4);
     for (const badge of badges) {
       const label = badge.querySelector<HTMLElement>('[data-slot="badge-label"]');
       expect(label).not.toBeNull();
