@@ -415,7 +415,7 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean) {
+  async locate(target: string, focus: boolean, rest = !focus) {
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
     // motion, up to 1.5s, and look again.
@@ -445,7 +445,7 @@ const calls = {
     // A control the pointer reaches while what holds it still moves (a sheet sliding up) is pressed where it comes to rest,
     // not where it was a moment before: wait for its box to hold still, and one that never does is not reachable.
     let moving = false;
-    if (point && !focus) {
+    if (point && rest) {
       moving = !(await rests(element));
       point = moving ? undefined : reachablePoint(element);
     }

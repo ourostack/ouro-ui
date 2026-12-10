@@ -421,24 +421,28 @@ for (const engine of engines) {
             await page.mouse.move(0, 0);
             const prepared = await call<{ playError?: string }>(service, "prepare", story);
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
-            async function locate(target: string, ancestors: string[], focus: boolean): Promise<Located | undefined> {
+            /**
+             * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
+             * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
+             */
+            async function locate(target: string, ancestors: string[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
-              let found = await call<Located | undefined>(service, "locate", target, focus);
+              let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
-              found = await uncover(target, found, focus);
+              found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
                 if (!opener?.reachable) continue;
                 await page.mouse.click(opener.x, opener.y);
                 await paint(page);
-                found = await call<Located | undefined>(service, "locate", target, focus);
+                found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 if (reached(found)) return found;
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
-              return await reset(target, ancestors, focus);
+              return await reset(target, ancestors, focus, rest);
             }
             /**
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
@@ -469,13 +473,13 @@ for (const engine of engines) {
              * Rests the pointer on a control something covers, and looks again: a stack of toasts fans out under the
              * pointer, so a person reaches the one behind. A control still covered stays unreached.
              */
-            async function uncover(target: string, found: Located | undefined, focus: boolean): Promise<Located | undefined> {
+            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean): Promise<Located | undefined> {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
-              return await call<Located | undefined>(service, "locate", target, focus);
+              return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
-            async function reset(target: string, ancestors: string[], focus: boolean): Promise<Located | undefined> {
+            async function reset(target: string, ancestors: string[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
@@ -488,7 +492,7 @@ for (const engine of engines) {
                 if (!opener?.reachable) break;
                 await press(ancestor, opener, undefined);
               }
-              return await call<Located | undefined>(service, "locate", target, focus);
+              return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
             /**
              * What a press revealed: the controls after it, and those it showed for a moment between its presses, that were
@@ -522,7 +526,7 @@ for (const engine of engines) {
                     continue;
                   }
                   try {
-                    const position = await locate(target.target, ancestors, false);
+                    const position = await locate(target.target, ancestors, false, false);
                     if (!position?.reachable) {
                       attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                       continue;
@@ -714,7 +718,7 @@ for (const engine of engines) {
                   (frequent.skipped ??= []).push(`${target.target}: visually hidden, so no pointer hovers it`);
                   continue;
                 }
-                position = await uncover(target.target, position, false);
+                position = await uncover(target.target, position, false, true);
                 if (!position?.reachable) {
                   // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
                   await page.mouse.move(0, 0);
