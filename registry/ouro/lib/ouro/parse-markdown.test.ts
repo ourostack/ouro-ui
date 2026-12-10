@@ -227,6 +227,30 @@ describe("parseMarkdown", () => {
     expect(runs("See [the recipe](https://exa")).toEqual([text("See [the recipe]("), { type: "link", href: "https://exa/", children: [text("https://exa")] }]);
   });
 
+  it("keeps a table out of a streaming reply until it is whole, so its header never shows as words and its columns never shift as rows arrive", () => {
+    const before = "Three dinners:\n\n";
+    const table = "| Dinner | Time |\n|:--|--:|\n| Roast squash | 35 min |\n| Dal | 30 min |\n";
+    const reply = `${before}${table}\nAna said no mushrooms.`;
+    // Every length from the table's first pipe to its last row's line ending shows only the words before it.
+    for (let length = before.length; length <= before.length + table.length; length++) {
+      expect(parseMarkdown(reply.slice(0, length), { streaming: true }), reply.slice(0, length)).toEqual(parseMarkdown(before));
+    }
+    // A blank line ends it, and it shows whole; a reply that has finished shows it at once.
+    expect(parseMarkdown(reply.slice(0, before.length + table.length + 1), { streaming: true })).toEqual(parseMarkdown(before + table));
+    expect(parseMarkdown(before + table.slice(0, -1))).toEqual(parseMarkdown(before + table));
+    // A delimiter row with no pipe of its own yet is still a table arriving.
+    expect(parseMarkdown("a | b\n-", { streaming: true })).toEqual([]);
+    // A line with a pipe shows once the next line proves it no table, and a run that is no table shows.
+    expect(parseMarkdown("x | y\nmore", { streaming: true })).toEqual(parseMarkdown("x | y\nmore"));
+    expect(parseMarkdown("| a | b |\n| c |\n| d |", { streaming: true })).toEqual(parseMarkdown("| a | b |\n| c |\n| d |"));
+    // Only the last line can be a delimiter row so far; one with a row after it is no table's.
+    expect(parseMarkdown("-", { streaming: true })).toEqual(parseMarkdown("-"));
+    expect(parseMarkdown("| a |\n-\n| b |", { streaming: true })).toEqual(parseMarkdown("| a |\n-\n"));
+    // A rule or a list item arriving at the end is no table.
+    expect(parseMarkdown("a\n\n---", { streaming: true })).toEqual(parseMarkdown("a\n\n---"));
+    expect(parseMarkdown("a\n\n- b", { streaming: true })).toEqual(parseMarkdown("a\n\n- b"));
+  });
+
   it("keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes", () => {
     const streamed = (source: string) => (parseMarkdown(source, { streaming: true }).at(-1) as Extract<MarkdownBlock, { type: "paragraph" }>).children;
     const strong = (value: string) => ({ type: "strong", children: [text(value)] });

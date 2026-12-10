@@ -29,8 +29,10 @@ export interface MarkdownProps {
   /**
    * Whether the reply is still coming in. It marks the reply busy, code whose closing fence hasn't arrived yet
    * has no Copy until it does, and a link still arriving at the end shows its words alone until it closes, so they
-   * don't move when it does. So does an emphasis or code mark still open at the end.
+   * don't move when it does. So does an emphasis or code mark still open at the end. A table still arriving shows
+   * once it is whole, so its header and columns don't move as its rows come in.
    *
+   * @claim "A table still arriving shows once it is whole" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a table out of a streaming reply until it is whole, so its header never shows as words and its columns never shift as rows arrive)
    * @claim "So does an emphasis or code mark still open at the end." registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
    * @claim "a link still arriving at the end shows its words alone until it closes" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > keeps a link's words where they are while its address arrives)
    * @claim "It marks the reply busy" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
