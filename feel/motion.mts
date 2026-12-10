@@ -569,6 +569,8 @@ for (const engine of engines) {
                 seen.add(target.target);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
+                  const dbgv = target.target.startsWith("div{}") && /message|Tooltip/.test(story);
+                  if (dbgv) (((attempt as unknown as { debug: Record<string, string[]> }).debug ??= {})[target.target] ??= []).push(`visit start: ${await call<string>(service, "probeTooltips")} | raw=${JSON.stringify(await call(service, "locate", target.target, false, false)).slice(0, 300)}`);
                   const position = await locate(target.target, ancestors, false);
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {
@@ -605,6 +607,7 @@ for (const engine of engines) {
                         await paint(page);
                         await paint(page);
                         count("hover", target.target);
+                        if (/message|Tooltip/.test(story)) (((attempt as unknown as { debug: Record<string, string[]> }).debug ??= {})[target.target] ??= []).push(`rested: ${await call<string>(service, "probeTooltips")}`);
                       }
                     }
                     const after = await call<Target[]>(service, "targets");
