@@ -189,8 +189,14 @@ export function ConversationFind({
         autoFocus
         className="min-w-0 flex-1"
       />
-      <span data-ouro-conversation-find-result="" aria-hidden="true" className="shrink-0 px-1 text-sm tabular-nums text-muted-foreground">
-        {said}
+      {/* As wide as the widest thing it says for this search, so new words never move the box beside it: what it says over
+          copies of the no-match words and of the last match's, unseen. */}
+      <span data-slot="conversation-find-result" aria-hidden="true" className="grid shrink-0 justify-items-end px-1 text-sm tabular-nums text-muted-foreground">
+        <span data-slot="conversation-find-result-text" data-ouro-conversation-find-result="" className="[grid-area:1/1]">
+          {said}
+        </span>
+        <span data-slot="conversation-find-result-reserve" className="invisible [grid-area:1/1]">{noMatchesLabel}</span>
+        <span data-slot="conversation-find-result-reserve" className="invisible [grid-area:1/1]">{`${resultWords(count - 1, count, noMatchesLabel, resultLabel)}${partial && count > 0 ? "+" : ""}`}</span>
       </span>
       <Button data-ouro-control="conversation-find" data-ouro-part="previous-match" variant="plain" tone="secondary" size="sm" aria-label={previousLabel} disabledReason={count === 0 ? noMatchesLabel : undefined} onClick={() => step(-1)}>
         <ChevronIcon className="rotate-180" />
