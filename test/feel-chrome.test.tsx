@@ -408,6 +408,26 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.textOffCenter()).toEqual([]);
   });
 
+  it("finds no off-centre text in an untrimmed text field input", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const style = document.createElement("style");
+    style.textContent = `input[data-ouro-part="input"] { text-box: none !important; }`;
+    host.append(style);
+    const mount = document.createElement("div");
+    host.append(mount);
+    const root = createRoot(mount);
+    roots.push(root);
+    await act(async () => root.render(
+      <div style={{ font: "14px system-ui" }}>
+        <TextField label="Search" hideLabel size="sm" defaultValue="Search" />
+        <TextField label="Name" hideLabel defaultValue="Ari" />
+      </div>,
+    ));
+    expect(chromeChecks.textOffCenter()).toEqual([]);
+  });
+
   it.skipIf(!CSS.supports("text-box", "trim-both cap alphabetic"))("trusts a text trim only when a sample in that face shrinks to its cap height", () => {
     const host = document.createElement("div");
     host.style.font = "14px/20px system-ui";
