@@ -605,7 +605,15 @@ for (const engine of engines) {
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   const position = await locate(target.target, ancestors, false);
-                  if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
+                  if (position?.concealed) {
+                    (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
+                    // Probe only (#5808): what the box and its popup were, and a screenshot.
+                    const diagDir = join(out, "diag");
+                    mkdirSync(diagDir, { recursive: true });
+                    const stamp = `${story.replace(/\W+/g, "-")}-${motion}-${Date.now()}`;
+                    writeFileSync(join(diagDir, `${stamp}.json`), JSON.stringify({ story, motion, target: target.target, diag: (position as unknown as { diag?: unknown }).diag }, null, 2));
+                    await page.screenshot({ path: join(diagDir, `${stamp}.png`) });
+                  }
                   else if (!position || !position.reachable) {
                     attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     continue;

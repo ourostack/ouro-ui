@@ -320,6 +320,22 @@ async function rests(element: Element): Promise<boolean> {
   return false;
 }
 
+/** Probe only (#5808): the box, the popup's state and its ancestors' when a control measures visually hidden. */
+function diagnose(element: Element) {
+  const box = (node: Element) => {
+    const rect = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    return { tag: node.tagName.toLowerCase(), ouro: node.getAttribute("data-ouro"), part: node.getAttribute("data-ouro-part"), role: node.getAttribute("role"),
+      rect: [rect.x, rect.y, rect.width, rect.height].map((n) => Math.round(n * 100) / 100), transform: style.transform, scale: style.scale, opacity: style.opacity,
+      display: style.display, visibility: style.visibility, overflow: style.overflow, clipPath: style.clipPath, size: [style.width, style.height],
+      starting: node.hasAttribute("data-starting-style"), ending: node.hasAttribute("data-ending-style"), open: node.hasAttribute("data-open"), closed: node.hasAttribute("data-closed"),
+      animations: node.getAnimations().map((a) => ({ name: (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty, state: a.playState, time: a.currentTime })) };
+  };
+  const chain: unknown[] = [];
+  for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) chain.push(box(node));
+  return { now: Math.round(performance.now()), allAnimations: document.getAnimations().map((a) => ({ name: (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty, state: a.playState, time: a.currentTime, target: ((a.effect as KeyframeEffect | null)?.target as Element | null)?.getAttribute?.("data-ouro") })), chain };
+}
+
 /** Why a pointer cannot reach a control: what covers its middle, or where its box lies. */
 function blocked(element: Control): string {
   const rect = element.getBoundingClientRect();
@@ -527,6 +543,7 @@ const calls = {
     return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
       reachable: !!point,
       concealed: !point && !moving && visuallyHidden(element),
+      ...(!point && !moving && visuallyHidden(element) ? { diag: diagnose(element) } : {}),
       ...(point ? {} : { blocked: moving ? `its box was still moving ${REST_MS / 1000} s after the sweep found it` : blocked(element) }),
       focused: document.activeElement === element,
       // Where focus went instead, when the control handed it on (an OTP field to its first empty slot).
