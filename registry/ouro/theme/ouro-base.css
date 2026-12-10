@@ -560,17 +560,40 @@
 
 @utility ouro-fade-scroll {
   scroll-padding-inline: 3rem;
-  &[data-before], &:dir(rtl)[data-more] {
-    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
-    mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+  /* The row fades out over 3rem at each end that hides more of it: the start while data-before is set, the end while
+     data-more is. Before script has measured the row (data-measured), its own scroll timeline sets the same colours,
+     past the same 1px. A row that fits draws no fade: once measured it draws no mask, and before, it has no timeline,
+     so both ends stay opaque. A browser without scroll timelines runs the animations for no time, with no fill, as an
+     @supports would, which shadcn's format cannot carry in a utility. The animations are named in the shorthand, the
+     only place Tailwind looks before it keeps keyframes the shadcn CLI writes into @theme; their timeline and range come
+     in the rule after it, which the shorthand would otherwise reset, and do nothing on a row that runs no animation. */
+  &:not([data-measured]) {
+    animation: ouro-fade-scroll-s, ouro-fade-scroll-e;
   }
-  &[data-more], &:dir(rtl)[data-before] {
+  &[data-before], &[data-more], &:not([data-measured]) {
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
-    mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+    mask-image: linear-gradient(var(--ouro-fade-to,90deg),var(--ouro-fade-s,#000),#000 3rem calc(100% - 3rem),var(--ouro-fade-e,#000));
+    animation-timeline: scroll(self inline);
+    animation-range: 1.01px calc(100% + 1px), 0 calc(100% - 1px);
   }
-  &[data-before][data-more] {
-    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
-    mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  &[data-before] {
+    --ouro-fade-s: #0000;
+  }
+  &[data-more] {
+    --ouro-fade-e: #0000;
+  }
+  &:dir(rtl) {
+    --ouro-fade-to: 270deg;
+  }
+}
+@keyframes ouro-fade-scroll-s {
+  from, to {
+    --ouro-fade-s: #0000;
+  }
+}
+@keyframes ouro-fade-scroll-e {
+  from, to {
+    --ouro-fade-e: #0000;
   }
 }
 
