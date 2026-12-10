@@ -9,6 +9,7 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  "clsize": { runs: 1, command: ["node", "scripts/cl-size.mjs"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
@@ -43,7 +44,7 @@ async function loop() {
     const status = result.code === 0 ? "pass" : hung ? "HANG" : "fail";
     console.log(`${target} ${mode} run ${n}/${spec.runs}: ${status} in ${result.seconds.toFixed(1)} s (exit ${result.code})`);
     const lines = result.out.split("\n");
-    if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
+    if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-40).join("\n")}\n---`);
     else console.log(lines.filter((line) => /\b\d+ (passed|failed|flaky)\b/.test(line)).join("\n"));
     results.push({ status, out: result.out });
   }
