@@ -6,6 +6,57 @@ const paragraph = (...children: unknown[]) => ({ type: "paragraph", children });
 /** The first block's runs, for inline cases. */
 const runs = (source: string) => (parseMarkdown(source)[0] as Extract<MarkdownBlock, { type: "paragraph" }>).children;
 
+/**
+ * The text `parse` reads through strings' and patterns' own methods: what each call scans, from where it starts to what it
+ * finds or to the end of the string, or what it returns. It grows with the work a parse does, on any runner.
+ */
+function parserWork(parse: () => void): number {
+  type Method = (...args: unknown[]) => unknown;
+  type Read = (self: never, args: unknown[], result: unknown) => number;
+  const whole: Read = (self: string) => self.length;
+  // A pattern reads from where it starts: the string's start, or its lastIndex when it is global or sticky.
+  const fromStart = (self: RegExp, args: unknown[], lastIndex: number) => String(args[0]).length - (self.global || self.sticky ? lastIndex : 0);
+  const strings = String.prototype as unknown as Record<string, Method>;
+  const patterns = RegExp.prototype as unknown as Record<string, Method>;
+  const reads: [Record<string, Method>, string, Read][] = [
+    [strings, "slice", (_, __, result) => (result as string).length],
+    [strings, "substring", (_, __, result) => (result as string).length],
+    [strings, "indexOf", (self: string, args, result) => ((result as number) < 0 ? self.length : (result as number) + String(args[0]).length) - Math.max(0, Number(args[1] ?? 0))],
+    [strings, "lastIndexOf", (self: string, args, result) => Math.min(self.length, Number(args[1] ?? self.length)) - Math.max(0, result as number)],
+    [strings, "includes", (self: string, args) => self.length - Math.max(0, Number(args[1] ?? 0))],
+    [strings, "startsWith", (_, args) => String(args[0]).length],
+    [strings, "endsWith", (_, args) => String(args[0]).length],
+    ...["trim", "trimStart", "trimEnd", "replace", "replaceAll", "split", "match", "search", "repeat"].map((method): [Record<string, Method>, string, Read] => [strings, method, whole]),
+    [patterns, "exec", whole],
+    [patterns, "test", whole],
+  ];
+  let work = 0;
+  let inside = false;
+  const originals = reads.map(([owner, method]) => owner[method]!);
+  reads.forEach(([owner, method, read], index) => {
+    const original = originals[index]!;
+    owner[method] = function (this: never, ...args: unknown[]) {
+      // Calls a counted call makes (replace runs exec) are part of its own read.
+      if (inside) return original.apply(this, args);
+      inside = true;
+      try {
+        const lastIndex = owner === patterns ? (this as RegExp).lastIndex : 0;
+        const result = original.apply(this, args);
+        work += owner === patterns ? fromStart(this as RegExp, args, lastIndex) : read(this, args, result);
+        return result;
+      } finally {
+        inside = false;
+      }
+    };
+  });
+  try {
+    parse();
+  } finally {
+    reads.forEach(([owner, method], index) => (owner[method] = originals[index]!));
+  }
+  return work;
+}
+
 describe("safeHref", () => {
   it("opens only http, https and mailto addresses", () => {
     expect(safeHref("https://example.com/a?b=1")).toBe("https://example.com/a?b=1");
@@ -265,12 +316,25 @@ describe("parseMarkdown", () => {
   });
 
   it("reads hostile input in time that grows with its length, and nesting past its limit as text", () => {
-    const N = 50_000;
-    for (const hostile of ["*a ".repeat(N / 3), "_a ".repeat(N / 3), "~~a ".repeat(N / 4), "**a ".repeat(N / 8) + "b" + "**".repeat(N / 8), "[".repeat(N), ("[a](x" + " ".repeat(2000)).repeat(25), "# a" + " ".repeat(N) + "x", "~~~" + " ".repeat(N) + "`", "- a" + "\n".repeat(N) + "    b", "` ``".repeat(N / 4)]) {
-      const started = performance.now();
-      parseMarkdown(hostile);
-      // Each of these took seconds when a step rescanned the rest of the reply; now each is a few milliseconds.
-      expect(performance.now() - started).toBeLessThan(500);
+    // Each of these took seconds when a step rescanned the rest of the reply. The parser's work, the text its string and
+    // pattern calls read, is counted rather than timed, so a loaded runner can't fail it: four times the input is about four
+    // times the work, where a rescan would be sixteen.
+    const N = 10_000;
+    const hostile: [string, (n: number) => string][] = [
+      ["open stars", (n) => "*a ".repeat(n / 3)],
+      ["open underscores", (n) => "_a ".repeat(n / 3)],
+      ["open tildes", (n) => "~~a ".repeat(n / 4)],
+      ["unmatched strong", (n) => "**a ".repeat(n / 8) + "b" + "**".repeat(n / 8)],
+      ["brackets", (n) => "[".repeat(n)],
+      ["unclosed links", (n) => ("[a](x" + " ".repeat(2000)).repeat(n / 2000)],
+      ["heading spaces", (n) => "# a" + " ".repeat(n) + "x"],
+      ["fence spaces", (n) => "~~~" + " ".repeat(n) + "`"],
+      ["list lines", (n) => "- a" + "\n".repeat(n) + "    b"],
+      ["code runs", (n) => "` ``".repeat(n / 4)],
+    ];
+    for (const [name, make] of hostile) {
+      const ratio = parserWork(() => parseMarkdown(make(4 * N))) / parserWork(() => parseMarkdown(make(N)));
+      expect(ratio, name).toBeLessThan(6);
     }
     const quotes = parseMarkdown(">".repeat(3000) + " deep");
     expect(JSON.stringify(quotes)).toContain(">".repeat(2000));
