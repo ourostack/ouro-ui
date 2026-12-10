@@ -37,7 +37,7 @@ const scrollOwed = "data-ouro-scroll-owed";
  * long as the share of the content in view and no shorter than 24px, and moves as the content scrolls, right to left too.
  *
  * The thumbs are elements after the scroller in its parent, placed against their containing block, so they never
- * scroll with the content or add to it. Each is `aria-hidden` and marked `data-ouro-scroll-affordance`. Until it first shows, or is found to have nothing to show, it is also marked `data-ouro-scroll-pending`, which Ouro Feel reads as an affordance on its way. They measure
+ * scroll with the content or add to it. Each is `aria-hidden` and marked `data-ouro-scroll-affordance`. They measure
  * only when the browser reports a resize, after its layout, never while React commits; a scroll reads only how far
  * the content is scrolled and moves each thumb with a translation, with no layout, written once every scroll listener
  * has run and before that frame is drawn, which the thumb folds into its place when the scroll ends, so nothing at rest
@@ -54,7 +54,7 @@ const scrollOwed = "data-ouro-scroll-owed";
  * @claim "A thumb shows on each axis that scrolls" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
  * @claim "so a classic scrollbar (Windows, or macOS set to always show them) stands alone" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > draws none beside a scrollbar of the browser's that takes room, and none where nothing scrolls)
  * @claim "its track clear of the nearest rounded corners" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > keeps its track clear of the rounded corners of the nearest box around the scroller that has them)
- * @claim "Each is `aria-hidden` and marked `data-ouro-scroll-affordance`" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
+ * @claim "Each is `aria-hidden` and marked `data-ouro-scroll-affordance`." registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > shows a thumb on each axis that scrolls, sized by the share in view and placed by the scroll)
  * @claim "written once every scroll listener has run and before that frame is drawn" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > writes nothing in a scroll listener, so a surface's own listener after it reads the scroll position with no style to recompute)
  * @claim "They measure only when the browser reports a resize" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > moves the thumb of a thousand-row list in the frame it scrolls in, reading only how far it is scrolled)
  * @claim "and one whose content settles over its first frames (as MessageList lays out its rows) never shows it on the way" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > never draws a thumb on the way while the surface's content settles over its first frames)
@@ -69,7 +69,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   const thumbs = {} as Record<(typeof axes)[number], HTMLElement>;
   for (const axis of axes) {
     thumbs[axis] = Object.assign(document.createElement("span"), { className: scrollThumbClass, hidden: true, ariaHidden: "true" });
-    Object.assign(thumbs[axis].dataset, { slot: "scroll-thumb", ouroScrollAffordance: axis, ouroScrollPending: "" });
+    Object.assign(thumbs[axis].dataset, { slot: "scroll-thumb", ouroScrollAffordance: axis });
   }
   scroller.after(thumbs.y, thumbs.x);
   // What a scroll needs, measured after layout, by axis: how far the content scrolls, how far the thumb travels, whether
@@ -134,10 +134,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
       return;
     }
     placed = true;
-    for (const axis of axes) {
-      thumbs[axis].hidden = !shows[axis];
-      delete thumbs[axis].dataset.ouroScrollPending;
-    }
+    for (const axis of axes) thumbs[axis].hidden = !shows[axis];
     rest();
   };
   // Something moved on the surface: until its thumbs first show, they wait for a frame with nothing more. The wait is

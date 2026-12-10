@@ -97,6 +97,7 @@ const calls = {
   info: () => ({ stories: [...stories.keys()] }),
   async boot(name: string): Promise<StabilityRun> {
     const watch = window.ouroFeel!.layoutStability();
+    const bootStart = performance.now();
     let result: LayoutStabilityResult;
     try {
       watch.phase("boot");
@@ -108,6 +109,8 @@ const calls = {
       await delay(800);
       // Keep the arrival window, then allow finite animations to finish and sample quiet painted frames.
       await settle(() => window.ouroFeel!.painted());
+      // A scroll thumb may take up to two seconds to show: the scroll measure judges only frames after that.
+      await delay(Math.max(0, 2600 - (performance.now() - bootStart)));
     } finally {
       result = watch.stop();
     }

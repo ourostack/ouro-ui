@@ -772,7 +772,7 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
       const surface = (scroller, beside = "", inside = "") => `<style>body { margin:0 } .classic::-webkit-scrollbar { width:8px; height:8px } .classic::-webkit-scrollbar-thumb { background:#888 }</style>
         <div data-ouro="list" style="position:relative; margin:40px; width:200px"><div id="target" style="height:60px; ${scroller}">${inside}<div style="width:120px; height:240px">Rows</div></div>${beside}</div>`;
       const thumb = (attributes, style = "") => `<span ${attributes} style="position:absolute; top:4px; right:2px; width:3px; height:20px; background:#888; ${style}"></span>`;
-      for (const [label, html, expected, waitMs = 0] of [
+      for (const [label, html, expected] of [
         ["no scrollbar at all", surface("overflow-y:auto; scrollbar-width:none"), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["a scrollbar the page hides as overlay scrollbars hide at rest", surface("overflow-y:scroll; scrollbar-width:none"), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["sideways", surface("overflow-x:auto; overflow-y:hidden; scrollbar-width:none", "", '<div style="width:600px; height:1px"></div>'), { measurement: "x-scroll-without-affordance", valuePx: 400 }],
@@ -781,21 +781,20 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
         ["an Ouro thumb inside it", surface("overflow-y:auto; scrollbar-width:none", "", thumb("data-ouro-scroll-affordance")), undefined],
         ["Composer's thumb", surface("overflow-y:auto; scrollbar-width:none", thumb('data-slot="composer-scroll-thumb"')), undefined],
         ["a hidden thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance hidden")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
-        ["a thumb waiting to first show", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance data-ouro-scroll-pending hidden")), undefined],
-        ["a thumb that never leaves pending", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance data-ouro-scroll-pending hidden")), { measurement: "y-scroll-without-affordance", valuePx: 180 }, 2800],
         ["a transparent thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance", "opacity:0")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["an unmarked thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
       ]) {
         await page.setContent(html);
         await page.addScriptTag({ content: feelProbeScript(root) });
-        const result = await page.evaluate(async (wait) => {
+        const result = await page.evaluate(async () => {
           const watch = window.ouroFeel.layoutStability();
           await watch.ready();
           for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
-          if (wait) await new Promise((resolve) => window.setTimeout(resolve, wait));
+          // A surface is judged only once it has been at rest past a thumb's longest wait.
+          await new Promise((resolve) => window.setTimeout(resolve, 2600));
           for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
           return watch.stop();
-        }, waitMs);
+        });
         const name = `${engine.name()}${hiddenBars ? " with scrollbars hidden" : ""} ${label}`;
         assert.equal(result.unmeasured?.scrollAffordanceMissing, undefined, name);
         assert.equal(result.measures.scrollAffordanceMissing, expected ? 1 : 0, name);
