@@ -7,6 +7,9 @@ const scrollThumbClass = "pointer-events-none absolute rounded-full bg-muted-for
 const thickness = 4;
 const inset = 2;
 const shortest = 24;
+// The longest a thumb waits for its surface to settle before it first shows, in ms, so a list streaming from the start
+// still shows one.
+const settleLimit = 500;
 
 /**
  * Draws Ouro's scroll thumbs beside an Ouro scroll surface, so a person can see that it scrolls, how much it hides and
@@ -23,8 +26,8 @@ const shortest = 24;
  * only when the browser reports a resize, after its layout, never while React commits; a scroll reads only how far
  * the content is scrolled and moves each thumb with a translation, with no layout, written once every scroll listener
  * has run and before that frame is drawn, which the thumb folds into its place when the scroll ends, so nothing at rest
- * holds a compositing layer. A thumb first shows once a whole frame has passed with no resize or new child, placed from
- * the scroll then, so a surface that scrolls itself before its first frame (as TimeGrid opens at now) never shows
+ * holds a compositing layer. A thumb first shows once a whole frame has passed with no resize or new child, or after
+ * half a second of them, placed from the scroll then, so a surface that scrolls itself before its first frame (as TimeGrid opens at now) never shows
  * its thumb at the top first, and one whose content settles over its first frames (as MessageList lays out its rows) never
  * shows it on the way. Returns the function that stops them and takes them away.
  *
@@ -98,13 +101,16 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   // A surface settles over its first frames: it can scroll itself after the first measure and before its first frame is
   // drawn (TimeGrid opens at now in its own resize report, which comes after the thumbs', and its scroll event comes only
   // in the next frame), and its content can keep changing size as it lays out (MessageList's window of rows). So the
-  // thumbs show first once a whole frame has passed with no resize report or new child: placed then, from the scroll as
-  // it is by that frame, they are never drawn where the surface was still on its way from.
+  // thumbs show first once a whole frame has passed with no resize report or new child, or once `settleLimit` has passed
+  // for a list that streams from the start: placed then, from the scroll as it is by that frame, they are never drawn
+  // where the surface was still on its way from.
   let placed = false;
   let placing = 0;
   let stirred = false;
-  const settle = () => {
-    if (stirred) {
+  let since = 0;
+  const settle = (now: number) => {
+    // Stryker disable next-line EqualityOperator: no frame lands exactly on the limit.
+    if (stirred && now - since < settleLimit) {
       stirred = false;
       placing = requestAnimationFrame(settle);
       return;
@@ -117,7 +123,9 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   // asked for once, and `placing` keeps its frame after, so once they show a stir asks for nothing.
   const stir = () => {
     stirred = true;
-    placing ||= requestAnimationFrame(settle);
+    if (placing) return;
+    since = performance.now();
+    placing = requestAnimationFrame(settle);
   };
   // Whether each axis shows a thumb, as the last measure found: written by every measure before the frame that reads it.
   const shows = {} as Record<(typeof axes)[number], boolean>;

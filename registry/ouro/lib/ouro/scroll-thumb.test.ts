@@ -210,6 +210,35 @@ describe("drawScrollThumbs", () => {
     expect(drawn.at(-1)).toBe("74x24");
   });
 
+  it("still shows a thumb on a list that streams a row every frame from the start, at most half a second in", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "position: relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    element.innerHTML = "<div style='height: 200px'></div>";
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    const started = performance.now();
+    stops.push(drawScrollThumbs(element));
+    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    // A row every frame for two seconds, as a reply streams in from the moment the chat mounts, keeping to its end.
+    let shownAt: number | undefined;
+    await new Promise<void>((resolve) => {
+      const step = (now: number) => {
+        if (!y.hidden) shownAt ??= now - started;
+        if (now - started > 2000) return resolve();
+        element.append(Object.assign(document.createElement("div"), { style: "height: 4px" }));
+        element.scrollTop = element.scrollHeight;
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    expect(shownAt).toBeDefined();
+    // The limit, and a couple of frames, however slow the runner's frames are.
+    expect(shownAt!).toBeLessThan(1000);
+  });
+
   it("keeps its track clear of the rounded corners of the nearest box around the scroller that has them", async () => {
     const { host, element, inner, y } = await scroller({ width: 100, height: 400 });
     // A box around the scroller's own parent, as a ScrollArea's viewport sits in its root in the app's rounded card.
