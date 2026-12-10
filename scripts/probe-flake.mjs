@@ -9,6 +9,20 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  "findopen-chromium": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "registry/ouro/components/ouro/message/message-list.find-open.test.tsx"] },
+  "storyopen-chromium": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "test/find-open-anchor.test.tsx", "test/find-open-find-only.test.tsx"] },
+  "findheld-chromium": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "registry/ouro/components/ouro/message/message-list.find-held.test.tsx"] },
+  "findpre-chromium": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx"] },
+  "storyanchor-chromium": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "test/find-open-anchor.test.tsx"] },
+  "storyfindonly-chromium": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "test/find-open-find-only.test.tsx"] },
+  "firstframe-chromium": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "test/first-frame.test.tsx", "-t", "ConversationFind/|MessageList/OpenedAtMessage"] },
+  "findopen-webkit": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/message/message-list.find-open.test.tsx"] },
+  "storyopen-webkit": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/find-open-anchor.test.tsx", "test/find-open-find-only.test.tsx"] },
+  "findheld-webkit": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/message/message-list.find-held.test.tsx"] },
+  "findpre-webkit": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx"] },
+  "storyanchor-webkit": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/find-open-anchor.test.tsx"] },
+  "storyfindonly-webkit": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/find-open-find-only.test.tsx"] },
+  "firstframe-webkit": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/first-frame.test.tsx", "-t", "ConversationFind/|MessageList/OpenedAtMessage"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
