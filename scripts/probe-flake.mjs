@@ -9,8 +9,8 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
-  "cl5802dc": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "registry/ouro/components/ouro/conversation-list/diag5802.test.tsx"] },
-  "cl5802dw": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/conversation-list/diag5802.test.tsx"] },
+  "cl5802dc": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "test/diag5802.test.tsx"] },
+  "cl5802dw": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/diag5802.test.tsx"] },
   "cl5802reach": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "keeps a control", "scripts/feel-motion-reach.test.mjs"] },
   "cl5802sweep": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine webkit --engine chromium --story conversation-list/MoveRowsIntoSections --out .tmp/feel/probe > .tmp/sweep.log 2>&1; node scripts/cl5802-print.mjs .tmp/feel/probe"] },
   "cl5802c": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx", "-t", "ConversationList sections"] },
