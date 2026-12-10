@@ -447,6 +447,16 @@ for (const engine of engines) {
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
+              // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
+              // modal as a person would, with Escape, and reach the control again before its next key.
+              if (focus && found?.absent && await call<boolean>(service, "hiddenByModal", target)) {
+                await page.keyboard.press("Escape");
+                await paint(page);
+                if (await call<boolean>(service, "unhidden", target)) {
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
+              }
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
