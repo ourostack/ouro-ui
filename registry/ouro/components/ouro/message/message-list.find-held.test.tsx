@@ -6,13 +6,14 @@ import { MessageList } from "@/registry/ouro/components/ouro/message/message-lis
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
-// Its own file, so the find layer's code can be held: the list's import of it waits until the test releases it.
+// Its own file, so the find layer's code can be held: the list's import of it waits until the test releases it. The path is
+// relative, which the install leaves as it is, so it names the same module in an app.
 const chunk = vi.hoisted(() => {
   const gate: { release: () => void; released: Promise<void> | undefined } = { release: () => {}, released: undefined };
   gate.released = new Promise<void>((resolve) => (gate.release = () => resolve()));
   return gate;
 });
-vi.mock("@/registry/ouro/components/ouro/message/message-list-parts", async (importOriginal) => {
+vi.mock("./message-list-parts", async (importOriginal) => {
   await chunk.released;
   return importOriginal();
 });
