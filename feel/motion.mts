@@ -632,7 +632,10 @@ for (const engine of engines) {
                     }
                     const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
                     for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
-                    const revealed = revealedBy(shown, after, between).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
+                    // opens under the pointer, which the press then closes), and is reached again through this control; a
+                    // plain popup is left to the rest above.
+                    const revealed = revealedBy(shown, after, [...between, ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;

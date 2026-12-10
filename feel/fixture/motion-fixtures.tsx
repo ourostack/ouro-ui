@@ -415,6 +415,38 @@ function TooltipGroup() {
   );
 }
 
+/**
+ * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
+ * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
+ * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
+ */
+function PanelSwitch() {
+  const [panels, setPanels] = useState<{ id: string; leaving: boolean }[]>([]);
+  useEffect(() => {
+    if (!panels.some((panel) => panel.leaving)) return;
+    const timer = setTimeout(() => setPanels((now) => now.filter((panel) => !panel.leaving)), 400);
+    return () => clearTimeout(timer);
+  }, [panels]);
+  const open = (id: string) => setPanels((now) => {
+    const current = now.find((panel) => !panel.leaving);
+    if (current?.id === id) return now;
+    return current ? [{ id: current.id, leaving: true }, { id, leaving: false }] : [{ id, leaving: false }];
+  });
+  return (
+    <div>
+      <button type="button" onClick={() => open("A")}>Open A</button>
+      <button type="button" onClick={() => open("B")}>Open B</button>
+      <div>
+        {panels.map((panel) => (
+          <div key={panel.id} {...(panel.leaving ? { "data-ending-style": "" } : {})}>
+            <button type="button" onClick={panel.id === "B" ? () => setPanels([]) : undefined}>Go to {panel.id}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Hovering Dismiss lays a card over Keep, and pressing it takes Keep away: a fresh render under a resting pointer would cover Keep. */
 function HoverCovers() {
   const [hovered, setHovered] = useState(false);
@@ -516,6 +548,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,
