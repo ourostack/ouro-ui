@@ -65,3 +65,22 @@ it("keeps a list closed that a tap on an option closed when a compatibility mous
   await act(async () => {});
   expect(listbox()).toBeNull();
 });
+
+it("opens the list again for a mousedown that follows a mouse press and Escape", async () => {
+  await press("pointerdown", { pointerType: "mouse" });
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(listbox).toBeNull();
+  await press("mousedown");
+  await expect.poll(listbox).not.toBeNull();
+});
+
+it("opens the list again for a trigger press after a touch and Escape", async () => {
+  await press("pointerdown", { pointerType: "touch" });
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(listbox).toBeNull();
+  const trigger = host.querySelector('[data-ouro-part="trigger"]')!;
+  await act(async () => {
+    trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+  });
+  await expect.poll(listbox).not.toBeNull();
+});
