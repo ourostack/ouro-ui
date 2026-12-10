@@ -271,11 +271,13 @@ export interface MessageListOwnProps {
    * has not loaded may hold more matches, so the app can load it. An app that opens a conversation at a search hit knows the hit's message:
    * pass it as `initialAnchor` with `find`, and the list opens there from its first frame. Given `find` and no `initialAnchor` as it mounts,
    * the list keeps its messages hidden until the find has brought its current match into view, or for 300 ms at most, so its newest
-   * message never shows on the way to the match. With the find's code already loaded, as for a list after the first with `find`, it
+   * message never shows on the way to the match. Meanwhile the list itself is the Tab stop, and focus there moves to a message
+   * once they show. With the find's code already loaded, as for a list after the first with `find`, it
    * shows them at the match from its first frame.
    * @claim "pass it as `initialAnchor` with `find`, and the list opens there" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > opens at initialAnchor's message with find from its first frame, never drawing its newest message first)
    * @claim "the list keeps its messages hidden until the find has brought" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > holds its messages hidden from mount until its find has brought the match into view, never drawing its newest message first)
    * @claim "it shows them at the match from its first frame" registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx::MessageList find, at the list's opening > shows its messages at the match from its first frame when the find's code is already here)
+   * @claim "Meanwhile the list itself is the Tab stop" registry/ouro/components/ouro/message/message-list.find-held.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-held.test.tsx::MessageList find, at the list's opening > is a Tab stop while it holds its messages, and hands focus to a message once they show) verify:testExists(registry/ouro/components/ouro/message/message-list.find-held.test.tsx::MessageList find, at the list's opening > leaves axe no scrollable region out of keyboard reach while it holds its messages)
    * @claim "or for 300 ms at most" registry/ouro/components/ouro/message/message-list.find-held.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-held.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held) verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const HOLD_FIND = 300;/)
    * @claim "is drawn and scrolled to" registry/ouro/components/ouro/message/message-list.find-reveal.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-reveal.test.tsx::MessageList find in a windowed list > draws a match that is not drawn, scrolls it into view and highlights it as the current one)
    * @example
@@ -1501,12 +1503,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     return () => scroller.removeAttribute(scrollOwed);
   }, [hasFind, findSettled]);
   // The hold (see `findHeld`): `visibility` keeps the layout the find measures and scrolls, and leaves the messages out of the
-  // accessibility tree until they show. Set after hydration, so the server's HTML matches the client's.
+  // accessibility tree until they show. Set after hydration, so the server's HTML matches the client's. Meanwhile no message
+  // can take focus, so the list itself is the Tab stop, and the effect that hands focus to a message once it has them waits.
   const findHidden = findHeld && !findSettled;
   useLayoutEffect(() => {
     if (!findHidden) return;
     const content = contentRef.current!;
     content.style.visibility = "hidden";
+    scrollerRef.current!.setAttribute("tabindex", "0");
     setTimeout(() => setFindHeld(false), HOLD_FIND);
     return () => void content.style.removeProperty("visibility");
   }, [findHidden]);
@@ -3744,13 +3748,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Stryker disable next-line ArrayDeclaration: any list that never changes runs it once, as this one does.
   []);
 
-  // A list that gains its first message stops being a Tab stop itself; one with focus hands it to the message.
+  // A list that gains its first message stops being a Tab stop itself; one with focus hands it to the message. One that holds
+  // its messages hidden for its find stays the Tab stop until they show.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
-    if (!hasItems) return;
+    if (!hasItems || findHidden) return;
     scroller.removeAttribute("tabindex");
     if (scroller.ownerDocument.activeElement === scroller) moveTo.current!(topItems(contentRef.current!).at(-1)!);
-  }, [hasItems]);
+  }, [hasItems, findHidden]);
 
   const jump = () => {
     toNewest();
