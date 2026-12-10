@@ -1556,7 +1556,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       return;
     }
     // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
-    if (height.current.expanded !== expanded) growthRef.current!.stop();
+    growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
