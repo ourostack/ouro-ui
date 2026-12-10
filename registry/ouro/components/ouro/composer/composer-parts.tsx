@@ -1287,7 +1287,9 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
 
   // A value the app sets, such as the empty one after a send, replaces what the editor holds.
   useLayoutEffect(() => {
-    const editor = editorRef.current!;
+    const editor = editorRef.current;
+    // Under React <Activity>, revealing a hidden composer runs layout effects before the passive mount effect re-binds Lexical.
+    if (!editor) return;
     // Stryker disable next-line ConditionalExpression: converting the Markdown the editor already holds leaves the same content.
     if (value === held.current) return;
     held.current = value;

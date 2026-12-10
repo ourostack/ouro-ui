@@ -355,6 +355,28 @@ test("every pnpm setup and dependency install in a workflow that reports a requi
 });
 
 /**
+ * A job that sets pnpm up only on a condition (Incumbent's impact check) must run each step that calls pnpm on that
+ * condition too, or a run that skips the setup fails with "pnpm: not found" (#5777).
+ */
+test("a step that calls pnpm runs under the condition its job sets pnpm up on, in every workflow", () => {
+  let guarded = 0;
+  for (const { file, text } of rawWorkflows) {
+    for (const job of text.split(/\n(?= {2}[\w-]+:\n)/)) {
+      const steps = job.split(/\n(?= {6}- )/);
+      const setup = steps.find((step) => pnpmSetup.test(step) && /^ {8}if: (?!steps\.pnpm\.outcome).*$/m.test(step));
+      if (!setup) continue;
+      const condition = setup.match(/^ {8}if: (.*)$/m)[1];
+      for (const step of steps) {
+        if (!/^ {8}run: (?:pnpm|npx pnpm)\b|^ {10}pnpm\b/m.test(step) || /\.outcome == 'failure'/.test(step)) continue;
+        guarded += 1;
+        assert.ok(step.includes(`if: ${condition}`), `${file}: a step calls pnpm without the condition that sets it up (${condition}):\n${step}`);
+      }
+    }
+  }
+  assert.ok(guarded > 0, "Incumbent's install runs under its setup's condition");
+});
+
+/**
  * A setup-node step that restores the pnpm cache can stall once the account is over its egress limit (#2194). Each job
  * that restores it tries it with a three-minute limit, warns, and sets node up once more without the cache.
  */
