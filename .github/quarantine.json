@@ -166,13 +166,5 @@
     "issue": "https://github.com/ourostack/ouro-ui/issues/5654",
     "owner": "arimendelow",
     "expiry": "2026-12-10T13:30:00Z"
-  },
-  {
-    "project": "ouro-touch",
-    "file": "registry/ouro/components/ouro/combobox/combobox.arrival.touch.test.tsx",
-    "title": "keeps an open picker's input, focus and text when the sheet's code arrives while it is typed in",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5741",
-    "owner": "arimendelow",
-    "expiry": "2026-12-10T17:30:00Z"
   }
 ]
