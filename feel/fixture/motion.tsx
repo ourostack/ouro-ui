@@ -510,7 +510,7 @@ const calls = {
     let lastMoving = start;
     while (hiddenByModal(target)) {
       const now = performance.now();
-      if (document.getAnimations().some((animation) => animation.playState === "running") || document.querySelector("[data-ending-style]")) lastMoving = now;
+      if (document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === "running") || document.querySelector("[data-ending-style]")) lastMoving = now;
       if (now - start >= UNHIDE_CEILING_MS || now - lastMoving >= REST_MS) return false;
       await frame();
     }

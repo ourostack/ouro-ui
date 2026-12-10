@@ -462,7 +462,7 @@ for (const engine of engines) {
               }
               // Still hidden once its close had ended: if nothing else reaches the control, it was never judged, which is
               // not the same as having no keys.
-              const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
+              const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) && await call<boolean>(service, "hiddenByModal", target) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
@@ -686,6 +686,10 @@ for (const engine of engines) {
                       }
                       await paint(page);
                       located = await locate(target.target, ancestors, true);
+                      if (located?.unjudged) {
+                        attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
+                        break;
+                      }
                     }
                     // One that hands focus on (an OTP field's slot to the first empty one) has the key pressed where focus went.
                     if (!located?.focused && located?.focusedOn) {
