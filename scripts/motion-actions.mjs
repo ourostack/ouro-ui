@@ -127,8 +127,9 @@ export function dropsAgainst(stories, report) {
 /**
  * What the baseline was measured on: for each component folder, a hash of the runtime files and stories it renders, with
  * every registry file they import in turn and the versions of the packages they import. A story whose sources changed
- * since is left out of the comparison, since its controls may now be named differently, until `update` measures it
- * again; so a change to a component never fails the guard, and a change to the sweep alone always meets it.
+ * since is still compared, since a change to a component is when its sweep is likeliest to measure less: a drop there
+ * fails until `update` records the new counts, with a reason, from sweeps of the changed code. The summary names the
+ * components whose baseline was measured on other sources.
  */
 export function sources(root = repoRoot) {
   const base = "registry/ouro/components/ouro";
@@ -171,16 +172,23 @@ export function foldersOf(root = repoRoot) {
     ? readdirSync(join(dir, folder)).filter((file) => file.endsWith(".stories.tsx")).map((file) => [file.replace(/\.stories\.tsx$/, ""), folder]) : []));
 }
 
-/** The baseline's stories whose sources are unchanged since it was measured, and the components left out. */
-export function current(baseline, now, folders) {
-  const stories = {};
-  const stale = new Set();
-  for (const [key, controls] of Object.entries(baseline.stories)) {
+/** The components whose stories the baseline measured on other sources than `now`'s, or on sources it didn't record. */
+export function stale(baseline, now, folders) {
+  const changed = new Set();
+  for (const key of Object.keys(baseline.stories)) {
     const folder = folders[componentOf(key)];
-    if (folder && baseline.sources?.[folder] !== undefined && baseline.sources[folder] === now[folder]) stories[key] = controls;
-    else stale.add(componentOf(key));
+    if (!folder || baseline.sources?.[folder] === undefined || baseline.sources[folder] !== now[folder]) changed.add(componentOf(key));
   }
-  return { stories, stale: [...stale].sort() };
+  return [...changed].sort();
+}
+
+/**
+ * The guard over sweeps' reports: every story in the baseline is compared, its sources changed or not, so a change to a
+ * component that makes its sweep measure less fails until the baseline is updated with a reason. `stale` names the
+ * components whose baseline was measured on other sources, for the summary.
+ */
+export function guard(baseline, sweeps, now, folders) {
+  return { drops: sweeps.flatMap((report) => dropsAgainst(baseline.stories, report)), stale: stale(baseline, now, folders) };
 }
 
 /** The lines that describe `drops`, for a job's log and summary. */
@@ -247,8 +255,7 @@ async function main(args) {
     return 0;
   }
   if (args[0] === "check") {
-    const { stories } = current(JSON.parse(readFileSync(baselinePath, "utf8")), sources(), foldersOf());
-    const drops = dropsAgainst(stories, JSON.parse(readFileSync(args[1], "utf8")));
+    const { drops } = guard(JSON.parse(readFileSync(baselinePath, "utf8")), [JSON.parse(readFileSync(args[1], "utf8"))], sources(), foldersOf());
     console.log(drops.length === 0 ? "No control lost an action." : describeDrops(drops).join("\n"));
     return drops.length === 0 ? 0 : 1;
   }

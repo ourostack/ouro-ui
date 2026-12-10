@@ -246,15 +246,12 @@ async function main(args) {
     const sweeps = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" });
     const motion = sweeps.map((args) => spawnSync(process.execPath, args, { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
     // The sweep never measures less than the baseline on a gated component (scripts/motion-actions.mjs).
-    const { baselinePath, current, describeDrops, dropsAgainst, foldersOf, sources } = await import("./motion-actions.mjs");
-    const { stories: baseline, stale } = current(JSON.parse(readFileSync(baselinePath, "utf8")), sources(), foldersOf());
-    const drops = sweeps.flatMap((args) => {
-      const report = join(repoRoot, args[args.indexOf("--out") + 1], "motion-report.json");
-      return existsSync(report) ? dropsAgainst(baseline, JSON.parse(readFileSync(report, "utf8"))) : [];
-    });
+    const { baselinePath, describeDrops, foldersOf, guard, sources } = await import("./motion-actions.mjs");
+    const reports = sweeps.map((args) => join(repoRoot, args[args.indexOf("--out") + 1], "motion-report.json")).filter((report) => existsSync(report));
+    const { drops, stale } = guard(JSON.parse(readFileSync(baselinePath, "utf8")), reports.map((report) => JSON.parse(readFileSync(report, "utf8"))), sources(), foldersOf());
     const dropped = drops.length === 0 ? "" : ["### The motion sweep measured less than its baseline", "", ...describeDrops(drops), "",
       "Each needs a skipped or incomplete entry naming the control, or the baseline lowered with a reason: `node scripts/motion-actions.mjs update <sweep reports> --reason \"<why>\"`.", ""].join("\n");
-    const stalely = stale.length === 0 ? "" : `### The motion actions baseline is out of date for\n\n${stale.map((item) => `- ${item}`).join("\n")}\n\nTheir sources changed since it was measured, so they are not compared; \`node scripts/motion-actions.mjs update\` measures them again.\n`;
+    const stalely = stale.length === 0 ? "" : `### The motion actions baseline was measured on other sources for\n\n${stale.map((item) => `- ${item}`).join("\n")}\n\nThey are still compared: a drop fails until \`node scripts/motion-actions.mjs update <sweep reports> --reason "<why>"\` records the new counts, from this run's \`feel-gate-*\` artifacts.\n`;
     if (dropped) console.log(dropped);
     if (stalely) console.log(stalely);
     if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${notCoveredSummary()}\n${dropped}${stalely}`);

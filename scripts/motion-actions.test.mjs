@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gatedMotion } from "./feel-gate.mjs";
-import { actions, baselineFrom, baselinePath, controlKey, current, describeDrops, dropsAgainst, foldersOf, format, secondsFrom, sources, updated } from "./motion-actions.mjs";
+import { actions, baselineFrom, baselinePath, controlKey, describeDrops, dropsAgainst, foldersOf, format, guard, secondsFrom, sources, stale, updated } from "./motion-actions.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const counts = (values) => Object.fromEntries(Object.entries(values));
@@ -79,7 +79,7 @@ test("the committed motion actions baseline counts only gated components, in its
   for (const entry of baseline.lowered) assert.ok(entry.reason.length >= 10 && /^\d{4}-\d{2}-\d{2}$/.test(entry.date), JSON.stringify(entry));
 });
 
-test("a story whose component, or anything it imports, changed since the baseline was measured is left out of the comparison and named, and the rest are compared", () => {
+test("a story whose component, or anything it imports, changed since the baseline was measured is still compared, and named as measured on other sources", () => {
   const root = scratchDir("motion-actions-sources-");
   const write = (path, text) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -93,18 +93,24 @@ test("a story whose component, or anything it imports, changed since the baselin
   write("registry/ouro/components/ouro/button/button.tsx", "export const Button = 1;");
   write("registry/ouro/components/ouro/button/button.stories.tsx", 'import "./button";');
   const baseline = { sources: sources(root), stories: { "menu/Items normal exercise": { trigger: "2" }, "button/Tones normal exercise": { root: "2" } } };
-  const compared = () => current(baseline, sources(root), foldersOf(root));
+  const changed = () => stale(baseline, sources(root), foldersOf(root));
   // Clean: nothing changed, or only a test.
   write("registry/ouro/components/ouro/menu/menu.test.tsx", "test again");
-  assert.deepEqual(compared(), { stories: baseline.stories, stale: [] });
-  // Failing: a helper the menu imports changed, then the version of a package it imports.
+  assert.deepEqual(changed(), []);
+  // Named: a helper the menu imports changed, then the version of a package it imports.
   write("registry/ouro/lib/ouro/cn.ts", "export const cn = 2;");
-  assert.deepEqual(compared(), { stories: { "button/Tones normal exercise": { root: "2" } }, stale: ["menu"] });
+  assert.deepEqual(changed(), ["menu"]);
+  // Still compared: the changed menu's sweep that made fewer hovers fails, and one that made as many passes.
+  const sweep = (hovers) => report([attempt("chromium", { trigger: counts({ hover: hovers }) })]);
+  assert.deepEqual(guard(baseline, [sweep(0)], sources(root), foldersOf(root)).drops.map(({ story, control, action, was, now }) => [story, control, action, was, now]),
+    [["menu/Items", "trigger", "hover", 2, 0]]);
+  assert.deepEqual(guard(baseline, [sweep(2)], sources(root), foldersOf(root)), { drops: [], stale: ["menu"] });
   write("registry/ouro/lib/ouro/cn.ts", "export const cn = 1;");
   write("package.json", JSON.stringify({ dependencies: { "@base-ui/react": "1.1.0" } }));
-  assert.deepEqual(compared().stale, ["menu"]);
-  // A baseline measured on no recorded sources compares nothing.
-  assert.deepEqual(current({ stories: baseline.stories }, sources(root), foldersOf(root)).stale, ["button", "menu"]);
+  assert.deepEqual(changed(), ["menu"]);
+  // A baseline measured on no recorded sources names every component it counts, and still compares them.
+  assert.deepEqual(stale({ stories: baseline.stories }, sources(root), foldersOf(root)), ["button", "menu"]);
+  assert.equal(guard({ stories: baseline.stories }, [sweep(0)], sources(root), foldersOf(root)).drops.length, 1);
 });
 
 test("the baseline times each gated component's motion sweep in its slower engine, averaged over the runs", () => {
