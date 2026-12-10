@@ -38,6 +38,8 @@ interface Snapshot {
   /** Each boxed element's text, so a box that grew because words arrived at its end can be told from one that moved. */
   texts: Map<Element, string>;
   edges: Map<Element, Map<string, number>>;
+  /** For each element with edges: the vertical translation its own and its ancestors' transforms add, and whether any of them is more than a translation. */
+  shifts: Map<Element, { y: number; reshaped: boolean }>;
   inked: Set<Element>;
   splitContainers: Map<Element, Box>;
   splitContent: Map<Element, Box>;
@@ -571,6 +573,28 @@ function snapshot(): Snapshot {
     contexts.set(element, result);
     return result;
   }
+  const shifts = new Map<Element, { y: number; reshaped: boolean }>();
+  const shiftMemo = new Map<Element, { y: number; reshaped: boolean }>();
+  function shiftOf(element: Element, suppliedStyle?: CSSStyleDeclaration): { y: number; reshaped: boolean } {
+    const cached = shiftMemo.get(element);
+    if (cached) return cached;
+    const style = suppliedStyle ?? getComputedStyle(element);
+    const parent = element.parentElement ? shiftOf(element.parentElement) : { y: 0, reshaped: false };
+    let { y, reshaped } = parent;
+    if (style.transform && style.transform !== "none") {
+      const matrix = new DOMMatrix(style.transform);
+      if (matrix.a !== 1 || matrix.b !== 0 || matrix.c !== 0 || matrix.d !== 1 || !matrix.is2D) reshaped = true;
+      else y += matrix.f;
+    }
+    if ((style.rotate && style.rotate !== "none") || (style.scale && style.scale !== "none") || (style.perspective && style.perspective !== "none")) reshaped = true;
+    if (style.translate && style.translate !== "none") {
+      const second = style.translate.trim().split(/\s+/)[1];
+      if (second !== undefined) y += second.endsWith("%") ? (parseFloat(second) / 100) * (element as HTMLElement).offsetHeight : parseFloat(second) || 0;
+    }
+    const result = { y, reshaped };
+    shiftMemo.set(element, result);
+    return result;
+  }
   const splitContainers = new Map<Element, Box>();
   const splitContent = new Map<Element, Box>();
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
@@ -631,7 +655,12 @@ function snapshot(): Snapshot {
     if (style.visibility === "visible" && !ownContext.transparent) {
       const own = visibleEdges(element, style, box);
       if (hasInk(element, style, own)) inked.add(element);
-      if (!parentContext?.transformed && own.size > 0) edges.set(element, own);
+      // Under a transformed ancestor a line of text is left out: only a transform's fraction blurs an edge, and the text is judged by its snap.
+      if (parentContext?.transformed) for (const edge of [...own.keys()]) if (edge.startsWith("text-baseline-")) own.delete(edge);
+      if (own.size > 0) {
+        edges.set(element, own);
+        shifts.set(element, shiftOf(element, style));
+      }
     }
     if (element.matches('[data-ouro="resizable"]') || resizableComposers.has(element)) splitContainers.set(element, box);
     if (element.matches('[data-ouro="resizable-panel"]') || resizableEditors.has(element)) splitContent.set(element, box);
@@ -647,7 +676,7 @@ function snapshot(): Snapshot {
       });
     }
   }
-  return { boxes, texts, edges, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers };
+  return { boxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -883,8 +912,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
             continue;
           }
           const distance = Math.abs(physicalPosition - Math.round(physicalPosition));
-          if (distance < 1e-6) continue;
-          record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: distance / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
+          // Layout positions snap to whole pixels in both engines: only a fraction a transform adds, or a resting scale or rotation, blurs an edge.
+          const shift = sample.shifts.get(element);
+          const shiftPhysical = (shift?.y ?? 0) * dpr;
+          const shiftDistance = Math.abs(shiftPhysical - Math.round(shiftPhysical));
+          if (!shift || (!shift.reshaped && shiftDistance < 1e-6)) continue;
+          if (shift.reshaped && distance < 1e-6) continue;
+          record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: (shift.reshaped ? distance : shiftDistance) / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
         }
       }
     }
