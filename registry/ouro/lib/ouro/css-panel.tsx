@@ -13,6 +13,13 @@ export interface CssPanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
   children: ReactNode;
   /** Padding and the like for the content's own box, inside the part that clips. */
   contentClassName?: string | undefined;
+  /**
+   * What comes just before the panel (its trigger), drawn with whether the panel is shown: open, or still closing.
+   * A trigger's `aria-controls` names the panel while it is shown, through its closing transition too.
+   *
+   * @claim "A trigger's `aria-controls` names the panel" registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList sections > names a closing section's list from its header until the list leaves the page, and again from the frame it returns)
+   */
+  before?: ((shown: boolean) => ReactNode) | undefined;
 }
 
 /**
@@ -23,7 +30,7 @@ export interface CssPanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
  *
  * @internal
  */
-export function CssPanel({ open, onFound, children, contentClassName, ...rest }: CssPanelProps): JSX.Element {
+export function CssPanel({ open, onFound, children, contentClassName, before, ...rest }: CssPanelProps): JSX.Element {
   const untilFound = useUntilFound();
   const panelRef = useRef<HTMLDivElement>(null);
   const foundRef = useRef(onFound);
@@ -83,6 +90,8 @@ export function CssPanel({ open, onFound, children, contentClassName, ...rest }:
     if (!shown && untilFound) panelRef.current?.setAttribute("hidden", "until-found");
   }, [shown, untilFound]);
   return (
+    <>
+    {before?.(shown)}
     <div
       {...rest}
       ref={panelRef}
@@ -102,5 +111,6 @@ export function CssPanel({ open, onFound, children, contentClassName, ...rest }:
         <div className={contentClassName}>{children}</div>
       </div>
     </div>
+    </>
   );
 }

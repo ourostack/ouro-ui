@@ -875,12 +875,43 @@ describe("ConversationList sections", () => {
     await expect.element(page.getByRole("list", { name: "Pinned" })).toBeVisible();
     await userEvent.click(recent);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
-    expect(recent.hasAttribute("aria-controls")).toBe(false);
     await expect.poll(() => [...host.querySelectorAll('[data-ouro-part="row"]')].filter((row) => !row.closest("[hidden]")).length).toBe(2);
+    expect(recent.hasAttribute("aria-controls")).toBe(false);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", false);
     await userEvent.click(recent);
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(4);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
+  });
+
+  it("names a closing section's list from its header until the list leaves the page, and again from the frame it returns", async () => {
+    const { host } = await render(<ConversationList label="Chats" items={grouped} sections={sections} onSelect={() => {}} />);
+    const recent = headers(host)[1]!;
+    const list = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;
+    const panel = list.parentElement!.parentElement!.parentElement!;
+    // After each change the header and the list agree: the header names the list exactly while the list is shown.
+    const disagreements: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (panel.hasAttribute("hidden") === recent.hasAttribute("aria-controls")) disagreements.push(`hidden=${panel.getAttribute("hidden")} aria-controls=${recent.getAttribute("aria-controls")}`);
+    });
+    observer.observe(host, { attributes: true, subtree: true, attributeFilter: ["aria-controls", "hidden"] });
+    onTestFinished(() => observer.disconnect());
+    // The list's exit is held part way, so the header is read while the list is still easing out.
+    await act(async () => recent.click());
+    const exit = panel.getAnimations();
+    for (const animation of exit) animation.pause();
+    expect(exit.length).toBeGreaterThan(0);
+    expect(recent.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
+    for (const animation of exit) animation.finish();
+    await expect.poll(() => panel.hasAttribute("hidden")).toBe(true);
+    expect(recent.hasAttribute("aria-controls")).toBe(false);
+    await act(async () => recent.click());
+    expect(recent.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
+    await expect.poll(() => panel.getAnimations().length).toBe(0);
+    expect(disagreements).toEqual([]);
   });
 
   it("keeps a closed section's rows mounted and hidden, so its height can ease and find-in-page can reach them", async () => {
