@@ -792,7 +792,7 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
           const watch = window.ouroFeel.layoutStability();
           await watch.ready();
           for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
-          if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+          if (wait) await new Promise((resolve) => window.setTimeout(resolve, wait));
           for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
           return watch.stop();
         }, waitMs);
