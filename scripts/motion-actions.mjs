@@ -107,7 +107,10 @@ export function baselineFrom(reports, components, previous = {}) {
  * The drops in one sweep's report against `stories`: each control of a baseline story the report selected whose count of
  * an action fell, unless the attempt's skipped or incomplete entries name the control, or the story's attempt errored.
  * A control whose count fell while the attempt made at least the baseline's whole count of that action across its
- * controls is no drop: a toast that came a moment later took another's name, and the work is all there.
+ * controls is no drop: a toast that came a moment later took another's name, and the work is all there. An incomplete
+ * entry (a control gone before its keys) excuses a drop only when another attempt of the story's same interaction in the
+ * report counted the control fully, with no entry naming it and none of its counts below its baseline: a control
+ * incomplete in every attempt is what a control that stopped working looks like, so it fails.
  */
 export function dropsAgainst(stories, report) {
   const drops = [];
@@ -121,15 +124,25 @@ export function dropsAgainst(stories, report) {
       if (tries.some((attempt) => attempt.error)) continue;
       const attempt = tries.find((item) => item.motion === motion && item.interaction === interaction);
       const counted = new Map(Object.entries(attempt?.controls ?? {}).map(([name, counts]) => [controlKey(name), { name, counts }]));
-      const named = new Set([...(attempt?.skipped ?? []), ...(attempt?.incomplete ?? [])].map((entry) => controlKey(entry.split(": ")[0])));
+      const namesIn = (entries) => new Set((entries ?? []).map((entry) => controlKey(entry.split(": ")[0])));
+      const skipped = namesIn(attempt?.skipped);
+      const incomplete = namesIn(attempt?.incomplete);
+      const others = (report.attempts ?? []).filter((other) => other !== attempt && other.story === story && other.interaction === interaction && !other.error);
+      const fullElsewhere = (control, packed) => others.some((other) => {
+        if (namesIn(other.incomplete).has(control)) return false;
+        const entry = Object.entries(other.controls ?? {}).find(([name]) => controlKey(name) === control);
+        const bar = unpack(stories[`${story} ${other.motion} ${interaction}`]?.[control] ?? packed);
+        return !!entry && bar.every((had, index) => (entry[1][actions[index]] ?? 0) >= had);
+      });
       const made = actions.map((action) => Object.values(attempt?.controls ?? {}).reduce((sum, counts) => sum + (counts[action] ?? 0), 0));
       const owed = actions.map((_, index) => Object.values(controls).reduce((sum, packed) => sum + unpack(packed)[index], 0));
       for (const [control, packed] of Object.entries(controls)) {
-        if (named.has(control)) continue;
+        const excused = skipped.has(control) || incomplete.has(control);
+        if (excused && fullElsewhere(control, packed)) continue;
         const now = counted.get(control);
         unpack(packed).forEach((had, index) => {
           const count = now?.counts[actions[index]] ?? 0;
-          if (count < had && made[index] < owed[index]) drops.push({ engine, story, motion, interaction, control: now?.name ?? control, action: actions[index], was: had, now: count });
+          if (count < had && made[index] < owed[index]) drops.push({ engine, story, motion, interaction, control: now?.name ?? control, action: actions[index], was: had, now: count, ...(excused ? { named: true } : {}) });
         });
       }
     }
@@ -205,8 +218,8 @@ export function guard(baseline, sweeps, now, folders) {
 }
 
 /** The lines that describe `drops`, for a job's log and summary. */
-export const describeDrops = (drops) => drops.map(({ engine, story, motion, interaction, control, action, was, now }) =>
-  `- ${engine} ${story} ${motion} ${interaction}: \`${control}\` had ${was} ${action}, now ${now}, with no skipped or incomplete entry naming it`);
+export const describeDrops = (drops) => drops.map(({ engine, story, motion, interaction, control, action, was, now, named }) =>
+  `- ${engine} ${story} ${motion} ${interaction}: \`${control}\` had ${was} ${action}, now ${now}, ${named ? "and no other attempt of the story in this run counted it fully, so its skipped or incomplete entry does not excuse it" : "with no skipped or incomplete entry naming it"}`);
 
 /** What `next` lowers against `previous`: each control it drops or counts less of, by story. */
 export function lowered(previous, next) {
