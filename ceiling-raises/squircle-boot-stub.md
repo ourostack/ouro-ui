@@ -6,4 +6,4 @@ ceiling-raise: docs-demo CSS, gzip bytes +119 The squircle fallback rules and th
 [^dashboard]: https://github.com/ourostack/ouro-ui/actions/runs/48053869823 verify:fileLine(registry/ouro/lib/ouro/squircle-boot.ts, /CSS\.supports\("corner-shape", "squircle"\)/)
 [^list]: https://github.com/ourostack/ouro-ui/actions/runs/48053869823 verify:fileLine(registry/ouro/lib/ouro/squircle-boot.ts, /CSS\.supports\("corner-shape", "squircle"\)/)
 [^settings]: https://github.com/ourostack/ouro-ui/actions/runs/48053869823 verify:fileLine(registry/ouro/lib/ouro/squircle-boot.ts, /CSS\.supports\("corner-shape", "squircle"\)/)
-[^demo]: https://github.com/ourostack/ouro-ui/actions/runs/48053869823 verify:fileLine(site/e2e/catalog.spec.ts, /docs: 64662,/)
+[^demo]: https://github.com/ourostack/ouro-ui/actions/runs/48053869823 verify:fileLine(site/e2e/catalog.spec.ts, /docs: 64627,/)
