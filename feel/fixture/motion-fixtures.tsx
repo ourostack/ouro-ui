@@ -372,17 +372,24 @@ function HoverBar() {
   const [shown, setShown] = useState<number | null>(null);
   const showing = useRef<number | null>(null);
   useEffect(() => {
-    if (active === null) return;
+    if (active === null || active === showing.current) return;
     const timer = setTimeout(() => {
       showing.current = active;
       setShown(active);
-    }, showing.current === null ? 0 : 600);
+    }, 600);
     return () => clearTimeout(timer);
   }, [active]);
+  const enter = (item: number) => {
+    if (showing.current === null) {
+      showing.current = item;
+      setShown(item);
+    }
+    setActive(item);
+  };
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
       {[0, 1, 2].map((item) => (
-        <li key={item} tabIndex={0} onPointerEnter={() => setActive(item)} style={{ height: 80, position: "relative" }}>
+        <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} style={{ height: 80, position: "relative" }}>
           Item {item}
           {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => {
             const next = Math.min(item + 1, 2);
