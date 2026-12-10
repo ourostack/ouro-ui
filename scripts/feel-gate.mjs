@@ -92,9 +92,9 @@ export const gatedStability = {
     "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar",
     "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero", "hover-card",
     "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd", "level-meter", "lightbox",
-    "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list-row", "model-picker",
-    "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field", "otp-field", "ouro-mcp-app",
-    "page-header", "page-shell", "pagination", "pane-header", "permission-prompt", "plan-approval", "popover", "porthole",
+    "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
+    "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field", "otp-field",
+    "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt", "plan-approval", "popover", "porthole",
     "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar", "read-receipt", "relative-time", "reorderable",
     "resizable", "ring-card", "route-progress", "row", "scroll-area", "section-header", "segmented-control", "select",
     "separator", "share-button", "sheet", "show-more", "sidebar", "sidebar-layout", "skeleton", "skip-link", "slider",
@@ -197,7 +197,7 @@ export const motionNotCovered = {
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
 export const stabilityNotCovered = {
   bootGeometryJumps: {},
-  bootScrollJumps: { "conversation-find": "#5797", "message-list": "#5794" },
+  bootScrollJumps: { "conversation-find": "#5797" },
 };
 
 /** The job summary's list of what the gate's per-component measures do not cover. */
