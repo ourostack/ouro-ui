@@ -723,6 +723,18 @@ test("on a phone the menu opens scrolled to a page far down it, with no frame dr
   await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
 });
 
+test("on a phone the menu still shows its list when the panels' code never arrives", async ({ page }) => {
+  let held = 0;
+  await page.route(/\/assets\/nav-panels-[\w-]+\.js$/, () => {
+    held += 1;
+  });
+  await open(page, "docs/tooltip/");
+  await openMenu(page);
+  expect(held).toBeGreaterThan(0);
+  await expect(sheet(page).locator("[data-site-menu-list]")).toBeVisible();
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
+});
+
 test("on a phone the menu, kept between opens, opens afresh each time: the search empty, at the page you are on", async ({ page }) => {
   await open(page, "docs/tooltip/");
   // Built while the page is idle, before the first press, and kept from then on.

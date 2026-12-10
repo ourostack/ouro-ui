@@ -165,8 +165,10 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
   // behind. Navbar builds its kept sheet afresh after each close, so each open starts from the sheet's top.
   const frame = useRef(0);
   const revealToken = useRef(0);
+  const cap = useRef(0);
   useSheetShown(list, (on) => {
     cancelAnimationFrame(frame.current);
+    clearTimeout(cap.current);
     revealToken.current += 1;
     const show = (): void => {
       if (list.current) list.current.style.visibility = "";
@@ -175,6 +177,8 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
     const token = revealToken.current;
     // The menu stays out of sight until it is scrolled to the page you are on, so its first drawn frame is its place.
     if (list.current) list.current.style.visibility = "hidden";
+    // Panels that never arrive must not keep the menu out of sight: it shows as it is after a moment.
+    cap.current = window.setTimeout(show, 300);
     const reveal = (): boolean => {
       if (!list.current) return true;
       if (list.current.querySelector("[data-nav-pending]")) return false;
@@ -210,7 +214,10 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
       if (token !== revealToken.current) return;
       frame.current = requestAnimationFrame(function again() {
         if (!reveal() && ++tries < 30) frame.current = requestAnimationFrame(again);
-        else show();
+        else {
+          clearTimeout(cap.current);
+          show();
+        }
       });
     });
   });
