@@ -228,7 +228,7 @@ interface PaintSnapshot {
 
 /** An audit's passes to keep, the page's paint before it measured them, and where the page changed since each kept pass. */
 interface Keeping {
-  before?: PaintSnapshot;
+  before?: PaintSnapshot | undefined;
   passed: { element: Element; required: number }[];
   changes: Map<PaintSnapshot, DOMRect[] | null>;
 }
