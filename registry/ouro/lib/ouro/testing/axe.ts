@@ -588,28 +588,33 @@ async function auditOnce(context: axe.ElementContext, last: boolean, kept: Keepi
     byRoot.set(root, [...(byRoot.get(root) ?? []), { node: null, element: field, required: requiredRatio(field, undefined, "::placeholder"), placeholder: true }]);
   }
   const placeholderFindings: GateFinding[] = [];
-  for (const [root, items] of sharingPicture(byRoot)) {
-    const verdicts = await measureTexts(root, items, last);
-    for (const [index, item] of items.entries()) {
-      // Scrolled for the group, a sticky part of the page can sit over the text: measured alone,
-      // centered on the screen, it shows as a reader scrolls to it.
-      const verdict = verdicts[index]!.pass || root === item.element ? verdicts[index]! : (await measureTexts(item.element, [item], last))[0]!;
-      if (!item.node) {
-        if (!verdict.pass) placeholderFindings.push({ rule: "color-contrast", impact: "serious", help: placeholderHelp, target: selectorOf(item.element), summary: verdict.reason, undecided: true });
-        continue;
+  // The pictures keep the still rule on from the first to the last; the Tab walk below runs with transitions, as a page does.
+  try {
+    for (const [root, items] of sharingPicture(byRoot)) {
+      const verdicts = await measureTexts(root, items, last);
+      for (const [index, item] of items.entries()) {
+        // Scrolled for the group, a sticky part of the page can sit over the text: measured alone,
+        // centered on the screen, it shows as a reader scrolls to it.
+        const verdict = verdicts[index]!.pass || root === item.element ? verdicts[index]! : (await measureTexts(item.element, [item], last))[0]!;
+        if (!item.node) {
+          if (!verdict.pass) placeholderFindings.push({ rule: "color-contrast", impact: "serious", help: placeholderHelp, target: selectorOf(item.element), summary: verdict.reason, undecided: true });
+          continue;
+        }
+        measured.set(item.node, verdict);
+        if (verdict.pass && keepable) kept.passed.push({ element: item.element, required: item.required });
       }
-      measured.set(item.node, verdict);
-      if (verdict.pass && keepable) kept.passed.push({ element: item.element, required: item.required });
     }
-  }
-  // A link in a block of text whose colors axe could not read, as when an open list lies over the
-  // block where axe reads its background: measured against the text around it from a screenshot.
-  for (const { rule, node } of undecided) {
-    const block = checksOf(node).find((check) => check.id === "link-in-text-block")?.relatedNodes?.[0];
-    if (rule.id !== "link-in-text-block" || !block) continue;
-    const link = elementOf(node);
-    const parent = elementOf(block);
-    measured.set(node, link && parent ? await measureLinkInText(link, parent) : gone());
+    // A link in a block of text whose colors axe could not read, as when an open list lies over the
+    // block where axe reads its background: measured against the text around it from a screenshot.
+    for (const { rule, node } of undecided) {
+      const block = checksOf(node).find((check) => check.id === "link-in-text-block")?.relatedNodes?.[0];
+      if (rule.id !== "link-in-text-block" || !block) continue;
+      const link = elementOf(node);
+      const parent = elementOf(block);
+      measured.set(node, link && parent ? await measureLinkInText(link, parent) : gone());
+    }
+  } finally {
+    letMove();
   }
   // Focusable content hidden from assistive technology: one Tab walk around the page for all of it.
   // Walks move focus, which can show a tooltip, so they run after every other measurement.
@@ -1193,7 +1198,9 @@ const hideGlyphs =
 // The measuring rules sit in one style sheet that stays on the page while it is measured, each switched on by an
 // attribute on <html>. Adding or removing a style sheet makes WebKit collect every rule on the page again, which cost
 // each screenshot about half a second in TimeGrid's Locales story, where switching an attribute only restyles the page
-// (ourostack/ouro-ui#5780). `:where()` leaves each rule the specificity it has without the switch.
+// (ourostack/ouro-ui#5780). `:where()` leaves each rule the specificity it has without the switch. The still rule stays on
+// from the first picture until the measuring is done ({@link letMove}), as each restyle of a large page costs a tenth of a
+// second in WebKit.
 let measuringSheet: HTMLStyleElement | undefined;
 
 // Hides the page's glyphs for a screenshot: the measuring rules go on, last in <head>, after the page's own.
@@ -1207,16 +1214,24 @@ function hideText(): void {
   document.documentElement.setAttribute(hideOn, "");
 }
 
-// Takes the glyph rule off the page without easing back what it changed: the page takes its own colors again while
-// nothing eases, so nothing is left in motion for the next measurement to wait for.
+// Takes the glyph rule off the page, leaving the still rule on, so the page takes its own colors again while nothing
+// eases and nothing is left in motion for the next measurement to wait for.
 function lift(): void {
   document.documentElement.removeAttribute(hideOn);
+}
+
+// Takes the still rule off once the measuring is done: the page restyles first, so the colors the glyph rule took away
+// come back while nothing eases, and only then do transitions run again.
+function letMove(): void {
+  if (!document.documentElement.hasAttribute(stillOn)) return;
+  lift();
   document.documentElement.getBoundingClientRect();
   document.documentElement.removeAttribute(stillOn);
 }
 
 // Takes the measuring rules' style sheet off the page once its measuring is done.
 function dropMeasuringRules(): void {
+  letMove();
   measuringSheet?.remove();
 }
 
@@ -1724,10 +1739,11 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
   });
   // The open popups' layers (Base UI portals) the text is not in: whatever they paint over the text,
   // shadows included, is theirs. A second screenshot without them shows which pixels those are.
-  // Only a layer that paints near the root (its shadow too) needs the second screenshot.
+  // Only a layer that paints near the text measured (its shadow too) needs the second screenshot, as no other pixel is read.
+  const inks = texts.flatMap(({ cells }) => cells.map(({ box }) => new DOMRect(box.left + base.left, box.top + base.top, box.width, box.height)));
   const near = (element: Element) => {
     const box = element.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && box.right > start.left - 64 && box.left < start.right + 64 && box.bottom > start.top - 64 && box.top < start.bottom + 64;
+    return box.width > 0 && box.height > 0 && inks.some((ink) => box.right > ink.left - 64 && box.left < ink.right + 64 && box.bottom > ink.top - 64 && box.top < ink.bottom + 64);
   };
   const layers = [...document.querySelectorAll("[data-base-ui-portal]")].filter(
     (layer) => !layer.contains(root) && !layer.closest(hiddenFromAt) && [layer, ...layer.querySelectorAll("*")].some(near),

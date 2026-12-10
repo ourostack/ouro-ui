@@ -665,8 +665,9 @@ describe("audit", () => {
     expect(document.activeElement).toBe(field);
   });
 
-  it("puts its measuring rules on the page once in a scan however many pictures it takes, and takes them off after", async () => {
-    // Adding a style sheet makes WebKit collect every rule on the page again: once a picture, that was most of a picture's cost.
+  it("puts its measuring rules on the page once in a scan however many pictures it takes, holds transitions still from the first picture to the last, and takes them off after", async () => {
+    // Adding a style sheet makes WebKit collect every rule on the page again, and each switch restyles the whole page: once
+    // a picture, that was most of a picture's cost.
     const onGradient = "margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px";
     mountPage(`<div style="height:120px"><p style="${onGradient}">First box</p></div><div style="height:${innerHeight * 2}px"></div><div style="height:120px"><p style="${onGradient}">Last box</p></div>`);
     const before = [...document.head.children];
@@ -676,6 +677,11 @@ describe("audit", () => {
     const count = (records: MutationRecord[]) => records.forEach((record) => (sheets += [...record.addedNodes].filter(ours).length));
     const watch = new MutationObserver(count);
     watch.observe(document.head, { childList: true });
+    // Each record of the still switch going on: it was off before.
+    let stills = 0;
+    const switchedOn = (records: MutationRecord[]) => records.forEach((record) => (stills += Number(record.oldValue === null)));
+    const switches = new MutationObserver(switchedOn);
+    switches.observe(document.documentElement, { attributeFilter: ["data-ouro-measure-still"], attributeOldValue: true });
     const take = page.screenshot.bind(page);
     let shots = 0;
     const spy = vi.spyOn(page, "screenshot").mockImplementation((options) => {
@@ -688,11 +694,33 @@ describe("audit", () => {
       spy.mockRestore();
       count(watch.takeRecords());
       watch.disconnect();
+      switchedOn(switches.takeRecords());
+      switches.disconnect();
     }
     expect(shots).toBeGreaterThan(1);
     expect(sheets).toBe(1);
+    expect(stills).toBe(1);
     expect([...document.head.children]).toEqual(before);
     expect(document.documentElement.getAttributeNames().filter((name) => name.startsWith("data-ouro-measure"))).toEqual([]);
+  });
+
+  it("takes no second picture for a popup's layer that paints nowhere near the text it measures", async () => {
+    // The second picture, with the layers hidden, tells their pixels from the page's, and only the text's pixels are read.
+    mountPage('<div style="height:400px"><p id="text" style="margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px">Text on a gradient</p></div>');
+    const box = document.querySelector("main")!.getBoundingClientRect();
+    document.body.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left}px;top:${box.bottom - 60}px;width:120px;height:40px;background:#222;box-shadow:0 0 16px #000"></div></div>`);
+    const take = page.screenshot.bind(page);
+    let shots = 0;
+    const spy = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+      shots += 1;
+      return take(options);
+    });
+    try {
+      expect(await measureTextContrast(document.querySelector("#text")!, 4.5)).toEqual({ pass: true });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(shots).toBe(1);
   });
 
   it("asks what covers a pixel of text hidden from assistive technology only where the text would fail there", async () => {
