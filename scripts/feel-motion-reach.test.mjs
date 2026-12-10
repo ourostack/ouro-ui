@@ -78,8 +78,8 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const goes = Object.entries(owned.controls).filter(([name]) => name.includes("⇢") || name.includes(">div:2>"));
       assert.equal(goes.length, 2, JSON.stringify(owned.controls));
       assert.ok(goes.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(owned.controls));
-      // A button in a panel its toggle left hidden until found is not reached through the page around it: the sweep renders
-      // the story again, with the panel open, and presses its keys there.
+      // A button in a panel its toggle left hidden until found cannot take focus there: for its keys, the sweep renders the
+      // story again, with the panel open, and presses them there.
       const found = attempt("UntilFound", "exercise", motion);
       assert.deepEqual(found.incomplete, [], run.output);
       assert.equal(Object.keys(found.controls).length, 2, JSON.stringify(found.controls));
