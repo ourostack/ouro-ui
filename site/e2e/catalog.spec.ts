@@ -284,7 +284,8 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // Raised docs 64,425 to 64,633 and docsPage 43,900 to 44,054 (#5359, CI run 47630123969: 273 and 287 gzip bytes over their bases' 64,360 and 43,767): the same arrival mark.
 // Raised docs 64,633 to 64,648 (#5359, CI run 47651842908: 272 gzip bytes over main's new base of 64,376): the same arrival mark.
 // Raised docs 64,648 to 64,662 (#5391, CI job 146933732039: 15 gzip bytes over main's base of 64,647): NavigationRail draws its count from data-count.
-const CSS_CEILINGS = { voyage: 63200, docs: 64662, docsPage: 44054, docsShell: 32891 } as const;
+// Raised docsShell 32,891 to 33,038 (#5773, CI job 149108235174: 68 gzip bytes over main's base of 32,970): zero-specificity :where pressed-focus rule for rich Composer frames in ouro-base.css.
+const CSS_CEILINGS = { voyage: 63200, docs: 64662, docsPage: 44054, docsShell: 33038 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
