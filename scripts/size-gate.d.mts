@@ -1,11 +1,12 @@
-export type Size = { bytes: number; ceiling: number; budget: number };
+export type Size = { bytes: number; ceiling: number; budget: number; raise?: number };
 export type Sizes = Record<string, Size>;
 export const reportDir: string;
 export function reportName(check: string, tree: string): string;
 export function gateMode(env?: Record<string, string | undefined>): "pull" | "main" | "local";
 export function readBase(check: string, dir?: string): Sizes | null;
-export function writeReport(check: string, sizes: Sizes, dir?: string): void;
+export function writeReport(check: string, sizes: Sizes, dir?: string, raises?: Record<string, number>): void;
+export function exactRaise(env?: Record<string, string | undefined>): boolean;
 export function effectiveCeiling(name: string, ceiling: number, raises?: Record<string, number>): number;
 export function mainBreaches(sizes: Sizes): string[];
-export function judgeSizes(sizes: Sizes, options: { mode: "pull" | "main" | "local"; base: Sizes | null }): { ok: boolean; failures: string[]; lines: string[]; tips: string[] };
+export function judgeSizes(sizes: Sizes, options: { mode: "pull" | "main" | "local"; base: Sizes | null; raises?: Record<string, number>; exact?: boolean }): { ok: boolean; failures: string[]; lines: string[]; tips: string[] };
 export function readZipEntry(zip: Buffer): string;
