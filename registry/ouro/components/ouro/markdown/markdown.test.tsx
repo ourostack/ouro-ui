@@ -225,6 +225,13 @@ describe("Markdown", () => {
     expect(Number.parseFloat(getComputedStyle(view.parts("code-span")[0]!).fontSize)).toBeCloseTo(19 * 0.875, 1);
   });
 
+  it("spaces a list item's blocks by position, so its first block touches the item and a later one sits half a line below", async () => {
+    const view = await render(<Markdown>{"- first block\n\n  second block\n\n  - nested"}</Markdown>);
+    const [first, second] = [...view.parts("item")[0]!.children] as HTMLElement[];
+    expect(getComputedStyle(first!).marginTop).toBe("0px");
+    expect(Number.parseFloat(getComputedStyle(second!).marginTop)).toBeGreaterThan(0);
+  });
+
   it("wraps only a table column whose text runs long, so a short table takes only the width it needs", async () => {
     const view = await render(<Markdown>{`| Dinner | Notes |\n|--|--|\n| Dal | ${"Rinse the lentils first, then cook them slowly with the onions."} |`}</Markdown>, 480);
     const [dinner, notes] = [...view.root.querySelectorAll("tbody tr:first-child > *")] as HTMLElement[];
