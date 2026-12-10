@@ -106,7 +106,7 @@ test("the Feel gate's job summary lists the components a motion measure does not
   assert.match(summary, /^\| combobox \| #5671 \|$/m);
 });
 
-test("bootGeometryJumps gates every story file but ConversationFind, each named once and in order, and the job summary lists ConversationFind under #5695", () => {
+test("bootGeometryJumps gates every story file but ConversationFind and Markdown, each named once and in order, and the job summary lists those under #5695", () => {
   const dir = join(root, "registry/ouro/components/ouro");
   const stems = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, "")));
@@ -114,7 +114,7 @@ test("bootGeometryJumps gates every story file but ConversationFind, each named 
   assert.deepEqual(files, [...new Set(files)].sort());
   assert.deepEqual(files.filter((file) => !stems.includes(file)), []);
   const waiting = Object.keys(stabilityNotCovered.bootGeometryJumps);
-  assert.deepEqual(waiting, ["conversation-find"]);
+  assert.deepEqual(waiting, ["conversation-find", "markdown"]);
   assert.deepEqual(waiting.filter((file) => files.includes(file)), []);
   // Every story file is gated or waits for its issue: none is left out unnamed.
   assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), []);
