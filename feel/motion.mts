@@ -631,15 +631,16 @@ for (const engine of engines) {
                     // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
                     // tooltip, opened at once beside one that had just shown), is shown again by a resting pointer, delayed
                     // as a person sees it; what it shows is visited first, while the pointer still holds it open.
-                    const pressedAway = new Set((await call<Target[]>(service, "targets")).map((item) => item.target));
+                    const pressedAwayTargets = await call<Target[]>(service, "targets");
+                    const pressedAway = new Set(pressedAwayTargets.map((item) => item.target));
                     const shownNames = new Set(shown.map((item) => item.target));
                     const plain = (item: Target) => /^[a-z]+\{\}:\d+(>|$)/.test(item.target);
                     const hoverShown = hovered.some((item) => plain(item) && !shownNames.has(item.target) && !pressedAway.has(item.target));
-                    // A tooltip's trigger whose hovers showed nothing is rested on too: on a slow runner the two hovers end
-                    // before its open delay, and the tooltip would go unvisited. One whose tooltip its hovers showed and its
-                    // presses left is visited as it stands.
-                    const hoverShowedNone = !hovered.some((item) => plain(item) && !shownNames.has(item.target));
-                    const restedNow = (hoverShown || (!!target.tooltip && hoverShowedNone)) && await restOn(target.target);
+                    // A tooltip's trigger whose hovers and presses showed nothing is rested on too: on a slow runner the two
+                    // hovers end before its open delay, and the tooltip would go unvisited. One whose tooltip the hovers or
+                    // presses showed is visited as it stands.
+                    const showedNone = ![...hovered, ...pressedAwayTargets].some((item) => plain(item) && !shownNames.has(item.target));
+                    const restedNow = (hoverShown || (!!target.tooltip && showedNone)) && await restOn(target.target);
                     if (restedNow) count("hover", target.target);
                     const after = await call<Target[]>(service, "targets");
                     for (const name of await call<string[]>(service, "closing")) {
