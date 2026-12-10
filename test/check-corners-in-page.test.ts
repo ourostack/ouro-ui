@@ -194,7 +194,6 @@ it.each(["success", "context", "draw", "read"] as const)("releases decoded PNG r
     else await expect(findSquirclePaint()).rejects.toThrow(stage === "context"
       ? "squircle-paint needs a 2D context to decode its PNG captures"
       : failure);
-    await Promise.all(pending);
     expect(images.size).toBeGreaterThanOrEqual(1);
     expect(canvases.size).toBeLessThanOrEqual(images.size);
     for (const canvas of canvases) expect(canvas.width * canvas.height).toBe(0);

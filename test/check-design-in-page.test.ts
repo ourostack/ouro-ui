@@ -131,6 +131,14 @@ describe("findDesignIssues: cramped-heading", () => {
     expect(of("cramped-heading").map((issue) => issue.element)).toEqual(['h3 "Inside"']);
   });
 
+  it("judges a heading on a sheet by what is on the sheet, not the page under it, and still judges a heading on the page", () => {
+    render(`
+      <div style="position:absolute;top:0;left:0;width:400px;height:60px;background:#445"></div>
+      <section style="position:absolute;top:63px;left:20px;width:120px"><h3 style="margin:0;font-size:16px">On the page</h3></section>
+      <div data-ouro="sheet" style="position:absolute;z-index:1;top:0;left:160px;width:240px;height:300px;background:#fff"><h3 style="margin:63px 0 0 20px;font-size:16px">On the sheet</h3></div>`);
+    expect(of("cramped-heading").map((issue) => issue.element)).toEqual(['h3 "On the page"']);
+  });
+
   it("names the closest of the boxes above a heading", () => {
     render(`<section><div style="height:80px;background:#eef"><div id="inner" style="position:relative;top:4px;height:80px;background:#3a7"></div></div><h2 style="margin:8px 0 0;font-size:40px;line-height:48px">Closest wins</h2></section>`);
     expect(of("cramped-heading").map((issue) => issue.detail)).toEqual(["4px below div#inner; a 40px heading needs 10px"]);
@@ -1919,6 +1927,27 @@ describe("findDesignIssues: doubled-line", () => {
   it("passes a pair of hairline fills a scrollable ancestor clips away, even where an unrelated translucent box paints over their on-paper position", () => {
     render(`<div style="height:40px;overflow-y:auto;width:320px"><div style="position:relative;height:400px"><span style="position:absolute;inset-inline:0;top:200px;height:1px;background:#bbb"></span><span style="position:absolute;inset-inline:0;top:205px;height:1px;background:#bbb"></span></div></div><div style="width:320px;height:300px;background:rgb(255 255 255 / 0.6)"></div>`);
     expect(of("doubled-line")).toEqual([]);
+  });
+
+  it("passes a line an opaque sheet hides under a tinted row on the sheet, but still finds it under a see-through or faded sheet", () => {
+    const sheet = (style: string) => `<div style="position:absolute;top:100px;left:0;width:400px;height:1px;background:#bbb"></div><div data-ouro="sheet" style="position:absolute;z-index:1;top:0;left:100px;width:300px;height:300px;${style}"><div style="position:absolute;inset:0;overflow:auto"><div style="position:absolute;top:90px;inset-inline:20px;height:40px;background:rgb(0 0 0 / 0.05)"><span style="position:absolute;top:11px;left:20px;width:80px;height:22px;box-sizing:border-box;border:1px solid #2a7"></span></div></div></div>`;
+    render(sheet("background:#fff"));
+    expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    render(sheet("background:rgb(255 255 255 / 0.6)"));
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(sheet("background:#fff;opacity:0.9"));
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+  });
+
+  it("passes lines past the window's foot that their own scrollers cut off apart, and still finds two lines in one scroller there", () => {
+    const foot = innerHeight + 1000;
+    const rule = (id: string, top: number) => `<div id="${id}" style="position:absolute;top:${top}px;inset-inline:0;height:1px;background:#bbb"></div>`;
+    const badge = (id: string, top: number) => `<span id="${id}" style="position:absolute;top:${top}px;left:20px;width:80px;height:22px;box-sizing:border-box;border:1px solid #2a7"></span>`;
+    const scroller = (inner: string) => `<div style="height:100%;overflow:auto"><div style="position:relative;height:1000px">${inner}</div></div>`;
+    render(`<div style="position:absolute;top:${foot}px;left:0;width:400px;height:150px">${scroller(`${rule("hour", 300)}${rule("later", 500)}${badge("event", 501)}`)}</div><div data-ouro="sheet" style="position:absolute;z-index:1;top:${foot}px;left:200px;width:200px;height:150px;background:#fff">${scroller(badge("answer", 301))}</div>`);
+    expect(of("doubled-line").map(({ element }) => element)).toEqual(["div#later and span#event"]);
   });
 
   it("treats a cover with no fill of its own as resting on the page's own opaque background", () => {
