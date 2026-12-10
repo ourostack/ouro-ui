@@ -91,7 +91,8 @@ function clippedRect(element: Element): { left: number; right: number; top: numb
   let bottom = rect.bottom;
   for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
     const style = getComputedStyle(ancestor);
-    if (!(ancestor instanceof HTMLElement)) continue;
+    // The root's overflow is the viewport's edge, which is what an overlay is measured against, not a clip of it.
+    if (!(ancestor instanceof HTMLElement) || ancestor === document.body || ancestor === document.documentElement) continue;
     const bounds = ancestor.getBoundingClientRect();
     if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
       left = Math.max(left, bounds.left + ancestor.clientLeft);
@@ -105,11 +106,45 @@ function clippedRect(element: Element): { left: number; right: number; top: numb
   return { left, right, top, bottom };
 }
 
+// A divider can be the border of the pane beside the handle: the line is drawn where the handle sits, so it is not invisible.
+function neighbourDrawsEdge(separator: Element, surface: number[]): boolean {
+  const at = separator.getBoundingClientRect();
+  const vertical = at.height >= at.width;
+  const scope = separator.parentElement;
+  if (!scope) return false;
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1.5;
+  return [scope, ...scope.querySelectorAll("*")].some((node) => {
+    if (node === separator || separator.contains(node) || !visible(node)) return false;
+    const box = node.getBoundingClientRect();
+    const overlap = vertical
+      ? Math.min(box.bottom, at.bottom) - Math.max(box.top, at.top)
+      : Math.min(box.right, at.right) - Math.max(box.left, at.left);
+    if (overlap < (vertical ? at.height : at.width) / 2) return false;
+    const style = getComputedStyle(node);
+    const sides = vertical
+      ? [["left", near(box.left, at.right)], ["right", near(box.right, at.left)]]
+      : [["top", near(box.top, at.bottom)], ["bottom", near(box.bottom, at.top)]];
+    return sides.some(([side, touching]) => {
+      if (!touching) return false;
+      const width = Number.parseFloat(style.getPropertyValue(`border-${side}-width`));
+      const color = rgba(style.getPropertyValue(`border-${side}-color`));
+      return width > 0 && style.getPropertyValue(`border-${side}-style`) !== "none" && color?.[3] === 1 && !sameColor(color, surface);
+    });
+  });
+}
+
 function onScreen(element: Element): boolean {
   if (!visible(element)) return false;
   const rect = clippedRect(element);
   return Math.min(innerWidth, rect.right) > Math.max(0, rect.left) &&
     Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
+}
+
+/** A line box with area inside the viewport; a line no content box clips but the page never shows is not a cut. */
+function lineShown(line: DOMRect): boolean {
+  return line.width > 0 && line.height > 0 &&
+    Math.min(line.right, innerWidth) > Math.max(line.left, 0) &&
+    Math.min(line.bottom, innerHeight) > Math.max(line.top, 0);
 }
 
 function separatorPaint(element: Element): string {
@@ -170,15 +205,13 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let text: Node | null;
   let textIndex = 0;
-  let inspectedText = false;
   while ((text = walker.nextNode())) {
     const parent = text.parentElement;
     if (!parent || !text.textContent?.trim() || !onScreen(parent) || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
-    inspectedText = true;
     const index = textIndex++;
     const range = document.createRange();
     range.selectNodeContents(text);
-    const lines = [...range.getClientRects()];
+    const lines = [...range.getClientRects()].filter(lineShown);
     let clipped = false;
     for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
       const style = getComputedStyle(ancestor);
@@ -198,7 +231,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         style.display !== "inline";
       const clamp = Number.parseInt(style.getPropertyValue("line-clamp"), 10) > 0 ||
         (Number.parseInt(style.getPropertyValue("-webkit-line-clamp"), 10) > 0 &&
-          style.display.includes("box") && style.getPropertyValue("-webkit-box-orient") === "vertical");
+          (style.display.includes("box") || style.display === "flow-root") && style.getPropertyValue("-webkit-box-orient") === "vertical");
       const intentionallyHandled = (axis: "x" | "y") =>
         (ellipsis && (axis === "y") === verticalWriting) ||
         (clamp && (axis === "x") === verticalWriting);
@@ -209,7 +242,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         const end = axis === "x" ? line.right : line.bottom;
         const min = axis === "x" ? left : top;
         const max = axis === "x" ? right : bottom;
-        if (!((start < min && end > min) || (start < max && end > max))) return false;
+        if (start >= min && end <= max) return false;
         if (intentionallyHandled(axis)) return false;
         const clientSize = axis === "x" ? ancestor.clientWidth : ancestor.clientHeight;
         const scrollSize = axis === "x" ? ancestor.scrollWidth : ancestor.scrollHeight;
@@ -236,7 +269,6 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     }
     if (clipped) found("clippedTextLines", parent, index);
   }
-  if (inspectedText) unknown("clippedTextLines", "text range boxes are not glyph ink; clipping candidates and a clean result require visual verification");
 
   const separators = [...document.querySelectorAll('[role="separator"]')].filter(onScreen);
   count("invisibleSeparators");
@@ -260,6 +292,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         return width > 0 && color?.[3] === 1 && !sameColor(color, surface);
       })) distinct = true;
     }
+    if (!distinct && neighbourDrawsEdge(element, surface)) distinct = true;
     if (!distinct) found("invisibleSeparators", element, index);
   });
   if (unknownPaint) unknown("invisibleSeparators", "a separator's paint or background is not a solid opaque color");

@@ -279,7 +279,8 @@ test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull
   assert.match(watcher, /^permissions:\n {2}contents: read\n/m, "the workflow's default stays read-only");
   assert.match(watcher, /- run: node scripts\/ci-fail-fast\.mjs\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
   assert.match(watcher, /sparse-checkout: \|\n\s+scripts\/ci-fail-fast\.mjs\n\s+sparse-checkout-cone-mode: false\n/);
-  assert.match(yml, /^permissions:\n {2}contents: read\n#/m, "ci.yml's default stays read-only");
+  // Read scopes only: contents, and packages for the Playwright image's ghcr.io mirror (#3923).
+  assert.match(yml, /^permissions:\n {2}contents: read\n {2}packages: read # [^\n]+\n#/m, "ci.yml's default stays read-only");
   assert.ok(!Object.keys(jobs).includes("fail-fast"), "ci.yml holds no watcher job of its own");
   for (const id of Object.keys(jobs)) {
     assert.doesNotMatch(jobs[id], /actions: write/, `${id} has no actions: write`);

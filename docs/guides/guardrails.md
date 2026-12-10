@@ -377,6 +377,8 @@ A page too slow to scan for painted corners can skip that scan with `skipPaint`,
 { "skipPaint": { "/docs/guardrails/": "its squircles are too many to scan within a shard's budget" } }
 ```
 
+When the check runs in shards, `pageWeights` lists the seconds a page took in a measured run, and the pages are dealt to the shards by those weights; a page it leaves out weighs the median. Stale weights only cost balance. Rebuild the block from a run's design job logs with `node scripts/design-weights.mjs <run-id>`, or from a folder of saved `.log` files.
+
 An in-page host of `findSquirclePaint` supplies `window.__ouroPaintCapture(clip)`. The clip's `{x, y, width, height}` is the visible rectangle in viewport CSS pixels; return a base64 PNG or data URL covering exactly that rectangle. CSS-pixel and device-pixel captures both work, but captures of the same clip must have the same pixel dimensions. Ouro check supplies this capture for Playwright.[^check-paint-capture]
 
 ### States reached by presses

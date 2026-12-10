@@ -334,6 +334,16 @@ describe("ConversationList windowing", () => {
       .toBe(true);
   });
 
+  it("draws nothing for a closed section out of the window, even when it holds the open conversation", async () => {
+    // The open conversation's row is kept drawn wherever it is, but a closed section shows none of its rows, so with its
+    // header outside the window the section draws nothing at all, not an empty item.
+    const sections: ConversationListSection[] = [{ id: "late", title: "Late", defaultOpen: false }];
+    const items = many(300, (index) => (index === 299 ? { section: "late" } : {}));
+    const view = await render(<ConversationList label="Chats" items={items} sections={sections} selectedId="c299" onSelect={() => {}} />);
+    expect(view.rows().length).toBeGreaterThan(0);
+    expect(view.pane.querySelector('[data-ouro-conversation-section="late"]')).toBeNull();
+  });
+
   it("never shows a list with no items for an open section whose rows are all outside the window", async () => {
     const sections: ConversationListSection[] = [{ id: "a", title: "First" }];
     const view = await render(<ConversationList label="Chats" items={many(300, () => ({ section: "a" }))} sections={sections} onSelect={() => {}} />);
@@ -782,6 +792,21 @@ describe("ConversationList windowing", () => {
     await rerender(<ConversationList label="Conversations" items={[{ ...items[0]!, id: "newer", title: "newer" }, ...items]} onSelect={() => {}} />);
     expect(pane.scrollTop).toBe(0);
     expect(titleOf(rows()[0]!)).toBe("newer");
+  });
+
+  it("holds the rows in view to the pixel when a section and its row join above them, with rows of mixed heights not yet measured", async () => {
+    // Rows of two heights give the estimate for a slot not measured yet a fraction; a whole-pixel estimate keeps the scroll that holds the view exact.
+    const items = many(500, (index) => ({ section: "old", ...(index % 7 === 0 ? { subtitle: "A second line" } : {}) }));
+    const sections = (titles: string[]) => titles.map((id) => ({ id, title: id }));
+    const list = (rows: ConversationListItem[], titles: string[]) => <ConversationList label="Conversations" items={rows} sections={sections(titles)} onSelect={() => {}} />;
+    const { pane, rows, rerender } = await render(list(items, ["old"]));
+    await scrollPane(pane, 15000);
+    const first = () => rows().find((element) => element.getBoundingClientRect().top >= pane.getBoundingClientRect().top - 0.5)!;
+    const id = titleOf(first());
+    const top = () => rows().find((element) => titleOf(element) === id)!.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const before = top();
+    await rerender(list([{ ...items[0]!, id: "new", title: "new", section: "new" }, ...items], ["new", "old"]));
+    expect(Math.abs(top() - before)).toBeLessThan(0.25);
   });
 
   it("holds the first row in view where it shows when the row before it leaves, and when that row itself moves to the top", async () => {

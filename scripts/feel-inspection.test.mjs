@@ -37,8 +37,8 @@ test(`Ouro Feel inspects the final scene without exposing its contents and keeps
       return { before, run: feel.stop(true) };
     });
     assert.equal(results.before.measures.offscreenOverlays, 1);
-    assert.equal(results.before.measures.clippedTextLines, undefined);
-    assert.match(results.before.unmeasured.clippedTextLines, /range boxes are not glyph ink/);
+    assert.equal(results.before.measures.clippedTextLines, 1);
+    assert.equal(results.before.unmeasured.clippedTextLines, undefined);
     assert.equal(results.before.details.filter((entry) => entry.measure === "clippedTextLines").length, 1);
     assert.equal(results.before.measures.invisibleSeparators, 1);
     assert.equal(results.before.measures.unformattedLargeCounts, 1);
@@ -82,6 +82,11 @@ test(`Ouro Feel distinguishes a clean inspection from unavailable evidence in ${
 for (const fixture of [
   { title: "offscreen listbox", html: '<div role="listbox" style="position:fixed;left:390px;width:40px;height:20px">secret</div>', measure: "offscreenOverlays" },
   { title: "overlay clipped by an ancestor", html: '<div style="position:relative;width:20px;height:20px;overflow:hidden"><div role="dialog" style="position:absolute;left:200px;width:30px;height:30px">secret</div></div>', measure: "offscreenOverlays", expected: 0, details: 0 },
+  { title: "offscreen menu in a window whose root clips", html: '<style>html,body{overflow:clip}</style><div role="menu" style="position:fixed;top:40px;left:-120px;width:200px;height:60px">secret</div>', measure: "offscreenOverlays" },
+  { title: "a handle whose divider is its neighbour's border", html: '<div style="display:flex;width:200px;height:60px"><div style="width:80px;border-right:1px solid #e0e0e0"></div><div role="separator" aria-orientation="vertical" style="width:1px"></div><div style="flex:1"></div></div>', measure: "invisibleSeparators", expected: 0, details: 0 },
+  { title: "a handle beside a transparent neighbour border", html: '<div style="display:flex;width:200px;height:60px"><div style="width:80px;border-right:1px solid transparent"></div><div style="width:0px"></div><div role="separator" aria-orientation="vertical" style="width:1px"></div><div style="flex:1"></div></div>', measure: "invisibleSeparators" },
+  { title: "a handle beside a zero-width neighbour border", html: '<div style="display:flex;width:200px;height:60px"><div style="width:80px;border-right:0 solid #e0e0e0"></div><div style="width:0px"></div><div role="separator" aria-orientation="vertical" style="width:1px"></div><div style="flex:1"></div></div>', measure: "invisibleSeparators" },
+  { title: "a handle with a neighbour border a gap away", html: '<div style="display:flex;width:200px;height:60px"><div style="width:80px;border-right:1px solid #e0e0e0"></div><div style="width:20px"></div><div role="separator" aria-orientation="vertical" style="width:1px"></div><div style="flex:1"></div></div>', measure: "invisibleSeparators" },
   { title: "text cut at a scroll edge", html: '<div style="width:160px;height:12px;overflow:auto;line-height:20px">secret</div>', measure: "clippedTextLines" },
   { title: "text cut at a horizontal clip edge", html: '<div style="width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', measure: "clippedTextLines" },
   { title: "screen-reader-only text clipped to zero area", html: '<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Hidden title</h1>', measure: "clippedTextLines", expected: 0, details: 0 },
@@ -95,12 +100,8 @@ for (const fixture of [
       await page.setContent(`<body style="background:white">${fixture.html}</body>`);
       await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
       const result = await page.evaluate((options) => globalThis.ouroFeel.inspect(options), fixture.options);
-      if (fixture.measure === "clippedTextLines" && fixture.expected !== 0) {
-        assert.equal(result.measures.clippedTextLines, undefined);
-        assert.match(result.unmeasured.clippedTextLines, /visual verification/);
-      } else {
-        assert.equal(result.measures[fixture.measure], fixture.expected ?? 1);
-      }
+      assert.equal(result.measures[fixture.measure], fixture.expected ?? 1);
+      assert.equal(result.unmeasured[fixture.measure], undefined);
       assert.equal(result.details.filter((entry) => entry.measure === fixture.measure).length, fixture.details ?? 1);
       assert.doesNotMatch(JSON.stringify(result), /secret|1284/);
     } finally {
@@ -128,6 +129,11 @@ for (const fixture of [
   { title: "revealable partial line at a vertical scroll edge", html: '<div style="height:30px;overflow:auto;line-height:20px"><div style="height:25px"></div>secret<div style="height:50px"></div></div>', candidates: 0 },
   { title: "non-revealable partial line in a scroll container", html: '<div style="position:relative;height:30px;overflow:auto;line-height:20px"><div style="position:absolute;top:-8px">secret</div><div style="height:100px"></div></div>', candidates: 1 },
   { title: "plain text without clipping", html: '<div>secret</div>', candidates: 0 },
+  { title: "a page with no text", html: '<div style="width:20px;height:20px"></div>', candidates: 0 },
+  { title: "a cut line whose clip box is offscreen", html: '<div style="position:fixed;left:-100px;top:0;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 0 },
+  { title: "a line cut by an inner clip and left unseen by an outer one", html: '<div style="width:10px;height:30px;overflow:hidden"><div style="margin-left:40px;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div></div>', candidates: 0 },
+  { title: "a whole second line lost in a one-line overflow box", html: '<div style="width:200px;height:20px;line-height:20px;overflow:hidden">secret<br>secret</div>', candidates: 1 },
+  { title: "the same two lines under a one-line clamp", html: '<div style="width:200px;height:20px;line-height:20px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1">secret<br>secret</div>', candidates: 0 },
 ]) {
   test(`Ouro Feel checks ${fixture.title} without treating range boxes as glyph ink in ${name}`, async () => {
     const browser = await launch();
@@ -137,8 +143,8 @@ for (const fixture of [
       await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
       const result = await page.evaluate(() => globalThis.ouroFeel.inspect());
       assert.equal(result.details.filter((detail) => detail.measure === "clippedTextLines").length, fixture.candidates);
-      assert.equal(result.measures.clippedTextLines, undefined);
-      assert.match(result.unmeasured.clippedTextLines, /range boxes are not glyph ink/);
+      assert.equal(result.measures.clippedTextLines, fixture.candidates);
+      assert.equal(result.unmeasured.clippedTextLines, undefined);
       assert.doesNotMatch(JSON.stringify(result), /secret/);
     } finally {
       await browser.close();
@@ -157,7 +163,8 @@ test(`Ouro Feel checks revealability at a scrolled position in ${name}`, async (
       return globalThis.ouroFeel.inspect();
     });
     assert.equal(result.details.filter((detail) => detail.measure === "clippedTextLines").length, 0);
-    assert.match(result.unmeasured.clippedTextLines, /range boxes are not glyph ink/);
+    assert.equal(result.measures.clippedTextLines, 0);
+    assert.equal(result.unmeasured.clippedTextLines, undefined);
   } finally {
     await browser.close();
   }

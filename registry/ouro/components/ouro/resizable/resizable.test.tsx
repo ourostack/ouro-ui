@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -133,18 +133,111 @@ describe("Resizable layout", () => {
     const stage = screen.panels[1]!;
     const shown = widths(screen.panels);
     await screen.rerender(tree(true));
-    // The stage has its new room at once; the panel is still drawn, sliding, until the motion ends.
-    expect(Math.round(stage.getBoundingClientRect().width)).toBe(400);
-    expect(screen.handles).toHaveLength(0);
-    expect(stage.getAnimations().length).toBeGreaterThan(0);
+    // The panel slides out where it is, and the stage has its new room once, after it has left.
+    expect(Math.round(stage.getBoundingClientRect().width)).toBe(shown[1]);
+    expect(screen.handles).toHaveLength(1);
     expect(screen.panels[0]!.getAnimations().length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    expect(Math.round(stage.getBoundingClientRect().width)).toBe(400);
+    expect(screen.handles).toHaveLength(0);
     expect(screen.panels[0]!.hasAttribute("inert")).toBe(true);
     await settle();
     await screen.rerender(tree(false));
     expect(widths(screen.panels)).toEqual(shown);
     expect(stage.getAnimations().length).toBeGreaterThan(0);
     expect(screen.handles).toHaveLength(1);
+    await screen.unmount();
+  });
+
+  it("hides a panel with no slide when the change is instant", async () => {
+    const tree = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={hidden}>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false), { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    await screen.rerender(tree(true));
+    expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(400);
+    expect(screen.panels[0]!.getAnimations()).toHaveLength(0);
+    expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    await screen.unmount();
+  });
+
+  it("shows a panel with no slide when the change is instant, and slides a person's toggle", async () => {
+    const tree = (hidden: boolean, instant: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={instant}>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false, false), { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    const shown = widths(screen.panels);
+    await screen.rerender(tree(true, true));
+    await settle();
+    await screen.rerender(tree(false, true));
+    expect(screen.panels.every((panel) => panel.getAnimations().length === 0)).toBe(true);
+    expect(widths(screen.panels)).toEqual(shown);
+    await settle();
+    await screen.rerender(tree(true, false));
+    // A person's hide slides the panel out where it is; the stage keeps its room until the panel has left.
+    expect(screen.panels[0]!.getAnimations().length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    await settle();
+    await screen.rerender(tree(false, false));
+    expect(screen.panels[1]!.getAnimations().length).toBeGreaterThan(0);
+    await screen.unmount();
+  });
+
+  it("shows with no slide when a parent clears instant in its own layout effect", async () => {
+    function Parent({ hidden }: { hidden: boolean }) {
+      const [instant, setInstant] = useState(true);
+      useLayoutEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the test is a parent that clears instant in its own layout effect, as an app does
+        setInstant(false);
+      }, [hidden]);
+      return (
+        <Resizable>
+          <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={instant}>
+            Sidebar
+          </ResizablePanel>
+          <ResizablePanel label="Stage">Stage</ResizablePanel>
+        </Resizable>
+      );
+    }
+    const screen = await render(<Parent hidden={true} />, { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    await screen.rerender(<Parent hidden={false} />);
+    expect(screen.panels.every((panel) => panel.getAnimations().length === 0)).toBe(true);
+    await screen.unmount();
+  });
+
+  it("releases a panel at once when an instant change arrives while it slides out", async () => {
+    const tree = (hidden: boolean, instant: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={instant}>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false, false), { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    await screen.rerender(tree(true, false));
+    expect(getComputedStyle(screen.panels[0]!).display).not.toBe("none");
+    await screen.rerender(tree(true, true));
+    expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    expect(screen.panels[0]!.hasAttribute("inert")).toBe(true);
     await screen.unmount();
   });
 
@@ -1398,10 +1491,11 @@ describe("Resizable slide", () => {
     );
     const screen = await render(own(false, "var(--slide-ms)", "var(--slide-ease)"));
     await settle();
-    const [, middle, right] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    const [, middle] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
     await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
     expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
-    expect(right.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    // The others reflow once at the end, so the handle beside the panel is what slides with it.
+    expect(middle.nextElementSibling!.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
     if (/Chrome/.test(navigator.userAgent)) expect(middle.getAnimations()[0]!.effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     await screen.rerender(own(false, "0.3s", "ease"));
@@ -1433,16 +1527,12 @@ describe("Resizable slide", () => {
     const was = middle.getBoundingClientRect();
     const before = lefts([left, right]);
     await screen.rerender(tree(true));
-    // The row clips and holds the panel while it leaves.
+    // The row clips while the panel leaves in place: it is not pinned, and the others stay where they are.
     expect(row.style.position).toBe("relative");
     expect(row.style.overflow).toBe("clip");
-    expect(middle.style.display).toBe("flex");
-    expect(middle.style.position).toBe("absolute");
-    expect(Number.parseFloat(middle.style.left)).toBeCloseTo(was.left - rowBox.left, 2);
-    expect(Number.parseFloat(middle.style.top)).toBeCloseTo(was.top - rowBox.top, 2);
-    expect(Number.parseFloat(middle.style.width)).toBeCloseTo(was.width, 2);
-    expect(Number.parseFloat(middle.style.height)).toBeCloseTo(was.height, 2);
-    expect([middle.style.flexGrow, middle.style.flexShrink, middle.style.flexBasis, middle.style.zIndex]).toEqual(["0", "0", "auto", "1"]);
+    expect(middle.style.position).toBe("");
+    expect(middle.style.zIndex).toBe("1");
+    expect(lefts([left, right])).toEqual(before);
     // The panel goes from where it is to past the row's start; the one before it stays put.
     const [none, away] = slideOf(middle);
     expect(none).toBe("none");
@@ -1450,11 +1540,8 @@ describe("Resizable slide", () => {
     const animation = middle.getAnimations()[0]!;
     expect(animation.effect!.getTiming()).toMatchObject(timing);
     expect(keyframes(left)).toEqual([]);
-    // The one after it goes from where it was to where it is.
-    const [dx, rest] = slideOf(right);
-    expect(Math.abs((dx as number) - (before[1]! - (rowBox.left + right.offsetLeft)))).toBeLessThan(1);
-    expect(rest).toBe("none");
-    expect(right.getAnimations()[0]!.effect!.getTiming()).toMatchObject(timing);
+    // The one after it has not moved yet, so it has no slide until the group lays out.
+    expect(keyframes(right)).toEqual([]);
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     // Back as it was, with the motion gone.
     expect(row.style.position).toBe("static");
@@ -1462,6 +1549,7 @@ describe("Resizable slide", () => {
     expect(middle.style.position).toBe("");
     expect(middle.getAnimations()).toHaveLength(0);
     expect(right.getAnimations()).toHaveLength(0);
+    expect(lefts([right])[0]).toBeLessThan(before[1]!);
     // Back in, the panel comes from past the start to its place, and the one after it from where it was.
     await settle();
     const hiddenRight = right.getBoundingClientRect().left;
@@ -1550,7 +1638,7 @@ describe("Resizable slide", () => {
     const row = screen.group;
     row.style.overflow = "auto";
     await screen.rerender(tree(true));
-    const animations = [...screen.panels.flatMap((panel) => panel.getAnimations())];
+    const animations = [...screen.panels, ...screen.handles].flatMap((part) => part.getAnimations());
     expect(animations.length).toBeGreaterThan(1);
     expect(row.style.overflow).toBe("clip");
     await screen.unmount();
@@ -1573,19 +1661,95 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
-  it("slides nothing under reduced motion", async () => {
+  it("fades, and slides nothing, under reduced motion: the others reflow once, after the panel has faded out", async () => {
     const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);
     const screen = await render(tree(false));
+    // Shown from the start, nothing fades in.
+    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
     await settle();
     await screen.rerender(tree(true));
     expect(query).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
-    expect(getComputedStyle(screen.panels[1]!).display).toBe("none");
-    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
+    const fades = screen.panels[1]!.getAnimations();
+    expect(fades).toHaveLength(1);
+    expect((fades[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["1", "0"]);
+    expect((fades[0]!.effect as KeyframeEffect).getKeyframes().some((k) => "transform" in k)).toBe(false);
     expect(screen.group.style.overflow).toBe("");
-    await settle();
+    await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
     await screen.rerender(tree(false));
-    expect(screen.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
+    const back = screen.panels[1]!.getAnimations();
+    expect(back).toHaveLength(1);
+    expect((back[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["0", "1"]);
+    // Hidden again while it fades in, the fade in stops and the fade out is the only one.
+    await screen.rerender(tree(true));
+    const again = screen.panels[1]!.getAnimations();
+    expect(again).toHaveLength(1);
+    expect((again[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["1", "0"]);
+    expect(back[0]!.playState).toBe("idle");
+    const root = getComputedStyle(document.documentElement);
+    expect(back[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+    await screen.unmount();
+    expect(fades[0]!.playState).toBe("idle");
+  });
+
+  it("brings in a panel that shows as another one hides, from the row's end to the place the other leaves", async () => {
+    const swap = (second: boolean) => (
+      <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "0 0 0 37px" }}>
+        <Resizable>
+          <ResizablePanel label="List" defaultSize={40} hidden={second}>
+            List
+          </ResizablePanel>
+          <ResizablePanel label="Stage" hidden={!second}>
+            Stage
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(swap(false));
+    await settle();
+    const [list, stage] = screen.panels as [HTMLElement, HTMLElement];
+    const rowBox = screen.group.getBoundingClientRect();
+    await screen.rerender(swap(true));
+    const [from, to] = slideOf(stage);
+    expect(from).toBeCloseTo(screen.group.clientWidth, 2);
+    // It ends where the row puts it when the list has gone: back by the room the list still holds.
+    expect(stage.offsetLeft).toBeGreaterThan(100);
+    expect(to).toBeCloseTo(-stage.offsetLeft, 0);
+    expect(list.getAnimations()).toHaveLength(1);
+    await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
+    expect(stage.getBoundingClientRect().left).toBeCloseTo(rowBox.left, 0);
+    await screen.unmount();
+  });
+
+  it("brings in a panel to the place the other leaves when that place is not the row's start", async () => {
+    const swap = (second: boolean) => (
+      <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "0 0 0 37px" }}>
+        <Resizable>
+          <ResizablePanel label="Nav" defaultSize={12}>
+            Nav
+          </ResizablePanel>
+          <ResizablePanel label="List" defaultSize={10} hidden={second}>
+            List
+          </ResizablePanel>
+          <ResizablePanel label="Stage" hidden={!second}>
+            Stage
+          </ResizablePanel>
+          <ResizablePanel label="Side" defaultSize={40}>
+            Side
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const screen = await render(swap(false));
+    await settle();
+    const [, list, stage] = screen.panels as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const leaves = list.getBoundingClientRect().left;
+    const rowLeft = screen.group.getBoundingClientRect().left;
+    expect(leaves - rowLeft).toBeGreaterThan(20);
+    await screen.rerender(swap(true));
+    const [, to] = slideOf(stage);
+    expect(to).toBeCloseTo(leaves - rowLeft - stage.offsetLeft, 0);
+    await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
     await screen.unmount();
   });
 
@@ -1623,7 +1787,8 @@ describe("Resizable slide", () => {
     await settle();
     await narrow.rerender(yielded(true));
     // It leaves from where it last sat in view, never from the empty box of a panel that was out of the row.
-    expect(Number.parseFloat(narrow.panels[0]!.style.width)).toBeGreaterThan(0);
+    expect(getComputedStyle(narrow.panels[0]!).display).toBe("none");
+    expect(narrow.panels[0]!.getAnimations()).toHaveLength(0);
     await narrow.unmount();
     // Started hidden, then shown: there is no place to slide from, then there is.
     const late = await render(tree(true));
@@ -1632,7 +1797,7 @@ describe("Resizable slide", () => {
     expect(late.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
     await settle();
     await late.rerender(tree(true));
-    expect(late.panels[1]!.style.position).toBe("absolute");
+    expect(late.panels[1]!.getAnimations().length).toBeGreaterThan(0);
     await late.unmount();
   });
 
@@ -1653,7 +1818,7 @@ describe("Resizable slide", () => {
     const wide = screen.panels[0]!.getBoundingClientRect().width;
     const calls = disconnect.mock.calls.length;
     await screen.rerender(tree2(true));
-    expect(screen.panels[0]!.style.width).toBe(`${wide}px`);
+    expect(slideOf(screen.panels[0]!)[1]).toBeCloseTo(-wide, 0);
     // The observer that read where the shown panel sits is let go of when it hides.
     expect(disconnect.mock.calls.length).toBeGreaterThan(calls);
     await screen.unmount();
@@ -1673,12 +1838,20 @@ describe("Resizable slide", () => {
     );
     const screen = await render(pair(false));
     await settle();
-    await screen.rerender(pair(true));
-    await vi.waitFor(() => expect(screen.panels.slice(0, 2).map((panel) => getComputedStyle(panel).display)).toEqual(["none", "none"]), { timeout: 10_000 });
-    await settle();
-    await screen.rerender(pair(false));
-    expect(screen.panels[0]!.getAnimations()).toHaveLength(1);
-    expect(screen.panels[1]!.getAnimations()).toHaveLength(1);
+    // No frame runs from the hide to the return, as when the two come back before the frame after their slides end: what
+    // each slide's end recorded is all the return has, and the other panel was still drawn sliding away then.
+    const frame = window.requestAnimationFrame;
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => held.push(callback);
+    try {
+      await screen.rerender(pair(true));
+      await vi.waitFor(() => expect(screen.panels.slice(0, 2).map((panel) => getComputedStyle(panel).display)).toEqual(["none", "none"]), { timeout: 10_000 });
+      await screen.rerender(pair(false));
+      expect(screen.panels[0]!.getAnimations()).toHaveLength(1);
+      expect(screen.panels[1]!.getAnimations()).toHaveLength(1);
+    } finally {
+      window.requestAnimationFrame = frame;
+    }
     await screen.unmount();
   });
 });
