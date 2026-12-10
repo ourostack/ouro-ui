@@ -502,6 +502,11 @@ const calls = {
   },
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
+  async appears(target: string) {
+    const start = performance.now();
+    while (!find(target) && performance.now() - start < REST_MS) await frame();
+  },
   /** Waits up to `REST_MS` for a modal to stop hiding the control a name was given to; whether it did. */
   async unhidden(target: string) {
     const start = performance.now();
