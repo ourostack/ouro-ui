@@ -894,6 +894,27 @@ describe("audit", () => {
       expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
     });
 
+    /** #kept far down a list that scrolls, out of its sight, inside `behind`'s box, with #below under the list where #kept would be unclipped. */
+    const hiddenInList = (behind: string) =>
+      `<div tabindex="0" role="region" aria-label="List" id="list" style="height:60px;overflow:auto"><div style="height:200px"></div>` +
+      `<div id="behind" style="${behind}"><p id="kept" style="${onGradient}">Measured once</p></div><div style="height:100px"></div></div>` +
+      '<div id="below" aria-hidden="true" style="height:400px;background:#fff"></div>';
+
+    it("holds while what changes lies outside the list that hides the text, where the list draws none of it", async () => {
+      // As a calendar's later hours, far down its own scrolling day, lie where another calendar below it changes.
+      mountPage(hiddenInList(""));
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector<HTMLElement>("#below")!.style.backgroundColor = "#eee";
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+    });
+
+    it("is measured again once what changes lies behind the text in the list that hides them both, as scrolling the list to the text shows them together", async () => {
+      mountPage(hiddenInList("background:#fff"));
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector<HTMLElement>("#behind")!.style.backgroundColor = "#eee";
+      expect(await shotsDuring(async () => keepingScan())).toBeGreaterThan(0);
+    });
+
     /** A box that scrolls, `box` its own style, with a sticky bar at its top and #kept far enough down to scroll. */
     const scrollingBox = (box: string, over = "") =>
       `<div style="position:relative">${over}<div tabindex="0" role="region" aria-label="List" id="list" style="height:160px;overflow:auto;${box}">` +

@@ -212,9 +212,11 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 // inside such an element) is keyed by that alone, so gaining a box is a change. ::before and ::after are read for every
 // element, as a pseudo-element can paint anywhere.
 //
-// Where an element paints is cut to the boxes around it that clip their overflow (a list that scrolls), as CSS clips it:
-// one placed out of the flow by what holds it; and it is kept on the page, not the screen, so a scroll of the window
-// moves nothing.
+// Where an element paints, and where a text is drawn, is cut to the boxes around it that clip their overflow (a list that
+// scrolls), as CSS clips it: one placed out of the flow by what holds it. A box around both the change and the text is
+// left uncut, as scrolling it to show the text brings what lies behind the text along: a row far down a list it hides
+// is still behind a text beside it in that list, and nothing outside the list is. Both are kept on the page, not the
+// screen, so a scroll of the window moves nothing.
 //
 // A change reaches everything inside the element too, unless it is one that paints only the element's own box and text
 // (paintsOwnBox), and one to a pseudo-element, a filter or an SVG marker can reach anywhere. An open popup's own layer is
@@ -235,9 +237,23 @@ interface Paint {
   full?: { names: string[]; values: string; content: string } | undefined;
   box: DOMRect;
   /** Where it paints: its box and its own text, grown by its shadow and outline. Null: past them by an amount the page does not give. */
-  reach: DOMRect[] | null;
+  reach: Reached[] | null;
+  /** The boxes that clip what it holds, its own text among it: itself when it clips its overflow, and those around it. */
+  inside: Clip[];
   /** An SVG resource (a gradient, a clip path, a symbol), which paints nothing where it is, and wherever it is used. */
   usedElsewhere: boolean;
+}
+
+/** A box that clips what overflows it, and where it is on the page. */
+interface Clip {
+  element: Element;
+  box: DOMRect;
+}
+
+/** Where on the page a change paints, before the boxes that clip it (nearest first) cut it. */
+interface Reached {
+  rect: DOMRect;
+  clips: Clip[];
 }
 
 /** The page's paint, element by element, and what decides the whole page at once (the window's size, a selection). */
@@ -251,7 +267,7 @@ interface Keeping {
   on: boolean;
   before?: PaintSnapshot | undefined;
   passed: { element: Element; required: number }[];
-  changes: Map<PaintSnapshot, DOMRect[] | null>;
+  changes: Map<PaintSnapshot, Reached[] | null>;
 }
 
 const keptPasses = new WeakMap<Element, { required: number; paint: PaintSnapshot }>();
@@ -333,7 +349,7 @@ function paintSnapshot(texts: Element[]): PaintSnapshot {
   }
   const targets = texts.flatMap((text) => [text.getBoundingClientRect(), ...textBoxes(text)]);
   const elements = new Map<Element, Paint>();
-  const clips = new Map<Element, DOMRect | null>();
+  const clips = new Map<Element, Clip[]>();
   for (const element of elementsWithin(document)) {
     if (element.closest("head")) continue;
     const layer = closestAcross(element, "[data-base-ui-portal]");
@@ -351,23 +367,22 @@ function shadowReach(value: string): number {
   return [...value.matchAll(/-?\d*\.?\d+(?:e-?\d+)?px/g)].reduce((sum, [length]) => sum + Math.abs(Number.parseFloat(length)), 0);
 }
 
-// The box that clips an element's paint, from the boxes around it that clip what overflows them (one that scrolls, or
-// hides its overflow), or null when none does. A box placed out of the flow is clipped as the box that holds it clips
-// its content: for absolute, the nearest box around it that is positioned or transformed; for fixed, the nearest
-// transformed one, or else the viewport, which clips nothing here. A box that holds one in a way not read here (a filter,
-// containment) lies inside the one found, so reading it would only clip more. `clips` holds, for each box read before,
-// what clips its content.
-function clipOf(element: Element, style: CSSStyleDeclaration, box: DOMRect, clips: Map<Element, DOMRect | null>): DOMRect | null {
+// The boxes that clip an element's paint, nearest first: those around it that clip what overflows them (one that scrolls,
+// or hides its overflow). A box placed out of the flow is clipped as the box that holds it clips its content: for
+// absolute, the nearest box around it that is positioned or transformed; for fixed, the nearest transformed one, or else
+// the viewport, which clips nothing here. A box that holds one in a way not read here (a filter, containment) lies inside
+// the one found, so reading it would only clip more. `clips` holds, for each box read before, what clips its content.
+function clipOf(element: Element, style: CSSStyleDeclaration, box: DOMRect, clips: Map<Element, Clip[]>): Clip[] {
   const parentOf = (node: Element) => node.parentElement ?? (node.getRootNode() instanceof ShadowRoot ? (node.getRootNode() as ShadowRoot).host : null);
   let holder = parentOf(element);
   if (style.position === "absolute" || style.position === "fixed") {
     const holds = (around: CSSStyleDeclaration) => (style.position === "absolute" && around.position !== "static") || around.transform !== "none" || around.perspective !== "none";
     while (holder && !holds(getComputedStyle(holder))) holder = parentOf(holder);
   }
-  const around = holder ? (clips.get(holder) ?? null) : null;
+  const around = holder ? (clips.get(holder) ?? []) : [];
   // The overflow of <html> and <body> is the viewport's, which clips nothing a measurement shows.
   const clipping = element !== document.documentElement && element !== document.body && [style.overflowX, style.overflowY].every((overflow) => /^(?:hidden|auto|scroll)$/.test(overflow));
-  clips.set(element, clipping ? (around ? meet(around, box) : box) : around);
+  clips.set(element, clipping ? [{ element, box: onPage(box) }, ...around] : around);
   return around;
 }
 
@@ -378,14 +393,14 @@ function meet(a: DOMRect, b: DOMRect): DOMRect {
   return new DOMRect(left, top, Math.max(0, Math.min(a.right, b.right) - left), Math.max(0, Math.min(a.bottom, b.bottom) - top));
 }
 
-function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], moving: boolean, pseudoMoving: boolean, clips: Map<Element, DOMRect | null>): Paint {
+function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], moving: boolean, pseudoMoving: boolean, clips: Map<Element, Clip[]>): Paint {
   const style = getComputedStyle(element);
   const box = element.getBoundingClientRect();
   const clip = clipOf(element, style, box, clips);
   const resource = element instanceof SVGElement && (!(element instanceof SVGGraphicsElement) || element.closest("defs, symbol, clipPath, mask, pattern, marker") !== null);
   // No box, so nothing painted: display: none, or inside it. display: contents draws its children and pseudo-elements.
   if (!resource && element.getClientRects().length === 0 && style.display !== "contents") {
-    return { boxed: false, place: "none", cheap: "", pseudo: "", box, reach: [], usedElsewhere: false };
+    return { boxed: false, place: "none", cheap: "", pseudo: "", box, reach: [], inside: [], usedElsewhere: false };
   }
   const pseudo: string[] = [];
   for (const which of ["::before", "::after"]) {
@@ -410,7 +425,7 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
   // no element's, and an element the scroll does move against the page (a fixed or sticky one) changes its place.
   const near = [box, ...textBoxes(element)].map(grow);
   // What a box around it clips away paints nothing, as a scrolled list's rows paint nothing outside the list.
-  const reach = (clip ? near.map((rect) => meet(rect, clip)).filter((rect) => rect.width > 0 && rect.height > 0) : near).map(onPage);
+  const reach = near.map((rect) => ({ rect: onPage(rect), clips: clip }));
   const placed = onPage(box);
   const scroll = element === document.scrollingElement ? [0, 0] : [element.scrollLeft, element.scrollTop];
   const place = [placed.x, placed.y, box.width, box.height, ...scroll, margin].join();
@@ -436,7 +451,7 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
     if (element.matches("canvas, video, iframe, embed, object") || [values, ...pseudo].some((value) => value.includes("url("))) content.push(`unreadable ${++unreadable}`);
     full = { names, values, content: content.join("\u0001") };
   }
-  const paint = { boxed: true, place, cheap, pseudo: pseudo.join("\u0001"), full, box: placed, usedElsewhere: false };
+  const paint = { boxed: true, place, cheap, pseudo: pseudo.join("\u0001"), full, box: placed, inside: clips.get(element) ?? [], usedElsewhere: false };
   if (resource) return { ...paint, reach: [], usedElsewhere: true };
   return { ...paint, reach: anywhere ? null : reach };
 }
@@ -484,9 +499,9 @@ function changedParts(was: Paint, is: Paint): string[] {
 
 // Where the page's paint differs between two snapshots: where each element that changed, came, went, or gained or lost
 // its box paints, and, for a change that reaches inside it, where everything in it paints. Null: anywhere.
-function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | null {
+function changedReach(before: PaintSnapshot, after: PaintSnapshot): Reached[] | null {
   if (before.page !== after.page) return null;
-  const reach: DOMRect[] = [];
+  const reach: Reached[] = [];
   const add = (paint: Paint | undefined) => {
     if (paint?.reach === null) return false;
     reach.push(...(paint?.reach ?? []));
@@ -512,9 +527,10 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | 
       const style = getComputedStyle(element);
       const side = (element as HTMLElement).offsetWidth - element.clientWidth - Number.parseFloat(style.borderLeftWidth) - Number.parseFloat(style.borderRightWidth);
       const foot = (element as HTMLElement).offsetHeight - element.clientHeight - Number.parseFloat(style.borderTopWidth) - Number.parseFloat(style.borderBottomWidth);
-      for (const box of [was!.box, is!.box]) {
-        if (side > 0) reach.push(new DOMRect(box.left, box.top, side, box.height), new DOMRect(box.right - side, box.top, side, box.height));
-        if (foot > 0) reach.push(new DOMRect(box.left, box.bottom - foot, box.width, foot));
+      for (const { box, reach: drawn } of [was!, is!]) {
+        const clips = drawn?.[0]?.clips ?? [];
+        if (side > 0) reach.push({ rect: new DOMRect(box.left, box.top, side, box.height), clips }, { rect: new DOMRect(box.right - side, box.top, side, box.height), clips });
+        if (foot > 0) reach.push({ rect: new DOMRect(box.left, box.bottom - foot, box.width, foot), clips });
       }
       continue;
     }
@@ -530,7 +546,7 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | 
     if (changed.some((part) => part === "(reaches inside)" || (!part.startsWith("(") && !paintsOwnBox(part)))) {
       for (const snapshot of [before, after]) for (const inside of subtree(element)) if (!add(snapshot.elements.get(inside))) return null;
     } else if (changed.every((part) => part.startsWith("scrollbar-"))) {
-      reach.push(...scrollbarStrips(was.box), ...scrollbarStrips(is.box));
+      reach.push(...[...scrollbarStrips(was.box), ...scrollbarStrips(is.box)].map((rect) => ({ rect, clips: was.reach?.[0]?.clips ?? [] })));
     } else if (!add(was) || !add(is)) return null;
   }
   return reach;
@@ -546,7 +562,7 @@ function placeOf(paint: Paint): { x: number; y: number; width: number; height: n
 // content over a plain background, its own and every box's around it. Text that scrolls with everything behind it is still
 // drawn against the same pixels, as a box that scrolls under the pointer to open a popover leaves it (#5831). What stays
 // put over it, another element's paint reaching into the box, now lies over other text, so `still` gathers where it paints.
-function scrolledBoxes(before: PaintSnapshot, after: PaintSnapshot, still: DOMRect[]): Map<Element, { x: number; y: number }> {
+function scrolledBoxes(before: PaintSnapshot, after: PaintSnapshot, still: Reached[]): Map<Element, { x: number; y: number }> {
   const scrolled = new Map<Element, { x: number; y: number }>();
   for (const [element, is] of after.elements) {
     const was = before.elements.get(element);
@@ -560,12 +576,12 @@ function scrolledBoxes(before: PaintSnapshot, after: PaintSnapshot, still: DOMRe
       plain = style.backgroundImage === "none" && ["", "none"].includes(style.getPropertyValue("backdrop-filter")) && ["", "none"].includes(style.getPropertyValue("-webkit-backdrop-filter"));
     }
     const box = is.box;
-    const over: DOMRect[] = [];
+    const over: Reached[] = [];
     for (const snapshot of [before, after]) {
       for (const [other, paint] of snapshot.elements) {
         if (!paint.boxed || element.contains(other) || other.contains(element)) continue;
         if (paint.reach === null) plain = false;
-        else over.push(...paint.reach.filter((part) => overlapping(part, box)));
+        else over.push(...paint.reach.filter((part) => overlapping(cutBy(part.rect, part.clips, is.inside), box)));
       }
     }
     if (!plain) continue;
@@ -594,7 +610,20 @@ function carried(element: Element, was: Paint, is: Paint, scrolled: Map<Element,
 
 // A box on the screen, placed on the page.
 const onPage = (rect: DOMRect) => new DOMRect(rect.x + window.scrollX, rect.y + window.scrollY, rect.width, rect.height);
-const reaches = (reach: DOMRect[], element: Element) => textBoxes(element).map(onPage).some((line) => reach.some((box) => overlapping(box, line)));
+// A rect cut by each of `clips` that does not also clip `other`, whose clips are given: a box around both is left uncut.
+function cutBy(rect: DOMRect, clips: Clip[], other: Clip[] = []): DOMRect {
+  return clips.reduce((part, clip) => (other.some((shared) => shared.element === clip.element) ? part : meet(part, clip.box)), rect);
+}
+
+// Whether a change's paint reaches a text, where each is drawn in `snapshot`: see the note above Paint.
+function reaches(reach: Reached[], element: Element, snapshot: PaintSnapshot): boolean {
+  const inside = snapshot.elements.get(element)?.inside ?? [];
+  const lines = textBoxes(element).map(onPage);
+  return reach.some(({ rect, clips }) => {
+    const part = cutBy(rect, clips, inside);
+    return lines.some((line) => overlapping(part, cutBy(line, inside, clips)));
+  });
+}
 
 // Whether a pass kept for this text still holds on the page now: see the note above Paint.
 function stillPasses(element: Element, required: number, kept: Keeping): boolean {
@@ -602,7 +631,7 @@ function stillPasses(element: Element, required: number, kept: Keeping): boolean
   if (!pass || pass.required !== required || closestAcross(element, "[data-base-ui-portal]") !== null) return false;
   if (!kept.changes.has(pass.paint)) kept.changes.set(pass.paint, changedReach(pass.paint, kept.before!));
   const reach = kept.changes.get(pass.paint)!;
-  return reach !== null && !reaches(reach, element);
+  return reach !== null && !reaches(reach, element, kept.before!);
 }
 
 // Keeps an audit's passes whose texts nothing changed around while they were measured.
@@ -611,7 +640,7 @@ function keepPasses(kept: Keeping): void {
   const after = paintSnapshot(kept.passed.map(({ element }) => element));
   const reach = changedReach(kept.before, after);
   if (reach === null) return;
-  for (const { element, required } of kept.passed) if (element.isConnected && !reaches(reach, element)) keptPasses.set(element, { required, paint: after });
+  for (const { element, required } of kept.passed) if (element.isConnected && !reaches(reach, element, after)) keptPasses.set(element, { required, paint: after });
 }
 
 // Whether an open popup's layer (a Base UI portal exposed to assistive technology) shows anything.
