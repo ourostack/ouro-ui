@@ -25,7 +25,7 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
     const run = await sweep(["--all", "--fixtures", "--out", out], work);
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
-    assert.equal(report.selected, 28);
+    assert.equal(report.selected, 30);
     assert.deepEqual(report.errors, []);
     assert.deepEqual(report.unsettled, []);
     assert.equal(report.unmeasuredRequired.length, browserEngines.length * 3);
@@ -84,7 +84,7 @@ test("layout stability shards the selected stories and rejects malformed shard s
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
     assert.deepEqual(report.errors, []);
     assert.equal(report.selected, 7);
-    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut", "feel-fixture/StreamStable", "feel-fixture/StreamRewrap", "feel-fixture/OffscreenHidden"]);
+    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut", "feel-fixture/StreamStable", "feel-fixture/StreamRewrap", "feel-fixture/OffscreenShown"]);
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
