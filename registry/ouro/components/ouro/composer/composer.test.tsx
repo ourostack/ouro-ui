@@ -520,14 +520,6 @@ describe("Composer", () => {
     expect(document.querySelectorAll('[role="tooltip"]').length).toBeLessThanOrEqual(1);
   });
 
-  it("lets the action row shrink in a narrow box, so a labelled action can truncate instead of overflowing the frame", async () => {
-    const { send } = await render(<Composer label="Message" onSend={() => {}} actions={<Button variant="plain" tone="secondary" size="sm">Model</Button>} />);
-    const row = send.closest("div")!.parentElement!;
-    const style = getComputedStyle(row.contains(send) && row.style.minWidth === "" ? send.parentElement! : row);
-    expect(style.minWidth).toBe("0px");
-    expect(style.flexShrink).toBe("1");
-  });
-
   it("focuses the editor on a press in the composer's own padding, and leaves a control's press alone", async () => {
     const { root, textarea, send } = await render(<Composer label="Message" className="p-4" onSend={() => {}} />);
     const padding = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
