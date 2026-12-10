@@ -236,9 +236,32 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
  * is: a box of 1 CSS px or less that clips what it holds. No pointer can reach it, so the keyboard pass does.
  */
 function visuallyHidden(element: Control): boolean {
+  // Only a settled box is judged: a control out of the page, or in a popup still opening or closing, is not hidden by design.
+  if (!element.isConnected || element.closest("[data-starting-style], [data-ending-style]")) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   return rect.width <= 1 && rect.height <= 1 && (style.clipPath !== "none" || (style.clip !== "auto" && style.clip !== "") || style.overflow !== "visible");
+}
+
+/**
+ * Waits up to `REST_MS` for a control's box to settle: nothing on its way up the page animating, no popup around it opening
+ * or closing, and two reads of its box agreeing. One that leaves the page meanwhile has settled too.
+ */
+async function settledBox(element: Element): Promise<void> {
+  const box = () => { const rect = element.getBoundingClientRect(); return `${rect.x},${rect.y},${rect.width},${rect.height}`; };
+  const start = performance.now();
+  let last = box();
+  while (performance.now() - start < REST_MS) {
+    await frame();
+    if (!element.isConnected) return;
+    const now = box();
+    let animating = false;
+    for (let node: Element | null = element; node && !animating; node = node.parentElement) {
+      animating = node.getAnimations().some((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity);
+    }
+    if (!animating && now === last && !element.closest("[data-starting-style], [data-ending-style]")) return;
+    last = now;
+  }
 }
 
 /** Waits until nothing finite animates and nothing is settling for 200ms, up to 4s: a delayed open (a tooltip's) included. */
@@ -530,10 +553,22 @@ const calls = {
       moving = !(await rests(element));
       point = moving ? undefined : reachablePoint(element);
     }
+    // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
+    // one whose popup closed meanwhile, is no skip link.
+    let concealed = false;
+    if (!point && !moving && (visuallyHidden(element) || !!element.closest("[data-starting-style], [data-ending-style]"))) {
+      await settledBox(element);
+      concealed = visuallyHidden(element);
+      if (!concealed && element.isConnected) {
+        element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        await frame();
+        point = reachablePoint(element);
+      }
+    }
     const rect = element.getBoundingClientRect();
     return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
       reachable: !!point,
-      concealed: !point && !moving && visuallyHidden(element),
+      concealed,
       ...(point ? {} : { blocked: moving ? `its box was still moving ${REST_MS / 1000} s after the sweep found it` : blocked(element) }),
       focused: document.activeElement === element,
       // Where focus went instead, when the control handed it on (an OTP field to its first empty slot).
