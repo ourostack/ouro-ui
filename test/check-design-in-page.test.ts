@@ -1950,13 +1950,13 @@ describe("findDesignIssues: doubled-line", () => {
     expect(of("doubled-line").map(({ element }) => element)).toEqual(["div#later and span#event"]);
   });
 
-  it("passes a coloured line beside a neutral one", () => {
-    render(`<div style="border-bottom:1px solid #2563eb;border-radius:6px;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;margin-top:3px;height:20px"></div>`);
+  it("passes a strong line beside a faint one", () => {
+    render(`<div style="border-bottom:1px solid #2563eb;border-radius:6px;width:300px;height:20px"></div><div style="border-top:1px solid #e8e8e8;width:300px;margin-top:3px;height:20px"></div>`);
     expect(of("doubled-line")).toEqual([]);
   });
 
-  it("still finds two coloured lines of one weight drawn side by side", () => {
-    render(`<div style="border-bottom:1px solid #2563eb;width:300px;height:20px"></div><div style="border-top:1px solid #dc2626;width:300px;margin-top:3px;height:20px"></div>`);
+  it("still finds a saturated line beside a dark one, and two lines of one strength", () => {
+    render(`<div style="border-bottom:1px solid #2563eb;width:300px;height:20px"></div><div style="border-top:1px solid #111;width:300px;margin-top:3px;height:20px"></div>`);
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(3)]);
   });
 

@@ -1,1 +1,1 @@
-- Fixed: Ouro check's doubled-line rule passes a coloured line beside a neutral one, such as an event's outline above a grey hour rule, since they read as two things.
+- Fixed: Ouro check's doubled-line rule passes a strong line beside a faint one, such as an event outline above a pale hour rule, judged by each line's contrast against its surface.

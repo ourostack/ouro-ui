@@ -667,9 +667,20 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const overlap = Math.min(a.to, b.to) - Math.max(a.from, b.from);
         const pair = a.el !== b.el && gap >= 0 && (dividers.has(a.el) || dividers.has(b.el)) && !paired.has(a.el) && !paired.has(b.el);
         if (!pair || overlap < Math.max(24, Math.min(a.to - a.from, b.to - b.from) * 0.5)) continue;
-        // A coloured line beside a neutral one (an event's blue outline above a grey hour rule) reads as two things, not
-        // one line drawn twice.
-        if (hsl(rgba(a.colour)).s >= 0.25 !== hsl(rgba(b.colour)).s >= 0.25) continue;
+        // A strong line beside a faint one (an event's outline above a pale hour rule) reads as two things, not one line
+        // drawn twice: the contrast of each against what it is drawn on, 3 or more against under 1.5, tells them apart.
+        const strength = (l: Line) => {
+          const [c, behind] = [rgba(l.colour), backgroundOf(l.el.parentElement!) ?? [255, 255, 255, 1]];
+          const lum = (rgb: number[]) => {
+            const [r, g, b] = rgb.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+          };
+          const shown = [0, 1, 2].map((i) => c[i]! * c[3] + behind[i]! * (1 - c[3]));
+          const [x, y] = [lum(shown), lum(behind)];
+          return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        };
+        const [weak, strong] = [strength(a), strength(b)].sort((x, y) => x - y);
+        if (weak! < 1.5 && strong! >= 3) continue;
         // Each line has to be on top where they run together: one under a sticky bar or an opaque layer isn't seen, but
         // a glass or translucent one still shows it. Off the screen nothing can be hit, so only the page's sticky and
         // fixed bars are looked for there. A hit test lands on a whole pixel, so the line is tried at the pixels its
