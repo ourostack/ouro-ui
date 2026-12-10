@@ -54,6 +54,8 @@ function sample(targets: Target[]): boolean[] {
   });
 }
 const catalogueReason = (target: string) => `${target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: pressed once, not hovered or keyed`;
+/** Why a control alike to `ALIKE` that an earlier step exercised in full (a reaction an emoji added) is pressed once. */
+const alikeReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind already exercised in full: pressed once, not hovered or keyed`;
 /** Why a control a sweep looked for could not be reached. */
 const why = (found: Located | undefined) => found?.absent ?? found?.blocked ?? "absent from the page";
 interface Attempt {
@@ -427,8 +429,13 @@ for (const engine of engines) {
           const seen = new Set<string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
-          // The controls a hover showed (a message's action bar), each with the control the pointer was on.
-          const hoverShownBy = new Map<string, string>();
+          // How many of each kind of alike control (`catalogue`) the attempt has exercised in full. Once a kind has `ALIKE`,
+          // more of it that a later step shows (each reaction a picker's emoji adds) is pressed once, as a catalogue's are.
+          const alikeDone = new Map<string, number>();
+          // How many of each kind the attempt exercised in full were gone after their first press (an emoji its picker
+          // closes after): once `ALIKE` of a kind were, every other of it costs reopening its way for each key, and is
+          // pressed once instead.
+          const alikeGone = new Map<string, number>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -468,20 +475,6 @@ for (const engine of engines) {
                 const way = await locate(trigger, ancestors.slice(0, -1), false);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return found;
-              }
-              // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
-              // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
-              // waits there for it, up to 1.5 s.
-              const hoveredOn = hoverShownBy.get(target);
-              if (hoveredOn !== undefined) {
-                const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
-                if (way?.reachable) {
-                  await page.mouse.move(0, 0);
-                  await page.mouse.move(way.x, way.y);
-                  await call(service, "appears", target);
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                  if (reached(found)) return found;
-                }
               }
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
@@ -580,6 +573,8 @@ for (const engine of engines) {
             }
             async function visit(targets: Target[], ancestors: string[]): Promise<void> {
               const exercised = sample(targets);
+              // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
+              const doneBefore = new Map(alikeDone);
               const parent = ancestors.at(-1);
               for (const [index, target] of targets.entries()) {
                 if (seen.has(target.target)) {
@@ -589,11 +584,15 @@ for (const engine of engines) {
                   if (parent !== undefined && !(attempt.skipped ?? []).includes(again)) (attempt.skipped ??= []).push(again);
                   continue;
                 }
-                if (!exercised[index]) {
+                const alike = exercised[index] && target.catalogue !== undefined &&
+                  ((doneBefore.get(target.catalogue) ?? 0) >= ALIKE || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
+                if (!exercised[index] || alike) {
                   seen.add(target.target);
                   // Under reduced motion no settle is judged, so the press that would catch one is not made.
                   if (motion === "reduced") {
-                    (attempt.skipped ??= []).push(`${target.target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: not pressed under reduced motion, where no settle is judged`);
+                    (attempt.skipped ??= []).push(alike
+                      ? `${target.target}: alike to the ${ALIKE} of its kind already exercised in full: not pressed under reduced motion, where no settle is judged`
+                      : `${target.target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: not pressed under reduced motion, where no settle is judged`);
                     continue;
                   }
                   try {
@@ -606,7 +605,7 @@ for (const engine of engines) {
                     await page.mouse.click(position.x, position.y);
                     count("click", target.target);
                     await paint(page);
-                    (attempt.skipped ??= []).push(catalogueReason(target.target));
+                    (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
                     // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
                     await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
                   } catch (error) {
@@ -620,6 +619,7 @@ for (const engine of engines) {
                   return;
                 }
                 seen.add(target.target);
+                if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   const position = await locate(target.target, ancestors, false);
@@ -642,6 +642,7 @@ for (const engine of engines) {
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, after: state, between } = await press(target.target, position, attempt);
+                    if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     for (let i = 0; i < presses; i++) count("click", target.target);
                     if (presses > 1) count("reversal", target.target);
                     // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
@@ -665,8 +666,6 @@ for (const engine of engines) {
                     }
                     const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
                     for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
-                    const shownBefore = new Set(shown.map((item) => item.target));
-                    for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above.

@@ -414,7 +414,8 @@ const nativelyFocusable = "button:not(:disabled), input:not(:disabled):not([type
 function catalogue(element: Control): string | undefined {
   const control = element.getAttribute("data-ouro-control");
   const part = element.getAttribute("data-ouro-part");
-  if (!control || !part || element.hasAttribute("data-ouro")) return undefined;
+  // A part another component draws (a reaction drawn as a Badge) is its part all the same; a component's own root is not.
+  if (!control || !part || element.getAttribute("data-ouro") === control) return undefined;
   const root = element.parentElement?.closest("[data-ouro]");
   if (!root) return undefined;
   const shape: string[] = [];
@@ -499,11 +500,6 @@ const calls = {
   },
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
-  /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
-  async appears(target: string) {
-    const start = performance.now();
-    while (!find(target) && performance.now() - start < REST_MS) await frame();
-  },
   /** Waits up to `REST_MS` for a modal to stop hiding the control a name was given to; whether it did. */
   async unhidden(target: string) {
     const start = performance.now();
