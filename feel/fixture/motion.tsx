@@ -136,6 +136,11 @@ function ownersById(): Map<string, Element> {
  * trigger's panel may use too, so the controls in it are named by its owner rather than by that spot.
  */
 function ownerOf(node: Element): Element | undefined {
+  // A tooltip in the body is its open trigger's: tooltips different triggers draw in the same spot are told apart.
+  if (node.parentElement === document.body && node.querySelector('[data-ouro="tooltip"]')) {
+    const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger));
+    if (open.length === 1 && open[0].matches(selector) && operable(open[0])) return open[0];
+  }
   const byControls = node.id ? ownersById().get(node.id) : undefined;
   if (byControls && !node.contains(byControls)) return byControls;
   for (const id of node.getAttribute("aria-labelledby")?.split(/\s+/) ?? []) {
@@ -428,10 +433,14 @@ function targetInfo(element: Control) {
   const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
   const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
   const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
+  // A popup in the body that holds no control of an Ouro component (a tooltip), whatever its name.
+  let top: Element | null = element;
+  while (top && top.parentElement !== document.body) top = top.parentElement;
+  const plain = !!top && !top.contains(host) && !top.querySelector("[data-ouro-control]");
   const name = describe(element);
   const now = place(element);
   const popup = popupOf(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
