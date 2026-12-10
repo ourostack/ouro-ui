@@ -448,20 +448,20 @@
   :root:not([data-ouro-input-seen]) [data-ouro-carousel-viewport]:focus-visible [data-ouro-lightbox-image] {
     outline-style: none;
   }
-  :root:not([data-ouro-input-seen]) .ouro-field-cue:has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
-  .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
+  :root:not([data-ouro-input-seen]) .ouro-field-cue:not([data-ouro-composer-frame]):has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
+  .ouro-field-cue:not([data-ouro-composer-frame])[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
     --ouro-bd: var(--ring);
     border-color: var(--ring);
   }
-  /* The rich composer's editor is a contenteditable, not an input or textarea: its frame follows the same rules, so a focus a script gives it after a press draws no ring and no border cue. */
-  :root:not([data-ouro-input-seen]) [data-ouro-composer-frame]:has([data-ouro-composer-editor]:focus-visible),
-  [data-ouro-composer-frame][data-ouro-pressed-within]:has([data-ouro-composer-editor]:focus-visible) {
-    outline-style: none;
-  }
-  :root:not([data-ouro-input-seen]) [data-ouro-composer-frame]:has([data-ouro-composer-editor]:focus):not(:has([aria-invalid="true"])),
-  [data-ouro-composer-frame][data-ouro-pressed-within]:has([data-ouro-composer-editor]:focus):not(:has([aria-invalid="true"])) {
+  /* A composer's frame draws no ring or border cue when focus comes from a press or before any input. Kept at zero specificity (:where) inside unlayered @supports so it beats @layer utilities (Composer's focus ring) without out-specifying an app's own active-state rules on the frame (such as an edge cue). */
+  :where(
+    :root:not([data-ouro-input-seen]) [data-ouro-composer-frame]:has(:is(textarea, [data-ouro-composer-editor]):focus):not(:has([aria-invalid="true"])),
+    [data-ouro-composer-frame][data-ouro-pressed-within]:has(:is(textarea, [data-ouro-composer-editor]):focus):not(:has([aria-invalid="true"]))
+  ) {
     --ouro-bd: var(--input);
     border-color: var(--input);
+    box-shadow: var(--ouro-composer-lift, 0 0 #0000);
+    outline-style: none;
   }
 }
 

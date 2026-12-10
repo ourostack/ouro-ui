@@ -77,6 +77,18 @@ describe("Composer rich mode", () => {
     await expect.poll(ringed).toBe(true);
     frame.setAttribute("data-ouro-pressed-within", "");
     await expect.poll(ringed).toBe(false);
+    // An app's own active-state rule on the frame (e.g. a resize-edge cue) beats the zero-specificity pressed-focus reset.
+    const edgeStyle = document.createElement("style");
+    edgeStyle.textContent = "[data-ouro-composer-frame][data-edge-cue] { border-color: var(--ring); box-shadow: inset 0 0 0 1px var(--ring); }";
+    document.head.append(edgeStyle);
+    try {
+      frame.setAttribute("data-edge-cue", "");
+      await expect.poll(ringed).toBe(true);
+      expect(getComputedStyle(frame).boxShadow).toContain("inset");
+      frame.removeAttribute("data-edge-cue");
+    } finally {
+      edgeStyle.remove();
+    }
     frame.removeAttribute("data-ouro-pressed-within");
     root.removeAttribute("data-ouro-input-seen");
     await expect.poll(ringed).toBe(false);
