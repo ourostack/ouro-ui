@@ -427,6 +427,8 @@ for (const engine of engines) {
           const seen = new Set<string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
+          // The controls a hover showed (a message's action bar), each with the control the pointer was on.
+          const hoverShownBy = new Map<string, string>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -466,6 +468,18 @@ for (const engine of engines) {
                 const way = await locate(trigger, ancestors.slice(0, -1), false);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return found;
+              }
+              // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
+              // the same way: the pointer goes back to the control that showed it, and waits there for it, up to 1.5 s.
+              const hoveredOn = hoverShownBy.get(target);
+              if (hoveredOn !== undefined && ancestors.at(-1) === hoveredOn) {
+                const way = await locate(hoveredOn, ancestors.slice(0, -1), false);
+                if (way?.reachable) {
+                  await page.mouse.move(way.x, way.y);
+                  await call(service, "appears", target);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
               }
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
@@ -649,6 +663,8 @@ for (const engine of engines) {
                     }
                     const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
                     for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
+                    const shownBefore = new Set(shown.map((item) => item.target));
+                    for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above.
