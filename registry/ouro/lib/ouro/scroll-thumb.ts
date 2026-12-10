@@ -44,7 +44,8 @@ const scrollOwed = "data-ouro-scroll-owed";
  * holds a compositing layer. A thumb first shows once a whole frame has passed with no resize or new child, or after
  * half a second of them, placed from the scroll then, so a surface that scrolls itself before its first frame (as TimeGrid opens at now) never shows
  * its thumb at the top first, and one whose content settles over its first frames (as MessageList lays out its rows) never
- * shows it on the way. Returns the function that stops them and takes them away.
+ * shows it on the way. A surface whose first scroll is still to come marks itself with `scrollOwed`, and its thumbs wait
+ * for that too. Returns the function that stops them and takes them away.
  *
  * Internal: Ouro UI's scroll surfaces call it; apps don't need to.
  *
