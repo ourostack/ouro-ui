@@ -384,7 +384,7 @@ function fitInputs(items: readonly NavigationRailEntry[], current: number, hideL
 // reports each element it starts to watch, measures then, before the first paint, and sets a fit
 // only when it differs: a rail whose items fit renders once, and one that overflows paints with its
 // items already under More.
-function useFit(list: { readonly current: HTMLUListElement | null }, items: readonly NavigationRailEntry[], current: number, inputs: string, others: string): Fit {
+function useFit(list: { readonly current: HTMLUListElement | null }, items: readonly NavigationRailEntry[], current: number, inputs: string, others: string, held: { readonly current: boolean }): Fit {
   // Stryker disable next-line ArrayDeclaration: a place that is no item's moves and cuts nothing, as an empty list does.
   const [fit, setFit] = useState<Fit>({ hidden: [], truncated: [], squeezed: [] });
   // One not yet measured counts nothing until it shows, and the measure that follows corrects the fit before paint.
@@ -408,6 +408,8 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
   useLayoutEffect(() => {
     shown.current = fit;
     measure.current = () => {
+      // An open More keeps the partition it opened on: repartitioning would replace its items under a person's pointer, and could remove its own button.
+      if (held.current) return;
       const element = list.current!;
       // Not laid out (hidden by the app): nothing to measure.
       if (element.getClientRects().length === 0) return;
@@ -416,6 +418,9 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
       const moved = !same(last.hidden, next.hidden) || !same(last.truncated, next.truncated);
       // Stryker disable next-line LogicalOperator,ConditionalExpression: a name left in `squeezed` sets no label smaller until a label of that name, as wide, comes back.
       if (!moved && same(last.squeezed, next.squeezed)) return;
+      // The button that holds focus is about to leave with More: hand focus to the rail's first stop, so it never falls to the page.
+      const active = element.ownerDocument.activeElement;
+      if (next.hidden.length === 0 && active?.getAttribute("data-ouro-navigation-rail-stop") === "more") element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")?.focus();
       shown.current = next;
       setFit(next);
     };
@@ -791,7 +796,11 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const navRef = useMergedRef(ref, nav);
   const list = useRef<HTMLUListElement>(null);
   // Stryker disable next-line UnaryOperator: -2 only stands for "no current item"; +2 is as absent from the rail's items.
-  const fit = useFit(list, items, current, fitInputs(items, current, hideLabels, moreLabel, className), fitInputs(items, -2, hideLabels, moreLabel, className));
+  // Whether More's menu is open; a change measures again, so the fit held while it was open is put right when it closes.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const openHeld = useRef(false);
+  openHeld.current = moreOpen;
+  const fit = useFit(list, items, current, fitInputs(items, current, hideLabels, moreLabel, className) + String(moreOpen), fitInputs(items, -2, hideLabels, moreLabel, className) + String(moreOpen), openHeld);
   // Indexed once per measure, which keeps its last result while nothing moves.
   const { hidden, truncated, squeezed } = useMemo(() => ({ hidden: new Set(fit.hidden), truncated: new Set(fit.truncated), squeezed: new Set(fit.squeezed) }), [fit]);
 
@@ -804,7 +813,6 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const stop = stops.find((key) => key === focused) ?? (current === -1 ? stops[0] : String(current));
 
   // A re-measure that finds every item fits again must not remove the More button under its open menu: the menu goes with it, and focus falls to the page.
-  const [moreOpen, setMoreOpen] = useState(false);
   const heldMoved = useRef(moved);
   if (moved.length > 0) heldMoved.current = moved;
 

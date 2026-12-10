@@ -528,16 +528,22 @@ describe("NavigationRail overflow", () => {
     expect(host.querySelector('[data-ouro-part="more"] [data-ouro-part="indicator"]')!.hasAttribute("data-selected")).toBe(false);
   });
 
-  it("closes More's menu and puts focus on a rail item when a re-measure finds every item fits", async () => {
+  it("keeps More's button and items while its menu is open and the rail grows, then closes it with focus on a rail item", async () => {
     const { host, more } = await render(<NavigationRail label="Main" items={many} />, 200);
     const trigger = more!;
     await userEvent.click(trigger);
-    await expect.element(page.getByRole("menu")).toBeVisible();
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+    const itemCount = menu.element().querySelectorAll('[role="menuitem"]').length;
     host.style.height = "1000px";
-    await expect.poll(() => host.querySelectorAll('[data-ouro-part="link"], [data-ouro-part="button"]').length).toBeGreaterThan(2);
-    // Nothing is left under More, so its menu closes and focus goes to a rail item, never the page.
+    // Wait for the resize to be measured: the open menu keeps its items and its button.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(trigger.isConnected).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(menu.element().querySelectorAll('[role="menuitem"]').length).toBe(itemCount);
+    await userEvent.keyboard("{Escape}");
+    // Closed, the rail takes the fit the rail has grown to, and focus is on one of its items, never the page.
     await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
-    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement!.closest("nav")).not.toBeNull();
   });
