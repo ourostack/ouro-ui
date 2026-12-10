@@ -1,0 +1,42 @@
+name: TimeGrid capture
+# Probe: before and after captures of TimeGrid's back-to-back events, by hand only.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        leg: [before, after]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - if: matrix.leg == 'before'
+        run: git checkout origin/main -- registry/ouro/components/ouro/time-grid/time-grid.tsx
+      - run: pnpm i --frozen-lockfile
+      - env:
+          CI: "true"
+          LEG: ${{ matrix.leg }}
+        run: pnpm exec playwright test registry/ouro/e2e/probes/timegrid-capture.spec.ts --config playwright.probes.config.ts --project webkit
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a5bb19d4ac8d # v7.0.1
+        with:
+          name: captures-${{ matrix.leg }}
+          path: captures/*.png

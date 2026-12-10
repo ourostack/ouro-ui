@@ -55,6 +55,20 @@ export const Playground: Story = {
   parameters: { screenshot: { name: "time-grid" } },
 };
 
+/** Capture probe only: events that meet on the hour, outlined then filled. */
+export const BackToBack: Story = {
+  args: {
+    view: "day",
+    workingHours: { start: 9, end: 14 },
+    events: [
+      { id: "o1", title: "Outlined one", start: at(12, "09:00"), end: at(12, "10:00"), status: "free" },
+      { id: "o2", title: "Outlined two", start: at(12, "10:00"), end: at(12, "11:00"), status: "free" },
+      { id: "f1", title: "Filled one", start: at(12, "12:00"), end: at(12, "13:00") },
+      { id: "f2", title: "Filled two", start: at(12, "13:00"), end: at(12, "14:00") },
+    ],
+  },
+};
+
 const caption: CSSProperties = { margin: "8px 0 0", fontSize: "12px", lineHeight: "16px", color: "var(--muted-foreground)" };
 
 /** The work week, with a pressed event selected: the app keeps the selection and shows what it opens. */
