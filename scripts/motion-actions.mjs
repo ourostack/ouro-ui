@@ -64,8 +64,9 @@ export function secondsFrom(reports, components, runs) {
  * The baseline from full sweeps' reports, for `components`: each story's attempt, control by control, with each action's
  * count the least any engine in any report made. A control one engine or report never visited is left out, so a control
  * only one of them reaches never fails a run. A run whose incomplete entries name a control (a bar gone before its keys)
- * did not count it fully, so it cannot lower the control's count: the least is taken over the runs that counted it fully,
- * and when every run names it, the count in `previous` (the committed baseline's stories) stays.
+ * did not count it fully, so it cannot lower the control's count when a run of the same engine counted it fully: the
+ * least is taken over the other runs. An engine that names it in every run does so steadily, so its runs count. When every
+ * run names it, the count in `previous` (the committed baseline's stories) stays.
  */
 export function baselineFrom(reports, components, previous = {}) {
   const groups = new Map();
@@ -75,7 +76,7 @@ export function baselineFrom(reports, components, previous = {}) {
       const key = keyOf(attempt);
       if (!groups.has(key)) groups.set(key, new Map());
       const marked = new Set((attempt.incomplete ?? []).map((entry) => entry.split(": ")[0]));
-      groups.get(key).set(`${index} ${attempt.engine}`, { counts: attempt.controls ?? {}, marked });
+      groups.get(key).set(`${index} ${attempt.engine}`, { engine: attempt.engine, counts: attempt.controls ?? {}, marked });
     }
   });
   const stories = {};
@@ -87,7 +88,10 @@ export function baselineFrom(reports, components, previous = {}) {
     const all = [...byRun.values()];
     const controls = {};
     for (const control of [...new Set(all.flatMap((run) => Object.keys(run.counts)))].sort()) {
-      const full = all.filter((run) => !run.marked.has(control));
+      // A run that marks it is left out only when a run of its own engine counted it fully: an engine that marks it in
+      // every run does so steadily, and its count is what that engine does.
+      const fullIn = new Set(all.filter((run) => !run.marked.has(control)).map((run) => run.engine));
+      const full = all.filter((run) => !run.marked.has(control) || !fullIn.has(run.engine));
       const kept = previous[key]?.[controlKey(control)];
       if (full.length === 0 && kept !== undefined) {
         controls[controlKey(control)] = kept;
