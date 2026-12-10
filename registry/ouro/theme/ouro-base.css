@@ -453,6 +453,16 @@
     --ouro-bd: var(--ring);
     border-color: var(--ring);
   }
+  /* The rich composer's editor is a contenteditable, not an input or textarea: its frame follows the same rules, so a focus a script gives it after a press draws no ring and no border cue. */
+  :root:not([data-ouro-input-seen]) [data-ouro-composer-frame]:has([data-ouro-composer-editor]:focus-visible),
+  [data-ouro-composer-frame][data-ouro-pressed-within]:has([data-ouro-composer-editor]:focus-visible) {
+    outline-style: none;
+  }
+  :root:not([data-ouro-input-seen]) [data-ouro-composer-frame]:has([data-ouro-composer-editor]:focus):not(:has([aria-invalid="true"])),
+  [data-ouro-composer-frame][data-ouro-pressed-within]:has([data-ouro-composer-editor]:focus):not(:has([aria-invalid="true"])) {
+    --ouro-bd: var(--input);
+    border-color: var(--input);
+  }
 }
 
 /* An avatar's presence notch: a squircle round the dot (four Bézier quarters, close to the curve squircleCorners() draws, so the gap's corners follow the dot's), cut out of the surface so the picture behind the avatar shows through the gap. It exists only while a dot is drawn (data-ouro-bite). Where corner-shape is missing the squircleCorners() plugin's clip path carries it as one more subpath (--sq-notch), and where corner-shape draws the corners it is the whole clip path. The shape() is read back through --ouro-notch-clip rather than written straight into clip-path: Chromium 149 to 157 drops every later rule in the stylesheet when a shape() segment is a bare var(), because that engine eagerly parses an ordinary property's value but a custom property's value only lazily (ourostack/ouro-ui#3491). */

@@ -55,6 +55,33 @@ afterEach(async () => {
 const rich = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message Mia" format="rich" onSend={() => {}} {...props} />;
 
 describe("Composer rich mode", () => {
+  it("draws no focus ring on its frame when a script focuses the editor after a press, or before any input", async () => {
+    const view = await render(rich());
+    const frame = view.host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+    const ringed = () => {
+      const probe = document.createElement("i");
+      probe.style.borderColor = "var(--ring)";
+      probe.style.borderStyle = "solid";
+      document.body.append(probe);
+      const ring = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      const look = getComputedStyle(frame);
+      return look.outlineStyle !== "none" || look.borderTopColor === ring;
+    };
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    root.setAttribute("data-ouro-input-seen", "");
+    await userEvent.tab();
+    expect(document.activeElement).toBe(view.editor);
+    await expect.poll(ringed).toBe(true);
+    frame.setAttribute("data-ouro-pressed-within", "");
+    await expect.poll(ringed).toBe(false);
+    frame.removeAttribute("data-ouro-pressed-within");
+    root.removeAttribute("data-ouro-input-seen");
+    await expect.poll(ringed).toBe(false);
+    if (seen) root.setAttribute("data-ouro-input-seen", "");
+  });
+
   it("renders the plain textarea on the server, so a server render never touches the editor", () => {
     const html = renderToString(rich({ defaultValue: "hi", placeholder: "Write a message" }));
     expect(html).toContain("<textarea");
