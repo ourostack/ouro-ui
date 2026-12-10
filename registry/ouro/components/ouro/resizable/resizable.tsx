@@ -31,6 +31,7 @@ import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scr
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import {
   clampSize,
+  fitSizes,
   gripClass,
   groupClass,
   handleClass,
@@ -173,14 +174,19 @@ export function ResizableGroupFrame({
   }
   // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference
   const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
-  const panels: PanelLimits[] = panelElements.map(({ props }, index) => ({
-    defaultSize: props.defaultSize,
-    minSize: props.minSize ?? 10,
-    maxSize: props.maxSize ?? 100,
-    collapsible: props.collapsible === true,
-    yieldBelow: props.yieldBelow,
-    hidden: props.hidden === true && kept[index] !== true,
-  }));
+  // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
+  const [length, setLength] = useState<number | null>(null);
+  const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
+    const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
+    return {
+      defaultSize: props.defaultSize,
+      minSize,
+      maxSize: Math.max(props.maxSize ?? 100, minSize),
+      collapsible: props.collapsible === true,
+      yieldBelow: props.yieldBelow,
+      hidden: props.hidden === true && kept[index] !== true,
+    };
+  });
   const defaults = initialSizes(panels);
   const defined = panels.filter((panel) => panel.defaultSize !== undefined);
   const definedSum = defined.reduce((sum, panel) => sum + panel.defaultSize!, 0);
@@ -230,7 +236,8 @@ export function ResizableGroupFrame({
   );
   // `null` is the saved or default sizes; a layout for another number of panels is ignored.
   const [own, setOwn] = useState<number[] | null>(null);
-  const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
+  // Fitted every render: a group that narrows raises a minPx panel's minSize past the size it had.
+  const sizes = fitSizes(own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults), panels);
   const [resizing, setResizing] = useState(false);
   // A drag selects no text: the selection starts are refused for as long as it lasts, and one already made is cleared. `user-select`
   // inherits, so setting it on the group restyled every element inside for each press and release.
@@ -248,8 +255,6 @@ export function ResizableGroupFrame({
     doc.addEventListener("selectstart", refuse);
     return () => doc.removeEventListener("selectstart", refuse);
   }, [resizing]);
-  // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
-  const [length, setLength] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
   const held = useRef({ length: null as number | null, sizes, panels, on: false, anchor: null as { size: number; px: number } | null });
@@ -418,6 +423,8 @@ export interface ResizablePanelProps {
    * @claim "The smallest size a drag or" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:fileLine(registry/ouro/components/ouro/resizable/resizable.test.tsx, /\/\/\sIt\sstops\sat\sminSize\./)
    */
   minSize?: number | undefined;
+  /** The room in px the panel keeps along the group's axis: a saved layout or a narrow group leaves it this wide or more, and a drag or key stops at it. Needs the group measured, so a drag's limit applies from the first layout. */
+  minPx?: number | undefined;
   /**
    * The largest size a drag or key can give the panel, in percent. @default 100
    *
@@ -523,7 +530,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
       data-collapsed={collapsed ? "" : undefined}
       data-yielded={yielded ? "" : undefined}
       inert={collapsed || yielded}
-      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, display: away ? "none" : undefined, ...slide.style }}
+      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, ...(group.orientation === "horizontal" ? { minWidth: props.minPx } : { minHeight: props.minPx }), display: away ? "none" : undefined, ...slide.style }}
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div

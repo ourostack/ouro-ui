@@ -347,31 +347,44 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     // The click lands at a point measured now: a late font or layout shift would move the trigger from under it,
     // and the press would open nothing. Press only once the box has held still across two frames.
     await document.fonts.ready;
-    let last = "";
-    await vi.waitFor(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const { left, top, width, height } = element.getBoundingClientRect();
-      const now = [left, top, width, height].join();
-      const held = now === last;
-      last = now;
-      if (!held) throw new Error("the opener is still moving");
-    }, waitOptions);
-    // A node a re-render replaced would carry the click's test id where no click can find it, and Playwright would wait out
-    // its whole timeout for it (Combobox/PhoneTags, #5485): name it at once, so the caller finds the opener again.
-    if (!element.isConnected) throw new OpenerGoneError("the opener left the page before it was pressed");
-    const box = element.getBoundingClientRect();
-    const reaches = (point: { x: number; y: number }) => {
-      const hit = element.ownerDocument.elementFromPoint(box.left + point.x, box.top + point.y);
-      return hit !== null && element.contains(hit);
+    const still = async () => {
+      let last = "";
+      await vi.waitFor(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const now = [left, top, width, height].join();
+        const held = now === last;
+        last = now;
+        if (!held) throw new Error("the opener is still moving");
+      }, waitOptions);
+      // A node a re-render replaced would carry the click's test id where no click can find it, and Playwright would wait out
+      // its whole timeout for it (Combobox/PhoneTags, #5485): name it at once, so the caller finds the opener again.
+      if (!element.isConnected) throw new OpenerGoneError("the opener left the page before it was pressed");
     };
     // The center, or else the first point of a grid over the box that reaches the element: a phone's
     // Combobox field holds chips whose remove buttons can cover its center.
-    const points = [{ x: box.width / 2, y: box.height / 2 }];
-    for (let row = 1; row < 6; row += 1) for (let column = 1; column < 10; column += 1) points.push({ x: (box.width * column) / 10, y: (box.height * row) / 6 });
-    const target = points.find(reaches);
+    const hittable = () => {
+      const box = element.getBoundingClientRect();
+      const reaches = (point: { x: number; y: number }) => {
+        const hit = element.ownerDocument.elementFromPoint(box.left + point.x, box.top + point.y);
+        return hit !== null && element.contains(hit);
+      };
+      const points = [{ x: box.width / 2, y: box.height / 2 }];
+      for (let row = 1; row < 6; row += 1) for (let column = 1; column < 10; column += 1) points.push({ x: (box.width * column) / 10, y: (box.height * row) / 6 });
+      return points.find(reaches);
+    };
+    await still();
+    let target = hittable();
+    if (target === undefined) {
+      // Centered when no point of it is hittable where it is, so the press does not have the browser scroll it: that scroll can
+      // leave a trigger under a sticky header (TimeGrid's day header, #5465), where the press waits for a hit it never gets.
+      // Only then: scrolling an already hittable bar's whole box into view can hide that pointer-revealed bar.
+      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      await still();
+      target = hittable();
+    }
     let position: { x: number; y: number } | undefined;
     if (target !== undefined) {
-      // Scrolling an already hittable bar's whole box into view can hide that pointer-revealed bar.
       const style = getComputedStyle(element);
       position = { x: target.x - Number.parseFloat(style.borderLeftWidth), y: target.y - Number.parseFloat(style.borderTopWidth) };
     }
@@ -390,12 +403,19 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       observer.observe(element.ownerDocument, { childList: true, subtree: true });
       stop = () => observer.disconnect();
     });
-    const press = userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
     // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
     press.catch(() => {});
     gone.catch(() => {});
     try {
       await Promise.race([press, gone]);
+    } catch (error) {
+      if (position !== undefined || error instanceof OpenerGoneError) throw error;
+      // A press on a covered opener would wait out the test's whole timeout: fail sooner, naming what covers it.
+      const box = element.getBoundingClientRect();
+      const cover = element.ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const named = cover === null ? "nothing" : `<${cover.localName}${cover.className ? ` class="${String(cover.className)}"` : ""}${cover.getAttribute("data-ouro") ? ` data-ouro="${cover.getAttribute("data-ouro")}"` : ""}>`;
+      throw new Error(`the opener ${accessibleName(element)} is covered at every point tried; at its center is ${named}`, { cause: error });
     } finally {
       stop();
       element.removeEventListener("pointerdown", reach, { capture: true });
