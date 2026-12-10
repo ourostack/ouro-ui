@@ -445,6 +445,18 @@ function TooltipGroup() {
 }
 
 /**
+ * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
+ * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
+ */
+function TooltipLate() {
+  return (
+    <div style={{ padding: 48 }}>
+      <Tooltip content="Late tip"><button type="button">Alone</button></Tooltip>
+    </div>
+  );
+}
+
+/**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
  * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
@@ -591,6 +603,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
+  "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/StealsFocus": StealsFocus,
