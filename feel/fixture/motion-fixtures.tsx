@@ -363,40 +363,30 @@ function ClosesItself() {
 }
 
 /**
- * Three items sharing one action bar, drawn in the item under the pointer, as a message list's is. Its Done sends the bar
- * on to the next item at once; the bar follows the pointer to another item only after 600ms, as on a slow runner, and
- * shows at once on the first item the pointer finds.
+ * Three items sharing one action bar, drawn in the item the pointer last came into, as a message list's is. Its Done
+ * takes the bar away, and the bar comes back only when the pointer comes into an item again, 600ms later, as on a slow
+ * runner; the first time, it shows at once.
  */
 function HoverBar() {
-  const [active, setActive] = useState<number | null>(null);
   const [shown, setShown] = useState<number | null>(null);
-  const showing = useRef<number | null>(null);
-  useEffect(() => {
-    if (active === null || active === showing.current) return;
-    const timer = setTimeout(() => {
-      showing.current = active;
-      setShown(active);
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [active]);
+  const first = useRef(true);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const enter = (item: number) => {
-    if (showing.current === null) {
-      showing.current = item;
+    clearTimeout(timer.current);
+    if (first.current) {
+      first.current = false;
       setShown(item);
+      return;
     }
-    setActive(item);
+    timer.current = setTimeout(() => setShown(item), 600);
   };
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
       {[0, 1, 2].map((item) => (
         <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} style={{ height: 80, position: "relative" }}>
           Item {item}
-          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => {
-            const next = Math.min(item + 1, 2);
-            showing.current = next;
-            setShown(next);
-            setActive(next);
-          }}>Done</button>}
+          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setShown(null)}>Done</button>}
         </li>
       ))}
     </ul>
