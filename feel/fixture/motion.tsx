@@ -139,7 +139,8 @@ function ownerOf(node: Element): Element | undefined {
   // A tooltip in the body is its open trigger's: tooltips different triggers draw in the same spot are told apart.
   if (node.parentElement === document.body && node.querySelector('[data-ouro="tooltip"]')) {
     const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger));
-    if (open.length === 1 && open[0].matches(selector) && operable(open[0])) return open[0];
+    const [only] = open;
+    if (open.length === 1 && only && only.matches(selector) && operable(only)) return only;
   }
   const byControls = node.id ? ownersById().get(node.id) : undefined;
   if (byControls && !node.contains(byControls)) return byControls;
