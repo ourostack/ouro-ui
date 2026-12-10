@@ -49,7 +49,9 @@ env:
 # mirror-playwright-image.yml copies from mcr.microsoft.com, with the job's own token.
 jobs:
   yield:
-    # Before the browser shards (18 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before its fan-out takes runners (the browser shards, the subsets, the design shards, the e2e, sweep, latency,
+    # themes and conformance shards, and the installs through install-prep: about 230 of a full run's 250 jobs), a
+    # pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
     # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting at its hard
     # cap (YIELD_HARD_CAP_MINUTES below; the job's timeout is above it, so the wait is never cut off), and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
@@ -1725,7 +1727,7 @@ jobs:
     # finding fails it, and it is part of the ci check. Screens runs the same check at every size, on
     # main daily, and only reports. A pull request that changes nothing the site build or the check reads starts none
     # of its runners (the plan's `design`, scripts/ci-relevance.mjs screens), and the ci check passes that skip.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2115,7 +2117,7 @@ jobs:
     # shipped contrast and looks-off tests run under cookbook (project themes-contrast), whose dark text
     # is brighter than Ouro's and whose disabled button is drawn in its own colours at full opacity, so a
     # test that holds only in Ouro's palette or Ouro's dimming fails here before an app vendors it.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2236,7 +2238,7 @@ jobs:
     # `conformance` job below is the one check the rules require. On a reduced pull request, only
     # the selected components' stories; with none selected, only the checks' proofs that they can
     # fail (the broken stories, on the first shard), which every run checks.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -2901,7 +2903,7 @@ jobs:
     # 41433695050). A shard the split leaves no spec passes. Part of the e2e check. A shard takes
     # 7 to 10 minutes on main; its limit is about twice that, so a spec that hangs fails its shard
     # by its own test timeout or this one, not after the run has waited 25 minutes on it.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -3060,7 +3062,7 @@ jobs:
     # in shards of their own beside the e2e ones so none passes the longest of those: each takes the
     # spec files whose measured times add up to its share (`node scripts/shard.mjs sweeps`). Part of
     # the e2e check.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -3361,7 +3363,7 @@ jobs:
     # (site/e2e/patterns.latency.spec.ts). Six shards on runners of their own, each
     # the spec files whose measured times add up to its share (scripts/latency-shards.mjs), every
     # sample, budget, baseline and throttle unchanged; the latency check passes when all did.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -3525,7 +3527,7 @@ jobs:
     # type check, build and every later add. Its shards restore that tree at the same path, in the
     # same image as the same user, and run their share of the shipped tests against it, instead of
     # each repeating the setup.
-    needs: [plan]
+    needs: [plan, yield]
     # It runs on a push to main whose tree already passed as well, because only main saves the prepared app and
     # the merge queue's runs restore it: without that save the newest app stays the one before the last change to
     # the theme, and every merge group adds everything from the base. With the app cached it ends after the restore.

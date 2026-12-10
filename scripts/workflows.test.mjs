@@ -2097,6 +2097,16 @@ test("a stalled e2e install leaves time for its bounded retry and fails if that 
   assert.doesNotMatch(retry, /continue-on-error:/);
 });
 
+test("a pull request's fan-out waits on the yield job, so a merge group starved of runners goes first; a merge group, where the yield is skipped, still runs it", () => {
+  const jobs = ciJobs();
+  assert.match(jobs.yield, /^ {4}if: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+  // The runs measured on 2026-12-06: a full run's ~250 jobs, nearly all in these.
+  for (const id of ["browser", "subsets", "quarantined-files", "design", "e2e-shard", "sweep-shard", "latency-shard", "themes-shard", "conformance-shard", "install-prep"]) {
+    assert.match(jobs[id], /^ {4}needs: \[plan, yield\]$/m, `${id} waits on the yield job`);
+    assert.match(jobs[id], /^ {4}if: \$\{\{ !cancelled\(\) && /m, `${id} runs when the yield job is skipped`);
+  }
+});
+
 test("the Feel gate sweeps the stories in Chromium and WebKit, fails only on its gated measures, and is part of the ci check, which passes its skip only when the plan asked", () => {
   const jobs = ciJobs();
   const block = jobs["feel-gate"];
@@ -2130,7 +2140,7 @@ test("the Feel gate sweeps the stories in Chromium and WebKit, fails only on its
 test("the design shards run Ouro check on the site at a phone's, a laptop's and a 4K screen's size, light and dark, and a gated finding fails the ci check", () => {
   const jobs = ciJobs();
   const block = jobs.design;
-  assert.match(block, /^ {4}needs: \[plan\]$/m);
+  assert.match(block, /^ {4}needs: \[plan, yield\]$/m);
   assert.match(block, /^ {4}name: design \(\$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\)$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.design_matrix\) \}\}$/m);
   // The check itself, through the repository's action, on the build, with the waivers file and no way to pass a finding.
