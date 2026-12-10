@@ -56,7 +56,12 @@ function TallEnd({ ends }: { ends: "hidden" | "shown" }) {
     return () => { active = false; };
   }, []);
   const height = !changed ? 4000 : ends === "hidden" ? 3992 : 200;
-  return <div data-testid="tall" style={{ position: "fixed", left: 0, top: 40, width: 200, height, background: "var(--muted)" }} />;
+  return (
+    <div>
+      <div data-testid="tall" style={{ position: "fixed", left: 300, top: 40, width: 200, height, background: "var(--muted)" }} />
+      <p style={{ margin: 0 }}>Boot target</p>
+    </div>
+  );
 }
 
 const words = ["Soften the peppers", ", add the tomatoes", ", then crack in the eggs", " and cover the pan", " until they set."];
