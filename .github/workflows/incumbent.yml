@@ -36,6 +36,7 @@ jobs:
           node-version: 24
           cache: ""
       - id: install
+        if: steps.impact.outputs.run == 'true'
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       # A failed install is run once more, as ci.yml's is (ourostack/ouro-ui#1914).
@@ -44,7 +45,6 @@ jobs:
         run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
       - if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
-        if: steps.impact.outputs.run == 'true'
       - name: Source rule over the fixture, against its baseline
         if: steps.impact.outputs.run == 'true'
         working-directory: test/incumbent-fixture

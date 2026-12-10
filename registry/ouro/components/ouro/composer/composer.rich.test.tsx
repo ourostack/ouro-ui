@@ -1,4 +1,4 @@
-import { createRef, useState, type ReactNode } from "react";
+import { Activity, createRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -1692,6 +1692,24 @@ describe("Composer rich mode pasteText", () => {
   it("leaves off an attribute that is neither id nor data-/aria-, since it isn't a pass-through one", async () => {
     const { editor } = await render(rich({ title: "not forwarded" } as Partial<React.ComponentProps<typeof Composer>>));
     expect(editor.hasAttribute("title")).toBe(false);
+  });
+
+  it("survives React Activity hide and reveal when value changed while hidden", async () => {
+    const onValueChange = vi.fn();
+    function Harness({ mode, value }: { mode: "visible" | "hidden"; value: string }) {
+      return (
+        <Activity mode={mode}>
+          {rich({ value, onValueChange })}
+        </Activity>
+      );
+    }
+    const { editor, rerender } = await render(<Harness mode="visible" value="first draft" />);
+    await expect.poll(() => editor.textContent).toBe("first draft");
+    await rerender(<Harness mode="hidden" value="first draft" />);
+    await rerender(<Harness mode="visible" value="**second** draft" />);
+    await expect.poll(() => editor.textContent).toBe("second draft");
+    expect(editor.querySelector("strong")?.textContent).toBe("second");
+    expect(onValueChange).not.toHaveBeenCalledWith("first draft");
   });
 });
 
