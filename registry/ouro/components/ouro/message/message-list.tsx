@@ -66,7 +66,9 @@ export interface MessageListOwnProps {
    * first, and it follows new messages only once the reader reaches the end. The list reads it when
    * it first has messages, so it can come with them, and again at each switch to another `conversation`, which opens that
    * conversation at it the same way. A message it does not hold, or the newest, opens at the end, and while the conversation
-   * stays the same a later change moves nothing.
+   * stays the same a later change moves nothing. A conversation opened from a search result passes the message the hit is in here, with `find`,
+   * so it opens at the hit.
+   * @claim "A conversation opened from a search result passes the message" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > opens at initialAnchor's message with find from its first frame, never drawing its newest message first)
    * @claim "or the `key` of the child that holds it" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > reveals a row component that takes no id by its key, and opens at one by its key, resolving once it is in place)
    * @claim "The list opens with that message in" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > opens at the message initialAnchor names, never drawing the newest first, and stops following new messages)
    * @claim "The list reads it when it first" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > opens at initialAnchor when it comes with the first messages, after the list mounted empty)
@@ -266,7 +268,15 @@ export interface MessageListOwnProps {
    * light, dark and forced colours. The current match scrolls into view when it changes, gently unless motion is reduced,
    * and focus stays where it is, so a find box keeps the keys. Counts come back through `onFindMatches`. A current match in a
    * message the window has not drawn is drawn and scrolled to, and `onFindMatches` reports `partial` while older history that
-   * has not loaded may hold more matches, so the app can load it.
+   * has not loaded may hold more matches, so the app can load it. An app that opens a conversation at a search hit knows the hit's message:
+   * pass it as `initialAnchor` with `find`, and the list opens there from its first frame. Given `find` and no `initialAnchor` as it mounts,
+   * the list keeps its messages hidden until the find has brought its current match into view, or for 300 ms at most, so its newest
+   * message never shows on the way to the match. With the find's code already loaded, as for a list after the first with `find`, it
+   * shows them at the match from its first frame.
+   * @claim "pass it as `initialAnchor` with `find`, and the list opens there" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > opens at initialAnchor's message with find from its first frame, never drawing its newest message first)
+   * @claim "the list keeps its messages hidden until the find has brought" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > holds its messages hidden from mount until its find has brought the match into view, never drawing its newest message first)
+   * @claim "it shows them at the match from its first frame" registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx::MessageList find, at the list's opening > shows its messages at the match from its first frame when the find's code is already here)
+   * @claim "or for 300 ms at most" registry/ouro/components/ouro/message/message-list.find-held.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-held.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held) verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const HOLD_FIND = 300;/)
    * @claim "is drawn and scrolled to" registry/ouro/components/ouro/message/message-list.find-reveal.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-reveal.test.tsx::MessageList find in a windowed list > draws a match that is not drawn, scrolls it into view and highlights it as the current one)
    * @example
    * <MessageList label="Chat" find={{ query, current }} onFindMatches={({ count }) => setCount(count)}>{messages}</MessageList>
@@ -278,11 +288,12 @@ export interface MessageListOwnProps {
    * A composer that floats over the list's bottom edge, as a phone's messaging app floats its own, so
    * the messages scroll on beneath it instead of stopping at an opaque bar across the pane's foot. The
    * list measures it and keeps that much room under its last message, so the newest sits just above it
-   * rather than behind it, and keeps that room in view as the reader scrolls or tabs to a message. It
-   * floats Jump to latest above it too. A composer that grows as the reader types (a textarea that
+   * rather than behind it, from the first frame it draws, and keeps that room in view as the reader
+   * scrolls or tabs to a message. It floats Jump to latest above it too. A composer that grows as the reader types (a textarea that
    * autosizes) keeps the list at its end while the reader is there, as a new message arriving does.
    * Leave it out, and put your composer under MessageList instead, for a plain bar across the pane's foot.
    * @claim "The list measures it and keeps that much room" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > reserves room under the last message for the foot's measured height, with scroll-padding-bottom to match)
+   * @claim "from the first frame it draws" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > reserves the foot's room in the first painted frame of %s, so nothing moves in the frames after)
    * @claim "It floats Jump to latest above it too" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > floats Jump to latest above the foot, not overlapping it)
    * @claim "keeps the list at its end while the reader is there" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > keeps a pinned reader at the list's end as the foot grows taller, covering no message)
    * @example
@@ -562,6 +573,12 @@ const OVERSCAN = 800;
  * the browser says it ended (`scrollend`), a fling's momentum included, and a press on the scrollbar keeps it theirs while held.
  */
 const READER_GAP = 150;
+/**
+ * How long, in milliseconds, a list opened with `find` and no `initialAnchor` keeps its messages hidden at most while the find
+ * brings its match into view.
+ * @claim "How long, in milliseconds, a list opened with `find`" registry/ouro/components/ouro/message/message-list.find-held.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-held.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held)
+ */
+const HOLD_FIND = 300;
 /** How much of the conversation the server HTML draws, in pixels: from its end, or around `initialAnchor`. */
 const FIRST_VIEW = 1600;
 /**
@@ -762,6 +779,7 @@ let findPromise: Promise<typeof MessageFindLayer> | undefined;
 let findLoaded: typeof MessageFindLayer | undefined;
 const loadFind = () =>
   (findPromise ??= import("@/registry/ouro/components/ouro/message/message-list-parts").then((module) => (findLoaded = module.MessageFindLayer)));
+
 
 /** A child's key, from `Children.toArray`, or null for one that is not an element. */
 function keyOf(child: ReturnType<typeof Children.toArray>[number] | undefined): Key | null {
@@ -1066,7 +1084,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
 
 /**
  * The "Jump to latest" pill: a raised quiet button over the newest messages, 16px text and
- * a 44px target on a coarse pointer, fading in where motion is allowed.
+ * a 44px target on a coarse pointer.
  * @claim "pill: a raised quiet button over the newest" registry/ouro/components/ouro/message/message-list.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.touch.test.tsx::keeps the reader's place on a phone once they swipe up, and jumps back with a 44px button)
  * @claim "pill: a raised quiet button over the newest" registry/ouro/components/ouro/message/message-list.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.touch.test.tsx::keeps 16px message text on a landscape phone)
  */
@@ -1075,7 +1093,14 @@ const jumpClass =
   "bg-background px-3.5 text-base font-medium text-foreground shadow-(--shadow-md) pointer-fine:h-ouro-8 pointer-fine:text-sm whitespace-nowrap " +
   "cursor-pointer touch-manipulation outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "pointer-fine:hover:bg-(--ouro-jump-hover,var(--accent)) pointer-fine:hover:text-accent-foreground motion-safe:active:scale-(--ouro-press-scale) " +
-  "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) starting:opacity-0";
+  "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out)";
+/**
+ * The pill fades in where motion is allowed when it comes after the list has first drawn. A list that opens away from its end
+ * draws it with its first frame, at full opacity, as the rest of what it opens with.
+ * @claim "The pill fades in where motion is allowed when it comes after" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > draws Jump to latest at full opacity when it opens away from its end, and fades it in when it comes later)
+ * @claim "A list that opens away from its end draws it with its first frame" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > draws Jump to latest at full opacity when it opens away from its end, and fades it in when it comes later)
+ */
+const jumpFadeClass = "starting:opacity-0";
 
 interface Spoken {
   id: number;
@@ -1309,11 +1334,18 @@ export function MessageList(props: MessageListProps): JSX.Element {
     ...rest
   } = props;
   const [mounted, setMounted] = useState(false);
+  // Whether the list has drawn a frame: what it shows from then on may fade in, and what it opens with never does.
+  const [painted, setPainted] = useState(false);
+  // Whether the list opened with `find`, no `initialAnchor`, and the find's code still to come, so its first scroll is the find's
+  // own: until the find has brought its match into view, or HOLD_FIND has passed, its messages are hidden, so the newest never
+  // shows on the way to the match. With the code already here, the find brings its match in before the first frame.
+  const [findHeld, setFindHeld] = useState(() => find !== undefined && initialAnchor === undefined && findLoaded === undefined);
   useEffect(
     () => {
       setMounted(true);
+      requestAnimationFrame(() => setPainted(true));
     },
-    // Stryker disable next-line ArrayDeclaration: an effect that only sets a flag to true runs the same whatever its list holds.
+    // Stryker disable next-line ArrayDeclaration: an effect that only sets flags runs the same whatever its list holds.
     [],
   );
   // The height an app gives for a row not measured yet, where it is a positive number of pixels.
@@ -1383,7 +1415,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
   useLayoutEffect(() => {
     const node = footRef.current;
     if (!node) return setFootHeight(0);
-    const observer = new ResizeObserver(() => setFootHeight(node.offsetHeight));
+    // Measured before the first paint too, so the first frame already keeps the foot's room: a height set from the observer's
+    // first report draws only after that paint, and the list would move by the difference a frame later.
+    const measure = () => setFootHeight(node.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     // Stryker disable next-line ArrowFunction: an observer left on a removed foot reports its height as 0, as the effect's own rerun sets it.
     return () => observer.disconnect();
@@ -1464,6 +1500,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
     scroller.toggleAttribute(scrollOwed, true);
     return () => scroller.removeAttribute(scrollOwed);
   }, [hasFind, findSettled]);
+  // The hold (see `findHeld`): `visibility` keeps the layout the find measures and scrolls, and leaves the messages out of the
+  // accessibility tree until they show. Set after hydration, so the server's HTML matches the client's.
+  const findHidden = findHeld && !findSettled;
+  useLayoutEffect(() => {
+    if (!findHidden) return;
+    const content = contentRef.current!;
+    content.style.visibility = "hidden";
+    setTimeout(() => setFindHeld(false), HOLD_FIND);
+    return () => void content.style.removeProperty("visibility");
+  }, [findHidden]);
 
   // The window: which children draw, and the space kept for the others. Each child sits in a slot of its own that draws
   // no box, so the list's spacing and the continued messages' margins work as without one.
@@ -3820,7 +3866,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
           style={footHeight > 0 ? { bottom: `calc(0.75rem + ${footHeight}px)` } : undefined}
         >
-          <button ref={jumpRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={jump} className={jumpClass}>
+          <button ref={jumpRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={jump} className={cn(jumpClass, painted && jumpFadeClass)}>
             <TouchTarget />
             {jumpLabel}
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4">

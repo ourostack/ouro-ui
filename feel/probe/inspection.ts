@@ -215,6 +215,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     range.selectNodeContents(text);
     const lines = [...range.getClientRects()].filter(lineShown);
     let clipped = false;
+    const scrollable: { x: [number, number] | null; y: [number, number] | null } = { x: null, y: null };
     for (let ancestor: Element | null = parent; ancestor; ancestor = ancestor.parentElement) {
       const style = getComputedStyle(ancestor);
       if (!(ancestor instanceof HTMLElement)) continue;
@@ -245,6 +246,9 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         const min = axis === "x" ? left : top;
         const max = axis === "x" ? right : bottom;
         if (start >= min && end <= max) return false;
+        // An outer clip, such as a scroll-locked root or a sheet's window, does not cut text an inner scroller reveals inside it.
+        const reach = scrollable[axis];
+        if (reach && reach[0] >= min && reach[1] <= max) return false;
         if (intentionallyHandled(axis)) return false;
         const clientSize = axis === "x" ? ancestor.clientWidth : ancestor.clientHeight;
         const scrollSize = axis === "x" ? ancestor.scrollWidth : ancestor.scrollHeight;
@@ -268,6 +272,8 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
         clipped = true;
         break;
       }
+      if (!scrollable.x && /^(auto|scroll)$/.test(style.overflowX) && ancestor.scrollWidth > ancestor.clientWidth) scrollable.x = [left, right];
+      if (!scrollable.y && /^(auto|scroll)$/.test(style.overflowY) && ancestor.scrollHeight > ancestor.clientHeight) scrollable.y = [top, bottom];
     }
     if (clipped) found("clippedTextLines", parent, index);
   }
