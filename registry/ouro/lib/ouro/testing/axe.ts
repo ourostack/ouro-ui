@@ -212,9 +212,9 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 // inside such an element) is keyed by that alone, so gaining a box is a change. ::before and ::after are read for every
 // element, as a pseudo-element can paint anywhere.
 //
-// Where an element paints is cut to the boxes around it that clip their overflow (a list that scrolls), unless it is
-// placed out of the flow, which can take it past them; and it is kept on the page, not the screen, so a scroll of the
-// window moves nothing.
+// Where an element paints is cut to the boxes around it that clip their overflow (a list that scrolls), as CSS clips it:
+// one placed out of the flow by what holds it; and it is kept on the page, not the screen, so a scroll of the window
+// moves nothing.
 //
 // A change reaches everything inside the element too, unless it is one that paints only the element's own box and text
 // (paintsOwnBox), and one to a pseudo-element, a filter or an SVG marker can reach anywhere. An open popup's own layer is
@@ -352,11 +352,19 @@ function shadowReach(value: string): number {
 }
 
 // The box that clips an element's paint, from the boxes around it that clip what overflows them (one that scrolls, or
-// hides its overflow), or null when none does. A box placed out of the flow (absolute or fixed) can escape the boxes
-// around it, so nothing is taken to clip it. `clips` holds what each box read before it clips inside it.
+// hides its overflow), or null when none does. A box placed out of the flow is clipped as the box that holds it clips
+// its content: for absolute, the nearest box around it that is positioned or transformed; for fixed, the nearest
+// transformed one, or else the viewport, which clips nothing here. A box that holds one in a way not read here (a filter,
+// containment) lies inside the one found, so reading it would only clip more. `clips` holds, for each box read before,
+// what clips its content.
 function clipOf(element: Element, style: CSSStyleDeclaration, box: DOMRect, clips: Map<Element, DOMRect | null>): DOMRect | null {
-  const parent = element.parentElement ?? (element.getRootNode() instanceof ShadowRoot ? (element.getRootNode() as ShadowRoot).host : null);
-  const around = style.position === "absolute" || style.position === "fixed" || !parent ? null : (clips.get(parent) ?? null);
+  const parentOf = (node: Element) => node.parentElement ?? (node.getRootNode() instanceof ShadowRoot ? (node.getRootNode() as ShadowRoot).host : null);
+  let holder = parentOf(element);
+  if (style.position === "absolute" || style.position === "fixed") {
+    const holds = (around: CSSStyleDeclaration) => (style.position === "absolute" && around.position !== "static") || around.transform !== "none" || around.perspective !== "none";
+    while (holder && !holds(getComputedStyle(holder))) holder = parentOf(holder);
+  }
+  const around = holder ? (clips.get(holder) ?? null) : null;
   // The overflow of <html> and <body> is the viewport's, which clips nothing a measurement shows.
   const clipping = element !== document.documentElement && element !== document.body && [style.overflowX, style.overflowY].every((overflow) => /^(?:hidden|auto|scroll)$/.test(overflow));
   clips.set(element, clipping ? (around ? meet(around, box) : box) : around);

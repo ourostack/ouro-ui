@@ -834,9 +834,12 @@ describe("audit", () => {
       }
     });
 
-    it("holds while a box beside it scrolls, whose content paints nothing outside the box", async () => {
+    it("holds while a box beside it scrolls, whose content paints nothing outside the box, what it places out of the flow included", async () => {
+      // As a calendar's hour lines lie over its scrolling day, placed against it.
       mountPage(
-        `<div tabindex="0" role="region" aria-label="List" id="list" style="height:60px;overflow:auto"><div style="height:600px"></div></div><p id="kept" style="${onGradient}">Measured once</p>`,
+        `<div tabindex="0" role="region" aria-label="List" id="list" style="height:60px;overflow:auto"><div style="position:relative;height:600px">` +
+          '<div aria-hidden="true" style="position:absolute;inset:0;background:repeating-linear-gradient(#fff 0 20px,#eee 20px 21px)"></div></div></div>' +
+          `<p id="kept" style="${onGradient}">Measured once</p>`,
       );
       expect(await keepingScan()).toEqual([]);
       document.querySelector("#list")!.scrollTop = 100;
