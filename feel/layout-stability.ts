@@ -555,6 +555,21 @@ function scrollerOf(element: Element, style: CSSStyleDeclaration, box: Box): Scr
   return { box, hidden, missing: axes.filter((axis) => !gutter[axis] && !drawn) };
 }
 
+function paintsOpaque(element: Element): boolean {
+  const own = getComputedStyle(element);
+  const color = own.backgroundColor.trim();
+  const alpha = /\/\s*([\d.]+%?)\s*\)$/.exec(color) ?? /^rgba\(\s*[^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/.exec(color);
+  const colorAlpha = alpha ? (() => { const value = alpha[1] ?? "1"; return value.endsWith("%") ? parseFloat(value) / 100 : parseFloat(value); })() : color === "" || color === "transparent" ? 0 : 1;
+  if (colorAlpha !== 1) return false;
+  for (let current: Element | null = element; current; current = current.parentElement) {
+    const style = getComputedStyle(current);
+    if (parseFloat(style.opacity) !== 1) return false;
+    if (style.mixBlendMode !== "normal") return false;
+    const backdrop = style.backdropFilter || (style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter;
+    if (backdrop && backdrop !== "none") return false;
+  }
+  return true;
+}
 function snapshot(): Snapshot {
   const boxes = new Map<Element, Box>();
   const texts = new Map<Element, string>();
@@ -572,21 +587,6 @@ function snapshot(): Snapshot {
     };
     contexts.set(element, result);
     return result;
-  }
-  function paintsOpaque(element: Element): boolean {
-    const own = getComputedStyle(element);
-    const color = own.backgroundColor.trim();
-    const alpha = /\/\s*([\d.]+%?)\s*\)$/.exec(color) ?? /^rgba\(\s*[^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/.exec(color);
-    const colorAlpha = alpha ? (alpha[1].endsWith("%") ? parseFloat(alpha[1]) / 100 : parseFloat(alpha[1])) : color === "" || color === "transparent" ? 0 : 1;
-    if (colorAlpha !== 1) return false;
-    for (let current: Element | null = element; current; current = current.parentElement) {
-      const style = getComputedStyle(current);
-      if (parseFloat(style.opacity) !== 1) return false;
-      if (style.mixBlendMode !== "normal") return false;
-      const backdrop = style.backdropFilter || (style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter;
-      if (backdrop && backdrop !== "none") return false;
-    }
-    return true;
   }
   const shifts = new Map<Element, { y: number; reshaped: boolean }>();
   const shiftMemo = new Map<Element, { y: number; reshaped: boolean }>();
