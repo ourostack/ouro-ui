@@ -11,7 +11,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
   const work = scratchDir("feel-motion-alike-work-");
   try {
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -19,7 +19,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       child.on("close", (status) => resolve({ status, output }));
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
-    assert.equal(report.selected.length, 16, run.output);
+    assert.equal(report.selected.length, 17, run.output);
     const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
     for (const motion of ["normal", "reduced"]) {
       // Fourteen alike controls are a catalogue: three are clicked three times each, and the other eleven, listed, once each in
@@ -72,6 +72,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const goes = Object.entries(owned.controls).filter(([name]) => name.includes("⇢") || name.includes(">div:2>"));
       assert.equal(goes.length, 2, JSON.stringify(owned.controls));
       assert.ok(goes.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(owned.controls));
+      // A button in a panel its toggle left hidden until found is not reached through the page around it: the sweep renders
+      // the story again, with the panel open, and presses its keys there.
+      const found = attempt("UntilFound", "exercise", motion);
+      assert.deepEqual(found.incomplete, [], run.output);
+      assert.equal(Object.keys(found.controls).length, 2, JSON.stringify(found.controls));
+      assert.ok(Object.values(found.controls).every((counts) => counts.click === 3 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(found.controls));
+      assert.ok(found.actions.reset >= 1, JSON.stringify(found.actions));
       // A control that takes no focus is tried with one key, not each.
       const noFocus = attempt("NoFocus", "exercise", motion);
       assert.deepEqual(noFocus.skipped.filter((reason) => reason.includes("no focus")).map((reason) => reason.replace(/^.*: takes/, "takes")), ["takes no focus, so no key reaches it"]);
