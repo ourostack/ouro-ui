@@ -552,6 +552,14 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   const expanded = new MutationObserver((records) => {
     for (const record of records) log.push(`${(performance.now() - started).toFixed(0)}ms aria-expanded=${(record.target as Element).getAttribute("aria-expanded")} on ${(record.target as Element).getAttribute("aria-label") ?? (record.target as Element).tagName}`);
   });
+  // A rail's list (NavigationRail) the opener sits in: its size and its entries' heights when the press starts, and again whenever an entry leaves or joins it, since its fit decides what sits under More.
+  const rail = (opener.trigger ?? opener.element)?.closest("ul") ?? null;
+  const railState = () => (rail ? `list ${rail.clientWidth}x${rail.clientHeight} entries ${[...rail.children].map((child) => `${(child as HTMLElement).dataset.ouroNavigationRailEntry}:${(child as HTMLElement).offsetHeight}`).join(",")}` : "none");
+  if (rail) log.push(`0ms rail ${railState()}`);
+  const railChanges = new MutationObserver((records) => {
+    for (const record of records) if (record.removedNodes.length + record.addedNodes.length > 0) log.push(`${(performance.now() - started).toFixed(0)}ms rail entries -${record.removedNodes.length} +${record.addedNodes.length}; now ${railState()}`);
+  });
+  if (rail) railChanges.observe(rail, { childList: true });
   for (const kind of kinds) document.addEventListener(kind, note, true);
   expanded.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
   const dump = () => {
@@ -576,6 +584,7 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   } finally {
     for (const kind of kinds) document.removeEventListener(kind, note, true);
     expanded.disconnect();
+    railChanges.disconnect();
   }
   const popup = openPopup()!;
   await settle();
