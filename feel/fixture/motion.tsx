@@ -379,6 +379,7 @@ const calls = {
     feel.watchMotion({ case: name, frequent: true });
   },
   targets: () => controls().map(targetInfo),
+  endings: () => [...document.querySelectorAll("[data-ending-style]")].map((element) => `${element.tagName}${element.getAttribute("data-ouro") ?? ""}:${element.parentElement?.children.length}`).join(";"),
   /**
    * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere
    * else (a menu the control is in) stays.

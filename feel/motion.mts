@@ -633,6 +633,7 @@ for (const engine of engines) {
                     const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
                     for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
                     const revealed = revealedBy(shown, after, between).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    if (story.startsWith("navigation-menu/")) { const n = (l: Target[]) => l.map((i) => i.target.replace(/^.*nav:0/, "N")).join(","); ((attempt as unknown as { debug: Record<string, string[]> }).debug ??= {})[target.target] = [`shown[${n(shown)}]`, `hovered[${n(hovered)}]`, `between[${n(between)}]`, `after[${n(after)}]`, `revealed[${n(revealed)}]`, `endings=${await call<string>(service, "endings")}`]; }
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
