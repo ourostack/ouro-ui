@@ -136,6 +136,12 @@ function ownersById(): Map<string, Element> {
  * trigger's panel may use too, so the controls in it are named by its owner rather than by that spot.
  */
 function ownerOf(node: Element): Element | undefined {
+  // A tooltip in the body is its open trigger's: tooltips different triggers draw in the same spot are told apart.
+  if (node.parentElement === document.body && node.querySelector('[data-ouro="tooltip"]')) {
+    const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger));
+    const [only] = open;
+    if (open.length === 1 && only && only.matches(selector) && operable(only)) return only;
+  }
   const byControls = node.id ? ownersById().get(node.id) : undefined;
   if (byControls && !node.contains(byControls)) return byControls;
   for (const id of node.getAttribute("aria-labelledby")?.split(/\s+/) ?? []) {
@@ -253,9 +259,32 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
  * is: a box of 1 CSS px or less that clips what it holds. No pointer can reach it, so the keyboard pass does.
  */
 function visuallyHidden(element: Control): boolean {
+  // Only a settled box is judged: a control out of the page, or in a popup still opening or closing, is not hidden by design.
+  if (!element.isConnected || element.closest("[data-starting-style], [data-ending-style]")) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   return rect.width <= 1 && rect.height <= 1 && (style.clipPath !== "none" || (style.clip !== "auto" && style.clip !== "") || style.overflow !== "visible");
+}
+
+/**
+ * Waits up to `REST_MS` for a control's box to settle: nothing on its way up the page animating, no popup around it opening
+ * or closing, and two reads of its box agreeing. One that leaves the page meanwhile has settled too.
+ */
+async function settledBox(element: Element): Promise<void> {
+  const box = () => { const rect = element.getBoundingClientRect(); return `${rect.x},${rect.y},${rect.width},${rect.height}`; };
+  const start = performance.now();
+  let last = box();
+  while (performance.now() - start < REST_MS) {
+    await frame();
+    if (!element.isConnected) return;
+    const now = box();
+    let animating = false;
+    for (let node: Element | null = element; node && !animating; node = node.parentElement) {
+      animating = node.getAnimations().some((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity);
+    }
+    if (!animating && now === last && !element.closest("[data-starting-style], [data-ending-style]")) return;
+    last = now;
+  }
 }
 
 /** Waits until nothing finite animates and nothing is settling for 200ms, up to 4s: a delayed open (a tooltip's) included. */
@@ -421,10 +450,15 @@ function targetInfo(element: Control) {
   const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider], [role=separator][tabindex]:not([tabindex="-1"])') ? "drag" : undefined;
   const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
   const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
+  const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
+  // A popup in the body that holds no control of an Ouro component (a tooltip), whatever its name.
+  let top: Element | null = element;
+  while (top && top.parentElement !== document.body) top = top.parentElement;
+  const plain = !!top && !top.contains(host) && !top.querySelector("[data-ouro-control]");
   const name = describe(element);
   const now = place(element);
   const popup = popupOf(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
@@ -458,6 +492,23 @@ const calls = {
     const element = find(target);
     const active = document.activeElement;
     if (element && active instanceof HTMLElement && element.contains(active)) active.blur();
+  },
+  /** Waits up to `REST_MS` for a tooltip's trigger to say its tooltip is open (`data-popup-open`), then for it to settle. */
+  async tooltipOpen(target: string) {
+    const start = performance.now();
+    while (!find(target)?.hasAttribute("data-popup-open") && performance.now() - start < REST_MS) await frame();
+    await settleRunning();
+  },
+  /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
+  hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** Waits up to `REST_MS` for a modal to stop hiding the control a name was given to; whether it did. */
+  async unhidden(target: string) {
+    const start = performance.now();
+    while (hiddenByModal(target)) {
+      if (performance.now() - start >= REST_MS) return false;
+      await frame();
+    }
+    return true;
   },
   /** Controls in a popup playing its exit, which the sweep does not operate. */
   closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
@@ -529,10 +580,22 @@ const calls = {
       moving = !(await rests(element));
       point = moving ? undefined : reachablePoint(element);
     }
+    // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
+    // one whose popup closed meanwhile, is no skip link.
+    let concealed = false;
+    if (!point && !moving && (visuallyHidden(element) || !!element.closest("[data-starting-style], [data-ending-style]"))) {
+      await settledBox(element);
+      concealed = visuallyHidden(element);
+      if (!concealed && element.isConnected) {
+        element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        await frame();
+        point = reachablePoint(element);
+      }
+    }
     const rect = element.getBoundingClientRect();
     return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
       reachable: !!point,
-      concealed: !point && !moving && visuallyHidden(element),
+      concealed,
       ...(point ? {} : { blocked: moving ? `its box was still moving ${REST_MS / 1000} s after the sweep found it` : blocked(element) }),
       focused: document.activeElement === element,
       // Where focus went instead, when the control handed it on (an OTP field to its first empty slot).

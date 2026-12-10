@@ -339,6 +339,59 @@ function TwoSheets({ leaveMs }: { leaveMs: number }) {
 }
 
 /**
+ * A button that opens a panel in the body which closes on its own a moment later, as a popup that goes while the sweep
+ * judges its control: its Close button, gone from the page, is no visually hidden control.
+ */
+function ClosesItself() {
+  const [open, setOpen] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setOpen(0), 80);
+    return () => clearTimeout(timer);
+  }, [open]);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((count) => count + 1)}>Open panel</button>
+      {open > 0 && createPortal(
+        <div style={{ position: "fixed", insetInlineStart: 300, top: 200, overflow: "hidden" }}>
+          <button type="button" onClick={() => setOpen(0)}>Close</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
+ * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
+ * Escape closes it and hands focus back to the button.
+ */
+function ModalEscape() {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      requestAnimationFrame(() => trigger.current?.focus());
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <div>
+      <div aria-hidden={open ? true : undefined}>
+        <button ref={trigger} type="button" onClick={() => setOpen(true)}>Open picture</button>
+      </div>
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label="Picture" style={{ position: "fixed", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)" }} />
+      )}
+    </div>
+  );
+}
+
+/**
  * Two buttons that each open a panel in the body, from their own side, in place of any panel open: its Close button is
  * one name, found by each.
  */
@@ -448,6 +501,18 @@ function TooltipGroup() {
     <div style={{ display: "flex", gap: 48, padding: 48 }}>
       <Tooltip content="First tip"><button type="button">First</button></Tooltip>
       <Tooltip content="Second tip"><button type="button">Second</button></Tooltip>
+    </div>
+  );
+}
+
+/**
+ * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
+ * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
+ */
+function TooltipLate() {
+  return (
+    <div style={{ padding: 48 }}>
+      <Tooltip content="Late tip"><button type="button">Alone</button></Tooltip>
     </div>
   );
 }
@@ -619,6 +684,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalSmooth": () => <Modal jump={false} />,
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
+  "feel-reach-fixture/ModalEscape": ModalEscape,
+  "feel-reach-fixture/TooltipLate": TooltipLate,
+  "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,

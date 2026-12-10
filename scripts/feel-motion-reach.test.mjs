@@ -11,7 +11,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
   const work = scratchDir("feel-motion-alike-work-");
   try {
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/TooltipLate", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -19,7 +19,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       child.on("close", (status) => resolve({ status, output }));
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
-    assert.equal(report.selected.length, 17, run.output);
+    assert.equal(report.selected.length, 18, run.output);
     const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
     for (const motion of ["normal", "reduced"]) {
       // Fourteen alike controls are a catalogue: three are clicked three times each, and the other eleven, listed, once each in
@@ -56,8 +56,14 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       // a resting pointer, past the group's window and the open delay, and visited.
       const tips = attempt("TooltipGroup", "exercise", motion);
       assert.deepEqual(tips.incomplete, [], run.output);
-      const popups = Object.keys(tips.controls).filter((name) => /^div\{\}:\d+>div:0>div:0$/.test(name));
-      assert.ok(popups.length >= 1 && popups.every((name) => tips.controls[name].hover >= 2), JSON.stringify(tips.controls));
+      // Each trigger's tooltip is named by its trigger, so the two, drawn in the same spot, are two controls.
+      const popups = Object.keys(tips.controls).filter((name) => /⇢div>div:0>div:0$/.test(name));
+      assert.ok(popups.length === 2 && popups.every((name) => tips.controls[name].hover >= 2), JSON.stringify(tips.controls));
+      // A tooltip its trigger's quick hovers never showed in time is shown by a resting pointer all the same, and visited.
+      const late = attempt("TooltipLate", "exercise", motion);
+      assert.deepEqual(late.incomplete, [], run.output);
+      assert.equal(Object.keys(late.controls).filter((name) => /⇢div>div:0>div:0$/.test(name)).length, 1, JSON.stringify(late.controls));
+      assert.equal(Object.entries(late.controls).find(([name]) => name.endsWith("button:0"))?.[1].hover, 3, JSON.stringify(late.controls));
       // The link of a panel switched to beside the leaving one keeps its name when the sweep opens that panel again, fresh,
       // and its keys are pressed.
       const panels = attempt("PanelSwitch", "exercise", motion);
@@ -113,7 +119,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -153,6 +159,15 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       assert.deepEqual(hides.incomplete, [], run.output);
       assert.ok((hides.skipped ?? []).some((entry) => /button:0: hidden from the rest of the page under div[^ ]* after its first press, so it was not pressed again$/.test(entry)), run.output);
       assert.equal(hides.actions.reversal, undefined, JSON.stringify(hides.actions));
+      // A key that opens a modal hiding its trigger: Escape closes it and the next key reaches the trigger again, with no
+      // fresh render of the story.
+      const escape = attempt("ModalEscape", "exercise", motion);
+      assert.deepEqual(escape.incomplete, [], run.output);
+      assert.deepEqual(Object.values(escape.controls).map((counts) => [counts.Tab, counts.Enter, counts.Space]), [[1, 1, 1]], JSON.stringify(escape.controls));
+      assert.equal(escape.actions.reset, undefined, JSON.stringify(escape.actions));
+      // A control whose popup left the page while the sweep judged it is not taken for a visually hidden one.
+      const closes = attempt("ClosesItself", "exercise", motion);
+      assert.ok(!(closes.skipped ?? []).some((entry) => entry.includes("visually hidden")), JSON.stringify(closes.skipped));
       // A button each press pushes down is pressed where it went, so its three presses add three rows, each visited.
       const grows = attempt("GrowsAbove", "exercise", motion);
       assert.equal(Object.keys(grows.controls).filter((name) => /^div:0>div:0>div:\d+>button:0$/.test(name)).length, 3, JSON.stringify(grows.controls));
