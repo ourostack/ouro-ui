@@ -247,6 +247,8 @@ describe("parseMarkdown", () => {
       shown = table.rows.length;
     }
     expect(shown).toBe(2);
+    // The lines before a header still arriving show as they are, each on its own line.
+    expect(parseMarkdown("a\nb\n| x", { streaming: true })).toEqual(parseMarkdown("a\nb"));
     // A delimiter row with no pipe of its own yet is still a header arriving.
     expect(parseMarkdown("a | b\n-", { streaming: true })).toEqual([]);
     // A line with a pipe shows once the next line proves it no table, and a run that is no table shows.

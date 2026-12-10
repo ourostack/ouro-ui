@@ -45,10 +45,10 @@ const codeSpanClass = "rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono 
 const ruleClass = "m-0 h-0 w-full border-0 border-t border-solid border-border";
 
 /**
- * A table laid out from its header while the reply streams: its columns the same width, each at least 8rem, read from
+ * A table laid out from its header while the reply streams: its columns the same width, each at least 6rem, read from
  * `--ouro-markdown-columns`, so a narrow reply scrolls the table sideways rather than squeezing its columns.
  *
- * @claim "A table laid out from its header while the reply streams" registry/ouro/components/ouro/markdown/markdown-styles.ts verify:fileLine(registry/ouro/components/ouro/markdown/markdown-styles.ts, /\[&_table\]:table-fixed \[&_table\]:min-w-\[calc\(var\(--ouro-markdown-columns\)\*8rem\)\]/)
+ * @claim "A table laid out from its header while the reply streams" registry/ouro/components/ouro/markdown/markdown-styles.ts verify:fileLine(registry/ouro/components/ouro/markdown/markdown-styles.ts, /\[&_table\]:table-fixed \[&_table\]:min-w-\[calc\(var\(--ouro-markdown-columns\)\*6rem\)\]/)
  * @internal
  */
-const fixedTableClass = "[&_table]:table-fixed [&_table]:min-w-[calc(var(--ouro-markdown-columns)*8rem)]";
+const fixedTableClass = "[&_table]:table-fixed [&_table]:min-w-[calc(var(--ouro-markdown-columns)*6rem)]";

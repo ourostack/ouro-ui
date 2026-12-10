@@ -177,7 +177,7 @@ function withoutArrivingHeader(text: string): string {
   const row = first >= 2 && startsTable(lines, first - 2);
   const header = !row && (run === 1 || (run === 2 && delimiterSoFar(lines[first + 1]!) && !(ended && startsTable(lines, first))));
   if (!header) return text;
-  return first === 0 ? "" : `${lines.slice(0, first).join("\n")}\n`;
+  return lines.slice(0, first).join("\n");
 }
 
 /**

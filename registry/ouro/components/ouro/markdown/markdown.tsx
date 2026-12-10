@@ -242,7 +242,7 @@ function renderInline(runs: readonly MarkdownInline[], context: Context): ReactN
 
 /**
  * A table of the reply. One that first draws while the reply streams lays its columns out once, from its header: each the
- * same width, at least 8rem, scrolling sideways past that, with every cell wrapping inside its column. Its rows then
+ * same width, at least 6rem, scrolling sideways past that, with every cell wrapping inside its column. Its rows then
  * arrive without moving its header, as a table laid out from its rows would each time a wider one came, and it keeps that
  * layout once the reply ends, so the finished table doesn't reflow either.
  *
