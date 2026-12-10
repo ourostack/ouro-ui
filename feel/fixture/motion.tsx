@@ -148,6 +148,20 @@ function ownerOf(node: Element): Element | undefined {
     const label = id ? document.getElementById(id) : null;
     if (label && !node.contains(label) && label.matches(selector) && operable(label)) return label;
   }
+  // A popup in the body that no control names is the one that says it opened it: the control whose `aria-haspopup` is the
+  // popup's role and whose `aria-expanded` is true. So two sheets drawn in the same spot from different triggers, one still
+  // leaving as the next opens, are told apart however long the first takes to go. With several, one inside another popup
+  // (a menu opened from a sheet) opened it.
+  if (node.parentElement === document.body && !node.contains(host)) {
+    const roles = new Set([...node.querySelectorAll("[role]")].map((element) => element.getAttribute("role")));
+    const openers = [...document.querySelectorAll('[aria-expanded="true"][aria-haspopup]')].filter((opener) => {
+      const kind = opener.getAttribute("aria-haspopup") === "true" ? "menu" : opener.getAttribute("aria-haspopup");
+      return !!kind && roles.has(kind) && !node.contains(opener) && opener.matches(selector) && operable(opener);
+    });
+    const nested = openers.filter((opener) => !host.contains(opener));
+    const owner = openers.length === 1 ? openers.at(0) : nested.length === 1 ? nested.at(0) : undefined;
+    if (owner) return owner;
+  }
   return undefined;
 }
 

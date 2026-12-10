@@ -112,7 +112,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "ClosesItself", "SameDoorTwice", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "ClosesItself", "TwoSheets", "SameDoorTwice", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -165,6 +165,11 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const grows = attempt("GrowsAbove", "exercise", motion);
       assert.equal(Object.keys(grows.controls).filter((name) => /^div:0>div:0>div:\d+>button:0$/.test(name)).length, 3, JSON.stringify(grows.controls));
       // A panel the second button opens anew holds the Close button already visited, and `skipped` says so.
+      // Each sheet's Close is named by the button that opened its sheet, whether or not the other sheet is still leaving.
+      const sheets = attempt("TwoSheets", "exercise", motion);
+      const sheetCloses = Object.keys(sheets.controls).filter((name) => name.endsWith("⇢div>div:0>button:0"));
+      assert.equal(sheetCloses.length, 2, JSON.stringify(sheets.controls));
+      assert.ok(sheetCloses.every((name) => sheets.controls[name].hover === 2) && !Object.keys(sheets.controls).some((name) => /~\d/.test(name)), JSON.stringify(sheets.controls));
       const twice = attempt("SameDoorTwice", "exercise", motion);
       assert.deepEqual(Object.values(twice.controls).map((control) => control.hover), [2, 2, 2], JSON.stringify(twice.controls));
       assert.ok((twice.skipped ?? []).some((entry) => / showed .*button:0 again, the control already visited, so it was not visited again$/.test(entry)), run.output);

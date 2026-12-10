@@ -355,6 +355,42 @@ function ModalEscape() {
 }
 
 /**
+ * Two buttons that each open their own sheet in the body, in the same spot; opening one while the other shows sends the
+ * other away, playing its exit (`data-ending-style`) for 400ms beside the new one, as Base UI's sheets do.
+ */
+function TwoSheets() {
+  const [open, setOpen] = useState<"a" | "b" | null>(null);
+  const [leaving, setLeaving] = useState<"a" | "b" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (next: "a" | "b" | null) => {
+    if (open && open !== next) {
+      setLeaving(open);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setLeaving(null), 400);
+    }
+    setOpen(next);
+  };
+  const sheet = (id: "a" | "b", ending: boolean) => createPortal(
+    <div key={id} data-ending-style={ending ? "" : undefined} style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
+      <div role="dialog" aria-label={`Sheet ${id}`}>
+        <button type="button" onClick={() => show(null)}>Close</button>
+      </div>
+    </div>,
+    document.body,
+  );
+  return (
+    <div>
+      {(["a", "b"] as const).map((id) => (
+        <button key={id} type="button" aria-haspopup="dialog" aria-expanded={open === id} onClick={() => show(open === id ? null : id)}>Open {id}</button>
+      ))}
+      {leaving && leaving !== open && sheet(leaving, true)}
+      {open && sheet(open, false)}
+    </div>
+  );
+}
+
+/**
  * Two buttons that each open a panel in the body, from their own side, in place of any panel open: its Close button is
  * one name, found by each.
  */
@@ -629,6 +665,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
+  "feel-reach-fixture/TwoSheets": TwoSheets,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/StealsFocus": StealsFocus,
