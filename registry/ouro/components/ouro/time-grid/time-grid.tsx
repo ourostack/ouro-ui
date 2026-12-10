@@ -798,6 +798,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // Laid out ahead under an inert ancestor, nobody sees the grid: it opens as that ancestor stops being inert, in the
     // same task and before its first frame, so it never scrolls where nobody can.
     let held: MutationObserver | null = null;
+    // Opened here too, from the layout this commit already has, so the first frame drawn is the opened one and not the top
+    // that the observer's report would move off a frame later. A grid with no events forces no layout while it mounts,
+    // and waits for the observer.
+    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) open();
     const observer = new ResizeObserver(() => {
       // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
       observer.disconnect();
