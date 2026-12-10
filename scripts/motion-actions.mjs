@@ -93,7 +93,7 @@ export function baselineFrom(reports, components, previous = {}) {
       const fullIn = new Set(all.filter((run) => !run.marked.has(control)).map((run) => run.engine));
       const full = all.filter((run) => !run.marked.has(control) || !fullIn.has(run.engine));
       const kept = previous[key]?.[controlKey(control)];
-      if (full.length === 0 && kept !== undefined) {
+      if (fullIn.size === 0 && kept !== undefined) {
         controls[controlKey(control)] = kept;
         continue;
       }
