@@ -34,7 +34,7 @@ function useFindHighlights(options: {
   reduced: boolean;
   /** Reserves the "Jump to latest" pill's room if the scroll lands away from the true bottom, the same as a reveal's own scroll. */
   reserveJumpRoom: (room: boolean) => void;
-  /** Called once the scroll the find owes has come: its current match is in view, or it has none to scroll to. */
+  /** Called once the scroll the find owes has come: its current match is in view, or the find lacks a current match. */
   onSettled: () => void;
 }): void {
   const { scroller, content, slot, find, result, current, reduced, reserveJumpRoom } = options;
