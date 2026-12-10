@@ -1,13 +1,13 @@
 "use client";
 
-import { CodeNode } from "@lexical/code-core";
+import { $isCodeNode, CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
 import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $nodesOfType } from "lexical";
+import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -20,7 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { drawPicture, pictureMarkdown } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -284,37 +284,41 @@ function $insertWithEmoji(selection: RangeSelection, text: string, catalogue: Em
   }
 }
 
-type SerializedPictureNode = Spread<{ id: string; src: string; alt: string }, SerializedLexicalNode>;
+type SerializedPictureNode = Spread<{ id: string; src: string; alt: string; size?: PictureSize | undefined }, SerializedLexicalNode>;
 
-// A picture the person pasted or dropped, written as `![alt](src)` and drawn in its slot (`drawPicture`).
+// A picture the person pasted or dropped, written as `![alt](src)`, with its size as a hint at the end of the address when
+// it is known, and drawn in its slot (`drawPicture`).
 class PictureNode extends DecoratorNode<null> {
   __id: string;
   __src: string;
   __alt: string;
   __file: File | undefined;
+  __size: PictureSize | undefined;
   static override getType(): string {
     return "ouro-picture";
   }
   static override clone(node: PictureNode): PictureNode {
-    return new PictureNode(node.__id, node.__src, node.__alt, node.__file, node.__key);
+    return new PictureNode(node.__id, node.__src, node.__alt, node.__file, node.__size, node.__key);
   }
   static override importJSON(json: SerializedPictureNode): PictureNode {
-    return new PictureNode(json.id, json.src, json.alt);
+    return new PictureNode(json.id, json.src, json.alt, undefined, json.size);
   }
-  constructor(id: string, src: string, alt: string, file?: File, key?: NodeKey) {
+  constructor(id: string, src: string, alt: string, file?: File, size?: PictureSize, key?: NodeKey) {
     super(key);
     this.__id = id;
     this.__src = src;
     this.__alt = alt;
     this.__file = file;
+    this.__size = size;
   }
   override exportJSON(): SerializedPictureNode {
-    return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt };
+    return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt, size: this.__size };
   }
   override createDOM(): HTMLElement {
-    return drawPicture(this.__src, this.__alt);
+    return drawPicture(this.__src, this.__alt, this.__size);
   }
   override updateDOM(prev: PictureNode): boolean {
+    // A picture's size is set when it goes in and never changes after, so only its address and alt text can.
     return prev.__src !== this.__src || prev.__alt !== this.__alt;
   }
   override isInline(): true {
@@ -325,16 +329,32 @@ class PictureNode extends DecoratorNode<null> {
   }
 }
 
+// A picture file's size in pixels, or `undefined` for one the browser can't decode as a bitmap (an SVG, in some).
+const pictureSize = (file: File): Promise<PictureSize | undefined> =>
+  createImageBitmap(file).then(
+    (bitmap) => {
+      const size = { width: bitmap.width, height: bitmap.height };
+      // Its pixels are let go of at once, rather than when the bitmap is collected.
+      bitmap.close();
+      return size;
+    },
+    () => undefined,
+  );
+
 // A picture's alt text keeps the brackets out of it, which would end the Markdown early.
 const pictureAlt = (alt: string) => alt.replace(/[[\]\n]/g, " ").trim();
 
-// `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it came.
+// `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it
+// came; a size hint at the end of the address (`#ouro=160x90`) reads in as the picture's size, off the address apps see.
 const PICTURE: TextMatchTransformer = {
   dependencies: Array.of(PictureNode),
-  export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${node.__src})` : null),
+  export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${writePictureSource(node.__src, node.__size)})` : null),
   importRegExp: pictureMarkdown,
   regExp: /(?!)/,
-  replace: (node, match) => void node.replace(new PictureNode(`picture-${pictureCount++}`, match[2]!, match[1]!)),
+  replace: (node, match) => {
+    const { src, size } = readPictureSource(match[2]!);
+    node.replace(new PictureNode(`picture-${pictureCount++}`, src, match[1]!, undefined, size));
+  },
   type: "text-match",
 };
 let pictureCount = 0;
@@ -569,6 +589,25 @@ function toggleLinkOfSelection(): RangeSelection | null {
 
 // An input method's composition leaves a zero-width character in the text until it ends, which is no part of the message.
 const NODES = [ListNode, ListItemNode, QuoteNode, CodeNode, LinkNode, EmojiNode, MentionNode, PictureNode];
+
+// The keys that leave a Tab after Escape moving focus: Tab itself, and Shift and Option pressed for it.
+const keepsTabLeaving = new Set(["Tab", "Shift", "Alt"]);
+
+// Takes the tab off the start of the code line the caret is on, and says whether there was one. The block's text is
+// read as a whole, since its lines end in line break nodes where they were typed and in "\n" inside a text node where
+// they came in with the Markdown. A tab is always a node of its own, typed (see onTab) or read from the Markdown.
+function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boolean {
+  const children = code.getChildren();
+  const before = (index: number) => children.slice(0, index).reduce((sum, child) => sum + child.getTextContentSize(), 0);
+  const caret = anchor.type === "text" ? before(anchor.getNode().getIndexWithinParent()) + anchor.offset : before(anchor.offset);
+  const text = code.getTextContent();
+  const lineStart = text.slice(0, caret).lastIndexOf("\n") + 1;
+  if (text[lineStart] !== "\t") return false;
+  let index = 0;
+  while (before(index + 1) <= lineStart) index++;
+  children[index]!.remove();
+  return true;
+}
 const toMarkdown = (editor: LexicalEditor) => separateBlocks(unescapeSafeMarkText(editor.getEditorState().read(() => $convertToMarkdownString(transformers, undefined, true)).replaceAll("\u200b", "")));
 
 // The editor's element answers as a textarea does, over the text without its marks, one line to each block, so Autocomplete finds a trigger at the caret and puts a pick in place of it.
@@ -855,6 +894,9 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   }, [marksDescription]);
   // A press places the caret where it lands; any other way in puts it at the end.
   const pressed = useRef(false);
+  // Escape gives the next Tab back to moving focus (KEY_TAB_COMMAND below).
+  // Stryker disable next-line BooleanLiteral: the editor's focus clears it before any key can read it.
+  const tabLeaves = useRef(false);
   const inMarkdown = useRef(markdownOffsets);
   useEffect(() => {
     inMarkdown.current = markdownOffsets;
@@ -924,7 +966,10 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     readingRef.current = reading;
     // Puts each image file in at the caret, or at `point` for a drop, after the app has had its say.
     const made = madeRef.current;
-    const addPictures = async (files: File[], point?: { x: number; y: number }) => {
+    // Pictures go in one at a time, in the order they came, though reading each one's size takes a while.
+    let adding = Promise.resolve();
+    const addPictures = (files: File[], point?: { x: number; y: number }) => (adding = adding.then(() => addPicturesInTurn(files, point)));
+    const addPicturesInTurn = async (files: File[], point?: { x: number; y: number }) => {
       for (const file of files) {
         const verdict = (await accepting.current?.(file)) ?? true;
         if (verdict === false) continue;
@@ -933,6 +978,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           src = URL.createObjectURL(file);
           made.add(src);
         }
+        // Its size, read from the file before it goes in, so the box draws it in its own shape and the Markdown keeps it.
+        const size = await pictureSize(file);
         const id = `picture-${pictureCount++}`;
         editor.update(
           () => {
@@ -942,12 +989,12 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
               if (range && dom) {
                 dom.setBaseAndExtent(range.offsetNode, range.offset, range.offsetNode, range.offset);
                 $setSelection($createRangeSelectionFromDom(dom, editor));
-              }
+              } else $setSelection(null);
               point = undefined;
             }
             const selection = $getSelection();
             const at = $isRangeSelection(selection) ? selection : $getRoot().selectEnd();
-            at.insertNodes([new PictureNode(id, src as string, "", file)]);
+            at.insertNodes([new PictureNode(id, src as string, "", file, size)]);
           },
         );
       }
@@ -1021,6 +1068,35 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         );
       },
     });
+    // Tab is how a person moves on, and the browser moves focus for it, except where formatting expects it: a list item
+    // nests under the one before it (Shift+Tab brings a nested one back out), and a code block indents its line (Shift+Tab
+    // takes a tab back off). Where there is nothing to nest or take off, focus moves. Option+Tab, which Safari moves focus
+    // with while its keyboard setting is off, is Tab here too; Ctrl+Tab and Command+Tab are the browser's and the system's.
+    // After Escape, Tab moves focus whatever the caret is in.
+    // Leaves the event alone where focus should move; prevents it where the key nests, indents or takes an indent off.
+    const onTab = (event: globalThis.KeyboardEvent): void => {
+      // Focus leaves, and coming back to the editor (FOCUS_COMMAND below) arms Tab to indent again.
+      if (tabLeaves.current) return;
+      // Stryker disable next-line OptionalChaining,LogicalOperator: a key reaches the editor only while it has a selection, which holds a node.
+      const node: LexicalNode = $getSelection()?.getNodes()[0] ?? /* istanbul ignore next @preserve -- a key reaches the editor only while it has a selection */ $getRoot();
+      const item = $findMatchingParent(node, $isListItemNode);
+      if (item) {
+        const nests = event.shiftKey ? item.getParents().filter($isListNode).length > 1 : item.getPreviousSibling() !== null;
+        if (!nests) return;
+        event.preventDefault();
+        editor.dispatchCommand(event.shiftKey ? OUTDENT_CONTENT_COMMAND : INDENT_CONTENT_COMMAND, undefined);
+        return;
+      }
+      const code = $findMatchingParent(node, $isCodeNode);
+      if (!code) return;
+      if (!event.shiftKey) {
+        event.preventDefault();
+        // A tab of its own, as the Markdown reads one in, in every engine.
+        ($getSelection() as RangeSelection).insertNodes([$createTabNode()]);
+        return;
+      }
+      if ($outdentCaretLine($getSelection() as RangeSelection, code)) event.preventDefault();
+    };
     const stops = [
       registerRichText(editor),
       registerHistory(editor, createEmptyHistoryState(), 300),
@@ -1045,8 +1121,40 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       ),
       // Where Enter sends, Shift+Enter is how a block goes on: a list starts its next item, a code block its next line, a plain line a new paragraph, and a quote stays on one line until an empty one leaves it. Where it doesn't, Enter goes on with the block and Shift+Enter is a line break.
       editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => sendsOnEnter.current && leaveOrContinueBlock(editor), COMMAND_PRIORITY_HIGH),
-      // Escape is not a request to leave the box: Lexical would blur it, which drops a keyboard person's place.
-      editor.registerCommand(KEY_ESCAPE_COMMAND, () => true, COMMAND_PRIORITY_HIGH),
+      // Escape is not a request to leave the box: Lexical would blur it, which drops a keyboard person's place. It does
+      // give the next Tab back to moving focus, wherever the caret is, so a list or a code block never traps the keyboard.
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        () => {
+          tabLeaves.current = true;
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      // Any other key ends that: the person is writing again.
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          if (event.key === "Tab" && event.altKey && !event.ctrlKey && !event.metaKey) {
+            onTab(event);
+            // Stryker disable next-line BooleanLiteral: Lexical reads no Tab with Option held, so nothing runs after this either way.
+            return true;
+          }
+          if (!keepsTabLeaving.has(event.key)) tabLeaves.current = false;
+          return false;
+        },
+        COMMAND_PRIORITY_LOW,
+      ),
+      // What the handler returns only decides whether rich text's own Tab handler, which moves no caret, runs after it.
+      editor.registerCommand(
+        KEY_TAB_COMMAND,
+        (event) => {
+          onTab(event);
+          // Stryker disable next-line BooleanLiteral: rich text's own Tab handler only closes a format trigger, which no Tab here leaves open.
+          return false;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
       // A caret is placed only when the box takes focus, so that loading it never moves focus.
       editor.registerCommand(
         FOCUS_COMMAND,
@@ -1054,6 +1162,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           // Stryker disable next-line ConditionalExpression: a press puts the caret where it landed after this focus, over the end-of-text caret.
           if (!pressed.current) $getRoot().selectEnd();
           pressed.current = false;
+          tabLeaves.current = false;
           // Stryker disable next-line BooleanLiteral: no other focus handler is registered, so whether this one stops the chain changes nothing.
           return false;
         },
