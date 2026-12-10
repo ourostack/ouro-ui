@@ -1547,6 +1547,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
     if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
+    // A render that leaves the mode as it was only keeps the remembered height current, in the next frame's own layout, so a commit never forces one.
+    if (!running && height.current.expanded === expanded) {
+      const current = height.current;
+      requestAnimationFrame(() => {
+        if (height.current === current && !move.current) current.px = frame.offsetHeight;
+      });
+      return;
+    }
     // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
     if (height.current.expanded !== expanded) growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
