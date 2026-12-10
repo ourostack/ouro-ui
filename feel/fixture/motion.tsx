@@ -78,14 +78,25 @@ function forgetNames(): void {
   holdersOf.clear();
 }
 
+/**
+ * Whether an element plays its exit (Base UI's `data-ending-style`) beside one that is not leaving, as a panel area holds
+ * the panel it switches from beside the one it switches to for a few frames.
+ */
+function leavingBeside(element: Element): boolean {
+  const leaving = element.closest("[data-ending-style]");
+  return !!leaving?.parentElement && [...leaving.parentElement.children].some((sibling) => sibling !== leaving && !sibling.hasAttribute("data-ending-style"));
+}
+
 function describe(element: Element): string {
   const known = named.get(element);
   if (known !== undefined) return known;
   let name = place(element);
   for (let copy = 2; ; copy++) {
-    // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice).
+    // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). A
+    // control in a panel leaving beside the one that replaces it keeps its name while it is in the page, so the new
+    // panel's control in the same place is told from it.
     const holder = holdersOf.get(name)?.deref();
-    if (!holder || holder === element || !operable(holder)) break;
+    if (!holder || holder === element || (!operable(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
     name = `${place(element)}~${copy}`;
   }
   named.set(element, name);
@@ -115,7 +126,9 @@ function place(element: Element): string {
   const part = element.getAttribute("data-ouro-part");
   const root = control && part ? element.parentElement?.closest("[data-ouro]") : undefined;
   if (root && control && part) {
-    const same = root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`);
+    // A copy in a panel playing its exit beside the new one does not count.
+    const same = [...root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`)]
+      .filter((other) => other === element || !other.closest("[data-ending-style]"));
     if (same.length === 1) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
   }
   const parts: string[] = [];
@@ -125,7 +138,9 @@ function place(element: Element): string {
     // A popup in the body is named by the Ouro component it holds, and counted only among popups of that component, so a
     // toast that comes and goes does not rename a menu beside it.
     const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
-    const siblings = node.parentElement ? [...node.parentElement.children].filter(counted) : [node];
+    // A sibling playing its exit (a panel area's panel leaving beside the one it switched to) takes no place, so the new
+    // panel's controls have the names they keep once it has gone.
+    const siblings = node.parentElement ? [...node.parentElement.children].filter((sibling) => counted(sibling) && (sibling === node || !sibling.hasAttribute("data-ending-style"))) : [node];
     const index = kind ? siblings.filter((sibling) => sibling === host || sibling.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") === kind.slice(1, -1) || (kind === "{}" && !sibling.querySelector("[data-ouro-control]"))).indexOf(node) : siblings.indexOf(node);
     parts.unshift(`${node.tagName.toLowerCase()}${kind}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
   }
