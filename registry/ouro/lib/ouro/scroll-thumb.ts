@@ -106,7 +106,7 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   // where the surface was still on its way from.
   let placed = false;
   let placing = 0;
-  let stirred = false;
+  let stirred: boolean | undefined;
   let since = 0;
   const settle = (now: number) => {
     // Stryker disable next-line EqualityOperator: no frame lands exactly on the limit.

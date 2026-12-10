@@ -158,9 +158,9 @@ describe("drawScrollThumbs", () => {
     hosts.push(host);
     stops.push(drawScrollThumbs(element));
     const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
-    // As MessageList lays out its rows: the content grows over its first frames, and once it has, the surface goes to its
-    // end. Each frame reads where, from the top of the scroller, and how long the one before drew the thumb, before the
-    // content changes again.
+    // As MessageList lays out its rows: the content grows over its first frames, and the frame after it has, the surface
+    // goes to its end. Each frame reads where, from the top of the scroller, and how long the one before drew the thumb,
+    // before the content changes again.
     const heights = [300, 400, 500];
     const drawn: (string | null)[] = [];
     await new Promise<void>((resolve) => {
@@ -168,7 +168,7 @@ describe("drawScrollThumbs", () => {
         drawn.push(y.hidden ? null : `${Math.round(box(y).top - box(element).top)}x${Math.round(box(y).height)}`);
         const height = heights.shift();
         if (height !== undefined) inner.style.height = `${height}px`;
-        if (height !== undefined && heights.length === 0) element.scrollTop = element.scrollHeight;
+        if (drawn.length === 4) element.scrollTop = element.scrollHeight;
         if (drawn.length < 9) requestAnimationFrame(step);
         else resolve();
       };
