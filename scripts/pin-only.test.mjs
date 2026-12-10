@@ -68,6 +68,16 @@ test("a pin changes package.json's release and description, and the version lite
   assert.deepEqual(classifyPin(), { status: 0, reasons: "" });
 });
 
+test("a pin may also fold ceiling raises into their constants and delete the raise files", () => {
+  const dir = repository();
+  commit(dir, { ...base, "site/e2e/catalog.spec.ts": "const A = 1;\n", "ceiling-raises/a.md": "ceiling-raise: x +1 why\n" });
+  for (const [path, text] of Object.entries({ ...pin, "site/e2e/catalog.spec.ts": "const A = 1 + 1;\n" })) writeFileSync(join(dir, path), text);
+  git(dir, ["rm", "-q", "ceiling-raises/a.md"]);
+  git(dir, ["add", "-A"]);
+  git(dir, ["commit", "-q", "-m", "pin"]);
+  assert.deepEqual(classify(dir, git(dir, ["rev-parse", "HEAD"])), { status: 0, reasons: "" });
+});
+
 test("a pin that also changes any other word, package.json field or file is not a pin", () => {
   assert.match(classifyPin({ "README.md": "Install `ourostack/ouro-ui/dialog#v1.3.56` now.\n" }).reasons, /README\.md changes more than a version literal/);
   assert.match(classifyPin({ "package.json": packageJson("v1.3.56", { name: "other" }) }).reasons, /package\.json changes more than ouro\.latestRelease and description/);
