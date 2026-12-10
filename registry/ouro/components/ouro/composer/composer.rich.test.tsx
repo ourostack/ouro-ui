@@ -824,7 +824,7 @@ describe("Composer rich mode", () => {
     expect(editor.getAttribute("aria-readonly")).toBeNull();
     expect(editor.spellcheck).toBe(true);
     expect(editor.style.minHeight).toBe("2lh");
-    expect(editor.style.maxHeight).toBe("5lh");
+    expect(editor.style.maxHeight).toBe("min(5lh, 40dvh)");
     expect(host.querySelector("[data-ouro-composer-placeholder]")?.getAttribute("aria-hidden")).toBe("true");
     expect(getComputedStyle(editor.parentElement!).position).toBe("relative");
     editor.focus();

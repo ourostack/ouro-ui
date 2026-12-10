@@ -20,6 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { drawPicture, pictureMarkdown } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -285,7 +286,7 @@ function $insertWithEmoji(selection: RangeSelection, text: string, catalogue: Em
 
 type SerializedPictureNode = Spread<{ id: string; src: string; alt: string }, SerializedLexicalNode>;
 
-// A picture the person pasted or dropped, drawn at its natural proportions inside the box and written as `![alt](src)`.
+// A picture the person pasted or dropped, written as `![alt](src)` and drawn in its slot (`drawPicture`).
 class PictureNode extends DecoratorNode<null> {
   __id: string;
   __src: string;
@@ -311,19 +312,7 @@ class PictureNode extends DecoratorNode<null> {
     return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt };
   }
   override createDOM(): HTMLElement {
-    const frame = document.createElement("span");
-    frame.dataset.ouroPicture = "";
-    frame.contentEditable = "false";
-    frame.setAttribute("role", "img");
-    frame.setAttribute("aria-label", this.__alt || "picture");
-    frame.className = "inline-block max-w-full align-text-bottom outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
-    const picture = document.createElement("img");
-    picture.alt = "";
-    picture.src = this.__src;
-    picture.draggable = false;
-    picture.className = "block h-auto max-h-80 max-w-full rounded-ouro-lg";
-    frame.append(picture);
-    return frame;
+    return drawPicture(this.__src, this.__alt);
   }
   override updateDOM(prev: PictureNode): boolean {
     return prev.__src !== this.__src || prev.__alt !== this.__alt;
@@ -343,7 +332,7 @@ const pictureAlt = (alt: string) => alt.replace(/[[\]\n]/g, " ").trim();
 const PICTURE: TextMatchTransformer = {
   dependencies: Array.of(PictureNode),
   export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${node.__src})` : null),
-  importRegExp: /!\[([^\]\n]*)\]\(((?:blob:|data:image\/|https?:)[^()\s]*)\)/,
+  importRegExp: pictureMarkdown,
   regExp: /(?!)/,
   replace: (node, match) => void node.replace(new PictureNode(`picture-${pictureCount++}`, match[2]!, match[1]!)),
   type: "text-match",

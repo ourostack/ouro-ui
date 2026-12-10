@@ -10,6 +10,7 @@ import { sharedInstrumenter } from "./scripts/shared-instrumenter.mts";
 import { WarmStories } from "./test/warm-stories.ts";
 import { HeadroomReporter } from "./scripts/headroom-reporter.mts";
 import { StallReporter } from "./scripts/stall-reporter.mts";
+import { QuarantineReporter } from "./scripts/quarantine-reporter.mts";
 import { proofPlugin } from "./site/scripts/proof.mts";
 import { squircleCorners } from "./registry/ouro/lib/ouro/squircle-corners.ts";
 import { commands } from "./registry/ouro/lib/ouro/testing/commands.ts";
@@ -55,6 +56,15 @@ const css = "./app.css";
 // The control and motion matrices the browser tests import (test/control-suite.tsx,
 // test/motion.ts) come from the components' manifests and source on every run, never from git.
 writeMatrices();
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    /** A mutation run's quarantined tests that apply now (scripts/mutation/setup.ts skips them): project, file and full title, `*` for a file. */
+    ouroQuarantined: { project: string; file: string; title: string }[];
+  }
+}
+
+const headroom = new HeadroomReporter();
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -120,7 +130,14 @@ export default defineConfig({
     // stories the shared suites in test/ render; unset, they render every story (test/stories.tsx).
     // The host's platform, for the rules that depend on how text wraps: a host's fonts break lines differently, so the story
     // guard (test/stories.test.tsx) judges those rules on Linux only, where CI's baseline comes from.
-    provide: { ouroStories: process.env["OURO_STORIES"] ?? null, ouroSlice: shard, ouroShard: process.env["OURO_CONFORMANCE_SHARD"] ?? null, hostPlatform: process.platform },
+    // A mutation run's quarantined tests, which scripts/mutation/setup.ts skips (scripts/mutation.mjs reads which apply now).
+    provide: {
+      ouroStories: process.env["OURO_STORIES"] ?? null,
+      ouroSlice: shard,
+      ouroShard: process.env["OURO_CONFORMANCE_SHARD"] ?? null,
+      hostPlatform: process.platform,
+      ouroQuarantined: mutation ? JSON.parse(process.env["OURO_MUTATION_QUARANTINED"] ?? "[]") : [],
+    },
     // Each shard's files by measured time (scripts/shard-timings.json), and every shard the sliced suites.
     sequence: { sequencer: TimedSequencer },
     // Vitest's own reporters, and the motion evidence each run writes to .tmp/motion/ for
@@ -128,7 +145,14 @@ export default defineConfig({
     // motion and writes none, so it leaves `pnpm test`'s partitions as they were. A shard also writes
     // how long each file took, for the next split (`node scripts/shard.mjs refresh`).
     // A shard also fails a stall in minutes, naming the tests in flight (scripts/stall-reporter.mts, issue #671).
-    reporters: [...configDefaults.reporters, ...(browserShard ? [new WarmStories()] : []), ...(themes || conformance ? [] : [new MotionReporter()]), ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [new HeadroomReporter()] : [])] : [])],
+    // A browser shard's last reporter writes its failures for the quarantine (scripts/quarantine-reporter.mts), with the
+    // headroom reporter's, which it never forgives.
+    reporters: [
+      ...configDefaults.reporters,
+      ...(browserShard ? [new WarmStories()] : []),
+      ...(themes || conformance ? [] : [new MotionReporter()]),
+      ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [headroom, new QuarantineReporter([headroom])] : [])] : []),
+    ],
     coverage: {
       provider: "istanbul",
       instrumenter: sharedInstrumenter,

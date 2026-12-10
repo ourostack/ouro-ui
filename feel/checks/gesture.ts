@@ -126,7 +126,16 @@ export function stopGestures(): void {
 }
 
 /** The page's clock while a flick's first frame is read: `requestAnimationFrame` and `performance.now`, which the check moves. */
-let held: { advance(ms: number): Promise<void>; waiting(): boolean; release(): void } | null = null;
+let held: ReturnType<typeof holdClock> | null = null;
+
+/**
+ * Moves the page's held clock `ms` on and runs no frame, as a page sees its main thread busy that long: for the check's own
+ * tests, which stand in for a busy runner. Only while the check holds the clock.
+ * @internal
+ */
+export function pauseClock(ms: number): void {
+  held!.pause(ms);
+}
 
 /**
  * Holds the page's frame clock, so the first frame after a lift is one 60 Hz frame of the page's own time however long the
@@ -134,7 +143,7 @@ let held: { advance(ms: number): Promise<void>; waiting(): boolean; release(): v
  * Frames the page asks for wait until `advance`, which runs them at the clock's new time, each followed by the work it
  * queued, as a browser does; `release` hands the ones left to the browser and puts the clock back.
  */
-function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; release(): void } {
+function holdClock(): { advance(ms: number): Promise<void>; pause(ms: number): void; waiting(): boolean; release(): void } {
   const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
   let now = performance.now();
   let next = 0;
@@ -156,6 +165,9 @@ function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; 
         await Promise.resolve();
       }
     },
+    pause(ms: number) {
+      now += ms;
+    },
     waiting: () => waiting.size > 0,
     release() {
       if (held !== clock) return;
@@ -167,6 +179,44 @@ function holdClock(): { advance(ms: number): Promise<void>; waiting(): boolean; 
   };
   held = clock;
   return clock;
+}
+
+/**
+ * Holds the page's frame clock and steps it a 60 Hz frame at a time, with the page's running animations (CSS transitions and the
+ * Web Animations API) stepped the same frame: each is held at a playback rate of 0 and moved on by hand, so a busy runner's slow
+ * frames neither speed nor slow a stroke (#5664). An animation the page pauses (a settle caught under the finger) stays where it
+ * is; one it starts joins at its next step. `release` puts back each rate and hands the frames left to the browser.
+ */
+function driveClock(): { clock: ReturnType<typeof holdClock>; step(): Promise<void>; release(): void } {
+  const clock = holdClock();
+  const rates = new Map<Animation, number>();
+  return {
+    clock,
+    async step() {
+      // Between frames a browser runs the page's queued tasks (React renders a move's update in one it posts): after what is
+      // queued now, as a message is.
+      await Promise.resolve();
+      await new Promise<void>((done) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => done();
+        channel.port2.postMessage(null);
+      });
+      for (const animation of document.getAnimations()) {
+        if (animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity) continue;
+        if (!rates.has(animation)) {
+          rates.set(animation, animation.playbackRate);
+          animation.playbackRate = 0;
+        }
+        animation.currentTime = Number(animation.currentTime ?? 0) + FRAME_MS * rates.get(animation)!;
+      }
+      await clock.advance(FRAME_MS);
+    },
+    release() {
+      for (const [animation, rate] of rates) if (animation.playState !== "finished" && animation.playState !== "idle") animation.playbackRate = rate;
+      rates.clear();
+      clock.release();
+    },
+  };
 }
 
 const frame = (id = run) => new Promise<number>((done, fail) => requestAnimationFrame((time) => (id === run ? done(time) : fail(new Error("the gesture check was stopped")))));
@@ -228,13 +278,16 @@ function finger(x: number, y: number, input: Input = "touch") {
     const to = type === "down" ? target : (captured ?? target);
     const point = { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y };
     const event = new PointerEvent(`pointer${type}`, { ...point, pointerId: POINTER_ID, pointerType: input, isPrimary: true, button: type === "move" ? -1 : 0, buttons, width: input === "touch" ? 12 : 1, height: input === "touch" ? 12 : 1, pressure: buttons ? 0.5 : 0 });
+    // Stamped on the page's clock, held or not, so a component's speed and the frames it is drawn in keep one time.
+    const stamp = <T extends Event>(each: T): T => Object.defineProperty(each, "timeStamp", { value: performance.now() });
+    stamp(event);
     to.dispatchEvent(event);
     if (input === "mouse") {
-      to.dispatchEvent(new MouseEvent(`mouse${type}`, { ...point, button: 0, buttons }));
+      to.dispatchEvent(stamp(new MouseEvent(`mouse${type}`, { ...point, button: 0, buttons })));
     } else if (touchEvents) {
       const touch = new Touch({ identifier: POINTER_ID, target, clientX: at.x, clientY: at.y });
       const held = type === "up" ? [] : [touch];
-      target.dispatchEvent(new TouchEvent(type === "down" ? "touchstart" : type === "move" ? "touchmove" : "touchend", { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
+      target.dispatchEvent(stamp(new TouchEvent(type === "down" ? "touchstart" : type === "move" ? "touchmove" : "touchend", { ...point, touches: held, targetTouches: held, changedTouches: [touch] })));
     }
     return event.timeStamp;
   };
@@ -304,6 +357,16 @@ const same = (a: DOMRect[], b: DOMRect[]) => a.every((box, index) => box.x === b
 
 /** Waits until `element` has held still for three frames and nothing runs, or two seconds. */
 async function rest(element: Element): Promise<void> {
+  // What still settles runs to its end on the page's held clock, not the runner's: a busy runner's frames are long, and a
+  // settle frame by frame took seconds of a story's budget (#5618). Up to two seconds of the page's time, as below.
+  const clock = holdClock();
+  try {
+    for (const animation of document.getAnimations())
+      if (animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
+    for (let step = 0; step < 120 && clock.waiting(); step++) await clock.advance(FRAME_MS);
+  } finally {
+    clock.release();
+  }
   const begin = performance.now();
   let quiet = 0;
   let last = "";
@@ -342,6 +405,8 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 
   // The slow drag, then the finger holds still.
   const start = centre(surface);
+  // The stroke's frames on the page's own clock, stepped a 60 Hz frame at a time, from the press to the end of the catch.
+  const drive = driveClock();
   const press = finger(start.x, start.y, input);
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
@@ -349,18 +414,18 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
   let untouched = false;
   try {
     // Read a frame after the press: a slider's thumb comes to the finger as it lands, which is a tap's result, not the drag.
-    await frame();
+    await drive.step();
     const before = chain.map((element) => element.getBoundingClientRect());
     const moving: DOMRect[][] = [];
     for (let step = 1; step <= SLOW.frames; step++) {
       const { x, y } = offset(step * SLOW.step);
       press.move({ x: start.x + x, y: start.y + y });
-      await frame();
+      await drive.step();
       moving.push(chain.map((element) => element.getBoundingClientRect()));
     }
     const held: DOMRect[][] = [];
     for (let index = 0; index < 10; index++) {
-      await frame();
+      await drive.step();
       held.push(chain.map((element) => element.getBoundingClientRect()));
       // Nothing under the finger has moved two frames after its last move: there is nothing here to follow it.
       if (index === 1 && chain.every((element, at) => Math.max(travel(axis, 1, before[at]!, held[1]![at]!), travel(axis, -1, before[at]!, held[1]![at]!)) < 2)) {
@@ -408,13 +473,16 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
     const settled = along(axis, held[1]![at]!);
     const chased = Math.max(...held.slice(2).map((boxes) => Math.abs(along(axis, boxes[at]!) - settled)));
     if (chased > 1) findings.push({ measure: "chase", surface: name, direction, measurements: { movedAfterFingerStoppedPx: Math.round(chased * 10) / 10, limitPx: 1 } });
-    press.up();
-
-    // Let go; grab it again two frames into its settle, where it follows the finger (not against a rubber band).
+    // Let go; grab it again two frames into its settle, where it follows the finger (not against a rubber band). Two frames of the
+    // page's own time, on the held clock: on the runner's, where in its frame the lift fell decided whether a settle a frame
+    // callback runs had moved a pixel yet, and so whether the catch was tried at all (#5618).
     const carried = carrier;
     const letGo = carried.getBoundingClientRect();
-    await frame();
-    await frame();
+    press.up();
+    // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
+    await Promise.resolve();
+    await drive.step();
+    await drive.step();
     const now = carried.getBoundingClientRect();
     if (ratio >= 0.9 && !reducedAt(surface) && Math.abs(along(axis, now) - along(axis, letGo)) > 1) {
       const grab = { x: start.x + (now.left + now.width / 2 - (before[at]!.left + before[at]!.width / 2)), y: start.y + (now.top + now.height / 2 - (before[at]!.top + before[at]!.height / 2)) };
@@ -424,21 +492,24 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
         const catcher = finger(grab.x, grab.y, input);
         let jump = Math.abs(along(axis, carried.getBoundingClientRect()) - caught);
         for (let index = 0; index < 8; index++) {
-          await frame();
+          await drive.step();
           // The frame already on its way when the finger landed may still show the settle's next step.
           if (index >= 1) jump = Math.max(jump, Math.abs(along(axis, carried.getBoundingClientRect()) - caught));
         }
         catcher.up();
         // A finger lifts and lands in separate tasks: what the page does on the lift runs before the next press.
         await Promise.resolve();
+        drive.release();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
         // Caught cleanly, it settles on from where it is.
         else return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: false };
       }
     }
+    drive.release();
     await rest(carried);
     return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: true };
   } finally {
+    drive.release();
     // A drag that threw stops here, with the finger lifted.
     if (carrier === null) {
       press.up();
@@ -456,16 +527,18 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
 async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, input: Input, atRest: { carrier: Element; home: number }): Promise<GestureFinding | null> {
   if (!surface.isConnected) return null;
   const start = centre(surface);
+  // The flick on the page's own clock, as the stroke: its speed is its moves a 60 Hz frame apart, however slow the runner (#5618).
+  const drive = driveClock();
   const press = finger(start.x, start.y, input);
   // When the finger was where, as a component samples it, by each event's own time: the press, then each move.
   const path = [{ t: press.pressedAt, at: 0 }];
   const chain: Element[] = [];
   for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
-  await frame();
+  await drive.step();
   const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
   // A finger lifts as it moves, not a frame after its last move: one that stood still first would slow the release itself.
   for (let step = 1; step <= FLICK.frames; step++) {
-    if (step > 1) await frame();
+    if (step > 1) await drive.step();
     const t = press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
     path.push({ t, at: step * FLICK.step });
   }
@@ -479,11 +552,12 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const distance = fromRest > 0 ? fromRest : TRAVEL;
   if (carrier === null) {
     press.up();
+    drive.release();
     await rest(surface);
     return null;
   }
   const earlier = new Set(document.getAnimations());
-  const clock = holdClock();
+  const clock = drive.clock;
   let back: number;
   let liftAt: number;
   try {
@@ -503,7 +577,7 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
     for (const animation of fresh) animation.finish();
     for (let step = 0; step < 600 && clock.waiting(); step++) await clock.advance(FRAME_MS);
   } finally {
-    clock.release();
+    drive.release();
   }
   await rest(carrier);
   // Half as far on as the stiffest settle Ouro ships, had it kept the speed, so a softer spring or a stepwise one passes and a settle that
