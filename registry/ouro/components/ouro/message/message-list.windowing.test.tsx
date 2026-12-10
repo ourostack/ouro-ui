@@ -1870,17 +1870,17 @@ describe("MessageList windowing", () => {
       let items = conversation(100, 0, true);
       const { scroller, root } = await render(<Chat items={items} />);
       let most = 0;
-      for (let next = 100; next < 300; next++) {
-        items = [...items, { id: next, text: `Message ${next}${" and more".repeat(next % 7)}` }];
-        await act(() => {
+      // One act() around the loop: flushSync still runs the layout effects that sync the window on every append, so
+      // the count read each time reflects it, and the per-append act() overhead drops out.
+      await act(() => {
+        for (let next = 100; next < 300; next++) {
+          items = [...items, { id: next, text: `Message ${next}${" and more".repeat(next % 7)}` }];
           flushSync(() => root.render(<Chat items={items} />));
           // A chat that sticks to the bottom itself, on top of the list's own following.
           if (app) scroller.scrollTop = scroller.scrollHeight;
-        });
-        // The window syncs in a useLayoutEffect, flushed inside the act() above: the count read here already reflects
-        // it, so settling for real animation frames on the way through buys nothing but turns the loop into real time.
-        most = Math.max(most, messages(scroller).length);
-      }
+          most = Math.max(most, messages(scroller).length);
+        }
+      });
       await settle(scroller);
       expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
       expect(most).toBeLessThan(40);
@@ -2154,7 +2154,8 @@ describe("MessageList windowing", () => {
     const request = window.requestAnimationFrame;
     let asked = 0;
     window.requestAnimationFrame = (callback) => {
-      asked++;
+      // Only the list's own: the scroll thumbs beside it ask for frames of theirs as it scrolls.
+      if (!new Error().stack?.includes("scroll-thumb")) asked++;
       return request(callback);
     };
     try {
@@ -2198,7 +2199,8 @@ describe("MessageList windowing", () => {
     const request = window.requestAnimationFrame;
     let asked = 0;
     window.requestAnimationFrame = (callback) => {
-      asked++;
+      // Only the list's own: the scroll thumbs beside it ask for frames of theirs as it scrolls.
+      if (!new Error().stack?.includes("scroll-thumb")) asked++;
       return request(callback);
     };
     try {
@@ -2504,8 +2506,11 @@ describe("MessageList windowing", () => {
       await landInATask(() => flushSync(() => root.render(list(-200, 400))), () => {});
       await act(async () => {});
       // Isolate the child-list observers from the scroll and resize notifications the chunk also triggers.
-      const stopScroll = (event: Event) => event.stopImmediatePropagation();
-      scroller.addEventListener("scroll", stopScroll, true);
+      // Stopped on the way down, at the window: the list hears its scroller's scroll in the capture phase, ahead of any listener added on the scroller after it.
+      const stopScroll = (event: Event) => {
+        if (event.target === scroller) event.stopPropagation();
+      };
+      window.addEventListener("scroll", stopScroll, true);
       holdResize = true;
       const tasks: Array<() => void> = [];
       const timeout = globalThis.setTimeout.bind(globalThis);
@@ -2544,7 +2549,7 @@ describe("MessageList windowing", () => {
         handles.forEach((handle) => clearTimeout(handle));
         holdResize = false;
         holdObservers = false;
-        scroller.removeEventListener("scroll", stopScroll, true);
+        window.removeEventListener("scroll", stopScroll, true);
         frames.release();
       }
     } finally {

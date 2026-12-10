@@ -696,6 +696,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-color-scheme`,
 `lib-color-scheme-script`,
 `lib-control-ref`,
+`lib-copy-text`,
 `lib-css-panel`,
 `lib-current-path`,
 `lib-dev`,
@@ -739,18 +740,23 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-router-link`,
 `lib-roving-row`,
 `lib-row-hover`,
+`lib-scroll-thumb`,
 `lib-server-element`,
 `lib-share`,
 `lib-size-observer`,
 `lib-spring`,
+`lib-spring-easing`,
+`lib-squircle-boot`,
 `lib-squircle-corners`,
 `lib-squircle-curve`,
+`lib-squircle-size`,
 `lib-stretched-link`,
 `lib-theme-preset`,
 `lib-theme-preset-script`,
 `lib-toast`,
 `lib-tones`,
 `lib-touch-target`,
+`lib-update-placement`,
 `lib-use-backdrop-anchor`,
 `lib-use-command-shortcut`,
 `lib-use-counts`,
@@ -1019,7 +1025,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **MessageListRow** — The headless building block behind `MessageList`'s "your own message components": one item marked `data-ouro-message-list-item` and carrying the list's own `tabindex`, `aria-posinset`, `aria-setsize` and the rest from its first render (via `useMessageListItem()`), so the list tracks its place and its growth the way it does its own `Message`, follows it live without a frame of visual lag, keeps the reader's place among them on a re-key, and announces it once, when `streaming` clears - the same contract `Message` has, without `Message`'s own bubble, avatar or action bar. [Docs](docs/MessageListRow.md)
-- **ModelPicker** — The model an agent's reply will come from, in the actions row of a `Composer`: a quiet button with the chosen model's name that opens the list of models, each with its name, an optional line on what it is good for and an optional badge (a cost multiplier such as `"0.33x"`, or `"Preview"`), under optional headings. [Docs](docs/ModelPicker.md)
+- **ModelPicker** — The model an agent's reply will come from, in the actions row of a `Composer`: a quiet button with the chosen model's name that opens the list of models, each with its name, an optional line on what it is good for, an optional badge (a cost multiplier such as `"0.33x"`, or `"Preview"`) and an optional `provider`, drawn as a small round mark with its first letter, under optional headings. [Docs](docs/ModelPicker.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
 - **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)

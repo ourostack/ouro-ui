@@ -2,6 +2,7 @@
 // Examples: node feel/motion.mts --engine chromium
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
+// With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -15,7 +16,10 @@ import type { RunResult } from "./probe/probe.ts";
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
 type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean };
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; focused: boolean };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; blocked?: string; absent?: string };
+type Finished = RunResult & { stillMoving?: string[] };
+/** Why a control a sweep looked for could not be reached. */
+const why = (found: Located | undefined) => found?.absent ?? found?.blocked ?? "absent from the page";
 interface Attempt {
   engine: string;
   story: string;
@@ -25,7 +29,7 @@ interface Attempt {
   actions: Record<string, number>;
   incomplete: string[];
   skipped?: string[];
-  result?: RunResult;
+  result?: Finished;
   error?: string;
 }
 
@@ -35,6 +39,7 @@ const { values } = parseArgs({
     story: { type: "string", multiple: true },
     fixtures: { type: "boolean", default: false },
     shard: { type: "string", default: "1/1" },
+    gate: { type: "string", multiple: true },
     workers: { type: "string", default: "1" },
     "story-timeout": { type: "string", default: "120" },
     out: { type: "string", default: join(work, "motion") },
@@ -55,6 +60,9 @@ if (!match || Number(match[1]) > Number(match[2])) throw new Error(`--shard take
 const shardIndex = Number(match[1]), shardCount = Number(match[2]);
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
+const gate = values.gate ?? [];
+// The harness's own stories: `feel-fixture/` with --fixtures, and the others (`feel-timeout-fixture/`, `feel-reach-fixture/`) only when --story names them.
+const fixture = (story: string) => /^feel(-[a-z]+)?-fixture\//.test(story);
 
 async function call<T>(service: ProbeService, name: string, ...args: unknown[]): Promise<T> {
   const reply = await service.send({ type: "call", name, args });
@@ -141,6 +149,36 @@ function report() {
     selected.length > 0 && storySets.every((stories) => stories === storySets[0]) &&
     exercises.length === selected.length * 2 && incomplete.length === 0 &&
     measures.every((measure) => totals[measure].findings === 0 && unmeasuredStories[measure] === 0);
+  // With --gate, only findings for the gated measures fail the run, and so does a gated name that is no motion measure. A
+  // story whose gated attempts all errored is not proven: listed, not failed, because the sweep's own harness can err on a
+  // story with no finding to show. A component none of whose stories is proven fails, since the gate would prove nothing.
+  const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
+  const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
+  const gated = attempts.filter((a) => gatedOf(a).length > 0);
+  const errored = attempts.filter((a) => a.error);
+  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
+  for (const { engine, story } of selected) {
+    const component = story.split("/")[0]!;
+    const entry = proof.get(`${engine}\0${component}`) ?? { engine, component, stories: 0, unproven: 0 };
+    proof.set(`${engine}\0${component}`, entry);
+    entry.stories++;
+    const tries = attempts.filter((a) => a.engine === engine && a.story === story && gate.some((m) => !unknown.includes(m) && !notApplicable(a, m as Measure)));
+    if (tries.every((a) => a.error || !a.result)) entry.unproven++;
+  }
+  const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
+  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
+  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && noneProven.length === 0;
+  const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
+  const gateMd = [
+    `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${errored.length} errored. Only findings for ${gate.join(", ")} fail this run; its other findings are in the JSON report.`,
+    ...unknown.map((m) => `- ${m} is not a motion measure.`),
+    ...(selected.length === 0 ? ["- No story was selected."] : []),
+    ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
+    ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
+    ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
+    ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
+  ].join("\n");
   const rows = measures.map((m) => `| ${m} | ${totals[m].observed} | ${totals[m].clean} | ${totals[m].failed} | ${totals[m].findings} | ${totals[m].unmeasured} | ${totals[m].notApplicable} | ${unmeasuredStories[m]} |`);
   const details = attempts.flatMap((a) => {
     const prefix = `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
@@ -155,13 +193,13 @@ function report() {
     for (const [key, reason] of Object.entries(a.result.unmeasured ?? {})) {
       if (!measures.includes(key as Measure)) lines.push(`- ${prefix}: ${key} unmeasured: ${reason}.`);
     }
-    if (!a.result.settled) lines.push(`- ${prefix}: still animating at the end of observation.`);
+    if (!a.result.settled) lines.push(`- ${prefix}: still animating at the end of observation${a.result.stillMoving?.length ? `: ${a.result.stillMoving.join("; ")}` : ""}.`);
     return lines;
   });
   const md = [
     `## Ouro Feel motion: ${pass ? "pass" : "incomplete or failed"}`, "",
     `${versions.join(", ")}: ${available.map((a) => `${a.engine}: ${a.stories} matching stories before sharding`).join("; ")}; ${selected.length} engine/story pairs selected, ${exercises.length} of ${selected.length * 2} normal/reduced exercises recorded; ${attempts.length} total attempts, ${incomplete.length} incomplete attempts.`,
-    "Each exercise discovers visible controls, repeats hover and activation, reverses activation without waiting, and tries applicable keyboard input. Gesture attempts are recorded separately. Unobserved measures and story play functions not run by this harness remain incomplete.", "",
+    "Each exercise runs the story's play function, discovers visible controls, repeats hover and activation, reverses activation without waiting, and tries applicable keyboard input; it renders the story again to reach a control that an earlier one took away or covered. Gesture attempts are recorded separately. Unobserved measures and a play function that failed remain incomplete.", "",
     "| Measure | Observed attempts | Clean | Attempts with findings | Findings | Unmeasured attempts | Not applicable to attempt | Stories not proven |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", ...rows, "",
     "### Components", "",
@@ -170,10 +208,10 @@ function report() {
     "### Findings and unmeasured attempts", "", ...details,
   ].join("\n");
   if (!values["internal-discover"] && !values["internal-story"]) {
-    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass }, null, 2)}\n`);
-    writeFileSync(join(out, "motion-report.md"), `${md}\n`);
+    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, gated: gated.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
+    writeFileSync(join(out, "motion-report.md"), `${gate.length > 0 ? gateMd : md}\n`);
   }
-  return { pass, md };
+  return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
 }
 
 const internal = values["internal-discover"] || values["internal-story"];
@@ -221,8 +259,8 @@ if (!internal) {
     }
     if (discovery.reply.version) versions.push(discovery.reply.version);
     const matching = discovery.reply.stories.filter((s) => values.fixtures
-      ? s.startsWith("feel-fixture/") || (s.startsWith("feel-timeout-fixture/") && values.story?.includes(s))
-      : !s.startsWith("feel-fixture/") && !s.startsWith("feel-timeout-fixture/"))
+      ? s.startsWith("feel-fixture/") || (fixture(s) && !!values.story?.length)
+      : !fixture(s))
       .filter((s) => !values.story?.length || values.story.some((part) => s === part || s.split("/")[0] === part));
     available.push({ engine, stories: matching.length });
     const names = matching.filter((_, i) => i % shardCount === shardIndex - 1);
@@ -249,8 +287,9 @@ if (!internal) {
   workerProcesses.close();
 } else {
 const paint = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
-const settle = async (page: Page) => {
+const settle = async (page: Page, service: ProbeService, story: string) => {
   await page.waitForTimeout(600);
+  await call(service, "rest", story);
   await paint(page);
 };
 for (const engine of engines) {
@@ -311,8 +350,8 @@ for (const engine of engines) {
       continue;
     }
     const matching = stories.filter((s) => values.fixtures
-      ? s.startsWith("feel-fixture/") || (s.startsWith("feel-timeout-fixture/") && values.story?.includes(s))
-      : !s.startsWith("feel-fixture/") && !s.startsWith("feel-timeout-fixture/"))
+      ? s.startsWith("feel-fixture/") || (fixture(s) && !!values.story?.length)
+      : !fixture(s))
       .filter((s) => !values.story?.length || values.story.some((part) => s === part || s.split("/")[0] === part));
     available.push({ engine, stories: matching.length });
     const names = matching.filter((_, i) => i % shardCount === shardIndex - 1);
@@ -348,20 +387,35 @@ for (const engine of engines) {
           const count = (name: string) => { attempt.actions[name] = (attempt.actions[name] ?? 0) + 1; };
           try {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
-            const prepared = await call<{ play: boolean }>(service, "prepare", story);
-            if (prepared.play) attempt.incomplete.push("Storybook play function was not executed");
+            const prepared = await call<{ playError?: string }>(service, "prepare", story);
+            if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
             async function locate(target: string, ancestors: string[], focus: boolean): Promise<Located | undefined> {
+              const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
               let found = await call<Located | undefined>(service, "locate", target, focus);
-              if (found && (focus ? found.focused : found.reachable)) return found;
+              // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
+              if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
                 if (!opener?.reachable) continue;
                 await page.mouse.click(opener.x, opener.y);
                 await paint(page);
                 found = await call<Located | undefined>(service, "locate", target, focus);
-                if (found && (focus ? found.focused : found.reachable)) return found;
+                if (reached(found)) return found;
               }
-              return found;
+              // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
+              // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
+              return await reset(target, ancestors, focus);
+            }
+            async function reset(target: string, ancestors: string[], focus: boolean): Promise<Located | undefined> {
+              await call(service, "reset", story);
+              count("reset");
+              for (const ancestor of ancestors) {
+                const opener = await call<Located | undefined>(service, "locate", ancestor, false);
+                if (!opener?.reachable) break;
+                await page.mouse.click(opener.x, opener.y);
+                await paint(page);
+              }
+              return await call<Located | undefined>(service, "locate", target, focus);
             }
             async function visit(targets: Target[], ancestors: string[]): Promise<void> {
               for (const target of targets) {
@@ -374,27 +428,30 @@ for (const engine of engines) {
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   const position = await locate(target.target, ancestors, false);
-                  if (!position || !position.reachable) {
-                    attempt.incomplete.push(`${target.target}: not reachable by pointer`);
+                  if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
+                  else if (!position || !position.reachable) {
+                    attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     continue;
                   }
-                  for (let i = 0; i < 2; i++) {
-                    await page.mouse.move(0, 0);
-                    await page.mouse.move(position.x, position.y);
+                  if (!position.concealed) {
+                    for (let i = 0; i < 2; i++) {
+                      await page.mouse.move(0, 0);
+                      await page.mouse.move(position.x, position.y);
+                      await paint(page);
+                      count("hover");
+                    }
+                    const before = new Set((await call<Target[]>(service, "targets")).map((item) => item.target));
+                    await page.mouse.click(position.x, position.y);
                     await paint(page);
-                    count("hover");
+                    await page.mouse.click(position.x, position.y);
+                    count("reversal");
+                    count("click"); count("click");
+                    await page.mouse.click(position.x, position.y);
+                    count("click");
+                    await paint(page);
+                    const revealed = (await call<Target[]>(service, "targets")).filter((item) => !before.has(item.target));
+                    await visit(revealed, [...ancestors, target.target]);
                   }
-                  const before = new Set((await call<Target[]>(service, "targets")).map((item) => item.target));
-                  await page.mouse.click(position.x, position.y);
-                  await paint(page);
-                  await page.mouse.click(position.x, position.y);
-                  count("reversal");
-                  count("click"); count("click");
-                  await page.mouse.click(position.x, position.y);
-                  count("click");
-                  await paint(page);
-                  const revealed = (await call<Target[]>(service, "targets")).filter((item) => !before.has(item.target));
-                  await visit(revealed, [...ancestors, target.target]);
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     const located = await locate(target.target, ancestors, true);
@@ -420,8 +477,8 @@ for (const engine of engines) {
               }
             }
             await visit(await call<Target[]>(service, "targets"), []);
-            await settle(page);
-            attempt.result = await call<RunResult>(service, "finish");
+            await settle(page, service, story);
+            attempt.result = await call<Finished>(service, "finish");
             attempts.push(attempt);
             for (const [target, kind] of gestures) {
               const gesture: Attempt = { engine, story, motion, interaction: "gesture", target, actions: {}, incomplete: [] };
@@ -446,7 +503,7 @@ for (const engine of engines) {
                   };
                   // The first release settles untouched, so the settle can be watched to rest.
                   await dragFrom(position);
-                  await settle(page);
+                  await settle(page, service, story);
                   const again = await call<Located | undefined>(service, "locate", target, false);
                   if (!again?.reachable) gesture.incomplete.push("gesture target is not reachable after its first release");
                   else {
@@ -461,8 +518,8 @@ for (const engine of engines) {
                   gesture.actions.drag = again?.reachable ? 2 : 1;
                 }
                 if (started) {
-                  await settle(page);
-                  gesture.result = await call<RunResult>(service, "finish");
+                  await settle(page, service, story);
+                  gesture.result = await call<Finished>(service, "finish");
                 }
               } catch (error) {
                 if (controller.signal.aborted) throw error;
@@ -474,13 +531,23 @@ for (const engine of engines) {
             const frequent: Attempt = { engine, story, motion, interaction: "frequent", actions: {}, incomplete: [] };
             try {
               await call(service, "prepare", story);
-              await call<RunResult>(service, "finish");
+              await call<Finished>(service, "finish");
               await call(service, "beginFrequent", story);
               const frequentTargets = await call<Target[]>(service, "targets");
               for (const target of frequentTargets) {
-                const position = await call<Located | undefined>(service, "locate", target.target, false);
+                let position = await call<Located | undefined>(service, "locate", target.target, false);
+                if (position?.concealed) {
+                  (frequent.skipped ??= []).push(`${target.target}: visually hidden, so no pointer hovers it`);
+                  continue;
+                }
                 if (!position?.reachable) {
-                  frequent.incomplete.push(`${target.target}: not reachable for repeated hover`);
+                  // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
+                  await call(service, "reset", story);
+                  frequent.actions.reset = (frequent.actions.reset ?? 0) + 1;
+                  position = await call<Located | undefined>(service, "locate", target.target, false);
+                }
+                if (!position?.reachable) {
+                  frequent.incomplete.push(`${target.target}: not reachable for repeated hover: ${why(position)}`);
                   continue;
                 }
                 for (let i = 0; i < 2; i++) {
@@ -493,7 +560,7 @@ for (const engine of engines) {
                   for (let i = 0; i < 4; i++) {
                     const trigger = await call<Located | undefined>(service, "locate", target.target, false);
                     if (!trigger?.reachable) {
-                      frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close`);
+                      frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close: ${why(trigger)}`);
                       break;
                     }
                     await page.mouse.click(trigger.x, trigger.y);
@@ -505,8 +572,8 @@ for (const engine of engines) {
               for (const target of seen) {
                 if (!frequentTargets.some((item) => item.target === target)) (frequent.skipped ??= []).push(`${target}: absent from the frequent-interaction state`);
               }
-              await settle(page);
-              frequent.result = await call<RunResult>(service, "finish");
+              await settle(page, service, story);
+              frequent.result = await call<Finished>(service, "finish");
             } catch (error) {
               if (controller.signal.aborted) throw error;
               frequent.error = String(error);
