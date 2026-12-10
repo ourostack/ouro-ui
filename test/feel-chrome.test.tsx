@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createRoot, type Root } from "react-dom/client";
+import { Badge } from "../registry/ouro/components/ouro/badge/badge";
 import { TextField } from "../registry/ouro/components/ouro/text-field/text-field";
 import { tokenPx } from "../feel/probe/chrome/common";
 import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
@@ -403,6 +404,22 @@ describe("chrome check fixtures", () => {
       <div style={{ font: "14px system-ui" }}>
         <TextField label="Search" hideLabel size="sm" defaultValue="Search" />
         <TextField label="Name" hideLabel defaultValue="Ari" />
+      </div>,
+    ));
+    expect(chromeChecks.textOffCenter()).toEqual([]);
+  });
+
+  it("finds no off-centre text in static, button or link badges", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(
+      <div style={{ font: "12px system-ui" }}>
+        <Badge tone="success" variant="soft">Accepted</Badge>
+        <Badge onClick={() => {}}>Filter</Badge>
+        <Badge href="/tags/vegan">Vegan</Badge>
       </div>,
     ));
     expect(chromeChecks.textOffCenter()).toEqual([]);
