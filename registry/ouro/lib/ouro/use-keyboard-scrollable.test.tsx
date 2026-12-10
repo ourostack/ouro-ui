@@ -170,8 +170,25 @@ it("leaves the element alone when disabled (the app set its own tabIndex)", asyn
   expect(scroller(host).hasAttribute("tabindex")).toBe(false);
 });
 
+it.each([true, false])("draws Ouro's scroll thumb beside the container while it overflows, with or without the tab stop (%s)", async (enabled) => {
+  const { host, rerender } = await render(<Scroller lines={1} enabled={enabled} />);
+  await frames();
+  const thumb = () => host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]');
+  expect(thumb()!.hidden).toBe(true);
+  await rerender(<Scroller lines={10} enabled={enabled} />);
+  await expect.poll(() => thumb()!.hidden).toBe(false);
+  await rerender(<p>Gone</p>);
+  expect(thumb()).toBeNull();
+});
+
 it("observes new children in the next frame, once for a burst of mutations, and not after unmount", async () => {
-  const frame = vi.spyOn(window, "requestAnimationFrame");
+  // The hook's own frames: the scroll thumbs beside the container ask for frames of theirs too.
+  const request = window.requestAnimationFrame;
+  const frame = vi.fn();
+  const spied = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    if (!new Error().stack?.includes("scroll-thumb")) frame(callback);
+    return request.call(window, callback);
+  });
   const { host } = await render(<Scroller lines={10} />);
   await frames();
   const body = scroller(host);
@@ -182,7 +199,7 @@ it("observes new children in the next frame, once for a burst of mutations, and 
   const cancel = vi.spyOn(window, "cancelAnimationFrame");
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   expect(cancel).toHaveBeenCalled();
-  frame.mockRestore();
+  spied.mockRestore();
   cancel.mockRestore();
 });
 
