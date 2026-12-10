@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5543", "cl5802c", "cl5802w"]
+        options: ["4641", "4477", "5543", "cl5802c", "cl5802w", "cl5802reach", "cl5802sweep"]
       repeats:
         description: Repeats in each mode
         required: false
