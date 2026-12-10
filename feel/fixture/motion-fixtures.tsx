@@ -222,6 +222,26 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 }
 
 /**
+ * A button that opens six alike choices, drawn by another component as a picker's emoji are (each carries a component root
+ * of its own), and each closes the choices on its press, as a picker's emoji close it.
+ */
+function ClosingChoices() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-ouro="fixture-picker">
+      <button type="button" onClick={() => setOpen(true)}>Open choices</button>
+      {open && (
+        <div>
+          {Array.from({ length: 6 }, (_, n) => (
+            <span key={n}><button type="button" data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Marks an element settling, then moves it 40px in one frame: a settle that jumps. It moves back on the next jump, or
  * with `onward`, 40px further, so two jumps in one frame still move it.
  */
@@ -717,6 +737,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/ClosingChoices": ClosingChoices,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
