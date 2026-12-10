@@ -53,10 +53,10 @@ export const gatedMotion = {
 /**
  * The layout-stability measures the gate fails on for some story files only, each with those files: the ones that read 0 for
  * the measure in both engines on a full sweep. It is a ratchet, as gatedMotion is: a story file joins once it reads 0, and
- * none leaves. bootGeometryJumps covers every story file but Markdown: the others that read findings on main's full sweeps
- * (runs 48124540122 and 48127961678) joined as #5695 brought them to 0, ConversationFind once #5788 let its MessageList's
- * scroll thumb wait for its owed scroll (runs 48540160804 and 48540165554). Markdown's Streaming story rewraps a line in
- * WebKit when an emphasis mark that was showing as text closes. bootScrollJumps, which bootGeometryJumps can't see because
+ * none leaves. bootGeometryJumps covers every story file: the ones that read findings on main's full sweeps (runs
+ * 48124540122 and 48127961678) joined as #5695 brought them to 0, ConversationFind once #5788 let its MessageList's scroll
+ * thumb wait for its owed scroll (runs 48540160804 and 48540165554), and Markdown once #5793 kept a mark still open while
+ * streaming out of the words. bootScrollJumps, which bootGeometryJumps can't see because
  * it skips a frame that scrolled, covers every story file that read 0 on two full sweeps (runs 48498181319 and 48502046087)
  * but ConversationFind, which opens at its end and then jumps to the match (#5797), and MessageList, whose floating composer's
  * height lifts the messages a frame late (#5794). TimeGrid joined once #5791 opened it scrolled in its mounting commit.
@@ -71,7 +71,7 @@ export const gatedStability = {
     "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty",
     "family-bar", "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero",
     "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
-    "level-meter", "lightbox", "link", "live-captions", "local-date", "media-tile", "menu", "message", "message-list", "message-list-row",
+    "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
     "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
@@ -196,7 +196,7 @@ export const motionNotCovered = {
 
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
 export const stabilityNotCovered = {
-  bootGeometryJumps: { markdown: "#5695" },
+  bootGeometryJumps: {},
   bootScrollJumps: { "conversation-find": "#5797", "message-list": "#5794" },
 };
 

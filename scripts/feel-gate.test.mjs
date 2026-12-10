@@ -112,7 +112,7 @@ test("each layout-stability measure gates every story file it does not list as w
   const stems = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, "")));
   assert.deepEqual(Object.keys(gatedStability), ["bootGeometryJumps", "bootScrollJumps"]);
-  const waitingFor = { bootGeometryJumps: { markdown: "#5695" }, bootScrollJumps: { "conversation-find": "#5797", "message-list": "#5794" } };
+  const waitingFor = { bootGeometryJumps: {}, bootScrollJumps: { "conversation-find": "#5797", "message-list": "#5794" } };
   for (const [measure, files] of Object.entries(gatedStability)) {
     assert.deepEqual(files, [...new Set(files)].sort(), measure);
     assert.deepEqual(files.filter((file) => !stems.includes(file)), [], measure);
@@ -121,7 +121,8 @@ test("each layout-stability measure gates every story file it does not list as w
     assert.deepEqual(waiting.filter((file) => files.includes(file)), [], measure);
     // Every story file is gated or waits for its issue: none is left out unnamed.
     assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), [], measure);
-    assert.match(notCoveredSummary(), new RegExp(`^### Not covered by the ${measure} gate$`, "m"));
+    // A measure that covers every story file has no section.
+    assert.equal(new RegExp(`^### Not covered by the ${measure} gate$`, "m").test(notCoveredSummary()), waiting.length > 0, measure);
     for (const [file, issue] of Object.entries(waitingFor[measure])) assert.match(notCoveredSummary(), new RegExp(`^\\| ${file} \\| ${issue} \\|$`, "m"));
   }
 });
