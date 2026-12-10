@@ -449,7 +449,7 @@
     outline-style: none;
   }
   :root:not([data-ouro-input-seen]) .ouro-field-cue:not([data-ouro-composer-frame]):has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
-  .ouro-field-cue:not([data-ouro-composer-frame])[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
+  .ouro-field-cue[data-ouro-pressed-within]:not([data-ouro-composer-frame]):not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
     --ouro-bd: var(--ring);
     border-color: var(--ring);
   }
