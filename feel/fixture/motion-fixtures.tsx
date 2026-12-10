@@ -363,6 +363,35 @@ function ClosesItself() {
 }
 
 /**
+ * Three items sharing one action bar, drawn in the item under the pointer, as a message list's is. Its Done moves the
+ * bar on to the next item, and the bar takes 600ms to move between items, as on a slow runner; it shows at once on the
+ * first item the pointer finds.
+ */
+function HoverBar() {
+  const [active, setActive] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  const showing = useRef<number | null>(null);
+  useEffect(() => {
+    if (active === null) return;
+    const timer = setTimeout(() => {
+      showing.current = active;
+      setShown(active);
+    }, showing.current === null ? 0 : 600);
+    return () => clearTimeout(timer);
+  }, [active]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {[0, 1, 2].map((item) => (
+        <li key={item} tabIndex={0} onPointerEnter={() => setActive(item)} style={{ height: 80, position: "relative" }}>
+          Item {item}
+          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setActive(Math.min(item + 1, 2))}>Done</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
  * Escape closes it and hands focus back to the button.
  */
@@ -664,6 +693,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
+  "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
