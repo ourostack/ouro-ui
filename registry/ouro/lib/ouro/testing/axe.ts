@@ -99,6 +99,10 @@ let auditIdle: Promise<void> = Promise.resolve();
  * measurements, to finish. It throws on an axe-core older than the kit's minimum (axe-version.ts),
  * naming the version it found.
  *
+ * A text it measured keeps its pass for the next audit while nothing painted where the text is drawn changes, so a page
+ * scanned again with a popup open takes no new picture of it. A pass measured while a popup's layer covered the text,
+ * or while the page was held still, is not kept.
+ *
  * It leaves the page as it found it: focus where it was, with a focus ring only if it had one, the
  * selection, and every scroll position, in an open shadow root too. It throws, naming the change,
  * when its Tab walk changes what is open on the page (an `aria-expanded`, a <dialog>, <details> or
@@ -123,6 +127,9 @@ let auditIdle: Promise<void> = Promise.resolve();
  * @claim "A node that leaves the page" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > scans the page again when a node it found leaves the page while it is measured, as a Searching… line does)
  * @claim "A node that leaves the page" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > fails a node that leaves the page each time it is measured, three scans running)
  * @claim "Concurrent audits wait for the preceding audit" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > holds the next audit until a preceding screenshot has finished)
+ * @claim "A text it measured keeps its pass for the next audit" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > a kept pass > holds while a popup's layer opens over the text, so the scan takes no picture of it again)
+ * @claim "A text it measured keeps its pass for the next audit" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > a kept pass > is measured again once a shadow from beside the text reaches it) verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > a kept pass > is measured again once a pseudo-element, which paints past its element's box, appears over the text)
+ * @claim "A pass measured while a popup's layer covered the text" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > a kept pass > is not kept from a scan with a popup over the text, which left the covered part out: it fails once the popup closes)
  * @claim "a field with two labels, only when" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > passes a field with two labels when aria-labelledby names it, and fails it when nothing settles which label names it)
  * @claim "It leaves the page as it found it: focus" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > leaves focus where its Tab walk found it: nothing focused stays so, and a focus ring shows after only if it showed before)
  * @claim "It leaves the page as it found it: focus" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > puts back a field's caret and selected text, which Tab into a field selects whole, and the page's selection)
@@ -140,18 +147,24 @@ async function audit(context: axe.ElementContext): Promise<GateFinding[]> {
   auditIdle = new Promise<void>((resolve) => { release = resolve; });
   await before;
   try {
-    return await keepingScroll(async () => {
+    const kept: Keeping = { passed: [], changes: new Map() };
+    const findings = await keepingScroll(async () => {
       // A node that leaves the page while it is measured (a "Searching…" line once results come) means
       // the page changed under the scan: scan the page as it is now, and fail once it never holds still.
       for (let attempt = 1; ; attempt++) {
         try {
-          return await auditOnce(context, attempt === 3);
+          kept.passed = [];
+          kept.before = undefined;
+          kept.changes.clear();
+          return await auditOnce(context, attempt === 3, kept);
         } catch (error) {
           if (!(error instanceof PageChanged)) throw error;
           await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
         }
       }
     });
+    keepPasses(kept);
+    return findings;
   } finally {
     release();
   }
@@ -183,7 +196,215 @@ class PageChanged extends Error {}
 
 const keptChanging = "it left the page while it was measured, three scans running: the page never held still";
 
-async function auditOnce(context: axe.ElementContext, last: boolean): Promise<GateFinding[]> {
+// A text's measured pass, kept for the next audit: a page scanned again with a popup open shows the same text against the
+// same pixels, and measuring it again costs a screenshot or more each time. The pass holds only while nothing that can
+// paint where the text is drawn has changed: no element whose paint reaches the text's lines (its box and its own text,
+// with its shadow and outline) changes a property that decides what it paints, its box, or what it shows. A change that
+// reaches inside an element (its opacity, clip, transform or stacking) reaches everything in it too, and one to a
+// pseudo-element or a filter can reach anywhere. An open popup's own layer is left out, as the measuring leaves out what a
+// popup paints over page text. Only a pass measured over the whole page is kept: with no popup layer showing and the
+// page not held.
+
+/** What an element paints, for {@link paintSnapshot}. */
+interface Paint {
+  /** Its computed {@link paintProperties}, in order. */
+  properties: string[];
+  /** Its ::before and ::after, which have no box to read, so a change to them can paint anywhere. */
+  pseudo: string;
+  /** Its box, its scroll, and what it shows that no property holds: its text, a field's value, an image's source. */
+  content: string;
+  box: DOMRect;
+  /** Where it paints: its box and its own text, grown by its shadow and outline. Null: past them by an amount the page does not give. */
+  reach: DOMRect[] | null;
+  /** An SVG resource (a gradient, a clip path, a symbol), which paints nothing where it is, and wherever it is used. */
+  usedElsewhere: boolean;
+}
+
+/** The page's paint, element by element, and what decides all of it at once (the window's size, a selection). */
+interface PaintSnapshot {
+  page: string;
+  elements: Map<Element, Paint>;
+}
+
+/** An audit's passes to keep, the page's paint before it measured them, and where the page changed since each kept pass. */
+interface Keeping {
+  before?: PaintSnapshot;
+  passed: { element: Element; required: number }[];
+  changes: Map<PaintSnapshot, DOMRect[] | null>;
+}
+
+const keptPasses = new WeakMap<Element, { required: number; paint: PaintSnapshot }>();
+
+// The computed properties that decide what an element paints.
+const paintProperties = [
+  "display", "visibility", "opacity", "position", "z-index", "transform", "overflow-x", "overflow-y", "clip", "clip-path",
+  "mask-image", "-webkit-mask-image", "filter", "backdrop-filter", "-webkit-backdrop-filter", "mix-blend-mode", "isolation", "-webkit-box-reflect", "content-visibility",
+  "color", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color", "text-decoration-line", "text-decoration-color",
+  "text-decoration-style", "text-decoration-thickness", "text-shadow", "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "writing-mode", "direction",
+  "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "background-origin", "background-blend-mode",
+  "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
+  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
+  "border-bottom-left-radius", "corner-shape", "border-image-source", "outline-color", "outline-style", "outline-width", "outline-offset", "box-shadow",
+  "fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "list-style-type", "list-style-image", "list-style-position",
+  "color-scheme", "accent-color", "appearance", "object-fit", "object-position", "scrollbar-color", "scrollbar-width",
+];
+// The properties whose change reaches the paint of everything inside the element, though none of its children's own
+// properties change: it composites, clips, moves or stacks them.
+const reachesInside = new Set([
+  "display", "opacity", "position", "z-index", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "mask-image", "-webkit-mask-image",
+  "filter", "backdrop-filter", "-webkit-backdrop-filter", "mix-blend-mode", "isolation", "-webkit-box-reflect", "content-visibility",
+]);
+// A pseudo-element has no box of its own to read, so its place is in its key too.
+const pseudoProperties = [...paintProperties, "content", "top", "right", "bottom", "left", "width", "height", "margin-top", "margin-right", "margin-bottom", "margin-left"];
+
+// Bumped for each paint the page cannot show in its properties (a canvas, a video, an image a style loads), so it never matches.
+let unreadable = 0;
+
+// The page's paint now: every element outside <head> and outside an open popup's layer.
+function paintSnapshot(): PaintSnapshot {
+  const moving = new Set<Element>();
+  const pseudoMoving = new Set<Element>();
+  for (const animation of document.getAnimations()) {
+    const effect = animation.effect as KeyframeEffect | null;
+    if (!effect?.target || animation.playState === "finished") continue;
+    moving.add(effect.target);
+    if (effect.pseudoElement) pseudoMoving.add(effect.target);
+  }
+  const elements = new Map<Element, Paint>();
+  for (const element of elementsWithin(document)) {
+    if (element.closest("head")) continue;
+    const layer = closestAcross(element, "[data-base-ui-portal]");
+    if (layer && !layer.closest(hiddenFromAt)) continue;
+    elements.set(element, paintOf(element, moving.has(element), pseudoMoving.has(element)));
+  }
+  const selection = document.getSelection();
+  return { page: [innerWidth, innerHeight, devicePixelRatio, selection && !selection.isCollapsed ? `selection ${++unreadable}` : ""].join(), elements };
+}
+
+// The sum of every length in a shadow list: no shadow reaches further from the box than its offset, blur and spread together.
+function shadowReach(value: string): number {
+  return [...value.matchAll(/-?\d*\.?\d+(?:e-?\d+)?px/g)].reduce((sum, [length]) => sum + Math.abs(Number.parseFloat(length)), 0);
+}
+
+function paintOf(element: Element, moving: boolean, pseudoMoving: boolean): Paint {
+  const style = getComputedStyle(element);
+  const scrolls = element === document.documentElement || [style.overflowX, style.overflowY].some((overflow) => overflow === "auto" || overflow === "scroll");
+  // The overflow of <html>, and of <body> under an <html> that leaves it visible, is the viewport's: it holds the page
+  // still or lets it scroll, and clips nothing a measurement shows.
+  const viewports = element === document.documentElement || (element === document.body && getComputedStyle(document.documentElement).overflowX === "visible");
+  // Only a box that scrolls draws a scrollbar, and its colors pass down to every child.
+  const blank = (property: string) => (property.startsWith("scrollbar-") && !scrolls) || (property.startsWith("overflow-") && viewports);
+  const properties = paintProperties.map((property) => (blank(property) ? "" : style.getPropertyValue(property)));
+  const pseudo: string[] = [];
+  for (const which of ["::before", "::after"]) {
+    const own = getComputedStyle(element, which);
+    if (own.content === "none" || own.content === "normal" || !pseudoPaints(own)) continue;
+    pseudo.push(which, ...pseudoProperties.map((property) => own.getPropertyValue(property)));
+  }
+  const box = element.getBoundingClientRect();
+  // Whether it is hidden from assistive technology too: over such text, what an exposed element paints is left out.
+  const content = [box.x, box.y, box.width, box.height, element.scrollLeft, element.scrollTop, element.closest(hiddenFromAt) === null].map(String);
+  content.push([...element.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE).map((child) => child.textContent).join("\u0000"));
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) content.push(element.value);
+  // A field's selected text is painted over its box, and the page's selection does not hold it.
+  if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && document.activeElement === element) content.push(`selected ${element.selectionStart}-${element.selectionEnd}`);
+  if (element instanceof HTMLImageElement) content.push(element.currentSrc, String(element.complete), String(element.naturalWidth));
+  if (element instanceof SVGElement) content.push(...[...element.attributes].map((attribute) => `${attribute.name}=${attribute.value}`));
+  if (moving || element.matches("canvas, video, iframe, embed, object") || [...properties, ...pseudo].some((value) => value.includes("url("))) content.push(`unreadable ${++unreadable}`);
+  const paint = { properties, pseudo: pseudo.join("\u0001"), content: content.join("\u0001"), box, usedElsewhere: false };
+  if (element instanceof SVGElement && (!(element instanceof SVGGraphicsElement) || element.closest("defs, symbol, clipPath, mask, pattern, marker") !== null)) {
+    return { ...paint, reach: [], usedElsewhere: true };
+  }
+  // A pseudo-element's box, a filter's, a reflection's, a border image's, a list marker's, and a dialog's or a popover's
+  // backdrop in the top layer reach past the element by an amount the page does not give.
+  const set = (property: string) => !["", "none"].includes(style.getPropertyValue(property));
+  if (
+    pseudo.length > 0 || pseudoMoving || ["filter", "backdrop-filter", "-webkit-backdrop-filter", "-webkit-box-reflect", "border-image-source"].some(set) ||
+    (style.display.includes("list-item") && set("list-style-type")) || element.matches("dialog, [popover]")
+  ) {
+    return { ...paint, reach: null };
+  }
+  const outline = style.outlineStyle === "none" ? 0 : Number.parseFloat(style.outlineWidth) + Math.abs(Number.parseFloat(style.outlineOffset) || 0);
+  const stroke = element instanceof SVGElement ? Number.parseFloat(style.strokeWidth) || 0 : 0;
+  const margin = (style.boxShadow === "none" ? 0 : shadowReach(style.boxShadow)) + outline + stroke;
+  const grow = (rect: DOMRect) => new DOMRect(rect.x - margin, rect.y - margin, rect.width + 2 * margin, rect.height + 2 * margin);
+  return { ...paint, reach: [box, ...textBoxes(element)].map(grow) };
+}
+
+// Whether a pseudo-element paints anything: a hit area (empty, clear, with no edge, shadow or filter) paints nothing.
+function pseudoPaints(style: CSSStyleDeclaration): boolean {
+  const clear = (color: string) => color === "transparent" || /(?:,|\/)\s*0(?:\.0+)?\)$/.test(color);
+  const edged = ["top", "right", "bottom", "left"].some((side) => !["none", "hidden"].includes(style.getPropertyValue(`border-${side}-style`)) && Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0);
+  return (
+    style.content !== '""' || !clear(style.backgroundColor) || style.backgroundImage !== "none" || edged || style.boxShadow !== "none" || style.outlineStyle !== "none" ||
+    !["", "none"].includes(style.filter) || !["", "none"].includes(style.getPropertyValue("backdrop-filter")) || !["", "none"].includes(style.getPropertyValue("-webkit-backdrop-filter"))
+  );
+}
+
+// An element, and every element inside it, in its open shadow roots too.
+function subtree(element: Element): Element[] {
+  return [element, ...(element.shadowRoot ? elementsWithin(element.shadowRoot) : []), ...[...element.querySelectorAll("*")].flatMap((child) => [child, ...(child.shadowRoot ? elementsWithin(child.shadowRoot) : [])])];
+}
+
+// Where a box's scrollbars can be drawn: a strip along each of its edges, as wide as any scrollbar.
+function scrollbarStrips(box: DOMRect): DOMRect[] {
+  const strip = 24;
+  return [new DOMRect(box.left, box.top, strip, box.height), new DOMRect(box.right - strip, box.top, strip, box.height), new DOMRect(box.left, box.bottom - strip, box.width, strip)];
+}
+
+// Where the page's paint differs between two snapshots: where each element that changed, came or went paints, and,
+// for a change that reaches inside it, where everything in it paints. Null: anywhere.
+function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | null {
+  if (before.page !== after.page) return null;
+  const reach: DOMRect[] = [];
+  const add = (paint: Paint | undefined) => {
+    if (paint?.reach === null) return false;
+    reach.push(...(paint?.reach ?? []));
+    return true;
+  };
+  for (const element of new Set([...before.elements.keys(), ...after.elements.keys()])) {
+    const was = before.elements.get(element);
+    const is = after.elements.get(element);
+    const changed = was && is ? paintProperties.filter((_, index) => was.properties[index] !== is.properties[index]) : [];
+    if (was && is && changed.length === 0 && was.pseudo === is.pseudo && was.content === is.content) continue;
+    if (was?.usedElsewhere || is?.usedElsewhere || (was && is && was.pseudo !== is.pseudo)) return null;
+    if (changed.some((property) => reachesInside.has(property))) {
+      for (const snapshot of [before, after]) for (const inside of subtree(element)) if (!add(snapshot.elements.get(inside))) return null;
+    } else if (was && is && was.content === is.content && changed.every((property) => property.startsWith("scrollbar-"))) {
+      reach.push(...scrollbarStrips(was.box), ...scrollbarStrips(is.box));
+    } else if (!add(was) || !add(is)) return null;
+  }
+  return reach;
+}
+
+const reaches = (reach: DOMRect[], element: Element) => textBoxes(element).some((line) => reach.some((box) => box.left < line.right && box.right > line.left && box.top < line.bottom && box.bottom > line.top));
+
+// Whether a pass kept for this text still holds on the page now: see the note above Paint.
+function stillPasses(element: Element, required: number, kept: Keeping): boolean {
+  const pass = keptPasses.get(element);
+  if (!pass || pass.required !== required || closestAcross(element, "[data-base-ui-portal]") !== null) return false;
+  if (!kept.changes.has(pass.paint)) kept.changes.set(pass.paint, changedReach(pass.paint, kept.before!));
+  const reach = kept.changes.get(pass.paint)!;
+  return reach !== null && !reaches(reach, element);
+}
+
+// Keeps an audit's passes whose texts nothing changed around while they were measured.
+function keepPasses(kept: Keeping): void {
+  if (!kept.before || kept.passed.length === 0) return;
+  const after = paintSnapshot();
+  const reach = changedReach(kept.before, after);
+  if (reach === null) return;
+  for (const { element, required } of kept.passed) if (element.isConnected && !reaches(reach, element)) keptPasses.set(element, { required, paint: after });
+}
+
+// Whether an open popup's layer (a Base UI portal exposed to assistive technology) shows anything.
+function popupLayerShows(): boolean {
+  return [...document.querySelectorAll("[data-base-ui-portal]")].some(
+    (layer) => !layer.closest(hiddenFromAt) && [layer, ...layer.querySelectorAll("*")].some((element) => element.getClientRects().length > 0 && element.getBoundingClientRect().width > 0),
+  );
+}
+
+async function auditOnce(context: axe.ElementContext, last: boolean, kept: Keeping): Promise<GateFinding[]> {
   await painted();
   await settleTransitions();
   const result = await axe.run(context, gateRunOptions);
@@ -210,9 +431,17 @@ async function auditOnce(context: axe.ElementContext, last: boolean): Promise<Ga
       continue;
     }
     const data = node.any[0]?.data as { expectedContrastRatio?: string } | undefined;
+    const required = requiredRatio(element, data?.expectedContrastRatio);
+    kept.before ??= paintSnapshot();
+    if (stillPasses(element, required, kept)) {
+      measured.set(node, { pass: true });
+      continue;
+    }
     const root = screenRoot(element);
-    byRoot.set(root, [...(byRoot.get(root) ?? []), { node, element, required: requiredRatio(element, data?.expectedContrastRatio) }]);
+    byRoot.set(root, [...(byRoot.get(root) ?? []), { node, element, required }]);
   }
+  // Only a pass measured over the whole page, with nothing an open popup covers left out, holds for a later scan.
+  const keepable = kept.before !== undefined && !viewportHeld() && !popupLayerShows();
   // axe does not measure a placeholder, so the kit measures each one that shows.
   for (const field of placeholderFields(context)) {
     const root = screenRoot(field);
@@ -225,8 +454,12 @@ async function auditOnce(context: axe.ElementContext, last: boolean): Promise<Ga
       // Scrolled for the group, a sticky part of the page can sit over the text: measured alone,
       // centered on the screen, it shows as a reader scrolls to it.
       const verdict = verdicts[index]!.pass || root === item.element ? verdicts[index]! : (await measureTexts(item.element, [item], last))[0]!;
-      if (item.node) measured.set(item.node, verdict);
-      else if (!verdict.pass) placeholderFindings.push({ rule: "color-contrast", impact: "serious", help: placeholderHelp, target: selectorOf(item.element), summary: verdict.reason, undecided: true });
+      if (!item.node) {
+        if (!verdict.pass) placeholderFindings.push({ rule: "color-contrast", impact: "serious", help: placeholderHelp, target: selectorOf(item.element), summary: verdict.reason, undecided: true });
+        continue;
+      }
+      measured.set(item.node, verdict);
+      if (verdict.pass && keepable) kept.passed.push({ element: item.element, required: item.required });
     }
   }
   // A link in a block of text whose colors axe could not read, as when an open list lies over the

@@ -748,6 +748,65 @@ describe("audit", () => {
     expect(await measureTextContrast(text, 4.5)).toEqual({ pass: true });
   });
 
+  // A story is scanned closed and then with each of its popups open, and the page's text was measured again each time:
+  // a text keeps its measured pass while nothing painted where it is drawn changes.
+  describe("a kept pass", () => {
+    const onGradient = "margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px";
+
+    /** The screenshots taken while `work` runs. */
+    async function shotsDuring(work: () => Promise<unknown>): Promise<number> {
+      const take = page.screenshot.bind(page);
+      let count = 0;
+      const shots = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+        count += 1;
+        return take(options);
+      });
+      try {
+        await work();
+      } finally {
+        shots.mockRestore();
+      }
+      return count;
+    }
+
+    it("holds while a popup's layer opens over the text, so the scan takes no picture of it again", async () => {
+      const main = mountPage(`<p id="kept" style="${onGradient}">Measured once</p>`);
+      expect(await shotsDuring(async () => expect(await scanPage()).toEqual([]))).toBeGreaterThan(0);
+      const box = textBox(document.querySelector("#kept")!);
+      main.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left}px;top:${box.top}px;width:${box.width / 2}px;height:${box.height}px;background:#222"></div></div>`);
+      expect(await shotsDuring(async () => expect(await scanPage()).toEqual([]))).toBe(0);
+    });
+
+    it("is measured again once a shadow from beside the text reaches it", async () => {
+      mountPage(
+        `<div style="position:relative"><p id="kept" style="${onGradient}">Measured once</p>` +
+          '<span id="beside" aria-hidden="true" style="position:absolute;left:0;top:-40px;width:20px;height:10px"></span></div>',
+      );
+      expect(await scanPage()).toEqual([]);
+      document.querySelector<HTMLElement>("#beside")!.style.boxShadow = "0 40px 0 60px #222";
+      expect((await scanPage()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("is measured again once a pseudo-element, which paints past its element's box, appears over the text", async () => {
+      mountPage(
+        '<style>#tag.shown::after { content: ""; position: absolute; left: 0; top: 0; width: 300px; height: 40px; background: #222; }</style>' +
+          `<div style="position:relative"><span id="tag" aria-hidden="true"></span><p id="kept" style="${onGradient}">Measured once</p></div>`,
+      );
+      expect(await scanPage()).toEqual([]);
+      document.querySelector("#tag")!.classList.add("shown");
+      expect((await scanPage()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("is not kept from a scan with a popup over the text, which left the covered part out: it fails once the popup closes", async () => {
+      const main = mountPage('<p id="faint" style="margin:0;padding:8px;color:#bbb;background:linear-gradient(90deg,#fff,#eee);font-size:16px;line-height:24px">Under the panel</p>');
+      const box = textBox(document.querySelector("#faint")!);
+      main.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left - 4}px;top:${box.top - 4}px;width:${box.width + 8}px;height:${box.height + 8}px;background:#222"></div></div>`);
+      expect(await scanPage()).toEqual([]);
+      main.querySelector("[data-base-ui-portal]")!.remove();
+      expect((await scanPage()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #faint"]);
+    });
+  });
+
   // A page held still where it is, as a popup's scroll lock can hold it: its body is fixed, so
   // nothing scrolls the text below the fold onto the screen. Returns the way back.
   function holdStill(): () => void {
