@@ -239,7 +239,15 @@ describe("ConversationFind", () => {
     await act(async () => root.render(find(9, 8, false, "None")));
     const result = document.querySelector<HTMLElement>('[data-slot="conversation-find-result"]')!;
     const padding = parseFloat(getComputedStyle(result).paddingInlineStart) + parseFloat(getComputedStyle(result).paddingInlineEnd);
-    expect(result.getBoundingClientRect().width - padding).toBeCloseTo(document.querySelector('[data-slot="conversation-find-result-text"]')!.getBoundingClientRect().width, 1);
+    const text = document.querySelector('[data-slot="conversation-find-result-text"]')!;
+    const words = document.createRange();
+    words.selectNodeContents(text);
+    expect(result.getBoundingClientRect().width - padding).toBeCloseTo(words.getBoundingClientRect().width, 1);
+    // The words fill the box, so its own box stays put as they change: nine matches with none chosen yet say less, in the same box.
+    const box = text.getBoundingClientRect();
+    await act(async () => root.render(find(9, null, false, "None")));
+    expect(text.textContent).toBe("None");
+    expect(text.getBoundingClientRect().toJSON()).toEqual(box.toJSON());
     // With no match, more history doesn't widen it: no count to mark.
     await act(async () => root.render(find(0, null, true)));
     expect(width()).toBe(none);
