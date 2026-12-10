@@ -7,6 +7,9 @@
 //                                                                         lowering any count needs --reason, which the
 //                                                                         file's `lowered` log keeps
 //   node scripts/motion-actions.mjs check <motion-report.json>           list the drops in one sweep's report
+//   node scripts/motion-actions.mjs compare <old baseline> [--allow <story>]...
+//                                                                         compare each story attempt's totals with an older
+//                                                                         baseline's, and fail on a fall outside --allow
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -208,6 +211,33 @@ export function lowered(previous, next) {
   return changes;
 }
 
+/**
+ * Each story attempt's total of each action, summed over its controls, where `next` differs from `previous`: a control
+ * renamed between them moves its counts and leaves the total as it was, so a total that falls is work no longer done.
+ */
+export function totalsChanged(previous, next) {
+  const totals = (controls) => actions.map((_, index) => Object.values(controls ?? {}).reduce((sum, packed) => sum + unpack(packed)[index], 0));
+  const changes = [];
+  for (const key of [...new Set([...Object.keys(previous), ...Object.keys(next)])].sort()) {
+    const before = totals(previous[key]);
+    const after = totals(next[key]);
+    actions.forEach((action, index) => {
+      if (before[index] !== after[index]) changes.push({ key, action, before: before[index], after: after[index] });
+    });
+  }
+  return changes;
+}
+
+/** The comparison's table for a pull request, and the falls outside the stories `allowed` to fall. */
+export function describeTotals(previous, next, allowed = []) {
+  const changes = totalsChanged(previous, next);
+  const changed = new Set(changes.map(({ key }) => key));
+  const equal = [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter((key) => !changed.has(key)).length;
+  const falls = changes.filter(({ key, before, after }) => after < before && !allowed.includes(key.split(" ")[0]));
+  const lines = changes.length === 0 ? [] : ["| Story attempt | Action | Before | After |", "| --- | --- | ---: | ---: |", ...changes.map(({ key, action, before, after }) => `| ${key} | ${action} | ${before} | ${after} |`), ""];
+  return { falls, text: [...lines, `All other ${equal} story attempts have the same total of every action.`].join("\n") };
+}
+
 /** The baseline file `previous` becomes with `stories`: refused when it lowers a count without a reason, which it logs. */
 export function updated(previous, stories, reason, date, measuredOn = previous?.sources, seconds = previous?.seconds) {
   const changes = lowered(previous?.stories ?? {}, stories);
@@ -259,7 +289,14 @@ async function main(args) {
     console.log(drops.length === 0 ? "No control lost an action." : describeDrops(drops).join("\n"));
     return drops.length === 0 ? 0 : 1;
   }
-  console.error("Usage: node scripts/motion-actions.mjs update <dir>... [--reason \"<why>\"] | check <motion-report.json>");
+  if (args[0] === "compare") {
+    const allowed = args.flatMap((arg, index) => (args[index - 1] === "--allow" ? [arg] : []));
+    const { falls, text } = describeTotals(JSON.parse(readFileSync(args[1], "utf8")).stories, JSON.parse(readFileSync(baselinePath, "utf8")).stories, allowed);
+    console.log(text);
+    if (falls.length > 0) console.error(`${falls.length} totals fell outside ${allowed.join(", ") || "no allowed story"}:\n${falls.map(({ key, action, before, after }) => `${key}: ${action} ${before} -> ${after}`).join("\n")}`);
+    return falls.length === 0 ? 0 : 1;
+  }
+  console.error("Usage: node scripts/motion-actions.mjs update <dir>... [--reason \"<why>\"] | check <motion-report.json> | compare <old baseline> [--allow <story>]...");
   return 2;
 }
 

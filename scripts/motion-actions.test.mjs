@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gatedMotion } from "./feel-gate.mjs";
-import { actions, baselineFrom, baselinePath, controlKey, describeDrops, dropsAgainst, foldersOf, format, guard, secondsFrom, sources, stale, updated } from "./motion-actions.mjs";
+import { actions, baselineFrom, baselinePath, controlKey, describeDrops, describeTotals, dropsAgainst, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const counts = (values) => Object.fromEntries(Object.entries(values));
@@ -120,4 +120,19 @@ test("the baseline times each gated component's motion sweep in its slower engin
   assert.deepEqual(secondsFrom([...run(2000, 4000), ...run(3000, 6000)], ["menu"], 2), { menu: 5 });
   const withSeconds = updated(undefined, {}, undefined, "2026-12-09", undefined, { menu: 5 });
   assert.deepEqual(JSON.parse(format(withSeconds)).seconds, { menu: 5 });
+});
+
+test("comparing two baselines sums each action over a story attempt's controls, so a rename is equal, new reach rises and lost work falls", () => {
+  const before = { "menu/Items normal exercise": { "item#a": "2.3.1", "item#b": "2.1" }, "time-grid/Locales normal exercise": { "event#a": "2.3" }, "tabs/Basic normal exercise": { "tab#a": "2" } };
+  const after = { "menu/Items normal exercise": { "item#c": "2.3.1", "item#d": "2.1", "item#e": "0.1" }, "time-grid/Locales normal exercise": { "event#a": "2.1" }, "tabs/Basic normal exercise": { "tab#a": "1" } };
+  assert.deepEqual(totalsChanged(before, after), [
+    { key: "menu/Items normal exercise", action: "click", before: 4, after: 5 },
+    { key: "tabs/Basic normal exercise", action: "hover", before: 2, after: 1 },
+    { key: "time-grid/Locales normal exercise", action: "click", before: 3, after: 1 },
+  ]);
+  const { falls, text } = describeTotals(before, after, ["time-grid/Locales"]);
+  assert.deepEqual(falls.map(({ key }) => key), ["tabs/Basic normal exercise"]);
+  assert.match(text, /\| menu\/Items normal exercise \| click \| 4 \| 5 \|/);
+  assert.match(text, /All other 0 story attempts have the same total of every action\./);
+  assert.deepEqual(describeTotals(before, before).text, "All other 3 story attempts have the same total of every action.");
 });
