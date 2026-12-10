@@ -1,9 +1,8 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListFind } from "@/registry/ouro/components/ouro/message/message-list";
-import { findChunk, loadFind } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -12,14 +11,6 @@ const hosts: Element[] = [];
 afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const host of hosts.splice(0)) host.remove();
-});
-
-// Each test starts without the find layer's code, however the tests before it left it, and loads it as a list does.
-const loadChunk = findChunk.load;
-beforeEach(() => {
-  findChunk.load = loadChunk;
-  findChunk.loading = undefined;
-  findChunk.layer = undefined;
 });
 
 // A conversation with "lunch" in two messages, the first far above its newest and the second a little above it.
@@ -78,6 +69,7 @@ async function framesFrom(render: () => void, scroller: () => HTMLElement, match
 }
 
 describe("MessageList find, at the list's opening", () => {
+  // First in the file, so the find layer's code has not loaded when it mounts.
   it("holds its messages hidden from mount until its find has brought the match into view, never drawing its newest message first", async () => {
     const { root, scroller, content } = mount();
     // How the messages are drawn when the find says its scroll has come: they show from then on.
@@ -99,29 +91,6 @@ describe("MessageList find, at the list's opening", () => {
     );
     expect(frames.filter((frame) => frame.newest)).toEqual([]);
     expect(atSettle).toBe("visible");
-  });
-
-  it("hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held", async () => {
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => (release = () => resolve()));
-    findChunk.load = () => held.then(loadChunk);
-    const { root, content } = mount();
-    flushSync(() => root.render(<Chat find={{ query: "lunch", current: 0 }} />));
-    expect(getComputedStyle(content()).visibility).toBe("hidden");
-    const firstFrame = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(content()).visibility)));
-    expect(firstFrame).toBe("hidden");
-    await expect.poll(() => getComputedStyle(content()).visibility).toBe("visible");
-    expect(findChunk.layer).toBeUndefined();
-    release();
-  });
-
-  it("shows its messages at the match from its first frame when the find's code is already here", async () => {
-    await loadFind();
-    const { root, scroller, content } = mount();
-    const frames = await framesFrom(() => flushSync(() => root.render(<Chat find={{ query: "lunch", current: 0 }} />)), scroller, "m12", "m299");
-    expect(getComputedStyle(content()).visibility).toBe("visible");
-    expect(frames[0]).toEqual({ match: true, newest: false });
-    expect(frames.filter((frame) => frame.newest)).toEqual([]);
   });
 
   it("opens at initialAnchor's message with find from its first frame, never drawing its newest message first", async () => {

@@ -1,0 +1,52 @@
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+// Its own file, so the find layer's code can be held: the list's import of it waits until the test releases it.
+const chunk = vi.hoisted(() => {
+  const gate: { release: () => void; released: Promise<void> | undefined } = { release: () => {}, released: undefined };
+  gate.released = new Promise<void>((resolve) => (gate.release = () => resolve()));
+  return gate;
+});
+vi.mock("@/registry/ouro/components/ouro/message/message-list-parts", async (importOriginal) => {
+  await chunk.released;
+  return importOriginal();
+});
+
+const host = document.createElement("div");
+const root = createRoot(host);
+afterEach(async () => {
+  chunk.release();
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+describe("MessageList find, at the list's opening", () => {
+  it("hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held", async () => {
+    host.style.width = "480px";
+    document.body.append(host);
+    flushSync(() =>
+      root.render(
+        <MessageList label="Chat" style={{ height: 240 }} find={{ query: "lunch", current: 0 }}>
+          {Array.from({ length: 300 }, (_, index) => (
+            <Message key={index} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
+              {index === 12 ? "Lunch at noon?" : `Message ${index}`}
+            </Message>
+          ))}
+        </MessageList>,
+      ),
+    );
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    expect(getComputedStyle(content).visibility).toBe("hidden");
+    const firstFrame = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(content).visibility)));
+    expect(firstFrame).toBe("hidden");
+    await expect.poll(() => getComputedStyle(content).visibility).toBe("visible");
+    // The code is still held: the find has drawn no match, and its scroll is still owed.
+    expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
+    expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);
+  });
+});

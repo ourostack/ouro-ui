@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, findChunk, isFlingKick, loadFind, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, isFlingKick, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -275,8 +275,8 @@ export interface MessageListOwnProps {
    * shows them at the match from its first frame.
    * @claim "pass it as `initialAnchor` with `find`, and the list opens there" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > opens at initialAnchor's message with find from its first frame, never drawing its newest message first)
    * @claim "the list keeps its messages hidden until the find has brought" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > holds its messages hidden from mount until its find has brought the match into view, never drawing its newest message first)
-   * @claim "it shows them at the match from its first frame" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > shows its messages at the match from its first frame when the find's code is already here)
-   * @claim "or for 300 ms at most" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held) verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const HOLD_FIND = 300;/)
+   * @claim "it shows them at the match from its first frame" registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-preloaded.test.tsx::MessageList find, at the list's opening > shows its messages at the match from its first frame when the find's code is already here)
+   * @claim "or for 300 ms at most" registry/ouro/components/ouro/message/message-list.find-held.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-held.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held) verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /const HOLD_FIND = 300;/)
    * @claim "is drawn and scrolled to" registry/ouro/components/ouro/message/message-list.find-reveal.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-reveal.test.tsx::MessageList find in a windowed list > draws a match that is not drawn, scrolls it into view and highlights it as the current one)
    * @example
    * <MessageList label="Chat" find={{ query, current }} onFindMatches={({ count }) => setCount(count)}>{messages}</MessageList>
@@ -575,7 +575,7 @@ const READER_GAP = 150;
 /**
  * How long, in milliseconds, a list opened with `find` and no `initialAnchor` keeps its messages hidden at most while the find
  * brings its match into view.
- * @claim "How long, in milliseconds, a list opened with `find`" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held)
+ * @claim "How long, in milliseconds, a list opened with `find`" registry/ouro/components/ouro/message/message-list.find-held.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-held.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held)
  */
 const HOLD_FIND = 300;
 /** How much of the conversation the server HTML draws, in pixels: from its end, or around `initialAnchor`. */
@@ -772,6 +772,12 @@ const loadLayer = () =>
 // frame, where waiting for a row added it a frame or more after the first.
 // Stryker disable next-line ConditionalExpression,StringLiteral: in a browser, true runs the same, as does comparing with "" (typeof is never ""); false never fetches, as the === mutant does, which message-list.preload.test.tsx fails.
 /* istanbul ignore else @preserve -- a server render has no document, and the tests run in a browser */ if (typeof document !== "undefined") void loadLayer();
+
+// The find layer and its marks, loaded with the first list that has `find`, so a list without it adds none of that code.
+let findPromise: Promise<typeof MessageFindLayer> | undefined;
+let findLoaded: typeof MessageFindLayer | undefined;
+const loadFind = () =>
+  (findPromise ??= import("@/registry/ouro/components/ouro/message/message-list-parts").then((module) => (findLoaded = module.MessageFindLayer)));
 
 
 /** A child's key, from `Children.toArray`, or null for one that is not an element. */
@@ -1332,7 +1338,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether the list opened with `find`, no `initialAnchor`, and the find's code still to come, so its first scroll is the find's
   // own: until the find has brought its match into view, or HOLD_FIND has passed, its messages are hidden, so the newest never
   // shows on the way to the match. With the code already here, the find brings its match in before the first frame.
-  const [findHeld, setFindHeld] = useState(() => find !== undefined && initialAnchor === undefined && findChunk.layer === undefined);
+  const [findHeld, setFindHeld] = useState(() => find !== undefined && initialAnchor === undefined && findLoaded === undefined);
   useEffect(
     () => {
       setMounted(true);
@@ -1471,7 +1477,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Find: loaded with the first list that has `find`; its layer counts the matches and draws them.
   const hasFind = find !== undefined;
   // Stryker disable next-line ArrowFunction: starting empty only delays the layer by the effect below, which loads it at once.
-  const [findModule, setFindModule] = useState<typeof MessageFindLayer | undefined>(() => findChunk.layer);
+  const [findModule, setFindModule] = useState<typeof MessageFindLayer | undefined>(() => findLoaded);
   const [findMarks, setFindMarks] = useState<string>();
   useEffect(() => {
     if (!hasFind) return;

@@ -1,6 +1,9 @@
 import type { ComponentType } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { loadFind } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { createRoot } from "react-dom/client";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { sliced } from "./slice.ts";
 import { cleanupStories, renderStoryFirstCommit, selectedStories, settle, stories } from "./stories.tsx";
 
@@ -114,11 +117,25 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
 };
 
 describe("first frame, every story", () => {
-  // The find layer's code is here before any story mounts, so a story with `find` draws its first frame as a page's later finds
-  // do, the same in every run. A first find, which holds its messages until the code comes or a cap passes, is
-  // message-list.find-open.test.tsx's to check, with the code held and with it loaded.
+  // A list with find loads the find layer's code before any story mounts, so a story with `find` draws its first frame as a page's
+  // later finds do, the same in every run. A first find, which holds its messages until the code comes or a cap passes, is checked
+  // with the code held (message-list.find-held.test.tsx) and loaded (message-list.find-preloaded.test.tsx).
   beforeAll(async () => {
-    await loadFind();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <MessageList label="Find" find={{ query: "lunch" }}>
+          <Message id="first-frame-find" variant="chat" role="assistant" name="Ana">
+            Lunch
+          </Message>
+        </MessageList>,
+      ),
+    );
+    await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
+    await act(async () => root.unmount());
+    host.remove();
   });
 
   it("finds the stories to hold to it", () => {
