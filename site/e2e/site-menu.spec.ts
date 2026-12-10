@@ -750,6 +750,7 @@ test("on a phone the menu, kept between opens, opens afresh each time: the searc
   await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
   await openMenu(page);
   const body = sheet(page).locator("[data-ouro-sheet-content]");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
   const at = await body.evaluate((element) => element.scrollTop);
   await sheet(page).getByRole("searchbox", { name: "Find a page or component" }).fill("but");
   await body.evaluate((element) => element.scrollTo(0, element.scrollHeight));
@@ -759,6 +760,7 @@ test("on a phone the menu, kept between opens, opens afresh each time: the searc
   await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
   await openMenu(page);
   await expect(sheet(page).getByRole("searchbox", { name: "Find a page or component" })).toHaveValue("");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
   await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
   expect(await body.evaluate((element) => element.scrollTop)).toBe(at);
 });
