@@ -339,6 +339,30 @@ function TwoSheets({ leaveMs }: { leaveMs: number }) {
 }
 
 /**
+ * A button that opens a panel in the body which closes on its own a moment later, as a popup that goes while the sweep
+ * judges its control: its Close button, gone from the page, is no visually hidden control.
+ */
+function ClosesItself() {
+  const [open, setOpen] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setOpen(0), 80);
+    return () => clearTimeout(timer);
+  }, [open]);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((count) => count + 1)}>Open panel</button>
+      {open > 0 && createPortal(
+        <div style={{ position: "fixed", insetInlineStart: 300, top: 200, overflow: "hidden" }}>
+          <button type="button" onClick={() => setOpen(0)}>Close</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
  * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
  * Escape closes it and hands focus back to the button.
  */
@@ -641,6 +665,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/TooltipLate": TooltipLate,
+  "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
