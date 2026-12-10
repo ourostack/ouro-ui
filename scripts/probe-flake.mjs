@@ -16,6 +16,10 @@ const targets = {
   "4641": { runs: 1, command: ["pnpm", "exec", "playwright", "test", "--project", "site-webkit", "--retries=0", `--repeat-each=${repeats}`, "--trace=retain-on-failure", "site/e2e/demos.spec.ts"] },
   // #5543: the Toaster's stack never moves to the top in WebKit after two Tab presses under a held clock.
   "5543": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/toast/toaster.test.tsx", "-t", "falls to nothing after it has rested"] },
+  // audit's kept pass: its tests, and each invalidation deleted in turn (scripts/probe-kept-pass.mjs).
+  // The kept pass's snapshot cost on TimeGrid/BackgroundEvents (scripts/probe-snapshot-cost.mjs).
+  "snapshot-cost": { runs: 1, full: true, seconds: 3200, command: ["node", "scripts/probe-snapshot-cost.mjs"] },
+  "kept-pass": { runs: 1, full: true, seconds: 3200, command: ["node", "scripts/probe-kept-pass.mjs"] },
 };
 const spec = targets[target];
 if (!spec || !["unloaded", "loaded"].includes(mode)) {
@@ -27,7 +31,7 @@ function runOnce() {
   const started = Date.now();
   return new Promise((resolve) => {
     const [program, ...rest] = spec.command;
-    const child = spawn("timeout", ["-k", "10", String(perRunSeconds), program, ...rest], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "true" } });
+    const child = spawn("timeout", ["-k", "10", String(spec.seconds ?? perRunSeconds), program, ...rest], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "true" } });
     let out = "";
     child.stdout.on("data", (chunk) => void (out += chunk));
     child.stderr.on("data", (chunk) => void (out += chunk));
@@ -43,7 +47,8 @@ async function loop() {
     const status = result.code === 0 ? "pass" : hung ? "HANG" : "fail";
     console.log(`${target} ${mode} run ${n}/${spec.runs}: ${status} in ${result.seconds.toFixed(1)} s (exit ${result.code})`);
     const lines = result.out.split("\n");
-    if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
+    if (spec.full) console.log(`--- output (run ${n}) ---\n${result.out}\n---`);
+    else if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
     else console.log(lines.filter((line) => /\b\d+ (passed|failed|flaky)\b/.test(line)).join("\n"));
     results.push({ status, out: result.out });
   }
