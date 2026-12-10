@@ -339,6 +339,24 @@ describe("MessageList find in a windowed list", () => {
     expect(scroller.scrollTop).toBe(top);
   });
 
+  it("tells the newest onSettled it was given that its scroll has come, not the one from its first render", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const content = { current: host };
+    const layer = (query: string, onSettled: () => void) => (
+      <MessageFindLayer all={[]} keys={[]} find={{ query }} hasOlder={false} scroller={{ current: host }} content={content} slot="data-slot-key" onFindMatches={undefined} onMarks={() => {}} request={{ current: () => {} }} reserveJumpRoom={() => {}} onSettled={onSettled} />
+    );
+    const first = vi.fn();
+    const second = vi.fn();
+    await act(async () => root.render(layer("needle", first)));
+    expect(first).toHaveBeenCalledTimes(1);
+    await act(async () => root.render(layer("thread", second)));
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for no message to be drawn when nothing matches", async () => {
     const host = document.body.appendChild(document.createElement("div"));
     mounted.push(host);
@@ -348,7 +366,7 @@ describe("MessageList find in a windowed list", () => {
     const content = { current: host };
     await act(async () =>
       root.render(
-        <MessageFindLayer all={[]} keys={[]} find={{ query: "needle" }} hasOlder={false} scroller={{ current: host }} content={content} slot="data-slot-key" onFindMatches={undefined} onMarks={() => {}} request={request} reserveJumpRoom={() => {}} />,
+        <MessageFindLayer all={[]} keys={[]} find={{ query: "needle" }} hasOlder={false} scroller={{ current: host }} content={content} slot="data-slot-key" onFindMatches={undefined} onMarks={() => {}} request={request} reserveJumpRoom={() => {}} onSettled={() => {}} />,
       ),
     );
     await frame();

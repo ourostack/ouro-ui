@@ -40,6 +40,16 @@ export function loadSheet(load: () => Promise<SheetModule> = () => import("@/reg
   return loading;
 }
 
+/**
+ * The load `loadSheet` started, while it is on its way or once it brought the code; undefined before any load and after a
+ * failed one.
+ *
+ * Internal: a test that waits for a page to settle waits on it too, so a field has its sheet form before a press.
+ */
+export function sheetLoad(): Promise<SheetModule> | undefined {
+  return loading;
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   // Stryker disable next-line ArrowFunction: React ignores a store change for an unmounted component, so a listener left behind costs memory and nothing a test can see.
@@ -60,16 +70,30 @@ export function useLoadedSheet(wanted: boolean): { sheet: SheetModule | undefine
   return { sheet, failed: lastFailed };
 }
 
+/** How long an overlay that opened wanting a sheet waits for the sheet's code before it opens in its wide form instead. */
+export const sheetWaitMs = 3000;
+
 /**
- * The form an overlay draws in: a sheet once the sheet's code is here. An overlay that opened wanting a sheet before the
- * code came keeps the form it opened with until it closes, so an open dialog stays a dialog when the code arrives;
- * a resize across the sheet's breakpoint still switches an open overlay, as before.
+ * The form an overlay draws in, and whether it should hold its opening. A phone that opens an overlay before the sheet's
+ * code is here waits for it (`waiting`) and opens as the sheet, rather than as a popover it would then have to keep.
+ * The wait ends when the code fails to load or `sheetWaitMs` passes; the overlay then opens in its wide form and keeps it
+ * until it closes. A caller draws itself closed while `waiting`. With `typedIn`, for a field the person is typing in,
+ * nothing waits and nothing is replaced: an overlay that opened before the code came keeps the wide form until it closes.
  */
-export function useLatchedSheet(wanted: boolean, isOpen: boolean): { sheet: SheetModule | undefined; asSheet: boolean } {
-  const { sheet } = useLoadedSheet(wanted);
-  // While open, whether it opened held to the wide form; null while closed.
+export function useLatchedSheet(wanted: boolean, isOpen: boolean, typedIn = false): { sheet: SheetModule | undefined; asSheet: boolean; waiting: boolean } {
+  const { sheet, failed } = useLoadedSheet(wanted);
   const [held, setHeld] = useState<boolean | null>(null);
   const heldNow = isOpen ? (held ?? (wanted && sheet === undefined)) : null;
   if (heldNow !== held) setHeld(heldNow);
-  return { sheet, asSheet: wanted && sheet !== undefined && heldNow !== true };
+  const [gaveUp, setGaveUp] = useState(false);
+  if (!isOpen && gaveUp) setGaveUp(false);
+  if (isOpen && failed && !gaveUp) setGaveUp(true);
+  const waiting = isOpen && wanted && sheet === undefined && !failed && !gaveUp;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setGaveUp(true), sheetWaitMs);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  if (typedIn) return { sheet, asSheet: wanted && sheet !== undefined && heldNow !== true, waiting: false };
+  return { sheet, asSheet: wanted && sheet !== undefined && !gaveUp, waiting };
 }

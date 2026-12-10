@@ -5,6 +5,7 @@ export function reportName(check: string, tree: string): string;
 export function gateMode(env?: Record<string, string | undefined>): "pull" | "main" | "local";
 export function readBase(check: string, dir?: string): Sizes | null;
 export function writeReport(check: string, sizes: Sizes, dir?: string): void;
+export function effectiveCeiling(name: string, ceiling: number, raises?: Record<string, number>): number;
 export function mainBreaches(sizes: Sizes): string[];
 export function judgeSizes(sizes: Sizes, options: { mode: "pull" | "main" | "local"; base: Sizes | null }): { ok: boolean; failures: string[]; lines: string[]; tips: string[] };
 export function readZipEntry(zip: Buffer): string;

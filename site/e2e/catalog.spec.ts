@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
-import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
+import { effectiveCeiling, gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
 import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
@@ -187,7 +187,13 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
 // #4460's controller adds 545 voyage bytes over main's runtime (291,471 -> 292,016), preserving its headroom.
 // CI run 46258685631, job 141333279842: docs are 204,530 bytes, 529 over their current base's 204,001.
 // Pay that measured controller cost without new headroom. Pinned Node 24.
-const MEASURED = { voyage: 303_774 + 545, docs: 204_001 + 529 } as const;
+// Ouro's scroll thumbs (#5416) add 1,401 voyage bytes over main's 294,733 (to 296,134): CI run 47705091942, e2e job
+// 146267342254. The thumb draws beside every scroll surface the pages carry, where the browser's own scrollbar shows
+// nothing at rest; loading it on first use put a chunk outside the page's closure, and CSS alone misses phones and Firefox.
+// The voyage's set again to 297,660 bytes, what main measures with the scroll thumbs merged (#5416): merge-group
+// run 48453982464, e2e job 148837486347. That is 8,060 under the 305,720 it was, so its ceiling comes down to what
+// main carries.
+const MEASURED = { voyage: 297_660, docs: 204_001 + 529 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
@@ -506,11 +512,11 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     const gzip = expected.reduce((sum, file) => sum + distGzip(file, hashes), 0);
     const css = [...new Set(styles)].reduce((sum, file) => sum + gzipSync(readFileSync(resolve("site/dist", file))).byteLength, 0);
     report[name] = { gzip, ceiling: CEILINGS[kind], files: expected.length, css, cssCeiling: CSS_CEILINGS[kind] };
-    console.log(`script-size ${name} ${gzip} of ${CEILINGS[kind]}`);
+    console.log(`script-size ${name} ${gzip} of ${effectiveCeiling(`${name} initial JavaScript, gzip bytes`, CEILINGS[kind])}`);
     sizes[`${name} initial JavaScript, gzip bytes`] = { bytes: gzip, ceiling: CEILINGS[kind], budget: MARGIN };
     expect(styles.length, `${name} loads its stylesheets`).toBeGreaterThan(0);
     sheets[name] = [...new Set(styles)];
-    console.log(`css-size ${name} ${css} of ${CSS_CEILINGS[kind]}`);
+    console.log(`css-size ${name} ${css} of ${effectiveCeiling(`${name} CSS, gzip bytes`, CSS_CEILINGS[kind])}`);
     cssSizes[`${name} CSS, gzip bytes`] = { bytes: css, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
   }
   // On a pull request, each page's JavaScript is judged by what the pull request added over its base (scripts/size-gate.mjs).
@@ -611,7 +617,7 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
   const shellDeclarations = declarationsOf(shellCss);
   const shellKeyframes = declarationsByRule(shellCss).keyframes;
   const shellGzip = gzip(shellCss);
-  console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
+  console.log(`css-size docs-shell ${shellGzip} of ${effectiveCeiling("docs-shell CSS, gzip bytes", CSS_CEILINGS.docsShell)}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
   const wholeCss = await fullDocsReferenceCss();
   const wholeClasses = classNames(wholeCss);
@@ -660,7 +666,7 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
     expect(sheets[0], `${name} links its Tailwind sheet first`).toMatch(new RegExp(`(^|/)docs-${sheet}-`));
     const bytes = sheets.reduce((sum, file) => sum + gzip(built(file)), 0) + (inline ? gzip(inline) : 0);
     // In the job's log on every run, so a raise is set from what CI measures (#2724).
-    console.log(`css-size ${name} ${bytes} of ${CSS_CEILINGS[kind]}`);
+    console.log(`css-size ${name} ${bytes} of ${effectiveCeiling(`${name} CSS, gzip bytes`, CSS_CEILINGS[kind])}`);
     cssSizes[`${name} CSS, gzip bytes`] = { bytes, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
     if (sheet !== "shell") continue;
     const own = declarationsOf(inline);
