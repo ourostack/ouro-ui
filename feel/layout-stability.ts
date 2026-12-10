@@ -659,7 +659,8 @@ function snapshot(): Snapshot {
     for (const editor of composer.querySelectorAll('textarea, [data-ouro-part="editor"]')) resizableEditors.add(editor);
   }
   const active = document.getAnimations().filter((animation) => {
-    if (animation.playState !== "running" && !animation.pending) return false;
+    // WebKit can list a transition as finished while the computed style still holds a mid-transition value for a frame or more.
+    if (animation.playState !== "running" && !animation.pending && !(animation instanceof CSSTransition && animation.playState === "finished")) return false;
     if (!(animation.effect instanceof KeyframeEffect)) return false;
     try {
       return animation.effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => GEOMETRY_PROPERTIES.has(property)));
