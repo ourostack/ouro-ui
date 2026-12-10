@@ -118,6 +118,52 @@ describe("Resizable layout", () => {
     await narrow.unmount();
   });
 
+  it("gives way in the first frame drawn, by the group's content length less its padding and borders, across or stacked", async () => {
+    // Padding and borders an app sets on the group: its box is over each yieldBelow, its content under it.
+    const edges = document.createElement("style");
+    edges.textContent = '[data-ouro="resizable"] { padding: 6px 10px 4px 8px; border-style: solid; border-width: 3px 5px 2px 7px }';
+    document.head.append(edges);
+    try {
+      const tree = (orientation: "horizontal" | "vertical", yieldBelow: number) => (
+        <Resizable orientation={orientation}>
+          <ResizablePanel label="Folders" defaultSize={20} yieldBelow={yieldBelow}>
+            Folders
+          </ResizablePanel>
+          <ResizablePanel label="List">List</ResizablePanel>
+        </Resizable>
+      );
+      // Across: 400 wide, 370 inside. Stacked: 200 tall, 185 inside.
+      // Mounted and read in one task, so no frame comes between: what a person sees first.
+      const mount = (node: ReactNode) => {
+        const host = document.createElement("div");
+        Object.assign(host.style, { width: "400px", height: "200px", position: "absolute", top: "0", left: "0" });
+        document.body.append(host);
+        mounted.push(host);
+        const root = createRoot(host);
+        roots.push(root);
+        flushSync(() => root.render(node));
+        return { group: host.querySelector<HTMLElement>('[data-ouro="resizable"]')!, panels: [...host.querySelectorAll<HTMLElement>('[data-ouro="resizable-panel"]')] };
+      };
+      for (const [orientation, yieldBelow, start] of [["horizontal", 371, "left"], ["vertical", 186, "top"]] as const) {
+        const screen = mount(tree(orientation, yieldBelow));
+        expect(screen.panels.map((panel) => panel.hasAttribute("data-yielded")), orientation).toEqual([true, false]);
+        const group = screen.group.getBoundingClientRect();
+        expect(screen.panels[1]!.getBoundingClientRect()[start], orientation).toBe(group[start] + (start === "left" ? 7 + 8 : 3 + 6));
+        // At its content length exactly, it stays.
+        const exact = mount(tree(orientation, yieldBelow - 1));
+        expect(exact.panels.map((panel) => panel.hasAttribute("data-yielded")), orientation).toEqual([false, false]);
+      }
+      // Turned on its side, it reads its new axis in the first frame drawn too.
+      const host = mounted.at(-1)!;
+      flushSync(() => roots.at(-1)!.render(tree("horizontal", 186)));
+      expect(host.querySelector('[data-ouro="resizable-panel"]')!.hasAttribute("data-yielded")).toBe(false);
+      flushSync(() => roots.at(-1)!.render(tree("vertical", 186)));
+      expect(host.querySelector('[data-ouro="resizable-panel"]')!.hasAttribute("data-yielded")).toBe(true);
+    } finally {
+      edges.remove();
+    }
+  });
+
   it("keeps a panel at its minPx whatever the saved layout or the group's width", async () => {
     const tree = (
       <Resizable>

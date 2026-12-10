@@ -119,12 +119,14 @@ describe("Composer height", () => {
 
   it.each([false, true])("grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s)", async (quoting) => {
     const quote = quoting ? { author: "Ana", excerpt: "Thanks", onRemove: () => {} } : undefined;
-    const { frame, textarea, send } = await render(<Composer label="Reply" quote={quote} onSend={() => {}} />);
+    const { frame, textarea } = await render(<Composer label="Reply" quote={quote} onSend={() => {}} />);
     const oneLine = frame.getBoundingClientRect().height;
     await userEvent.click(textarea);
     await userEvent.keyboard("One");
+    // An empty Send is a different element from a ready one, so it is found when it is pressed.
+    const send = () => frame.querySelector<HTMLElement>('[data-ouro-part="send"]')!;
     // The two new lines come in one input, so one easing runs: a line that comes while one eases starts another, which the interruption test covers.
-    for (const [change, grows] of [[() => userEvent.fill(textarea, "One\nTwo\nThree"), true], [() => userEvent.click(send), false]] as const) {
+    for (const [change, grows] of [[() => userEvent.fill(textarea, "One\nTwo\nThree"), true], [() => userEvent.click(send()), false]] as const) {
       const heights = await sampled(frame, async () => void (await change()));
       const first = heights[0]!;
       const last = heights.at(-1)!;
