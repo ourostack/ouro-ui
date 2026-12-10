@@ -706,9 +706,9 @@ describe("audit", () => {
 
   it("takes no second picture for a popup's layer that paints nowhere near the text it measures", async () => {
     // The second picture, with the layers hidden, tells their pixels from the page's, and only the text's pixels are read.
-    mountPage('<div style="height:400px"><p id="text" style="margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px">Text on a gradient</p></div>');
-    const box = document.querySelector("main")!.getBoundingClientRect();
-    document.body.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left}px;top:${box.bottom - 60}px;width:120px;height:40px;background:#222;box-shadow:0 0 16px #000"></div></div>`);
+    const main = mountPage('<div style="height:400px"><p id="text" style="margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px">Text on a gradient</p></div>');
+    const box = main.getBoundingClientRect();
+    main.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left}px;top:${box.bottom - 60}px;width:120px;height:40px;background:#222;box-shadow:0 0 16px #000"></div></div>`);
     const take = page.screenshot.bind(page);
     let shots = 0;
     const spy = vi.spyOn(page, "screenshot").mockImplementation((options) => {
