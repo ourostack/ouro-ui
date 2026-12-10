@@ -511,6 +511,12 @@ function useToggles(): Toggles {
   };
 }
 
+/** An entry's width with its margins, which a separator's `mx-1` adds to the row: leaving them out lets a row that does not fit draw past its edge. */
+function outerWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  return element.getBoundingClientRect().width + parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
+}
+
 /** The width in the root for entries and More: what is left after the padding and the trailing slot. */
 function roomFor(root: HTMLElement): number {
   const style = getComputedStyle(root);
@@ -631,7 +637,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     const plan = (): boolean => {
       pending.current = false;
       known.current = labelWidths(root, labels.current);
-      widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map((element) => element.getBoundingClientRect().width);
+      widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map(outerWidth);
       return rowFits(root, widths.current, alwaysMoreRef.current);
     };
     if (probe) {
@@ -668,7 +674,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       if (pending.current) return;
       const measured = widths.current!;
       const changed = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].some(
-        (element) => !(Math.abs(element.getBoundingClientRect().width - measured[Number(element.getAttribute("data-ouro-toolbar-entry"))]!) <= 0.5),
+        (element) => !(Math.abs(outerWidth(element) - measured[Number(element.getAttribute("data-ouro-toolbar-entry"))]!) <= 0.5),
       );
       // Stryker disable next-line ArithmeticOperator: equivalent; the epoch is only compared for difference, so count - 1 forces a measure just as count + 1 does.
       if (changed) setEpoch((count) => count + 1);
