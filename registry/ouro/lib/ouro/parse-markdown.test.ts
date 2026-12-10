@@ -227,6 +227,45 @@ describe("parseMarkdown", () => {
     expect(runs("See [the recipe](https://exa")).toEqual([text("See [the recipe]("), { type: "link", href: "https://exa/", children: [text("https://exa")] }]);
   });
 
+  it("holds a streaming table's header until its delimiter row ends, then shows each row as it arrives, its header and alignment never changing", () => {
+    const before = "Three dinners:\n\n";
+    const head = "| Dinner | Time | Oven |\n|:--|--:|:-:|\n";
+    const rows = "| Roast squash | 35 min | 200°C |\n| Dal | 30 min | no |\n";
+    const reply = `${before}${head}${rows}\nAna said no mushrooms.`;
+    // Until the delimiter row's line ends, only the words before the table: its header never shows as a line of pipes,
+    // and a column's alignment never changes as the delimiter row arrives.
+    for (let length = before.length; length < before.length + head.length; length++) {
+      expect(parseMarkdown(reply.slice(0, length), { streaming: true }), reply.slice(0, length)).toEqual(parseMarkdown(before));
+    }
+    // From then on the table shows, with the header and alignment it ends with, and each row as it arrives.
+    const whole = parseMarkdown(reply).find((block) => block.type === "table") as Extract<MarkdownBlock, { type: "table" }>;
+    let shown = 0;
+    for (let length = before.length + head.length; length <= before.length + head.length + rows.length; length++) {
+      const table = parseMarkdown(reply.slice(0, length), { streaming: true }).at(-1) as Extract<MarkdownBlock, { type: "table" }>;
+      expect([table.type, table.header, table.align], reply.slice(0, length)).toEqual(["table", whole.header, whole.align]);
+      expect(table.rows.length).toBeGreaterThanOrEqual(shown);
+      shown = table.rows.length;
+    }
+    expect(shown).toBe(2);
+    // The lines before a header still arriving show as they are, each on its own line.
+    expect(parseMarkdown("a\nb\n| x", { streaming: true })).toEqual(parseMarkdown("a\nb"));
+    // A delimiter row with no pipe of its own yet is still a header arriving.
+    expect(parseMarkdown("a | b\n-", { streaming: true })).toEqual([]);
+    // A line with a pipe shows once the next line proves it no table, and a run that is no table shows.
+    expect(parseMarkdown("x | y\nmore", { streaming: true })).toEqual(parseMarkdown("x | y\nmore"));
+    expect(parseMarkdown("| a | b |\n| c |\n| d |", { streaming: true })).toEqual(parseMarkdown("| a | b |\n| c |\n| d |"));
+    // Only the last line can be a delimiter row so far; one with a row after it is no table's.
+    expect(parseMarkdown("-", { streaming: true })).toEqual(parseMarkdown("-"));
+    expect(parseMarkdown("| a |\n-\n| b |", { streaming: true })).toEqual(parseMarkdown("| a |\n-\n| b |"));
+    // A line is a delimiter row so far only if it is all dashes, colons, pipes and spaces, and only at the very end.
+    expect(parseMarkdown("a | b\nword -", { streaming: true })).toEqual(parseMarkdown("a | b\nword -"));
+    expect(parseMarkdown("a | b\n- c", { streaming: true })).toEqual(parseMarkdown("a | b\n- c"));
+    expect(parseMarkdown("| a | b |\n--\n| c", { streaming: true })).toEqual(parseMarkdown("| a | b |\n--"));
+    // A rule or a list item arriving at the end is no table.
+    expect(parseMarkdown("a\n\n---", { streaming: true })).toEqual(parseMarkdown("a\n\n---"));
+    expect(parseMarkdown("a\n\n- b", { streaming: true })).toEqual(parseMarkdown("a\n\n- b"));
+  });
+
   it("keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes", () => {
     const streamed = (source: string) => (parseMarkdown(source, { streaming: true }).at(-1) as Extract<MarkdownBlock, { type: "paragraph" }>).children;
     const strong = (value: string) => ({ type: "strong", children: [text(value)] });
