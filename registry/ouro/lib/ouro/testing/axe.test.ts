@@ -863,6 +863,25 @@ describe("audit", () => {
       }
     });
 
+    it("is measured again once a scroll of the window brings a fixed or sticky bar over the text, which moves against the page", async () => {
+      for (const position of ["fixed", "sticky"]) {
+        // The bar starts clear of the page's heading and the text; the scroll brings the text up under it.
+        document.body.style.paddingTop = "150px";
+        mountPage(
+          `<div aria-hidden="true" style="position:${position};left:0;top:0;width:100%;height:120px;background:#222;z-index:1"></div><div style="height:200px"></div>` +
+            `<p id="kept" style="${onGradient}">Measured once</p><div style="height:${innerHeight * 2}px"></div>`,
+        );
+        expect(await keepingScan()).toEqual([]);
+        expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+        window.scrollTo({ top: textBox(document.querySelector("#kept")!).top + scrollY - 40, behavior: "instant" });
+        try {
+          expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), position).toBeGreaterThan(0);
+        } finally {
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+      }
+    });
+
     it("holds while a box beside it scrolls, whose content paints nothing outside the box, what it places out of the flow included", async () => {
       // As a calendar's hour lines lie over its scrolling day, placed against it.
       mountPage(

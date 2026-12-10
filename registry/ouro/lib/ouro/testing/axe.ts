@@ -225,7 +225,7 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 interface Paint {
   /** Whether it has a box. Without one it paints nothing, and the rest is left empty. */
   boxed: boolean;
-  /** Its box on the page, its scroll (the window's is no element's) and how far its shadow and outline reach past it. */
+  /** Its box on the page, its scroll (but not the window's, which moves the page, not the element) and how far its shadow and outline reach past it. */
   place: string;
   /** The values of {@link insideProperties}, and whether it can paint anywhere, joined. */
   cheap: string;
