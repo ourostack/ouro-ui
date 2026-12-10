@@ -166,6 +166,8 @@ jobs:
             echo "::notice::main already points its docs at $TAG."
             echo "result=current" >> "$GITHUB_OUTPUT"
           else
+            # A pin also folds the size raises merged since the last one into their ceilings, so they do not pile up (scripts/ceiling-fold.mjs).
+            node scripts/ceiling-fold.mjs
             echo "result=changed" >> "$GITHUB_OUTPUT"
           fi
       # Main moved, but the pull request's docs may already be what this run just generated: the same files, the same

@@ -4858,6 +4858,12 @@ test("each pin workflow leaves a branch that already pins its release or a newer
   }
 });
 
+test("docs-pin.yml folds the merged size raises into their ceilings after it writes the docs, in the pin's own commit", () => {
+  const text = workflow("docs-pin.yml");
+  assert.ok(text.indexOf("pnpm run docs\n") < text.indexOf("node scripts/ceiling-fold.mjs"), "the fold runs after pnpm run docs");
+  assert.ok(text.indexOf("node scripts/ceiling-fold.mjs") < text.indexOf("git add -A"), "the fold is staged with the pin");
+});
+
 test("when every download of the prepared app fails, the install shard builds the app in place and the checks job prepares it there (#5542)", () => {
   const jobs = ciJobs();
   const shard = jobs["install-shard"];
