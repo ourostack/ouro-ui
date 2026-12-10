@@ -9,6 +9,8 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5712: can EmojiPicker/Sheet's skin tone row be opened, settled and right after a reopen (probe only).
+  "emoji-tone": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--project", "ouro-chromium", "--retry=0", "test/probe-emoji-sheet-tone.test.tsx"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
@@ -19,7 +21,7 @@ const targets = {
 };
 const spec = targets[target];
 if (!spec || !["unloaded", "loaded"].includes(mode)) {
-  console.error("usage: node scripts/probe-flake.mjs <4477|4641|5543> <unloaded|loaded> [repeats] [seconds per run]");
+  console.error("usage: node scripts/probe-flake.mjs <4477|4641|5543|emoji-tone> <unloaded|loaded> [repeats] [seconds per run]");
   process.exit(2);
 }
 
