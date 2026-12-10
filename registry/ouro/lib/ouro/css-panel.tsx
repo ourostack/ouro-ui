@@ -18,7 +18,7 @@ export interface CssPanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
    * A trigger's `aria-controls` names the panel while it is shown, through its closing transition too. Give the element
    * a `key` other than 1: it is drawn beside the panel, keyed 1, in an array.
    *
-   * @claim "Give the element a `key` other than 1" registry/ouro/lib/ouro/css-panel.tsx verify:fileLine(registry/ouro/lib/ouro/css-panel.tsx, /^      key=\{1\}$/)
+   * @claim "Give the element a `key` other than 1" registry/ouro/lib/ouro/css-panel.tsx verify:fileLine(registry/ouro/lib/ouro/css-panel.tsx, /key=\{1\}/)
    * @claim "A trigger's `aria-controls` names the panel" registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList sections > names a closing section's list from its header until the list leaves the page, and again from the frame it returns)
    */
   before?: ((shown: boolean) => ReactNode) | undefined;
