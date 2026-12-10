@@ -618,7 +618,7 @@ describe("TimeGrid", () => {
       const left = item.getBoundingClientRect().left;
       const next = Math.min(...items.map((other) => other.getBoundingClientRect().left).filter((other) => other > left + 1));
       if (next === Infinity) continue;
-      const words = item.querySelector<HTMLElement>("span.flex-1")!;
+      const words = item.querySelector<HTMLElement>("span.flex-none")!;
       const content = words.getBoundingClientRect().right;
       expect(content).toBeLessThanOrEqual(next + 1);
     }
@@ -683,7 +683,7 @@ describe("TimeGrid", () => {
   it("ends the words of a stepped event where the nearest event over it begins", async () => {
     const third = { id: "third", title: "Third", start: at(12, "10:15"), end: at(12, "11:15") };
     const { boxes, items } = await placedBoxes([forum, third, focus], "272px");
-    const words = items[0]!.querySelector<HTMLElement>("span.flex-1")!.getBoundingClientRect();
+    const words = items[0]!.querySelector<HTMLElement>("span.flex-none")!.getBoundingClientRect();
     expect(words.right).toBeLessThanOrEqual(boxes[1]!.left + 1);
     expect(words.right).toBeGreaterThan(boxes[1]!.left - 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize) - 2);
     expect(items[0]!.style.getPropertyValue("--ouro-time-grid-cover")).not.toBe("");
@@ -1147,12 +1147,12 @@ describe("TimeGrid", () => {
       return { text: text.getBoundingClientRect(), title: text.firstElementChild as HTMLElement, time: text.querySelector<HTMLElement>("[data-slot='time-grid-event-time']")!.getBoundingClientRect() };
     };
     const long = parts("Architecture retrospective");
-    // A title two words long in a day too narrow for them on one line: both lines, whole, and the time beside the event
-    // rather than cut under it.
+    // A title two words long in a day too narrow for them on one line: both lines, whole, and the time left out below
+    // the box where it ends, rather than cut through its edge.
     expect(long.title.getBoundingClientRect().height).toBeGreaterThan(20);
     expect(long.title.scrollHeight).toBeLessThanOrEqual(long.title.clientHeight);
     expect(long.title.getBoundingClientRect().bottom).toBeLessThanOrEqual(long.text.bottom + 1);
-    expect(long.time.left).toBeGreaterThanOrEqual(long.text.right);
+    expect(long.time.top).toBeGreaterThanOrEqual(long.text.bottom);
     for (const title of ["Sync", "Check-in"]) {
       const short = parts(title);
       expect(short.time.left).toBeLessThan(short.text.right);
@@ -1197,6 +1197,34 @@ describe("TimeGrid", () => {
     // The title comes first: every event draws the start of its title, and the half hour's one line no more of it.
     for (const event of events()) expect(drawnText(event).startsWith(event.getAttribute("aria-label")!.split(" ")[0]!)).toBe(true);
     expect(drawnText(titled(long))).not.toContain("team");
+  });
+
+  it("ends the box that holds an event's lines on its last line, so no line the box leaves out is cut through its edge", async () => {
+    await render(
+      {
+        view: "week",
+        events: [
+          { id: "two", title: "Design review", start: at(12, "09:00"), end: at(12, "09:45"), status: "unanswered" },
+          { id: "three", title: "Architecture retrospective", description: "147 people · required", start: at(12, "11:00"), end: at(12, "12:00") },
+          { id: "long", title: "Quarterly planning review with the whole leadership team", start: at(13, "09:00"), end: at(13, "10:00") },
+        ],
+      },
+      (grid) => <div style={{ width: "700px" }}>{grid}</div>,
+    );
+    await expect.poll(() => events().length).toBe(3);
+    for (const event of events()) {
+      const box = event.querySelector<HTMLElement>(":scope > span:not([data-ouro-touch-target])")!.getBoundingClientRect();
+      expect(box.height % 16).toBe(0);
+      const walker = document.createTreeWalker(event, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+          if (line.width === 0 || line.height === 0) continue;
+          expect(line.top < box.bottom && line.bottom > box.bottom).toBe(false);
+        }
+      }
+    }
   });
 
   it("lets Ouro check's clipped-text and lone-word rules be where an event leaves a line out on purpose", async () => {
@@ -1643,17 +1671,17 @@ describe("TimeGrid", () => {
 
   it("takes a piece shorter than a line up so its text is centred on it, and leaves a tall one's text at its top", async () => {
     await render({ view: "day", events: [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...forum, start: at(12, "11:00"), end: at(12, "13:00") }] });
-    const lift = (title: string) => parseFloat(getComputedStyle(titled(title).querySelector<HTMLElement>("span.flex-wrap")!).marginTop);
+    const lift = (title: string) => parseFloat(getComputedStyle(titled(title).querySelector<HTMLElement>("span.flex-none")!).marginTop);
     expect(lift("Standup")).toBeLessThan(0);
     expect(lift(forum.title)).toBe(0);
-    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-wrap > span.flex-wrap")!.getBoundingClientRect().height;
+    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-none > span.flex-wrap")!.getBoundingClientRect().height;
     expect(line("Standup")).toBeLessThanOrEqual(titled("Standup").getBoundingClientRect().height);
     expect(line(forum.title)).toBe(16);
   });
 
   it("sets a one-line piece that fits its line at the full line, and only a shorter one smaller", async () => {
     await render({ view: "day", events: [{ ...standup, start: at(12, "09:30"), end: at(12, "09:45") }, { ...focus, start: at(12, "11:00"), end: at(12, "11:30") }] });
-    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-wrap > span.flex-wrap")!.getBoundingClientRect().height;
+    const line = (title: string) => titled(title).querySelector<HTMLElement>("span.flex-none > span.flex-wrap")!.getBoundingClientRect().height;
     expect(line("Standup")).toBe(10);
     expect(line("Focus time")).toBe(16);
   });
