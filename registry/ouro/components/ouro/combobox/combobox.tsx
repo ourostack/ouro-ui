@@ -1020,8 +1020,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
   // Stryker disable next-line BooleanLiteral: every pointer press on a clear action sets this before the click reads it
   const searchFocusedBeforeClear = useRef(false);
-  // Stryker disable next-line ObjectLiteral,BooleanLiteral: the guard needs both flags true, and a pointer press on the input resets them before any mousedown it ends in, so the starting values never decide it
-  const touchDismissed = useRef({ touch: false, dismissed: false });
+  // Stryker disable next-line BooleanLiteral: a pointer press on the input resets this before any mousedown it ends in, so the starting value never decides the guard
+  const dismissedSincePress = useRef(false);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
@@ -1299,7 +1299,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       {...extra}
       {...inputHandlers(tokenHandlers.onKeyDown)}
       onPaste={tokenHandlers.onPaste}
-      onPointerDownCapture={(event) => { touchDismissed.current = { touch: event.pointerType === "touch", dismissed: false }; }}
+      onPointerDownCapture={() => { dismissedSincePress.current = false; }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
@@ -1364,12 +1364,12 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           resetInputRef.current?.focus();
         }
         // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
-        // No `next` test: input-press only opens. No event type test: Base UI's click handling for it is mousedown-only.
-        if (details.reason === "input-press" && touchDismissed.current.touch && touchDismissed.current.dismissed) {
+        // No `next` test: input-press only opens. No event type test: Base UI's click handling for it is mousedown-only. No pointer type test: a real mouse press has its own pointerdown, which clears the flag first.
+        if (details.reason === "input-press" && dismissedSincePress.current) {
           // The list is controlled, so leaving it unchanged is enough.
           return;
         }
-        touchDismissed.current.dismissed = !next;
+        dismissedSincePress.current = !next;
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
         if (!sheet || details.reason !== "trigger-press") changeOpen(next);
       }}
