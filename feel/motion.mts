@@ -449,11 +449,13 @@ for (const engine of engines) {
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
-              // One a resting pointer showed is shown again the same way, not by a press, which would close it.
+              // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
+              // to the control it rests on is opened first, then the pointer rests there.
               const trigger = restedOn.get(target);
-              if (trigger !== undefined && await restOn(trigger)) {
-                found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                if (reached(found)) return found;
+              if (trigger !== undefined && ancestors.at(-1) === trigger) {
+                const way = await locate(trigger, ancestors.slice(0, -1), false);
+                if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                return found;
               }
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
@@ -533,8 +535,6 @@ for (const engine of engines) {
                 if (!opener?.reachable) break;
                 await press(ancestor, opener, undefined);
               }
-              const trigger = restedOn.get(target);
-              if (trigger !== undefined) await restOn(trigger);
               return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
             /**
