@@ -1047,6 +1047,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => (
     <Held
       key={piece.key}
+      // Stryker disable next-line EqualityOperator: a flipped comparison flips the value before and after a change alike, so each event redraws exactly as often.
       deps={[piece, placed, piece.event.id === selectedId, piece.event.id === expandedId, piece.key === tabStop, formats, labelBackground, backgroundLabel, words[piece.status], hourPx]}
       render={() => drawEvent(piece, placed)}
     />

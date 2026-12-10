@@ -3214,6 +3214,9 @@ describe("TimeGrid event redraws", () => {
     await userEvent.click(view.grid.querySelector<HTMLElement>('[data-ouro-event-key*="e3"]')!);
     expect(picked).toEqual(["e3"]);
     expect([...view.grid.querySelectorAll('[tabindex="0"][data-ouro-event-key]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e3")]);
+    // With the tab stop held by the click, only the selection itself moves aria-current.
+    await view.rerender({ events, selectedId: "e5" });
+    expect([...view.grid.querySelectorAll('[aria-current="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e5")]);
   });
 });
 
