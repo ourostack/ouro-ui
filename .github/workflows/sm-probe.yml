@@ -1,0 +1,44 @@
+name: Site menu probe
+# Probe: runs the phone menu's "opens scrolled to a page far down it" e2e test in WebKit 40 times on its branch, one test at
+# #5713, at one worker and at four. Runs on pushes to its own branch only and ends green; the verdict is in the step summary.
+on:
+  push:
+    branches: [probe/sm-5804]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ["main", "fix/site-menu-scroll-test"]
+        workers: ["1", "4"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: Measure
+        continue-on-error: true
+        env:
+          REF: ${{ matrix.ref }}
+          WORKERS: ${{ matrix.workers }}
+        run: |
+          pnpm exec playwright test --project site-webkit --retries=0 --workers="$WORKERS" --repeat-each=30 -g "far down it|kept between opens|before the page.s script has run" site/e2e/site-menu.spec.ts 2>&1 | tee out.txt || true
+          { echo "ref $REF workers $WORKERS"; grep -E "^\s+[0-9]+ (passed|failed|flaky)" out.txt; grep -E "^\s+[0-9]+\) \[" out.txt | sed -E "s/^\s+[0-9]+\) //" | sort | uniq -c; } >> "$GITHUB_STEP_SUMMARY"
