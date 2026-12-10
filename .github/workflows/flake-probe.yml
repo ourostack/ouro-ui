@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5543", "guard-rule", "engine-rule", "modal-escape", "lightbox-fit"]
+        options: ["4641", "4477", "5543", "guard-rule", "engine-rule", "modal-escape", "lightbox-fit", "cropper"]
       repeats:
         description: Repeats in each mode
         required: false

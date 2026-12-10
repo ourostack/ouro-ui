@@ -302,6 +302,31 @@ function Modal({ jump: jumps, hides = false }: { jump: boolean; hides?: boolean 
 }
 
 /**
+ * A button that opens a panel whose button is laid out a moment later: until then it is 1 px and clipped, as a visually
+ * hidden control is.
+ */
+function LateLayout() {
+  const [open, setOpen] = useState(false);
+  const [laid, setLaid] = useState(false);
+  useEffect(() => {
+    setLaid(false);
+    if (!open) return;
+    const timer = setTimeout(() => setLaid(true), 600);
+    return () => clearTimeout(timer);
+  }, [open]);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((was) => !was)}>Open panel</button>
+      {open && (
+        <div>
+          <button type="button" style={laid ? undefined : { position: "absolute", width: 1, height: 1, padding: 0, border: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Inside</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
  * Escape closes it and hands focus back to the button.
  */
@@ -591,6 +616,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
+  "feel-reach-fixture/LateLayout": LateLayout,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/StealsFocus": StealsFocus,

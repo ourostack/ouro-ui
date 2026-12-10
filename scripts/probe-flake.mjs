@@ -9,6 +9,8 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5712: image-cropper's dialog close in Chromium (probe only).
+  "cropper": { runs: repeats, command: ["node", "scripts/probe-cropper.mjs"] },
   // #5712: the reach test's ModalEscape, and lightbox/Fit's thumbnails in WebKit (probe only).
   "modal-escape": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "SVG control", "scripts/feel-motion-reach.test.mjs"] },
   "lightbox-fit": { runs: repeats, command: ["node", "scripts/probe-lightbox.mjs"] },
