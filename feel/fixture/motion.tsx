@@ -118,7 +118,37 @@ function find(target: string): Control | undefined {
   return exact ?? (base === undefined ? undefined : all.find((control) => place(control) === base));
 }
 
-/** A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings. */
+// How many owners deep a name is being built, so panels that own each other end in a place.
+let ownerDepth = 0;
+/** The controls that own a panel, by the panel's id, read once per task: each control's `aria-controls`. */
+let owners: Map<string, Element> | undefined;
+function ownersById(): Map<string, Element> {
+  if (owners) return owners;
+  const found = new Map<string, Element>();
+  for (const control of controls()) for (const id of control.getAttribute("aria-controls")?.split(/\s+/) ?? []) if (id && !found.has(id)) found.set(id, control);
+  queueMicrotask(() => (owners = undefined));
+  return owners = found;
+}
+
+/**
+ * The control that owns a panel: one whose `aria-controls` names the panel, or the control the panel's
+ * `aria-labelledby` names (its trigger). A menu, a tab's panel or a navigation menu's popup is drawn in a spot another
+ * trigger's panel may use too, so the controls in it are named by its owner rather than by that spot.
+ */
+function ownerOf(node: Element): Element | undefined {
+  const byControls = node.id ? ownersById().get(node.id) : undefined;
+  if (byControls && !node.contains(byControls)) return byControls;
+  for (const id of node.getAttribute("aria-labelledby")?.split(/\s+/) ?? []) {
+    const label = id ? document.getElementById(id) : null;
+    if (label && !node.contains(label) && label.matches(selector) && operable(label)) return label;
+  }
+  return undefined;
+}
+
+/**
+ * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings; from
+ * the nearest panel a control owns, the owner's place instead of the panel's (`<owner>⇢panel>…`).
+ */
 function place(element: Element): string {
   // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
   // component it sits, so chips that come and go before it do not rename it.
@@ -133,6 +163,15 @@ function place(element: Element): string {
   }
   const parts: string[] = [];
   for (let node: Element | null = element; node && node !== host && node !== document.body; node = node.parentElement) {
+    const owner = ownerDepth < 8 ? ownerOf(node) : undefined;
+    if (owner) {
+      ownerDepth++;
+      try {
+        return `${place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
+      } finally {
+        ownerDepth--;
+      }
+    }
     const ouro = node.getAttribute("data-ouro-control");
     const part = node.getAttribute("data-ouro-part");
     // A popup in the body is named by the Ouro component it holds, and counted only among popups of that component, so a
