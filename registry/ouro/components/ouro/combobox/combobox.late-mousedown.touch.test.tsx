@@ -57,3 +57,11 @@ it("opens the list again for a touch press that follows the dismissal", async ()
   await press("mousedown");
   await expect.poll(listbox).not.toBeNull();
 });
+
+it("keeps a list closed that a tap on an option closed when a compatibility mousedown arrives late", async () => {
+  await commands.tap('[role="option"]');
+  await expect.poll(listbox).toBeNull();
+  await press("mousedown");
+  await act(async () => {});
+  expect(listbox()).toBeNull();
+});
