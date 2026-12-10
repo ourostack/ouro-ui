@@ -83,4 +83,32 @@ describe("Composer first height", () => {
       host.remove();
     }
   });
+
+  it("reads no height in the commit of a render that leaves its mode as it was, and keeps the height current for the next mode change", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+    const getHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+    let reads = 0;
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute("data-ouro-composer-frame")) reads++;
+      return getHeight.call(this) as number;
+    });
+    try {
+      flushSync(() => root.render(<Composer label="Reply" expanded onSend={() => {}} />));
+      await act(async () => frames.splice(0).forEach((callback) => callback(performance.now())));
+      const before = reads;
+      flushSync(() => root.render(<Composer label="Reply" expanded placeholder="Keep writing" onSend={() => {}} />));
+      expect(reads).toBe(before);
+      await act(async () => frames.splice(0).forEach((callback) => callback(performance.now())));
+      expect(reads).toBe(before + 1);
+    } finally {
+      raf.mockRestore();
+      height.mockRestore();
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
 });
