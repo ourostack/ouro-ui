@@ -4,6 +4,7 @@ import { type HTMLAttributes, type JSX, type ReactNode, type Ref, useEffect, use
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
+import { drawScrollThumbs } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Which way a ScrollArea scrolls. */
@@ -117,6 +118,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       });
     });
     content.observe(viewport, { childList: true, subtree: true, attributes: true, attributeFilter: ["tabindex", "disabled", "href"] });
+    const stopThumbs = drawScrollThumbs(viewport);
     // Stryker disable next-line BlockStatement,CallExpression,StringLiteral: cleanup only releases listeners on an element that is going away, which nothing can observe
     return () => {
       // Stryker disable next-line CallExpression: cleanup only releases an observer on an element that is going away, which nothing can observe
@@ -127,6 +129,8 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       cancelAnimationFrame(frame);
       // Stryker disable next-line CallExpression,StringLiteral: cleanup only releases a listener on an element that is going away, which nothing can observe
       viewport.removeEventListener("scroll", update);
+      // Stryker disable next-line CallExpression: cleanup only takes away thumbs beside a viewport that is going away with its root, which nothing can observe
+      stopThumbs();
     };
   },
   // Stryker disable next-line ArrayDeclaration: the ref object never changes, so the effect runs once either way
@@ -162,7 +166,8 @@ function useUnnamedRegionCheck(viewportRef: { current: HTMLDivElement | null }, 
 /**
  * A scrolling region with a thin scrollbar in the theme's color, inside a height you set.
  * It keeps the browser's own scrolling, so touch, the mouse wheel, the keyboard and
- * momentum come with it. Content
+ * momentum come with it. Where that scrollbar shows nothing at rest (an overlay scrollbar, as on
+ * macOS and phones), the area draws Ouro's scroll thumb beside the content while it overflows. Content
  * that goes on past an edge is cut off there.
  * A vertical area also marks the viewport with `data-overflow-y-start` and `data-overflow-y-end`
  * while that edge hides content, and sets `--scroll-area-overflow-y-start` and `--scroll-area-overflow-y-end`
@@ -188,6 +193,7 @@ function useUnnamedRegionCheck(viewportRef: { current: HTMLDivElement | null }, 
  * <ScrollArea orientation="horizontal" label="Tags">
  *   <Row gap="sm">{tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</Row>
  * </ScrollArea>
+ * @claim "the area draws Ouro's scroll thumb beside the content while it overflows" registry/ouro/components/ouro/scroll-area/scroll-area.test.tsx verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.test.tsx::ScrollArea > draws Ouro's scroll thumb beside the content while it overflows, down a vertical area and across a horizontal one)
  * @claim "The viewport paints `--ouro-scroller-surface`" registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > follows the token an app sets on the surface behind it)
  * @claim "The default is opaque because" registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx verify:fileLine(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx, /commands\.compositedLayers\(\)/)
  * @claim "Its focus ring is drawn over the content" registry/ouro/components/ouro/scroll-area/scroll-area.test.tsx verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.test.tsx::ScrollArea > draws its focus ring whole over content that sticks to an edge, and leaves the pointer to the content)

@@ -26,6 +26,20 @@ for (const [path, module] of Object.entries(modules).sort(([a], [b]) => (a < b ?
   for (const [name, Story] of Object.entries(composeStories(module))) stories.set(`${file}/${name}`, Story as unknown as ComponentType);
 }
 
+// Fixtures for the measure's own tests (scripts/feel-corners.test.mjs), pictured only when the page is opened with ?fixtures so no
+// real run measures them: a dashed box with the right fallback radius, and one whose fallback radius is deliberately wrong.
+if (location.search.includes("fixtures")) {
+  const box = (wrong: boolean) => () => (
+    <div
+      data-ouro="fixture"
+      className="rounded-ouro-md border border-s-3 border-dashed"
+      style={{ width: 96, height: 72, borderColor: "#0a64c8", background: "#e8f1fb", ...(wrong ? ({ "--sq-tl": "2px", "--sq-tr": "2px", "--sq-br": "2px", "--sq-bl": "2px" } as object) : {}) }}
+    />
+  );
+  stories.set("fixture/DashedRight", box(false));
+  stories.set("fixture/DashedWrongRadius", box(true));
+}
+
 export type CornerMode = "own" | "fallback" | "again";
 
 // The compiled stylesheet, as text, so a state and the fallback are each one rewrite of it. Nothing moves while it is pictured.
@@ -56,6 +70,22 @@ function mark(state: CornerState): void {
       control.setAttribute("aria-disabled", "true");
       control.setAttribute("data-disabled", "");
       if ("disabled" in control) (control as HTMLButtonElement).disabled = true;
+    }
+  }
+}
+
+const sides = ["top", "right", "bottom", "left"] as const;
+
+/**
+ * Draws dashed and dotted borders solid, in the same width and colour, so both corner pictures compare one stroke path: where a
+ * dash starts along a rounded corner is the engine's to choose, and a dash offset is no gap in the shape.
+ */
+export function solidBorders(root: ParentNode = document.body): void {
+  for (const element of root.querySelectorAll<HTMLElement>("*")) {
+    const style = getComputedStyle(element);
+    for (const side of sides) {
+      const kind = style.getPropertyValue(`border-${side}-style`);
+      if (kind === "dashed" || kind === "dotted") element.style.setProperty(`border-${side}-style`, "solid");
     }
   }
 }
@@ -135,6 +165,7 @@ function corners(): Corner[] {
 
 const calls = {
   /** The stories the page can render, and whether this engine draws corner-shape itself. */
+  solidBorders,
   info: () => ({ stories: [...stories.keys()], native: CSS.supports("corner-shape", "squircle"), dpr: devicePixelRatio }),
   /** Renders one story alone in the page, at rest, light, native. */
   async mount(name: string) {
@@ -166,6 +197,8 @@ const calls = {
     forced = mode === "fallback";
     if (forced) sheet.textContent = fallbackCss(styled);
     await settled(state);
+    solidBorders();
+    await painted();
     return { corners: corners(), controls: document.querySelectorAll("[data-ouro-control]").length };
   },
 };

@@ -381,8 +381,8 @@ const defaultStatusLabels: Record<TimeGridStatus, string> = { busy: "", tentativ
 /** `value` when it is one of `list`, else `fallback`. */
 const oneOf = <Name extends string>(list: readonly Name[], value: string | undefined, fallback: Name): Name => ((list as readonly (string | undefined)[]).includes(value) ? (value as Name) : fallback);
 const defaultWorkingHours = { start: 8, end: 17 };
-const overlapMinWidth = "4.5rem";
-// The strip includes the chip and a half-spacing gap on each side.
+const overlapMinWidth = "6.5rem";
+// The strip includes the chip and, at the day's end, an event block's inset; the shown events' own inset keeps them clear of its start.
 const chipWidth = "var(--ouro-time-grid-chip)";
 
 const clock = minuteClock();
@@ -798,6 +798,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // Laid out ahead under an inert ancestor, nobody sees the grid: it opens as that ancestor stops being inert, in the
     // same task and before its first frame, so it never scrolls where nobody can.
     let held: MutationObserver | null = null;
+    // Opened here too, from the layout this commit already has, so the first frame drawn is the opened one and not the top
+    // that the observer's report would move off a frame later. A grid with no events forces no layout while it mounts,
+    // and waits for the observer.
+    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) open();
     const observer = new ResizeObserver(() => {
       // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
       observer.disconnect();
@@ -1112,10 +1116,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         ) : (
           // The title takes the lines it needs first; the time and the description wrap out of the event where no line is
           // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the gap
-          // it is drawn short or a free or unanswered event's border, so the lines reach 4px into its foot: a line the
-          // count promised still shows, at most its foot's leading clipped, rather than stepping out. A piece shorter than a line
+          // it is drawn short or a free or unanswered event's border. The box is exactly the lines the count promised, so
+          // a line it leaves out starts where the box ends and no line is ever cut through. A piece shorter than a line
           // takes the text up so its line is centred on the piece, not hanging from its top.
-          <span className="@container/text -mb-[4px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` }}>{content}</span>
+          <span className="@container/text flex h-[calc(var(--ouro-lines)*1rem)] min-w-0 flex-none flex-col overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible" style={{ "--ouro-lines": lines, marginTop: `min(0px, calc(var(--ouro-time-grid-piece-height) / 2 - ${small ? 7 : 10}px))` } as CSSProperties}>{content}</span>
         )}
       </>
     );
@@ -1269,8 +1273,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           top: minutesTall(top),
           height,
           ...{ "--ouro-time-grid-piece-height": height },
-          insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
-          width: `calc(${chipWidth} - var(--spacing, 0.25rem))`,
+          // Clear of the day's edge by an event block's own inset, and of the shown events by theirs.
+          insetInlineEnd: "calc(var(--spacing, 0.25rem) * 2)",
+          width: `calc(${chipWidth} - var(--spacing, 0.25rem) * 2)`,
         }}
       >
         <Menu
@@ -1314,7 +1319,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       data-view={view}
       className={cn(
         "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground",
-        "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
+        "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3.25rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
         className,
       )}
       style={
@@ -1327,7 +1332,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       }
       onKeyDown={onKeyDown}
     >
-      <ScrollArea label={label} className="min-h-0 flex-1">
+      <ScrollArea label={label} className="min-h-0 flex-1 overflow-visible">
         <div data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
           <div aria-hidden="true" data-slot="time-grid-corner" className="flex min-w-0 items-center justify-end bg-background pe-2">
             {coveredCursor ? (
@@ -1559,7 +1564,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                       "pointer-events-none absolute inset-x-0 z-5 -translate-y-px border-0 border-t border-solid",
                       index === todayIndex ? "border-t-2 border-destructive" : "border-destructive/35",
                     )}
-                    style={{ top: nowTop }}
+                    // Over a selected or expanded event in its day (theirs is z-20), set inline so no new rule grows the stylesheet.
+                    style={{ top: nowTop, zIndex: [...timed[index]!, ...behind[index]!].some((placed) => [selectedId, expandedId].includes(pieces.find((piece) => piece.key === placed.key)!.event.id)) ? 25 : undefined }}
                   >
                     {index === todayIndex ? <span className="absolute -start-ouro-1_5 -top-ouro-1_5 size-ouro-2_5 rounded-full bg-destructive forced-colors:bg-[CanvasText]" /> : null}
                   </div>

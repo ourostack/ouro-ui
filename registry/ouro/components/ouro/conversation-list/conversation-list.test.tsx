@@ -142,6 +142,37 @@ describe("ConversationList", () => {
     expect(ink.getBoundingClientRect().top - picture.bottom).toBeGreaterThanOrEqual(4);
   });
 
+  it("carries a text preview's whole text, and a text draft's with its label, in a title", async () => {
+    const { host } = await render(
+      <ConversationList
+        label="Conversations"
+        items={[
+          { id: "a", title: "Ana", preview: "The notes are ready" },
+          { id: "b", title: "Ben", draft: "On my way", preview: "Old" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const titles = [...host.querySelectorAll<HTMLElement>("[data-ouro-conversation-preview]")].map((el) => el.title);
+    expect(titles).toEqual(["The notes are ready", "Draft: On my way"]);
+  });
+
+  it("gives a preview or draft that is an element no title", async () => {
+    const { host } = await render(
+      <ConversationList
+        label="Conversations"
+        items={[
+          { id: "a", title: "Ana", preview: <em>The notes are ready</em> },
+          { id: "b", title: "Ben", draft: <em>On my way</em>, preview: "Old" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const previews = [...host.querySelectorAll<HTMLElement>("[data-ouro-conversation-preview]")];
+    expect(previews).toHaveLength(2);
+    expect(previews.map((el) => el.hasAttribute("title"))).toEqual([false, false]);
+  });
+
   it("calls onSelect with the row's id on a click, Enter and Space", async () => {
     const onSelect = vi.fn();
     const { rows } = await render(<ConversationList label="Conversations" items={items} onSelect={onSelect} />);
@@ -439,7 +470,7 @@ describe("ConversationList", () => {
       </svg>
     );
     const { host, rows } = await render(
-      <ConversationList label="Conversations" items={[{ ...items[1]!, icon: pin, mark: "New", menu: [{ label: "Pin", onClick: () => {} }] }]} onSelect={() => {}} />,
+      <ConversationList label="Conversations" items={[{ ...items[1]!, status: pin, mark: "New", menu: [{ label: "Pin", onClick: () => {} }] }]} onSelect={() => {}} />,
     );
     const row = rows[0]!;
     // The more button is the row's sibling in its item, so both are measured from the item.
@@ -451,7 +482,7 @@ describe("ConversationList", () => {
       };
       return {
         avatar: size('[data-ouro="avatar"]'),
-        icon: size("[data-ouro-conversation-icon] svg"),
+        icon: size("[data-ouro-conversation-status] svg"),
         more: size('[data-ouro-part="more"]'),
         mark: size("[data-ouro-conversation-mark]")[1],
         row: row.getBoundingClientRect().height,
@@ -708,20 +739,48 @@ describe("ConversationList", () => {
     await expect.element(page.getByRole("button", { name: /^Release notes Harbor Point team 5:54 PM/ })).toBeVisible();
   });
 
-  it("shows an icon before the title in the muted color", async () => {
+  it("draws a status mark once, beside the time wherever the time goes: the title's line, or an activity row's last line", async () => {
     const pin = (
       <svg role="img" aria-label="Pinned" viewBox="0 0 16 16">
         <circle cx="8" cy="8" r="4" fill="currentColor" />
       </svg>
     );
-    const { rows } = await render(<ConversationList label="Conversations" items={[{ ...items[1]!, icon: pin }, items[2]!]} onSelect={() => {}} />);
-    const icon = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-icon]")!;
+    const { rows } = await render(
+      <ConversationList
+        label="Activity"
+        items={[
+          { id: "react", title: "Alex Example", context: "reacted in Launch planning", time: "12:43 PM", status: pin },
+          { id: "chat", title: "Ana Lind", preview: "See you there.", time: "9:41", status: pin },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    for (const row of rows) {
+      const marks = row.querySelectorAll("[data-ouro-conversation-status]");
+      expect(marks).toHaveLength(1);
+      expect(marks[0]!.nextElementSibling).toBe(row.querySelector("[data-ouro-conversation-time]"));
+    }
+    // The activity row's time and mark sit on its last line, under its title.
+    const [activity] = rows;
+    expect(activity!.querySelector("[data-ouro-conversation-status]")!.getBoundingClientRect().top).toBeGreaterThan(activity!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().bottom - 1);
+  });
+
+  it("shows a status mark beside the time in the muted color, so every title starts at the same left edge", async () => {
+    const pin = (
+      <svg role="img" aria-label="Pinned" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="4" fill="currentColor" />
+      </svg>
+    );
+    const { rows } = await render(<ConversationList label="Conversations" items={[{ ...items[1]!, status: pin }, { ...items[1]!, id: "plain" }]} onSelect={() => {}} />);
+    const status = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-status]")!;
     const title = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-title]")!;
-    expect(icon.nextElementSibling).toBe(title);
-    expect(icon.querySelector("svg")!.getBoundingClientRect().width).toBe(16);
-    expect(getComputedStyle(icon).color).not.toBe(getComputedStyle(title).color);
-    await expect.element(page.getByRole("button", { name: /^Pinned Ana Lind/ })).toBeVisible();
-    expect(rows[1]!.querySelector("[data-ouro-conversation-icon]")).toBeNull();
+    const time = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
+    expect(status.nextElementSibling).toBe(time);
+    expect(status.querySelector("svg")!.getBoundingClientRect().width).toBe(16);
+    expect(getComputedStyle(status).color).not.toBe(getComputedStyle(title).color);
+    expect(rows[0]!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().left).toBe(rows[1]!.querySelector("[data-ouro-conversation-title]")!.getBoundingClientRect().left);
+    await expect.element(page.getByRole("button", { name: /^Ana Lind.*Pinned/ })).toBeVisible();
+    expect(rows[1]!.querySelector("[data-ouro-conversation-status]")).toBeNull();
   });
 
   it("puts a mark at the end of the last line, under the time, in place of the unread dot", async () => {
@@ -768,9 +827,9 @@ describe("ConversationList", () => {
     expect(mark.previousElementSibling).toBe(rows[0]!.querySelector("[data-ouro-conversation-time]"));
   });
 
-  it("leaves out a mark or an icon that is false, and keeps the unread dot", async () => {
-    const { rows } = await render(<ConversationList label="Conversations" items={[{ id: "a", title: "Trail crew", preview: "Meet at eight.", unread: true, mark: false, icon: false }]} onSelect={() => {}} />);
-    expect(rows[0]!.querySelector("[data-ouro-conversation-mark], [data-ouro-conversation-icon]")).toBeNull();
+  it("leaves out a mark or a status that is false, and keeps the unread dot", async () => {
+    const { rows } = await render(<ConversationList label="Conversations" items={[{ id: "a", title: "Trail crew", preview: "Meet at eight.", unread: true, mark: false, status: false }]} onSelect={() => {}} />);
+    expect(rows[0]!.querySelector("[data-ouro-conversation-mark], [data-ouro-conversation-status]")).toBeNull();
     expect(rows[0]!.querySelector("[data-ouro-conversation-unread] [aria-hidden='true']")).not.toBeNull();
   });
 
@@ -875,11 +934,30 @@ describe("ConversationList sections", () => {
     await userEvent.click(recent);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
     expect(recent.hasAttribute("aria-controls")).toBe(false);
-    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(2);
+    await expect.poll(() => [...host.querySelectorAll('[data-ouro-part="row"]')].filter((row) => !row.closest("[hidden]")).length).toBe(2);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", false);
     await userEvent.click(recent);
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(4);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
+  });
+
+  it("keeps a closed section's rows mounted and hidden, so its height can ease and find-in-page can reach them", async () => {
+    const { host } = await render(<ConversationList label="Chats" items={grouped} sections={[sections[0]!, { ...sections[1]!, defaultOpen: false }]} onSelect={() => {}} />);
+    const recent = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;
+    expect(recent.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(2);
+    expect(recent.closest("[hidden]")).not.toBeNull();
+  });
+
+  it("opens a closed section when the page's find reaches one of its rows", async () => {
+    const onSectionOpenChange = vi.fn();
+    const { host } = await render(<ConversationList label="Chats" items={grouped} sections={[sections[0]!, { ...sections[1]!, defaultOpen: false }]} onSectionOpenChange={onSectionOpenChange} onSelect={() => {}} />);
+    const recent = headers(host)[1]!;
+    expect(recent.getAttribute("aria-expanded")).toBe("false");
+    // The closed section's rows stay mounted (hidden until found), so find-in-page can reach them.
+    const rows = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;
+    await act(async () => rows.dispatchEvent(new Event("beforematch", { bubbles: true })));
+    expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
+    expect(recent.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("starts a section closed with defaultOpen, and follows open when the app keeps the state", async () => {
@@ -1459,12 +1537,45 @@ describe("ConversationList section menu", () => {
     await expect.poll(() => document.activeElement).toBe(more.previousElementSibling);
   });
 
+  it("eases a section's height instead of snapping the whole list when it closes", async () => {
+    await render(<ConversationList label="Chats" items={rows} sections={sections(() => {})} onSelect={() => {}} />);
+    const list = document.querySelector<HTMLElement>('[data-ouro="conversation-list"]')!;
+    const before = list.getBoundingClientRect().height;
+    // A click made in this task, read in this task: the close has begun and no frame has run, so a slow runner cannot finish it first.
+    headerOf("My team").click();
+    const during = list.getBoundingClientRect().height;
+    expect(before - during).toBeLessThan(headerOf("My team").getBoundingClientRect().height * 3);
+    await expect.poll(() => list.getBoundingClientRect().height).toBeLessThan(before - 20);
+    expect(during).toBeGreaterThan(list.getBoundingClientRect().height);
+  });
+
+  it("skips a closed section's mounted rows with the arrow keys, Home and End, in the middle of the close and after it", async () => {
+    await render(<ConversationList label="Chats" items={rows} sections={sections(() => {})} onSelect={() => {}} />);
+    await userEvent.click(headerOf("My team"));
+    const focused = () => document.activeElement;
+    const walk = async () => {
+      await act(async () => headerOf("My team").focus());
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focused()).toBe(headerOf("Plain"));
+      await userEvent.keyboard("{ArrowUp}");
+      expect(focused()).toBe(headerOf("My team"));
+      await userEvent.keyboard("{End}");
+      expect(focused()?.textContent).toContain("Trail crew");
+      await userEvent.keyboard("{Home}");
+      expect(focused()).toBe(headerOf("My team"));
+    };
+    await walk();
+    await expect.poll(() => document.querySelector('[data-ouro-conversation-section="team"] [hidden]')).not.toBeNull();
+    await walk();
+    expect(document.querySelectorAll('[data-ouro-part="row"][aria-posinset]')).toHaveLength(0);
+  });
+
   it("still opens and closes the section on a press of its header, and opens a closed one with ArrowRight", async () => {
     await render(<ConversationList label="Chats" items={rows} sections={sections(() => {})} onSelect={() => {}} />);
     expect(page.getByRole("button", { name: /^Ana Lind/ }).query()).not.toBeNull();
     await userEvent.click(headerOf("My team"));
     expect(headerOf("My team").getAttribute("aria-expanded")).toBe("false");
-    expect(page.getByRole("button", { name: /^Ana Lind/ }).query()).toBeNull();
+    await expect.poll(() => document.querySelector('[data-ouro-conversation-section="team"] [hidden]')).not.toBeNull();
     await act(async () => headerOf("My team").focus());
     await userEvent.keyboard("{ArrowRight}");
     expect(headerOf("My team").getAttribute("aria-expanded")).toBe("true");

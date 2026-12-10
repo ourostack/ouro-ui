@@ -3,9 +3,15 @@ name: Feel motion
 # reduced motion, split into shards so a slow story costs one shard and not the sweep. A story that outlives
 # --story-timeout is recorded as unmeasured, never skipped. Each shard uploads its motion-report.json; the `findings` job
 # merges them into feel-motion-findings.json (component, measure, count, example), the artifact to commit as
-# feel/motion-findings.json. By hand only, until the sweep reads 0 in both engines.
+# feel/motion-findings.json. By hand only, until the sweep reads 0 in both engines. `stories` narrows it to some story
+# files, such as the components a change means to bring under the motion gate.
 on:
   workflow_dispatch:
+    inputs:
+      stories:
+        description: Story file stems to sweep, separated by spaces (every story when empty)
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -36,7 +42,13 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Sweep the stories
         continue-on-error: true
-        run: node feel/motion.mts --engine ${{ matrix.engine }} --shard ${{ matrix.shard }}/6 --workers 2 --story-timeout 90 --out .tmp/feel/motion
+        shell: bash
+        env:
+          STORIES: ${{ inputs.stories }}
+        run: |
+          selection=()
+          for stem in $STORIES; do selection+=(--story "$stem"); done
+          node feel/motion.mts --engine ${{ matrix.engine }} --shard ${{ matrix.shard }}/6 --workers 2 --story-timeout 90 "${selection[@]}" --out .tmp/feel/motion
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
