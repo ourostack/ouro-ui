@@ -177,8 +177,13 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
     const token = revealToken.current;
     // The menu stays out of sight until it is scrolled to the page you are on, so its first drawn frame is its place.
     if (list.current) list.current.style.visibility = "hidden";
-    // Panels that never arrive must not keep the menu out of sight: it shows as it is after a moment.
-    cap.current = window.setTimeout(show, 300);
+    // Safety net for panels that never arrive: the menu shows as it is, and says so, so a run where this fires fails.
+    cap.current = window.setTimeout(() => {
+      cancelAnimationFrame(frame.current);
+      list.current?.setAttribute("data-site-menu-capped", "");
+      console.warn("[ouro-ui] SiteMenu: the menu showed before it was scrolled to the current page. Fix: load the nav panels sooner.");
+      show();
+    }, 2000);
     const reveal = (): boolean => {
       if (!list.current) return true;
       if (list.current.querySelector("[data-nav-pending]")) return false;
@@ -204,16 +209,15 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
       if (spot.bottom > box.bottom - 16) {
         const third = spot.top - top - (box.bottom - top) / 3;
         const heading = (link.closest("[data-site-menu-group]")?.getBoundingClientRect().top ?? -Infinity) - top - 8;
-        scroller.scrollTop += heading >= spot.top - top - (box.bottom - top) * 0.6 ? heading : third;
+        scroller.scrollTop += Math.round(heading >= spot.top - top - (box.bottom - top) * 0.6 ? heading : third);
       }
       return true;
     };
-    let tries = 0;
     // The panels above the page's list load on demand, so the scroll waits for them, and a frame for them to draw.
     void loadNavPanels().catch(() => {}).then(() => {
       if (token !== revealToken.current) return;
       frame.current = requestAnimationFrame(function again() {
-        if (!reveal() && ++tries < 30) frame.current = requestAnimationFrame(again);
+        if (!reveal()) frame.current = requestAnimationFrame(again);
         else {
           clearTimeout(cap.current);
           show();

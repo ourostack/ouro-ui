@@ -703,11 +703,16 @@ test("on a phone the menu opens scrolled to a page far down it, with no frame dr
   // Each frame the menu is drawn (its sheet showing, its list not hidden), where the sheet's content is scrolled to.
   await page.evaluate(() => {
     const drawn: number[] = [];
-    Object.assign(window, { drawnScrolls: drawn });
+    const log: string[] = [];
+    Object.assign(window, { drawnScrolls: drawn, drawnLog: log });
     const frame = (): void => {
       const list = document.querySelector<HTMLElement>('[data-ouro="sheet"]:not([hidden]) [data-site-menu-list]');
       const content = list?.closest<HTMLElement>("[data-ouro-sheet-content]");
-      if (list && content && getComputedStyle(list).visibility !== "hidden") drawn.push(content.scrollTop);
+      if (list && content) {
+        const shown = getComputedStyle(list).visibility !== "hidden";
+        log.push(`${Math.round(performance.now())}ms scrollTop=${content.scrollTop} drawn=${shown} pending=${list.querySelectorAll("[data-nav-pending]").length} scrollHeight=${content.scrollHeight}`);
+        if (shown) drawn.push(content.scrollTop);
+      }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -719,7 +724,9 @@ test("on a phone the menu opens scrolled to a page far down it, with no frame dr
     () => new Promise<number[]>((done) => requestAnimationFrame(() => done((window as unknown as { drawnScrolls: number[] }).drawnScrolls))),
   );
   expect(drawn.length).toBeGreaterThan(0);
-  expect(drawn.filter((top) => top === 0)).toEqual([]);
+  const log = await page.evaluate(() => (window as unknown as { drawnLog: string[] }).drawnLog);
+  expect(drawn.filter((top) => top === 0), log.join("\n")).toEqual([]);
+  await expect(sheet(page).locator("[data-site-menu-list]")).not.toHaveAttribute("data-site-menu-capped");
   await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
 });
 
@@ -733,6 +740,7 @@ test("on a phone the menu still shows its list when the panels' code never arriv
   expect(held).toBeGreaterThan(0);
   await expect(sheet(page).locator("[data-site-menu-list]")).toBeVisible();
   await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveAttribute("data-site-menu-capped");
 });
 
 test("on a phone the menu, kept between opens, opens afresh each time: the search empty, at the page you are on", async ({ page }) => {
