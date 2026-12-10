@@ -115,10 +115,10 @@ const viewport = () => document.querySelector<HTMLElement>('[data-ouro="time-gri
 /** A range as the grid writes one across days, which browsers word differently ("Tuesday, March 10 at 9:00 AM"). */
 const acrossDays = (start: string, end: string) =>
   plain(new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: zone }).formatRange(new Date(start), new Date(end)));
-/** Where an event's piece sits in its day, in hours: its top and its height. */
+/** Where an event's piece sits in its day, in hours: its top and its height (with the 2px gap below it). */
 const hours = (element: Element) => {
   const item = element.closest("li")!;
-  return [item.offsetTop / 48, (item.offsetHeight - 1) / 48];
+  return [item.offsetTop / 48, (item.offsetHeight + 2) / 48];
 };
 const press = async (keys: string) => {
   await userEvent.keyboard(keys);
@@ -536,26 +536,6 @@ describe("TimeGrid", () => {
     // British dates write "09/03/2026"; the header's day number is still "9".
     await render({ locale: "en-GB", view: "day", date: "2026-03-09" });
     expect(document.querySelectorAll('[data-ouro="time-grid"]')[3]!.querySelector("[data-ouro-time-grid-head] span span")!.textContent).toBe("9");
-  });
-
-  it("ends an event exactly on the line of its end hour, with no second line two pixels above it", async () => {
-    const { grid } = await render({ view: "day", events: [{ id: "a", title: "Design review", start: at(12, "09:00"), end: at(12, "10:00") }] });
-    const item = titled("Design review").closest("li")!.getBoundingClientRect();
-    const lines = [...grid.querySelectorAll<HTMLElement>('[data-slot="time-grid-line"]')];
-    const hour = lines.find((line) => Math.abs(line.getBoundingClientRect().top - item.bottom) < 3)!;
-    expect(hour.getBoundingClientRect().bottom).toBe(item.bottom);
-  });
-
-  it("makes back-to-back events share one border pixel on their hour line, with no gap and no doubled edge", async () => {
-    await render({
-      view: "day",
-      events: [
-        { id: "a", title: "Design review", start: at(12, "09:00"), end: at(12, "10:00") },
-        { id: "b", title: "Planning", start: at(12, "10:00"), end: at(12, "11:00") },
-      ],
-    });
-    const [first, second] = ["Design review", "Planning"].map((title) => titled(title).closest("li")!.getBoundingClientRect());
-    expect(first!.bottom - second!.top).toBe(1);
   });
 
   it("draws a hairline border at every half hour of the day, the half hours at half strength, with no gradient", async () => {

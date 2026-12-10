@@ -1,1 +1,0 @@
-- Fixed: a TimeGrid event now ends exactly on its hour line instead of two pixels above it, so an outlined event no longer draws a doubled line.

@@ -1,0 +1,1 @@
+- Fixed: Ouro check's doubled-line rule passes a coloured line beside a neutral one, such as an event's outline above a grey hour rule, since they read as two things.

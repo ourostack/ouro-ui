@@ -544,7 +544,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // are neighbours, as chips in a row are, so a pair needs a divider in it. Lines that share pixels draw as one, a table
   // whose borders collapse draws each shared edge once, and a thick coloured edge on one side is an accent (an event's
   // stripe, a quote's bar), not a divider.
-  type Line = { el: Element; across: boolean; near: number; far: number; from: number; to: number };
+  type Line = { el: Element; across: boolean; near: number; far: number; from: number; to: number; colour: string };
   const lines: Line[] = [];
   const dividers = new Set<Element>();
   const seen = (colour: string, el: Element) => {
@@ -632,7 +632,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (Math.min(b.width, b.height) <= 3 && Math.max(b.width, b.height) >= 16 && (el.matches("hr") || seen(s.backgroundColor, el))) {
       const across = b.width > b.height;
       dividers.add(el);
-      lines.push(across ? { el, across, near: b.top, far: b.bottom, from: d.left, to: d.right } : { el, across, near: b.left, far: b.right, from: d.top, to: d.bottom });
+      const colour = el.matches("hr") ? s.borderTopColor : s.backgroundColor;
+      lines.push(across ? { el, across, near: b.top, far: b.bottom, from: d.left, to: d.right, colour } : { el, across, near: b.left, far: b.right, from: d.top, to: d.bottom, colour });
       continue;
     }
     const edges = {
@@ -652,7 +653,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       // A bottom or right border is drawn inside the box's far edge.
       const width = px(s[`border${side}Width`]);
       const start = side === "Bottom" || side === "Right" ? near - width : near;
-      lines.push({ el, across, near: start, far: start + width, from, to });
+      lines.push({ el, across, near: start, far: start + width, from, to, colour: s[`border${side}Color`] });
     }
   }
   const paired = new Set<Element>();
@@ -666,6 +667,9 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const overlap = Math.min(a.to, b.to) - Math.max(a.from, b.from);
         const pair = a.el !== b.el && gap >= 0 && (dividers.has(a.el) || dividers.has(b.el)) && !paired.has(a.el) && !paired.has(b.el);
         if (!pair || overlap < Math.max(24, Math.min(a.to - a.from, b.to - b.from) * 0.5)) continue;
+        // A coloured line beside a neutral one (an event's blue outline above a grey hour rule) reads as two things, not
+        // one line drawn twice.
+        if (hsl(rgba(a.colour)).s >= 0.25 !== hsl(rgba(b.colour)).s >= 0.25) continue;
         // Each line has to be on top where they run together: one under a sticky bar or an opaque layer isn't seen, but
         // a glass or translucent one still shows it. Off the screen nothing can be hit, so only the page's sticky and
         // fixed bars are looked for there. A hit test lands on a whole pixel, so the line is tried at the pixels its
