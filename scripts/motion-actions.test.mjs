@@ -65,15 +65,40 @@ test("a sweep that makes fewer hovers, presses, reversals or keys on a gated con
   // Failing: the same, with one press fewer in all.
   assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), "item~2": counts({ hover: 2 }) })])).map(({ control, action }) => [control, action]),
     [[controlKey("item"), "click"]]);
-  // Excused: an entry names each control, or the story's attempt errored.
+  // Excused: an entry names the control and another attempt of the run counted it fully, or the story's attempt errored.
   const named = attempt("chromium", { trigger: counts({ hover: 2, click: 1, Enter: 1 }) }, {
     skipped: ["trigger: gone after its first press, so it was not pressed again"], incomplete: ["item: not reachable by pointer: absent from the page"],
   });
-  assert.deepEqual(dropsAgainst(stories, report([named])), []);
+  const full = attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), item: counts({ hover: 2, click: 1 }) }, { motion: "reduced" });
+  assert.deepEqual(dropsAgainst(stories, report([named, full])), []);
   assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, { error: "story timed out after 120 seconds" })])), []);
   // A control merely named in another control's entry does not excuse it.
   const elsewhere = attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }) }, { skipped: ["menu>item: one of a catalogue"] });
   assert.equal(dropsAgainst(stories, report([elsewhere])).length, 2);
+});
+
+test("a skipped or incomplete entry excuses a control's drop only when another attempt of the run counted it fully; one incomplete or gone in every attempt, or gone from the run, fails", () => {
+  const bar = counts({ hover: 2, click: 3, Tab: 1, Enter: 1 });
+  const stories = baselineFrom([report([attempt("chromium", { bar }), attempt("chromium", { bar }, { motion: "reduced" })])], ["menu"]);
+  const short = counts({ hover: 2, click: 3 });
+  const gone = ["bar: gone before Tab", "bar: gone before Enter"];
+  const dropped = (attempts) => dropsAgainst(stories, report(attempts)).map(({ motion, action }) => `${motion} ${action}`);
+  // (a) Every attempt marks it incomplete: a control that stops taking keys every time fails.
+  assert.deepEqual(dropped([attempt("chromium", { bar: short }, { incomplete: gone }), attempt("chromium", { bar: short }, { motion: "reduced", incomplete: gone })]),
+    ["normal Tab", "normal Enter", "reduced Tab", "reduced Enter"]);
+  // A skipped entry in every attempt (a control that stopped taking focus) fails the same way.
+  const noFocus = ["bar: takes no focus, so no key reaches it"];
+  assert.deepEqual(dropped([attempt("chromium", { bar: short }, { skipped: noFocus }), attempt("chromium", { bar: short }, { motion: "reduced", skipped: noFocus })]),
+    ["normal Tab", "normal Enter", "reduced Tab", "reduced Enter"]);
+  assert.match(describeDrops(dropsAgainst(stories, report([attempt("chromium", { bar: short }, { skipped: noFocus })])))[0], /no other attempt of the story in this run counted it fully/);
+  // (b) One attempt marks it, and the other counted it fully: forgiven.
+  assert.deepEqual(dropped([attempt("chromium", { bar: short }, { incomplete: gone }), attempt("chromium", { bar }, { motion: "reduced" })]), []);
+  // An attempt that counted it short with no entry is no full count, so it forgives nothing, and its own drop fails.
+  assert.deepEqual(dropped([attempt("chromium", { bar: short }, { incomplete: gone }), attempt("chromium", { bar: short }, { motion: "reduced" })]),
+    ["normal Tab", "normal Enter", "reduced Tab", "reduced Enter"]);
+  // (c) Gone from the run altogether, marked or not: fails.
+  assert.deepEqual(dropped([attempt("chromium", {}), attempt("chromium", {}, { motion: "reduced" })]).length, 8);
+  assert.deepEqual(dropped([attempt("chromium", {}, { incomplete: ["bar: gone before Tab"] }), attempt("chromium", {}, { motion: "reduced", incomplete: ["bar: gone before Tab"] })]).length, 8);
 });
 
 test("lowering the motion actions baseline needs a reason, which its log keeps", () => {
