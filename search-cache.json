@@ -149,6 +149,14 @@
         "scripts/ouro/ax/xray.ts",
         "tools/ouro-actions/ouro-actions.mts"
       ]
+    },
+    "ax-mcp": {
+      "commit": "1c69bae04cd5ec0fa47eddda8ab1a369c651f000",
+      "at": "2026-12-10T00:41:24.957Z",
+      "total": 1,
+      "paths": [
+        "app/lib/ouro/ax/ax-claims.ts"
+      ]
     }
   },
   "spoonjoy/spoonjoy-apple": {
@@ -254,7 +262,7 @@
     },
     "\"import OuroAX\"": {
       "commit": "cdf704e4ebd293b84e9f5c57e6178496cad2bbcd",
-      "at": "2026-12-09T00:40:55.554Z",
+      "at": "2026-12-10T00:43:22.563Z",
       "total": 1,
       "paths": [
         "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
@@ -334,14 +342,52 @@
   },
   "ourostack/ouroboros": {
     "components/ouro/": {
-      "commit": "c6bf098cf584eb6740d5d5a68f4b658bf7f85d6f",
-      "at": "2026-12-09T23:25:13.596Z",
+      "commit": "82957d15af474e61338b14a781e2081b27f9d44f",
+      "at": "2026-12-10T00:50:04.856Z",
       "total": 4,
       "paths": [
         "deploy/eval/u/build/kit-config.mjs",
         "deploy/eval/u/results/k1-package.json",
         "deploy/eval/u/results/ouro-baseline-summary.json",
         "deploy/eval/u/results/ouro-rewrite.json"
+      ]
+    },
+    "\"ouro-ui-core\"": {
+      "commit": "82957d15af474e61338b14a781e2081b27f9d44f",
+      "at": "2026-12-10T00:50:11.397Z",
+      "total": 13,
+      "paths": [
+        "docs/bundle-declared-tools.md",
+        "src/repertoire/mcp-declared-tools.ts",
+        "engine/crates/ouro-cli/src/ax.rs",
+        "docs/audits/2026-12-07-owned-dependencies-audit.md",
+        "engine/actions/package.json",
+        "docs/rfc/0001-ouroboros-v2-rust-engine.md",
+        "engine/crates/ouro-cli/src/lib.rs",
+        "engine/crates/ouro-daemon/src/composed_ui.rs",
+        "tools/ouro-actions/actions.claims.json",
+        "deploy/eval/u/results/ouro-rewrite.json",
+        "src/__tests__/repertoire/fixtures/declared-tools/SOURCE.md",
+        "engine/crates/ouro-cli/tests/ax_conformance.rs",
+        "engine/actions/package-lock.json"
+      ]
+    },
+    "defineCommand": {
+      "commit": "82957d15af474e61338b14a781e2081b27f9d44f",
+      "at": "2026-12-10T00:50:40.767Z",
+      "total": 11,
+      "paths": [
+        "src/ouro-ax/ax-command.ts",
+        "src/eval/interviews/guest/ax/ax-command.ts",
+        "src/ouro-ax/xray.kit.mts",
+        "src/ouro-ax/flows.kit.mts",
+        "src/ouro-ax/example-cli.ts",
+        "src/ouro-ax/lint.ts",
+        "src/eval/interviews/guest/arms.ts",
+        "src/ouro-ax/flows.ts",
+        "src/ouro-ax/xray.ts",
+        "docs/audits/2026-12-07-owned-dependencies-audit.md",
+        "tools/ouro-actions/ouro-actions.mts"
       ]
     }
   },
