@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { locateMatch, rangesIn } from "@/registry/ouro/lib/ouro/find-messages";
 import type { MessageFind, MessageFindResult } from "@/registry/ouro/lib/ouro/find-messages";
-import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 
 export { useFindHighlights, ALL_MATCHES, CURRENT_MATCH };
 
@@ -35,8 +34,11 @@ function useFindHighlights(options: {
   reduced: boolean;
   /** Reserves the "Jump to latest" pill's room if the scroll lands away from the true bottom, the same as a reveal's own scroll. */
   reserveJumpRoom: (room: boolean) => void;
+  /** Called once the scroll the find owes has come: its current match is in view, or it has none to scroll to. */
+  onSettled: () => void;
 }): void {
   const { scroller, content, slot, find, result, current, reduced, reserveJumpRoom } = options;
+
   const target = find === undefined ? null : locateMatch(result, current);
   const hasTarget = target !== null;
   const query = find?.query ?? "";
@@ -46,6 +48,10 @@ function useFindHighlights(options: {
   const latest = useRef({ result, target, reduced });
   useLayoutEffect(() => {
     latest.current = { result, target, reduced };
+  });
+  const settled = useRef(options.onSettled);
+  useLayoutEffect(() => {
+    settled.current = options.onSettled;
   });
 
   const signature = result.order.map((entry) => `${entry.key}:${entry.count}`).join("|");
@@ -77,8 +83,7 @@ function useFindHighlights(options: {
     const edge = view.getBoundingClientRect();
     const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
     if (move === 0) {
-      // The match is in view: the scroll the list owed has come.
-      view.removeAttribute(scrollOwed);
+      settled.current();
       return true;
     }
     watch();
@@ -163,12 +168,9 @@ function useFindHighlights(options: {
   }, [scroller]);
 
   useLayoutEffect(() => {
-    const view = scroller.current!;
     owed.current = drawn.current === undefined && hasTarget;
-    // Until the current match is in view, the list's scroll to it is still to come, so its scroll thumb waits for it.
-    // The mark goes with a match in view, or with this find, a new one included.
-    if (hasTarget) view.setAttribute(scrollOwed, "");
+    // A find with no match owes no scroll.
+    if (!hasTarget) settled.current();
     if (drawn.current) scrollRef.current();
-    return () => view.removeAttribute(scrollOwed);
   }, [scroller, query, fold, locale, hasTarget, target?.key, target?.occurrence]);
 }

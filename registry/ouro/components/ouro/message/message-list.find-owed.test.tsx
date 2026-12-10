@@ -44,32 +44,26 @@ const matchInView = (scroller: HTMLElement) => {
 };
 
 describe("MessageList find, and its scroll thumb", () => {
-  // First in the file, so the find layer's code is not here yet when the list first renders.
   it("marks its scroller as owing its first scroll from its first render until the match is in view, so its thumb waits", async () => {
     const { root, scroller } = mount();
-    flushSync(() => root.render(list()));
-    expect(scroller().hasAttribute(scrollOwed)).toBe(false);
-    // Rendered with a find before the layer's code can be here: the list marks it itself, and drops it when the layer
-    // arrives with no match to scroll to.
-    flushSync(() => root.render(list({ query: "zebra", current: 0 })));
-    expect(scroller().hasAttribute(scrollOwed)).toBe(true);
-    await expect.poll(() => scroller().hasAttribute(scrollOwed)).toBe(false);
-    // With a match, the layer marks it until it has scrolled the match into view.
-    await act(async () => root.render(list({ query: "lunch", current: 0 })));
+    flushSync(() => root.render(list({ query: "lunch", current: 0 })));
+    // Whether or not the find layer's code is here yet, its scroll takes frames, so the mark is there after the render.
     expect(scroller().hasAttribute(scrollOwed)).toBe(true);
     await expect.poll(() => scroller().hasAttribute(scrollOwed)).toBe(false);
     expect(matchInView(scroller())).toBe(true);
   });
 
-  it("drops the mark when its find no longer has a match, and when its find goes", async () => {
-    const { root, scroller } = mount();
-    await act(async () => root.render(list({ query: "lunch", current: 0 })));
-    expect(scroller().hasAttribute(scrollOwed)).toBe(true);
-    await act(async () => root.render(list({ query: "zebra", current: 0 })));
-    expect(scroller().hasAttribute(scrollOwed)).toBe(false);
-    await act(async () => root.render(list({ query: "lunch", current: 0 })));
-    expect(scroller().hasAttribute(scrollOwed)).toBe(true);
-    await act(async () => root.render(list()));
-    expect(scroller().hasAttribute(scrollOwed)).toBe(false);
+  it("drops the mark when its find has no match, and when its find goes before its scroll comes, and never marks a list without one", async () => {
+    const plain = mount();
+    await act(async () => plain.root.render(list()));
+    expect(plain.scroller().hasAttribute(scrollOwed)).toBe(false);
+    const none = mount();
+    await act(async () => none.root.render(list({ query: "zebra", current: 0 })));
+    await expect.poll(() => none.scroller().hasAttribute(scrollOwed)).toBe(false);
+    const gone = mount();
+    flushSync(() => gone.root.render(list({ query: "lunch", current: 0 })));
+    expect(gone.scroller().hasAttribute(scrollOwed)).toBe(true);
+    flushSync(() => gone.root.render(list()));
+    expect(gone.scroller().hasAttribute(scrollOwed)).toBe(false);
   });
 });

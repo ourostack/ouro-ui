@@ -1454,15 +1454,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
     if (!findModule) void loadFind().then((layer) => setFindModule(() => layer));
   }, [hasFind, findModule]);
   const FindLayer = hasFind ? findModule : undefined;
-  // A find opens at its match, which the find layer scrolls to once its code is here: until then the list's first scroll
-  // is still to come, so its scroll thumb waits rather than showing at the place it is about to leave. The layer takes
-  // the mark over when it mounts, in the same commit. Set after hydration, so the server's HTML matches the client's.
+  // A find opens at its match, which the find layer scrolls to once its code is here: until it says that scroll has come
+  // (or that there is no match), the list's first scroll is still to come, so its scroll thumb waits rather than showing
+  // at the place it is about to leave. Set after hydration, so the server's HTML matches the client's.
+  const [findSettled, setFindSettled] = useState(false);
   useLayoutEffect(() => {
-    if (!hasFind || findModule) return;
+    if (!hasFind || findSettled) return;
     const scroller = scrollerRef.current!;
     scroller.setAttribute(scrollOwed, "");
     return () => scroller.removeAttribute(scrollOwed);
-  }, [hasFind, findModule]);
+  }, [hasFind, findSettled]);
 
   // The window: which children draw, and the space kept for the others. Each child sits in a slot of its own that draws
   // no box, so the list's spacing and the continued messages' margins work as without one.
@@ -3850,6 +3851,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onMarks={setFindMarks}
           request={requestRef}
           reserveJumpRoom={setJumpRoom}
+          onSettled={() => setFindSettled(true)}
         />
       ) : null}
     </div>
