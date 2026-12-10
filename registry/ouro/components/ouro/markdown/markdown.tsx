@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type JSX, type ReactNode, type Ref } from "react";
+import { useMemo, useState, type JSX, type ReactNode, type Ref } from "react";
 import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
-import { codeSpanClass, fixedTableClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass } from "@/registry/ouro/components/ouro/markdown/markdown-styles";
+import { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass } from "@/registry/ouro/components/ouro/markdown/markdown-styles";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -257,8 +257,14 @@ function MarkdownTable({ block, context }: { block: Extract<MarkdownBlock, { typ
       data-slot="markdown-table"
       caption={headers.join(", ")}
       hideCaption
-      className={fixed ? fixedTableClass : undefined}
-      style={fixed ? ({ "--ouro-markdown-columns": headers.length } as CSSProperties) : undefined}
+      // Set on the table itself, which no class of Markdown reaches, so it adds no rule to the page's style sheet.
+      ref={
+        fixed
+          ? (table: HTMLTableElement | null) => {
+              if (table) Object.assign(table.style, { tableLayout: "fixed", minWidth: `${headers.length * 6}rem` });
+            }
+          : undefined
+      }
       columns={block.header.map((_, column) => ({
         key: String(column),
         header: headers[column]!,

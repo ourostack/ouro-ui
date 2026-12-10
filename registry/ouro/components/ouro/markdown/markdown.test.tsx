@@ -209,6 +209,12 @@ describe("Markdown", () => {
     expect(rowsWhileStreaming).toBe(2);
     await view.rerender(<Markdown>{reply}</Markdown>);
     expect(headerAt()).toEqual(header);
+    // On a narrow reply its columns keep their least width, 6rem each, and the table scrolls sideways.
+    const narrow = await render(<Markdown streaming>{reply.slice(0, from)}</Markdown>, 200);
+    expect(narrow.host.querySelector("table")!.getBoundingClientRect().width).toBeGreaterThanOrEqual(3 * 96 - 1);
+    // A table in a reply that did not stream when it first drew keeps its own layout.
+    const finished = await render(<Markdown>{reply}</Markdown>);
+    expect(getComputedStyle(finished.host.querySelector("table")!).tableLayout).toBe("auto");
   });
 
   it("keeps a link's words where they are while its address arrives", async () => {

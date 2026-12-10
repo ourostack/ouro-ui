@@ -1,4 +1,4 @@
-export { codeSpanClass, fixedTableClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass };
+export { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass };
 
 // Class strings for Markdown, apart from the component so its file exports only components (React Fast Refresh). Class
 // strings are literal so the app's Tailwind finds them when it compiles.
@@ -43,12 +43,3 @@ const codeSpanClass = "rounded-ouro-sm bg-muted px-[0.3em] py-[0.1em] font-mono 
 
 /** @internal */
 const ruleClass = "m-0 h-0 w-full border-0 border-t border-solid border-border";
-
-/**
- * A table laid out from its header while the reply streams: its columns the same width, each at least 6rem, read from
- * `--ouro-markdown-columns`, so a narrow reply scrolls the table sideways rather than squeezing its columns.
- *
- * @claim "A table laid out from its header while the reply streams" registry/ouro/components/ouro/markdown/markdown-styles.ts verify:fileLine(registry/ouro/components/ouro/markdown/markdown-styles.ts, /\[&_table\]:table-fixed \[&_table\]:min-w-\[calc\(var\(--ouro-markdown-columns\)\*6rem\)\]/)
- * @internal
- */
-const fixedTableClass = "[&_table]:table-fixed [&_table]:min-w-[calc(var(--ouro-markdown-columns)*6rem)]";
