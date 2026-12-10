@@ -101,7 +101,8 @@ if (typeof document !== "undefined") {
   document.addEventListener(
     "pointermove",
     (event) => {
-      if (event.pointerType === "mouse" || event.pointerType === "pen") input = event.pointerType;
+      // A mouse that moves before any press or key is no input: WebKit reports one when a page lays out under a resting pointer.
+      if (event.pointerType === "pen" || (event.pointerType === "mouse" && input !== "")) input = event.pointerType;
     },
     true,
   );
