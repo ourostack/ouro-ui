@@ -255,6 +255,28 @@ describe("MessageList foot", () => {
     expect(parseFloat(getComputedStyle(content).paddingBottom)).toBeCloseTo(120, 0);
   });
 
+  it("shortens the scroll thumb as the foot grows by itself and its room grows the list (#5815)", async () => {
+    const Growing = () => {
+      const [height, setHeight] = useState(40);
+      return (
+        <div style={{ height }}>
+          <button type="button" onClick={() => setHeight(160)}>
+            Grow
+          </button>
+        </div>
+      );
+    };
+    const { host, scroller } = await render(<Chat items={history(12)} foot={<Growing />} />);
+    const thumb = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    await expect.poll(() => thumb.hidden).toBe(false);
+    const before = { length: thumb.getBoundingClientRect().height, scrolls: scroller.scrollHeight };
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-ouro-message-list-foot] button")!.click());
+    await settle(scroller);
+    expect(scroller.scrollHeight).toBeGreaterThan(before.scrolls + 100);
+    // The share in view shrinks by the room the foot took, with the track and the view the same.
+    await expect.poll(() => thumb.getBoundingClientRect().height).toBeCloseTo((before.length * before.scrolls) / scroller.scrollHeight, 0);
+  });
+
   it("reveals a message taller than the room the foot leaves at its top, not its bottom", async () => {
     const actionsRef = createRef<MessageListActions>();
     const items = history(6);
