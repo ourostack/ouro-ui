@@ -168,6 +168,7 @@ async function audit(context: axe.ElementContext, options: { keepPasses?: boolea
     keepPasses(kept);
     return findings;
   } finally {
+    dropMeasuringRules();
     release();
   }
 }
@@ -220,7 +221,7 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 interface Paint {
   /** Whether it has a box. Without one it paints nothing, and the rest is left empty. */
   boxed: boolean;
-  /** Its box, its scroll and how far its shadow and outline reach past it. */
+  /** Its box on the page, its scroll (the window's is no element's) and how far its shadow and outline reach past it. */
   place: string;
   /** The values of {@link insideProperties}, and whether it can paint anywhere, joined. */
   cheap: string;
@@ -371,15 +372,20 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
   const stroke = element instanceof SVGElement ? Number.parseFloat(style.strokeWidth) || 0 : 0;
   const margin = (style.boxShadow === "none" ? 0 : shadowReach(style.boxShadow)) + outline + stroke;
   const grow = (rect: DOMRect) => new DOMRect(rect.x - margin, rect.y - margin, rect.width + 2 * margin, rect.height + 2 * margin);
-  const reach = [box, ...textBoxes(element)].map(grow);
-  const place = [box.x, box.y, box.width, box.height, element.scrollLeft, element.scrollTop, margin].join();
+  // Where it paints is kept on the page, not the screen, so a scroll of the window moves nothing: the window's scroll is
+  // no element's, and an element the scroll does move against the page (a fixed or sticky one) changes its place.
+  const near = [box, ...textBoxes(element)].map(grow);
+  const reach = near.map(onPage);
+  const placed = onPage(box);
+  const scroll = element === document.scrollingElement ? [0, 0] : [element.scrollLeft, element.scrollTop];
+  const place = [placed.x, placed.y, box.width, box.height, ...scroll, margin].join();
   // The overflow of <html>, and of <body> under an <html> that leaves it visible, is the viewport's: it holds the page
   // still or lets it scroll, and clips nothing a measurement shows.
   const viewports = element === document.documentElement || (element === document.body && getComputedStyle(document.documentElement).overflowX === "visible");
   const viewportOverflow = (property: string) => /^overflow(?:-x|-y|-block|-inline)?$/.test(property) && viewports;
   const cheap = [...insideProperties.map((property) => (viewportOverflow(property) ? "" : style.getPropertyValue(property))), anywhere, moving ? `unreadable ${++unreadable}` : ""].join("\u0001");
   let full: Paint["full"];
-  if (resource || lineage.has(element) || reach.some((part) => targets.some((target) => overlapping(part, target)))) {
+  if (resource || lineage.has(element) || near.some((part) => targets.some((target) => overlapping(part, target)))) {
     const scrolls = element === document.documentElement || [style.overflowX, style.overflowY].some((overflow) => overflow === "auto" || overflow === "scroll");
     // Only a box that scrolls draws a scrollbar, and its colors pass down to every child, which draws none.
     const blank = (property: string) => (property.startsWith("scrollbar-") && !scrolls) || viewportOverflow(property);
@@ -395,7 +401,7 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
     if (element.matches("canvas, video, iframe, embed, object") || [values, ...pseudo].some((value) => value.includes("url("))) content.push(`unreadable ${++unreadable}`);
     full = { names, values, content: content.join("\u0001") };
   }
-  const paint = { boxed: true, place, cheap, pseudo: pseudo.join("\u0001"), full, box, usedElsewhere: false };
+  const paint = { boxed: true, place, cheap, pseudo: pseudo.join("\u0001"), full, box: placed, usedElsewhere: false };
   if (resource) return { ...paint, reach: [], usedElsewhere: true };
   return { ...paint, reach: anywhere ? null : reach };
 }
@@ -473,7 +479,9 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | 
   return reach;
 }
 
-const reaches = (reach: DOMRect[], element: Element) => textBoxes(element).some((line) => reach.some((box) => overlapping(box, line)));
+// A box on the screen, placed on the page.
+const onPage = (rect: DOMRect) => new DOMRect(rect.x + window.scrollX, rect.y + window.scrollY, rect.width, rect.height);
+const reaches = (reach: DOMRect[], element: Element) => textBoxes(element).map(onPage).some((line) => reach.some((box) => overlapping(box, line)));
 
 // Whether a pass kept for this text still holds on the page now: see the note above Paint.
 function stillPasses(element: Element, required: number, kept: Keeping): boolean {
@@ -1109,6 +1117,15 @@ async function screenshot(element: Element): Promise<CanvasRenderingContext2D> {
   return context;
 }
 
+// The attributes on <html> that switch the measuring rules on.
+const stillOn = "data-ouro-measure-still";
+const hideOn = "data-ouro-measure-hide";
+
+// A measuring rule: its declarations for each of its selectors, while `switchOn` is set on <html>.
+function measuringRule(switchOn: string, selectors: string, declarations: string): string {
+  return `${selectors.split(", ").map((selector) => `:where(:root[${switchOn}]) ${selector}`).join(", ")} { ${declarations} } `;
+}
+
 /**
  * What keeps the page still while a measuring rule goes on and comes off: no color it changes
  * eases there or back, as a link's underline does over its transition. A document's style sheet
@@ -1116,7 +1133,7 @@ async function screenshot(element: Element): Promise<CanvasRenderingContext2D> {
  *
  * @claim "no color it changes eases there or back" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > leaves no transition running when it is done, its own text's or a link's elsewhere on the page)
  */
-const still = "body *, body *::before, body *::after { transition: none !important; } ";
+const still = measuringRule(stillOn, "body *, body *::before, body *::after", "transition: none !important;");
 
 /**
  * The rule that hides glyphs while the page behind them is screenshotted: the element's, and all
@@ -1127,21 +1144,46 @@ const still = "body *, body *::before, body *::after { transition: none !importa
  * @claim "except other text drawn over the" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > fails text that other text is drawn over, as a tag without a background over a line)
  */
 const hideGlyphs =
-  still +
-  "body * { -webkit-text-fill-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; caret-color: transparent !important; } " +
-  "[data-ouro-measure-keep] { -webkit-text-fill-color: currentcolor !important; } " +
-  "svg text, svg tspan { fill: transparent !important; stroke: transparent !important; } " +
-  "[data-ouro-measure], [data-ouro-measure] * { color: transparent !important; -webkit-text-fill-color: transparent !important; " +
-  "fill: transparent !important; stroke: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; caret-color: transparent !important; transition: none !important; } " +
-  "[data-ouro-measure-layer] { opacity: 0 !important; transition: none !important; } " +
-  "::placeholder { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }";
+  measuringRule(hideOn, "body *", "-webkit-text-fill-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; caret-color: transparent !important;") +
+  measuringRule(hideOn, "[data-ouro-measure-keep]", "-webkit-text-fill-color: currentcolor !important;") +
+  measuringRule(hideOn, "svg text, svg tspan", "fill: transparent !important; stroke: transparent !important;") +
+  measuringRule(
+    hideOn,
+    "[data-ouro-measure], [data-ouro-measure] *",
+    "color: transparent !important; -webkit-text-fill-color: transparent !important; fill: transparent !important; stroke: transparent !important; " +
+      "text-shadow: none !important; text-decoration-color: transparent !important; caret-color: transparent !important; transition: none !important;",
+  ) +
+  measuringRule(hideOn, "[data-ouro-measure-layer]", "opacity: 0 !important; transition: none !important;") +
+  measuringRule(hideOn, "::placeholder", "color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;");
 
-// Takes a measuring rule off the page without easing back what it changed: the page takes its own
-// colors again while nothing eases, so nothing is left in motion for the next measurement to wait for.
-function lift(rule: HTMLStyleElement): void {
-  rule.textContent = still;
+// The measuring rules sit in one style sheet that stays on the page while it is measured, each switched on by an
+// attribute on <html>. Adding or removing a style sheet makes WebKit collect every rule on the page again, which cost
+// each screenshot about half a second in TimeGrid's Locales story, where switching an attribute only restyles the page
+// (ourostack/ouro-ui#5780). `:where()` leaves each rule the specificity it has without the switch.
+let measuringSheet: HTMLStyleElement | undefined;
+
+// Hides the page's glyphs for a screenshot: the measuring rules go on, last in <head>, after the page's own.
+function hideText(): void {
+  if (!measuringSheet?.isConnected || measuringSheet !== document.head.lastElementChild) {
+    measuringSheet ??= document.createElement("style");
+    measuringSheet.textContent = still + hideGlyphs;
+    document.head.append(measuringSheet);
+  }
+  document.documentElement.setAttribute(stillOn, "");
+  document.documentElement.setAttribute(hideOn, "");
+}
+
+// Takes the glyph rule off the page without easing back what it changed: the page takes its own colors again while
+// nothing eases, so nothing is left in motion for the next measurement to wait for.
+function lift(): void {
+  document.documentElement.removeAttribute(hideOn);
   document.documentElement.getBoundingClientRect();
-  rule.remove();
+  document.documentElement.removeAttribute(stillOn);
+}
+
+// Takes the measuring rules' style sheet off the page once its measuring is done.
+function dropMeasuringRules(): void {
+  measuringSheet?.remove();
 }
 
 /**
@@ -1179,7 +1221,11 @@ function lift(rule: HTMLStyleElement): void {
  * @claim "Text the page does not scroll onto" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > measures text on the screen under a page held still as it shows)
  */
 async function measureTextContrast(element: Element, required: number): Promise<Verdict> {
-  return keepingScroll(async () => (await measureTexts(element, [{ element, required }], true))[0]!);
+  try {
+    return await keepingScroll(async () => (await measureTexts(element, [{ element, required }], true))[0]!);
+  } finally {
+    dropMeasuringRules();
+  }
 }
 
 // The elements whose own text is drawn over the text of `measured` (half a line's height or more,
@@ -1525,9 +1571,7 @@ async function measureLinkInText(link: Element, block: Element): Promise<Verdict
   const probe = document.createElement("div");
   probe.setAttribute("aria-hidden", "true");
   Object.assign(probe.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px`, pointerEvents: "none" });
-  const hide = document.createElement("style");
-  hide.textContent = hideGlyphs;
-  document.head.append(hide);
+  hideText();
   document.body.append(probe);
   let context: CanvasRenderingContext2D;
   try {
@@ -1539,7 +1583,7 @@ async function measureLinkInText(link: Element, block: Element): Promise<Verdict
     return { pass: false, reason: `axe left undecided whether it stands out from the text around it, and the screenshot to measure it threw: ${(error as Error).message.split("\n")[0]}` };
   } finally {
     probe.remove();
-    lift(hide);
+    lift();
   }
   const scale = context.canvas.width / (right - left);
   // Whether an element paints nothing of its own, as Base UI's invisible backdrop under a modal
@@ -1655,11 +1699,9 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
     (layer) => !layer.contains(root) && !layer.closest(hiddenFromAt) && [layer, ...layer.querySelectorAll("*")].some(near),
   );
   const kept = overlappingText(items.map(({ element }) => element));
-  const hide = document.createElement("style");
-  hide.textContent = hideGlyphs;
   for (const { element } of items) element.setAttribute("data-ouro-measure", "");
   for (const element of kept) element.setAttribute("data-ouro-measure-keep", "");
-  document.head.append(hide);
+  hideText();
   let context: CanvasRenderingContext2D;
   let bare: CanvasRenderingContext2D | null = null;
   try {
@@ -1681,7 +1723,7 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
     for (const element of kept) element.removeAttribute("data-ouro-measure-keep");
     for (const layer of layers) layer.removeAttribute("data-ouro-measure-layer");
     frame?.remove();
-    lift(hide);
+    lift();
   }
   // A screenshot taken by selector can find a new element in the place of one that left the page.
   if (!root.isConnected || items.some(({ element }) => !element.isConnected)) {
@@ -1747,13 +1789,16 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
           continue;
         }
         const painted = under !== undefined && [0, 1, 2].some((channel) => Math.abs(pixels[index + channel]! - under[index + channel]!) > 2);
-        if (painted || coveredAt(origin.left + (left + (pixel % width) + 0.5) / scale, origin.top + (top + Math.floor(pixel / width) + 0.5) / scale)) {
+        const behind = { r: pixels[index]!, g: pixels[index + 1]!, b: pixels[index + 2]!, a: 1 };
+        const ratio = contrast(over(text, behind), behind);
+        // Whether a pixel is covered is asked only of one that would fail: a pixel that meets the ratio passes the text
+        // whether it is measured or covered, and the hit test per pixel cost seconds on text hidden from assistive technology.
+        if (painted || (ratio < required && coveredAt(screenX, screenY))) {
           covered++;
           continue;
         }
         measured++;
-        const behind = { r: pixels[index]!, g: pixels[index + 1]!, b: pixels[index + 2]!, a: 1 };
-        worst = Math.min(worst, contrast(over(text, behind), behind));
+        worst = Math.min(worst, ratio);
       }
     }
     if (measured === 0 && covered > 0) return { pass: true };

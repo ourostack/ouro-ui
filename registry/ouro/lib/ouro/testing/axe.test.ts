@@ -665,6 +665,49 @@ describe("audit", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("puts its measuring rules on the page once in a scan however many pictures it takes, and takes them off after", async () => {
+    // Adding a style sheet makes WebKit collect every rule on the page again: once a picture, that was most of a picture's cost.
+    const onGradient = "margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px";
+    mountPage(`<div style="height:120px"><p style="${onGradient}">First box</p></div><div style="height:${innerHeight * 2}px"></div><div style="height:120px"><p style="${onGradient}">Last box</p></div>`);
+    const before = [...document.head.children];
+    let sheets = 0;
+    const count = (records: MutationRecord[]) => records.forEach((record) => (sheets += [...record.addedNodes].filter((node) => node instanceof HTMLStyleElement).length));
+    const watch = new MutationObserver(count);
+    watch.observe(document.head, { childList: true });
+    const take = page.screenshot.bind(page);
+    let shots = 0;
+    const spy = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+      shots += 1;
+      return take(options);
+    });
+    try {
+      expect(await scanPage()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      count(watch.takeRecords());
+      watch.disconnect();
+    }
+    expect(shots).toBeGreaterThan(1);
+    expect(sheets).toBe(1);
+    expect([...document.head.children]).toEqual(before);
+    expect(document.documentElement.getAttributeNames().filter((name) => name.startsWith("data-ouro-measure"))).toEqual([]);
+  });
+
+  it("asks what covers a pixel of text hidden from assistive technology only where the text would fail there", async () => {
+    // A hit test a pixel cost seconds on TimeGrid's hour labels, which assistive technology reads from the grid instead.
+    mountPage(
+      '<div style="position:relative"><p id="hidden" aria-hidden="true" style="margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px">Hidden words</p>' +
+        '<span style="position:absolute;inset:0"></span></div>',
+    );
+    const hits = vi.spyOn(document, "elementFromPoint");
+    try {
+      expect(await measureTextContrast(document.querySelector("#hidden")!, 4.5)).toEqual({ pass: true });
+      expect(hits).not.toHaveBeenCalled();
+    } finally {
+      hits.mockRestore();
+    }
+  });
+
   it("leaves no transition running when it is done, its own text's or a link's elsewhere on the page", async () => {
     // Hiding glyphs turns colors transparent and putting them back turns them back, which would
     // ease over each element's transition and leave the next measurement waiting for it.
@@ -776,6 +819,17 @@ describe("audit", () => {
       const box = textBox(document.querySelector("#kept")!);
       main.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left}px;top:${box.top}px;width:${box.width / 2}px;height:${box.height}px;background:#222"></div></div>`);
       expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+    });
+
+    it("holds while the window scrolls, which moves nothing against the page, so the scan takes no picture of it again", async () => {
+      mountPage(`<p id="kept" style="${onGradient}">Measured once</p><div style="height:${innerHeight * 2}px"></div>`);
+      expect(await keepingScan()).toEqual([]);
+      window.scrollTo({ top: 40, behavior: "instant" });
+      try {
+        expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      } finally {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
     });
 
     it("is measured again once a shadow from beside the text reaches it", async () => {
