@@ -411,46 +411,6 @@
       "paths": []
     }
   },
-  "ourostack/ouroboros": {
-    "defineCommand": {
-      "commit": "852ff03730c1227ec366eb2fb94d8cc656ffb9fc",
-      "at": "2026-12-10T07:32:12.638Z",
-      "total": 11,
-      "paths": [
-        "src/ouro-ax/ax-command.ts",
-        "src/eval/interviews/guest/ax/ax-command.ts",
-        "src/ouro-ax/xray.kit.mts",
-        "src/ouro-ax/flows.kit.mts",
-        "src/ouro-ax/example-cli.ts",
-        "src/ouro-ax/lint.ts",
-        "src/eval/interviews/guest/arms.ts",
-        "src/ouro-ax/flows.ts",
-        "src/ouro-ax/xray.ts",
-        "docs/audits/2026-12-07-owned-dependencies-audit.md",
-        "tools/ouro-actions/ouro-actions.mts"
-      ]
-    },
-    "bindAx": {
-      "commit": "852ff03730c1227ec366eb2fb94d8cc656ffb9fc",
-      "at": "2026-12-10T07:32:19.081Z",
-      "total": 5,
-      "paths": [
-        "src/ouro-ax/component.ts",
-        "actions/generated/web.ts",
-        "actions/generated/mailbox/web.ts",
-        "src/ouro-ax/xray.ts",
-        "tools/ouro-actions/ouro-actions.mts"
-      ]
-    },
-    "ax-mcp": {
-      "commit": "852ff03730c1227ec366eb2fb94d8cc656ffb9fc",
-      "at": "2026-12-10T07:32:25.572Z",
-      "total": 1,
-      "paths": [
-        "src/ouro-ax/ax-claims.ts"
-      ]
-    }
-  },
   "arimendelow/mendelow.me": {
     "components/ouro/": {
       "commit": "02cc49088e99978ba32bf4b7915d584035a9381b",
