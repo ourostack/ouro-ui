@@ -379,8 +379,15 @@ const calls = {
     feel.watchMotion({ case: name, frequent: true });
   },
   targets: () => controls().map(targetInfo),
-  /** Takes focus off the page, so what a resting pointer shows is the pointer's alone. */
-  blurFocus: () => (document.activeElement as HTMLElement | null)?.blur?.(),
+  /**
+   * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere
+   * else (a menu the control is in) stays.
+   */
+  blurFocus: (target: string) => {
+    const element = find(target);
+    const active = document.activeElement;
+    if (element && active instanceof HTMLElement && element.contains(active)) active.blur();
+  },
   /** Controls in a popup playing its exit, which the sweep does not operate. */
   closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
   /**

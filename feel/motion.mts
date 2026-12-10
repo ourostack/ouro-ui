@@ -503,7 +503,7 @@ for (const engine of engines) {
             async function restOn(target: string): Promise<boolean> {
               const at = await call<Located | undefined>(service, "locate", target, false, true);
               if (!at?.reachable) return false;
-              await call(service, "blurFocus");
+              await call(service, "blurFocus", target);
               await page.mouse.move(0, 0);
               await page.waitForTimeout(restingTiming.close + restingTiming.group);
               await page.mouse.move(at.x, at.y);
