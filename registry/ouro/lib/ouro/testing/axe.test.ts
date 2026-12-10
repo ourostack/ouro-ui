@@ -912,7 +912,7 @@ describe("audit", () => {
       for (const [name, page, top] of [
         ["background image", scrollingBox("background:#fff linear-gradient(#fff,#ccc)"), 20],
         ["sticky bar", scrollingBox("background:#fff"), 100],
-        ["layer beside", scrollingBox("background:#fff", overlay), 50],
+        ["layer beside", scrollingBox("background:#fff", overlay), 70],
       ] as const) {
         mountPage(page);
         expect(await keepingScan(), name).toEqual([]);
