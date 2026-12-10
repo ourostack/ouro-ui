@@ -353,7 +353,9 @@ function targetInfo(element: Control) {
   const name = describe(element);
   const now = place(element);
   const popup = popupOf(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  // A control that opens a popup under a resting pointer, as a tooltip's trigger does (Base UI marks it).
+  const restingOpens = element.matches("[data-base-ui-tooltip-trigger]");
+  return { target: name, typing, arrows, gesture, menu, haspopup, native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}), ...(restingOpens ? { restingOpens } : {}) };
 }
 
 const calls = {

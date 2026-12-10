@@ -3,9 +3,10 @@
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, webkit, type Page } from "playwright";
 import { buildAll, work } from "./engines.mts";
@@ -15,7 +16,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string };
+type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string; restingOpens?: boolean };
 type Pressed = { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string };
 type Finished = RunResult & { stillMoving?: string[] };
@@ -27,6 +28,20 @@ type Finished = RunResult & { stillMoving?: string[] };
  */
 const CATALOGUE = 12;
 const ALIKE = 3;
+/**
+ * Tooltip's own timing, read from its source so the sweep keeps in step with it: how long a resting pointer waits before
+ * one opens (`open`), how long after one closes a neighbour in its group still opens at once (`group`), and how long one
+ * stays after the pointer leaves its trigger (`close`).
+ */
+const restingTiming = (() => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../registry/ouro/components/ouro/tooltip/tooltip.tsx"), "utf8");
+  const read = (name: string) => {
+    const found = new RegExp(`^const ${name} = (\\d+);$`, "m").exec(source);
+    if (!found) throw new Error(`feel/motion.mts reads Tooltip's ${name} from tooltip.tsx, which no longer declares \`const ${name} = <ms>;\`: update restingTiming.`);
+    return Number(found[1]);
+  };
+  return { open: read("OPEN_DELAY"), group: read("GROUP_TIMEOUT"), close: read("CLOSE_DELAY") };
+})();
 /** Whether to exercise each of `targets` in full, in order: false for a catalogue's controls past its first `ALIKE`. */
 function sample(targets: Target[]): boolean[] {
   const sizes = new Map<string, number>();
@@ -572,6 +587,22 @@ for (const engine of engines) {
                     const { presses, after: state, between } = await press(target.target, position, attempt);
                     for (let i = 0; i < presses; i++) count("click", target.target);
                     if (presses > 1) count("reversal", target.target);
+                    // A control that opens a popup under a resting pointer (a tooltip's trigger) is hovered afresh, since its
+                    // presses closed that popup: away for longer than a group of tooltips opens the next at once, so this open
+                    // is a delayed one that leaves as a person's does, then back past its open delay, so the popup it opens is
+                    // revealed, and visited, every time.
+                    if (target.restingOpens) {
+                      const again = await call<Located | undefined>(service, "locate", target.target, false, true);
+                      if (again?.reachable) {
+                        await page.mouse.move(0, 0);
+                        await page.waitForTimeout(restingTiming.close + restingTiming.group);
+                        await page.mouse.move(again.x, again.y);
+                        await page.waitForTimeout(restingTiming.open);
+                        await paint(page);
+                        await paint(page);
+                        count("hover", target.target);
+                      }
+                    }
                     const after = await call<Target[]>(service, "targets");
                     for (const name of await call<string[]>(service, "closing")) {
                       const note = `${name}: in a popup on its way out, so not visited`;
