@@ -89,6 +89,18 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "Designed motion: a find bar that opens after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just opened. Reduced motion shortens the fade.",
   ),
   ...pin(
+    ["ConversationFind/LongConversationFindOnly"],
+    [
+      "article[data-ouro=message][data-ouro-part=item]",
+      "div[data-ouro=conversation-find]",
+      "div[data-ouro=message-list]",
+      "div[data-ouro=message]",
+      "span[data-ouro=avatar]",
+      "span[data-ouro=message]",
+    ],
+    "Designed: the find bar fades in as in the other ConversationFind stories, and a MessageList given find and no initialAnchor keeps its messages hidden until the find has brought its match into view, so the newest messages never show on the way. An app opening a conversation at a search hit passes initialAnchor, as LongConversation does, and draws them from the first frame.",
+  ),
+  ...pin(
     ["AttentionCard/Actions", "AttentionCard/Opening", "AttentionCard/Playground", "AttentionCard/Reasons"],
     ["article[data-ouro=attention-card]"],
     "Designed motion: a card that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
