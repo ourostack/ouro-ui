@@ -56,12 +56,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       // a resting pointer, past the group's window and the open delay, and visited.
       const tips = attempt("TooltipGroup", "exercise", motion);
       assert.deepEqual(tips.incomplete, [], run.output);
-      const popups = Object.keys(tips.controls).filter((name) => /^div\{\}:\d+>div:0>div:0$/.test(name));
-      assert.ok(popups.length >= 1 && popups.every((name) => tips.controls[name].hover >= 2), JSON.stringify(tips.controls));
+      // Each trigger's tooltip is named by its trigger, so the two, drawn in the same spot, are two controls.
+      const popups = Object.keys(tips.controls).filter((name) => /⇢div>div:0>div:0$/.test(name));
+      assert.ok(popups.length === 2 && popups.every((name) => tips.controls[name].hover >= 2), JSON.stringify(tips.controls));
       // A tooltip its trigger's quick hovers never showed in time is shown by a resting pointer all the same, and visited.
       const late = attempt("TooltipLate", "exercise", motion);
       assert.deepEqual(late.incomplete, [], run.output);
-      assert.equal(Object.keys(late.controls).filter((name) => /^div\{\}:\d+>div:0>div:0$/.test(name)).length, 1, JSON.stringify(late.controls));
+      assert.equal(Object.keys(late.controls).filter((name) => /⇢div>div:0>div:0$/.test(name)).length, 1, JSON.stringify(late.controls));
       assert.equal(Object.entries(late.controls).find(([name]) => name.endsWith("button:0"))?.[1].hover, 3, JSON.stringify(late.controls));
       // The link of a panel switched to beside the leaving one keeps its name when the sweep opens that panel again, fresh,
       // and its keys are pressed.
