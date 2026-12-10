@@ -84,7 +84,7 @@ export const runsAll = {
   scripts: [
     "a11y-evidence/", "addresses.d.mts", "addresses.mjs", "adoption/", "agent-benchmark/", "agent-usability/", "apple-release.mjs", "attribution.mjs", "ax-docs.mts",
     "branch-holds-pin.mjs", "browser-deps.sh", "catalog-groups.mts", "changes.mjs", "check/", "ci-paths.mjs", "ci-relevance.mjs", "claims.mjs", "components.mts", "conformance-exemptions.mjs", "control-matrix.mts",
-    "core-bundle.mts", "coverage-merge.mjs", "design-pages.mjs", "design-pages.test.mjs", "cross-kit/", "docs-summary.mts", "drift/", "feel-gate.mjs", "fixtures/", "form-answer-impact.mjs", "gen-docs.mts", "generate.mjs",
+    "core-bundle.mts", "coverage-merge.mjs", "design-pages.mjs", "design-pages.test.mjs", "design-weights.mjs", "design-weights.test.mjs", "cross-kit/", "docs-summary.mts", "drift/", "feel-gate.mjs", "fixtures/", "form-answer-impact.mjs", "gen-docs.mts", "generate.mjs",
     "generated-files.d.mts", "generated-files.mjs", "git-hooks/", "goto-timeout-reporter.mjs", "gradient-known.json", "headroom-ratchet.mjs", "headroom-reporter.mts", "headroom.d.mts", "headroom.mjs", "images/", "install-check.mjs", "install-folders.mts", "install-hooks.mjs",
     "kit-pin.mjs", "kits/", "latency-quiet.mjs", "latency-retry.mjs", "latest-release.mjs", "local-test-gate.sh", "layout-animation-allowed.json", "links.mjs", "lint/", "mcp-app.mts", "mcp-app/", "mirror/", 
     "motion-coverage.mts", "motion-reporter.mts", "motion-states.mts", "mutation.mjs", "mutation/", "namespace.sh", "npm-cutoff.mjs", "npm-cutoff/", "ouro-actions/", "parity-matrix.mjs",

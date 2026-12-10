@@ -25,7 +25,7 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
     const run = await sweep(["--all", "--fixtures", "--out", out], work);
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
-    assert.equal(report.selected, 18);
+    assert.equal(report.selected, 30);
     assert.deepEqual(report.errors, []);
     assert.deepEqual(report.unsettled, []);
     assert.equal(report.unmeasuredRequired.length, browserEngines.length * 3);
@@ -44,6 +44,12 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
       assert.match(unavailable.find((r) => r.measure === "panelToggleGeometryJumps").reason, /finite geometry animation/);
       for (const [story, phase, measure] of [
         ["feel-fixture/BootShift", "boot", "bootGeometryJumps"],
+        // Words arriving move what is already drawn: a line after them pushed down, text before them rewrapped, a column lifted.
+        ["feel-fixture/StreamPush", "boot", "bootGeometryJumps"],
+        ["feel-fixture/StreamRewrap", "boot", "bootGeometryJumps"],
+        ["feel-fixture/StreamRise", "boot", "bootGeometryJumps"],
+        // A box that moves into the viewport is seen arriving.
+        ["feel-fixture/OffscreenShown", "boot", "bootGeometryJumps"],
         ["feel-fixture/PanelShift", "panel-toggle", "panelToggleGeometryJumps"],
         ["feel-fixture/Split", "split", "splitContentMotion"],
       ]) {
@@ -51,7 +57,12 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
         assert.ok(found.length, `${engine} ${story} ${measure}`);
         assert.ok(found.every((f) => f.element && f.measurement && f.valuePx > 0 && f.frame > 0 && f.before && f.after));
       }
+      // StreamStable's words arrive at its end and grow the page downward only: the page filling in, not a jump.
       assert.deepEqual(report.findings.filter((f) => f.engine === engine && /Stable$/.test(f.story)), []);
+      assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/StreamStable" && r.phase === "boot" && r.result.measures.bootGeometryJumps === 0));
+      // A box that changes outside the viewport, before and after, moves where no one sees it.
+      assert.deepEqual(report.findings.filter((f) => f.engine === engine && f.story === "feel-fixture/OffscreenHidden"), []);
+      assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/OffscreenHidden" && r.phase === "boot" && r.result.measures.bootGeometryJumps === 0));
       assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/PanelShift" && r.target));
     }
   } finally {
@@ -72,8 +83,8 @@ test("layout stability shards the selected stories and rejects malformed shard s
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
     assert.deepEqual(report.errors, []);
-    assert.equal(report.selected, 4);
-    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut"]);
+    assert.equal(report.selected, 7);
+    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut", "feel-fixture/StreamStable", "feel-fixture/StreamRewrap", "feel-fixture/OffscreenShown"]);
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
