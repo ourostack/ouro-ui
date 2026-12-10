@@ -9,6 +9,20 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5712: the reach test, and narrowed sweeps checked against the baseline (probe only).
+  "tooltip-late": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "three of a catalogue", "scripts/feel-motion-reach.test.mjs"] },
+  "toolbar-check": { runs: repeats, command: ["env", "PROBE_ENGINE=webkit", "PROBE_STORIES=toolbar/Playground", "node", "scripts/probe-check.mjs"] },
+  "chattimes-chromium": { runs: repeats, command: ["env", "PROBE_ENGINE=chromium", "PROBE_STORIES=message/ChatTimes message/Chat", "node", "scripts/probe-check.mjs"] },
+  "chattimes-webkit": { runs: repeats, command: ["env", "PROBE_ENGINE=webkit", "PROBE_STORIES=message/ChatTimes message/Chat", "node", "scripts/probe-check.mjs"] },
+  // #5712: image-cropper's dialog close in Chromium (probe only).
+  "cropper": { runs: repeats, command: ["node", "scripts/probe-cropper.mjs"] },
+  // #5712: the reach test's ModalEscape, and lightbox/Fit's thumbnails in WebKit (probe only).
+  "modal-escape": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "SVG control", "scripts/feel-motion-reach.test.mjs"] },
+  "lightbox-fit": { runs: repeats, command: ["node", "scripts/probe-lightbox.mjs"] },
+  // #5712: the engine-aware update rule (probe only).
+  "engine-rule": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "cannot lower its count", "scripts/motion-actions.test.mjs"] },
+  // #5712: the motion actions guard's rule for skipped and incomplete entries (probe only).
+  "guard-rule": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "excuses a control|makes fewer hovers", "scripts/motion-actions.test.mjs"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the

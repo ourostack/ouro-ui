@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5543"]
+        options: ["4641", "4477", "5543", "guard-rule", "engine-rule", "modal-escape", "lightbox-fit", "cropper", "tooltip-late", "toolbar-check", "chattimes-chromium", "chattimes-webkit"]
       repeats:
         description: Repeats in each mode
         required: false
@@ -23,6 +23,7 @@ jobs:
   measure:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
@@ -32,7 +33,7 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        mode: [unloaded, loaded]
+        mode: [unloaded]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +47,7 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - name: Measure
+        continue-on-error: true
         env:
           TARGET: ${{ inputs.target }}
           MODE: ${{ matrix.mode }}
