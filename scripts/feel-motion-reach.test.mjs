@@ -52,13 +52,8 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const choices = Object.entries(reopen.controls).filter(([name]) => />div:1>button:\d+$/.test(name));
       assert.equal(choices.length, 4, JSON.stringify(reopen.controls));
       assert.deepEqual(choices.map(([, counts]) => counts.click), [1, 1, 1, 1], JSON.stringify(reopen.controls));
-<<<<<<< ours
-      // A tooltip that opens only under a resting pointer, and at once beside one that just showed, is reached from each
-      // trigger: the sweep hovers it afresh after its presses, past the group's window and the open delay.
-=======
       // A tooltip that opened at once beside one that had just shown, and that the trigger's press closed, is shown again by
       // a resting pointer, past the group's window and the open delay, and visited.
->>>>>>> theirs
       const tips = attempt("TooltipGroup", "exercise", motion);
       assert.deepEqual(tips.incomplete, [], run.output);
       const popups = Object.keys(tips.controls).filter((name) => /^div\{\}:\d+>div:0>div:0$/.test(name));
