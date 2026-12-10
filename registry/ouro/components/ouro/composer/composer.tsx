@@ -1552,7 +1552,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (!running && height.current.expanded === expanded) {
       const settled = height.current;
       requestAnimationFrame(() => {
-        if (height.current === settled && !move.current) settled.px = frame.offsetHeight;
+        if (height.current === settled) settled.px = frame.offsetHeight;
       });
       return;
     }
