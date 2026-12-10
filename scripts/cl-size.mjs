@@ -16,8 +16,8 @@ for (const variant of readdirSync(join(root, "size-variants")).sort()) {
   const entry = chunks.filter((c) => c.isEntry);
   const raw = entry.reduce((s, c) => s + c.code.length, 0);
   const gz = entry.reduce((s, c) => s + gzipSync(c.code).byteLength, 0);
-  out.push(`SIZE ${variant}: raw ${raw} gzip ${gz}`);
-  if (variant.startsWith("head")) {
+  out.push(`SIZE ${variant}: raw ${raw} gzip ${gz} chunks ${chunks.length} mods ${entry.flatMap((c) => Object.keys(c.modules)).map((m) => m.replace(root, "")).filter((m) => !m.includes("node_modules")).join(",").slice(0, 600)}`);
+  if (variant.startsWith("b-head")) {
     const code = entry.map((c) => c.code).join("\n");
     const at = code.indexOf("aria-controls");
     out.push(`SNIP ${variant}: ${code.slice(Math.max(0, at - 1500), at + 300).replace(/\n/g, " ")}`);
