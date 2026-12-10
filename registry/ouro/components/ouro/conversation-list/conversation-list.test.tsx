@@ -897,7 +897,7 @@ describe("ConversationList sections", () => {
     onTestFinished(() => observer.disconnect());
     // The list's exit is drawn out, so the header is read while the list is still easing out, however slow the runner.
     panel.style.transitionDuration = "60s";
-    await act(async () => recent.click());
+    await userEvent.click(recent);
     await expect.poll(() => panel.getAnimations().length).toBeGreaterThan(0);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
     expect(panel.hasAttribute("hidden")).toBe(false);
@@ -906,12 +906,37 @@ describe("ConversationList sections", () => {
     await expect.poll(() => panel.hasAttribute("hidden")).toBe(true);
     expect(recent.hasAttribute("aria-controls")).toBe(false);
     panel.style.transitionDuration = "";
-    await act(async () => recent.click());
+    await userEvent.click(recent);
     expect(recent.getAttribute("aria-expanded")).toBe("true");
     expect(panel.hasAttribute("hidden")).toBe(false);
     expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
     await expect.poll(() => panel.getAnimations().length).toBe(0);
     expect(disagreements).toEqual([]);
+  });
+
+  it("reaches each row of the last section from the Tab stop with the arrows, and chooses it with Enter or Space", async () => {
+    const onSelect = vi.fn();
+    const chats = [
+      { id: "trail", title: "Trail crew", section: "pinned" },
+      { id: "ana", title: "Ana Lind", section: "favorites" },
+      { id: "design", title: "Design review", section: "projects" },
+      { id: "garden", title: "Garden club", section: "recent" },
+      { id: "grace", title: "Grace Hopper", section: "recent" },
+    ];
+    const four = [{ id: "pinned", title: "Pinned" }, { id: "favorites", title: "Favorites" }, { id: "projects", title: "Projects" }, { id: "recent", title: "Recent" }];
+    await render(<ConversationList label="Chats" items={chats} sections={four} selectedId="ana" onSelect={onSelect} />);
+    const focused = () => document.activeElement!.textContent;
+    await pressTab();
+    expect(focused()).toContain("Ana Lind");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(focused()).toContain("Garden club");
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith("garden");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused()).toContain("Grace Hopper");
+    await userEvent.keyboard(" ");
+    expect(onSelect).toHaveBeenLastCalledWith("grace");
+    expect(document.activeElement!.closest('[data-slot="conversation-list-section-rows"]')!.getAttribute("aria-label")).toBe("Recent");
   });
 
   it("keeps a closed section's rows mounted and hidden, so its height can ease and find-in-page can reach them", async () => {
