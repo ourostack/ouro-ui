@@ -20,5 +20,8 @@
   "registry/ouro/components/ouro/navigation-menu/navigation-menu.tsx": {
     "motion-safe:data-sliding:transition-[left,right]": "moving between panels, the one popup slides along under the bar to the new button instead of closing and opening again; it sits in its own fixed layer, so nothing in the page moves, and with reduced motion it jumps",
     "motion-safe:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out),scale_var(--ouro-duration-fast)_var(--ouro-ease-out),width_var(--ouro-duration-fast)_var(--ouro-ease-out),height_var(--ouro-duration-fast)_var(--ouro-ease-out)]": "the one popup resizes to the next panel (Base UI's --popup-width and --popup-height) instead of closing and opening again; it is in its own fixed layer, so the page does not reflow, and with reduced motion only opacity changes"
+  },
+  "registry/ouro/components/ouro/composer/composer.tsx": {
+    "style.transition:height": "a line coming or going changes the box's height, and the thread above it has to move with it, which a transform would overlap or leave a gap under; it eases only while a line is added or removed, never on an expand, a drag or a width change, and with reduced motion the box takes its height at once"
   }
 }

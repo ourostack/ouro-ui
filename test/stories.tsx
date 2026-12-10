@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
@@ -70,7 +71,7 @@ export interface OuroStoryParameters {
   mode?: string;
   /** Storybook's layout: the frame Ouro check gives the story (`fullscreen` none, the others 1rem of padding). */
   layout?: string;
-  /** Hold a continuously updating story's intervals while checking its shown state. */
+  /** Hold a continuously updating story's intervals while checking its shown state: Ouro check, and Ouro Feel's motion sweep once it waits for the story to rest. */
   ouroCheck?: { holdIntervals?: boolean };
   conformance?: ConformanceParameters;
 }
@@ -468,6 +469,11 @@ export async function settle(): Promise<void> {
   // A smooth scroll takes real time and a round is only a frame or two now that animations are finished, not waited out:
   // rounds that only watched a scroll move do not count toward the limit (the scroll ends on its own).
   for (let round = 0, scrolling = 0; round < 20 && scrolling < 600; ) {
+    // On a phone a picker draws as the popup until the sheet's code arrives, then draws its field again in the sheet's
+    // form, a new node: a press aimed at the field the page had before finds nothing to click (#5541). The page has
+    // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
+    const load = sheetLoad();
+    if (load !== undefined) await load.catch(() => undefined);
     // Base UI clears the starting style in a deferred React update. Before that
     // commit a sheet is offscreen but has no running transition to await, and a toast (which has
     // no data-open) is still drawn in its starting colours: axe read one at 4.11:1 mid-fade (#3934).
@@ -514,10 +520,43 @@ export function openPopup(): HTMLElement | null {
 
 /** Uses an opener and waits for its overlay to finish opening. */
 export async function openOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
-  await vi.waitFor(() => {
-    if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-  }, waitOptions);
+  // What the press did, kept quietly and written into the error only when no overlay opens (#5654, a WebKit press that
+  // sometimes opens nothing): the events it sent, how the opener, focus and the page stood, and what is drawn as a popup.
+  const log: string[] = [];
+  const started = performance.now();
+  const kinds = ["pointermove", "pointerdown", "mousedown", "pointerup", "mouseup", "click", "focusin", "focusout", "keydown"];
+  const note = (event: Event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    log.push(`${(performance.now() - started).toFixed(0)}ms ${event.type} ${target?.tagName ?? "?"}${target?.getAttribute("aria-label") ? `[${target.getAttribute("aria-label")}]` : ""}${target?.isConnected === false ? " (detached)" : ""}`);
+  };
+  const expanded = new MutationObserver((records) => {
+    for (const record of records) log.push(`${(performance.now() - started).toFixed(0)}ms aria-expanded=${(record.target as Element).getAttribute("aria-expanded")} on ${(record.target as Element).getAttribute("aria-label") ?? (record.target as Element).tagName}`);
+  });
+  for (const kind of kinds) document.addEventListener(kind, note, true);
+  expanded.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
+  const dump = () => {
+    const trigger = opener.trigger ?? opener.element;
+    const box = trigger?.getBoundingClientRect();
+    const popups = [...document.querySelectorAll('[data-ouro="menu"], [role="menu"], [role="dialog"], [data-open], [data-popup-open]')].map((node) => node.outerHTML.slice(0, 160));
+    return [
+      `opener: ${trigger ? `connected=${trigger.isConnected} expanded=${trigger.getAttribute("aria-expanded")} disabled=${(trigger as HTMLButtonElement).disabled} box=${box ? [box.left, box.top, box.width, box.height].map(Math.round).join(",") : "?"}` : "none"}`,
+      `focus: ${document.activeElement?.tagName}${document.activeElement?.getAttribute("aria-label") ? `[${document.activeElement.getAttribute("aria-label")}]` : ""}`,
+      `popups: ${popups.length === 0 ? "none" : popups.join(" || ")}`,
+      `events: ${log.join(" | ")}`,
+    ].join("\n");
+  };
+  try {
+    await opener.open();
+    await vi.waitFor(() => {
+      if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
+    }, waitOptions);
+  } catch (error) {
+    if (error instanceof Error && error.message.endsWith("opened no overlay")) error.message += `\n${dump()}`;
+    throw error;
+  } finally {
+    for (const kind of kinds) document.removeEventListener(kind, note, true);
+    expanded.disconnect();
+  }
   const popup = openPopup()!;
   await settle();
   return popup;

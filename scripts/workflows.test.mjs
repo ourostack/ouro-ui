@@ -888,13 +888,14 @@ test("Form answer proof propagates a failing test command through both logged pi
 
 test("Form answer proof skips its fixture, browsers and tests only on a pull request whose change cannot reach it", () => {
   const proof = readFileSync(join(dir, "form-answer-proof.yml"), "utf8");
+  assert.match(proof, /^on:\n {2}pull_request:\n {2}merge_group:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m);
   // HEAD^1 is the pull request's base in its merge commit.
   assert.match(proof, /^ {6}- uses: actions\/checkout@\S+ # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n {10}fetch-depth: 2$/m);
   const steps = proof.slice(proof.indexOf("    steps:")).split(/\n {6}- /).slice(1);
   const at = steps.findIndex((step) => /^id: impact$/m.test(step));
   assert.ok(at > 0, "the impact step");
   const impact = steps[at];
-  assert.match(impact, /if \[ "\$EVENT" = pull_request \]; then\n\s+node scripts\/form-answer-impact\.mjs HEAD\^1 HEAD \|\| echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+else\n\s+echo "The proof runs: \$EVENT\."\n\s+echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+fi/);
+  assert.match(impact, /if \[ "\$EVENT" = pull_request \] \|\| \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = push \]; then\n\s+node scripts\/form-answer-impact\.mjs HEAD\^1 HEAD \|\| echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+else\n\s+echo "The proof runs: \$EVENT\."\n\s+echo "run=true" >> "\$GITHUB_OUTPUT"\n\s+fi/);
   for (const step of steps.slice(0, at)) assert.doesNotMatch(step, /vitest|npm ci|playwright/, step);
   const after = steps.slice(at + 1);
   assert.ok(after.length >= 5);
@@ -1107,13 +1108,14 @@ test("the WKWebView sweep's corners step reports gaps without failing on them an
   assert.match(feel, /node feel\/corners\.mts --engine wkwebview --report-only /);
 });
 
-test("Feel corners gates a pull request, skips a merge group its pull request checked, and on a push to main a failure opens or comments on one issue", () => {
+test("Feel corners gates a pull request and a merge group by impact, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
   assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "merge_group", "push", "workflow_dispatch"]);
   assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
   assert.doesNotMatch(corners, /continue-on-error/);
-  assert.match(corners, /merge_group\) echo "Checked on the pull request\."; echo "run=false"/);
+  assert.doesNotMatch(corners, /Checked on the pull request/);
+  assert.match(corners, /- if: github\.event_name != 'workflow_dispatch'\n {8}uses: actions\/checkout/);
   const report = corners.split(/^ {2}report:\n/m)[1];
   assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
   assert.match(report, /scripts\/scheduled-failure\.sh .* "Feel corners failed on main"/);
@@ -3263,7 +3265,10 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     if (file === "ci.yml" || !/^concurrency:$/m.test(text)) continue;
     const block = text.split(/^concurrency:\n/m)[1].split(/\n(?=\S)/)[0];
     assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
-    if (!events.includes("pull_request")) {
+    if (file === "headroom-report.yml") {
+      // The report is rebuilt from main's latest run, so a newer run replaces one still queued or running instead of waiting behind it.
+      assert.equal(block, "  group: headroom-report\n  cancel-in-progress: true");
+    } else if (!events.includes("pull_request")) {
       assert.match(block, /^ {2}cancel-in-progress: false$/m, `${file} runs on no pull request, so it cancels nothing`);
     } else if (events.length > 1) {
       // A third run in a group replaces the one waiting there, cancel or not, so every run but a pull request's has its own group.
@@ -3460,18 +3465,38 @@ test("CI rehearses the release commit on every run: release.yml's own edits, for
  * own un-executed source.
  */
 const hasQuarantinedTitle = (file, title) => {
-  const text = readFileSync(join(root, file), "utf8");
+  let text = readFileSync(join(root, file), "utf8");
+  // A suite whose tests a shared helper declares (test/control-suite.tsx) names them there, in a file it imports.
+  for (const [, from] of text.matchAll(/from "(\.\/[^"]+\.tsx?)"/g)) {
+    const helper = join(root, dirname(file), from);
+    if (existsSync(helper)) text += `\n${readFileSync(helper, "utf8")}`;
+  }
   // Vitest joins describe and title with " > "; Playwright's failure lines join them with "›" (playwrightFailLine).
   const last = title.split(/ > | › /).at(-1);
   if (text.includes(last)) return true;
-  return [...text.matchAll(/test(?:\.\w+)?\(`([^`]*)`/g)].some((match) => {
-    const pattern = match[1]
+  // A Vitest `it.each` title names its row's fields with `$id`: "$id has no axe violations" is one test per story.
+  const templates = [...[...text.matchAll(/test(?:\.\w+)?\(`([^`]*)`/g)].map((match) => match[1]), ...[...text.matchAll(/"([^"\n]*\$\w+[^"\n]*)"/g)].map((match) => match[1].replace(/\$(\w+)/g, "${$1}"))];
+  return templates.some((template) => {
+    // A template that is mostly placeholder matches any title, so it proves nothing.
+    if (template.replace(/\$\{[^}]*\}/g, "").trim().length < 12) return false;
+    const pattern = template
       .split(/\$\{[^}]*\}/)
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*?");
     return new RegExp(`^${pattern}$`, "s").test(last);
   });
 };
+
+test("a quarantined title matches a test's literal title or its it.each template, and a misspelling matches neither", () => {
+  assert.ok(hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violations, closed and with each overlay open"));
+  assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violatons, closed and with each overlay open"));
+  assert.ok(!hasQuarantinedTitle("test/stories.test.tsx", "at 1280 px > light > NavigationRail/Overflow has no axe violatons, closed and with each overlay open "));
+});
+
+test("a quarantined title may be a test a suite's imported helper declares", () => {
+  assert.ok(hasQuarantinedTitle("test/controls.test.tsx", "no control is left unmarked at 1280 px > NavigationRail/Overflow leaves no control unmarked"));
+  assert.ok(!hasQuarantinedTitle("test/controls.test.tsx", "no control is left unmarked at 1280 px > NavigationRail/Overflow leaves every control unmarked"));
+});
 
 test("every quarantined test names its test (project, file and title), an issue and an owner, and its file has that test", () => {
   const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
@@ -3497,6 +3522,10 @@ test("every quarantined test names its test (project, file and title), an issue 
 // failures of the v1.2.15 rehearsals: CI runs 41270773113 (install (shadcn@latest, nova)) and
 // 41256825697 (browser (5/6), with the ci gate after it).
 const logLines = (job, lines) => lines.map((line) => `${job}\tUNKNOWN STEP\t2026-11-01T04:01:29.8723458Z ${line}`).join("\n");
+// The same log as `gh api repos/<repo>/actions/jobs/<id>/logs` serves it: a byte-order mark, then
+// each line with its timestamp only. GitHub serves this once the job has ended, even while the rest
+// of its run is still going, where `gh run view --log` refuses.
+const apiLog = (log) => `\uFEFF${log.split("\n").map((line) => line.replace(/^[^\t]*\t[^\t]*\t/, "")).join("\n")}`;
 const calendarTitle = "Calendar > range > picks a start and an end, in either order, and previews the range in between";
 const calendarLog = logLines("install (shadcn@latest, nova)", [
   "\x1b[31m❯\x1b[39m  ouro-webkit (webkit)  src/components/ouro/calendar/calendar.test.tsx (38 tests | 1 failed) 7350ms",
@@ -3523,6 +3552,8 @@ test("the quarantine reads a job's failed Vitest tests from its log, and anythin
   assert.deepEqual(failedTests(diveLog).tests, [{ project: "site", file: "site/src/voyage/dive/dive.test.tsx", title: diveTitle }]);
   // gh's escaped colours too.
   assert.equal(failedTests(calendarLog.replaceAll("\x1b[", "^[[")).tests.length, 1);
+  // The jobs API's form of the same log (no job and step columns, a byte-order mark first) reads the same.
+  assert.deepEqual(failedTests(apiLog(calendarLog)), failedTests(calendarLog));
   // A file that did not load, or an unhandled error, names no test.
   assert.deepEqual(failedTests(logLines("j", [" FAIL   site (chromium)  site/src/a.test.tsx [ site/src/a.test.tsx ]"])).unexplained, ["FAIL   site (chromium)  site/src/a.test.tsx [ site/src/a.test.tsx ]"]);
   assert.equal(failedTests(logLines("j", ["      Errors  1 error"])).unexplained.length, 1);
@@ -3754,7 +3785,7 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   const calls = join(bin, "calls.log");
   const summary = join(bin, "summary.md");
   const attempts = join(bin, "attempts");
-  writeFileSync(join(bin, "calendar.log"), calendarLog);
+  writeFileSync(join(bin, "calendar.log"), apiLog(calendarLog));
   // The Calendar test, quarantined as it was before its fix.
   const list = join(bin, "quarantine.json");
   writeFileSync(list, JSON.stringify([{ project: "ouro-webkit", file: "registry/ouro/components/ouro/calendar/calendar.test.tsx", title: calendarTitle, issue: "https://github.com/ourostack/ouro-ui/issues/351", owner: "arimendelow", expiry: "2099-01-01T00:00:00Z" }]));
@@ -3762,7 +3793,7 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   // $STATE, and a rerun moves the run to attempt 2.
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "api repos/o/r/actions/jobs/3/logs") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
   const retry = (state, refuse = "", rules = "ci") => {
@@ -3818,7 +3849,7 @@ test("quarantine.mjs judge forgives a run's own failing job from inside it, with
   const bin = scratchDir("ouro-quarantine-judge-");
   const calls = join(bin, "calls.log");
   const summary = join(bin, "summary.md");
-  writeFileSync(join(bin, "calendar.log"), calendarLog);
+  writeFileSync(join(bin, "calendar.log"), apiLog(calendarLog));
   const list = join(bin, "quarantine.json");
   const entry = { project: "ouro-webkit", file: "registry/ouro/components/ouro/calendar/calendar.test.tsx", title: calendarTitle, issue: "https://github.com/ourostack/ouro-ui/issues/351", owner: "arimendelow", expiry: "2099-01-01T00:00:00Z" };
   writeFileSync(list, JSON.stringify([entry]));
@@ -3828,7 +3859,7 @@ test("quarantine.mjs judge forgives a run's own failing job from inside it, with
   const installStep = 'Run scripts/install-test.sh namespace \\"$RUNNER_TEMP/app\\" abc';
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":3,"name":"install (namespace, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["${installStep}"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":3,"name":"install (namespace, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["${installStep}"]}' ;;\n  "run view --repo o/r --job 3 --log") echo "run 5 is still in progress; logs will be available when it is complete" >&2; exit 1 ;;\n  "api repos/o/r/actions/jobs/3/logs") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
   const judge = (state, ids) => {
@@ -4451,7 +4482,7 @@ test("Docs pin's pin job runs when dispatched, when main's docs name another tag
 test("Release starts Docs pin once it has tagged, and no job waits for it", () => {
   const jobs = releaseJobs();
   assert.match(jobs["docs-pin"], /^ {4}needs: release$/m);
-  assert.match(jobs["docs-pin"], /if: \$\{\{ needs\.release\.result == 'success' \}\}/);
+  assert.match(jobs["docs-pin"], /if: \$\{\{ needs\.release\.result == 'success' && needs\.release\.outputs\.new != 'false' \}\}/);
   assert.match(jobs["docs-pin"], /gh workflow run docs-pin\.yml --ref main -f tag="\$TAG"/);
   assert.ok(jobs["docs-pin"].indexOf("gh workflow run released.yml --ref main -f tag=\"$TAG\"") < jobs["docs-pin"].indexOf("gh workflow run docs-pin.yml"), "Released, the signal that a release is out, starts first");
   const released = workflow("released.yml");

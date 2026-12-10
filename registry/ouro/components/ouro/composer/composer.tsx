@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { composerDrafts, composerShortcuts, formatEdit, isApple, loadRich, markFormats, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, readPictureSource, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -103,7 +103,7 @@ export interface ComposerEditor {
 export interface ComposerPicture {
   /** Names the picture while it is in the box; it does not reach the Markdown. */
   id: string;
-  /** The address the picture draws from and the Markdown writes. */
+  /** The address the picture draws from and the Markdown writes, without the Markdown's size hint (`#ouro=1200x800`). */
   src: string;
   /** What a screen reader says of the picture; empty reads as "picture". */
   alt: string;
@@ -270,7 +270,11 @@ export interface ComposerOwnProps {
   expandLabel?: string | undefined;
   /** Lines the expanded box starts with. @default 6 */
   expandedRows?: number | undefined;
-  /** Lines the expanded box grows to before it scrolls. @default 20 */
+  /**
+   * Lines the expanded box grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`).
+   * @default 20
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   */
   expandedMaxRows?: number | undefined;
   /**
    * Puts an edge along the box's top that the person drags, or reaches with the keyboard, to make the text taller: ArrowUp and
@@ -302,9 +306,29 @@ export interface ComposerOwnProps {
   defaultHeight?: number | null | undefined;
   /** Called when the person lets go of the edge, or presses a key on it, with the height the text holds in px, or `null` at the `rows` height. */
   onHeightChange?: ((height: number | null) => void) | undefined;
-  /** Lines the box starts with; it grows as the person writes. @default 1 */
+  /**
+   * Lines the box starts with. How tall it gets from there:
+   * - It grows a line at a time as the words wrap, and shrinks the same way as they are deleted or a send clears them. Each change
+   *   eases the box's height over the base duration on the ease-out curve, its foot (the caret and the send button) still, so
+   *   the box and what sits above it move together rather than jumping.
+   * - It stops at `maxRows` lines, or at 40% of the window's height if that is less, so a long message leaves room for
+   *   what it answers. Past that the words scroll.
+   * - Reduced motion takes each new height at once. So does a change of the box's width, a drag of the resize edge, and an expand or collapse, which move by their own rules.
+   *
+   * @default 1
+   * @claim "Each change eases the box's height" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s))
+   * @claim "It stops at `maxRows` lines, or at 40% of the window's height if that is less" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "Reduced motion takes each new height at once" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > eases the frame's height to a new line, and takes it at once with reduced motion)
+   */
   rows?: number | undefined;
-  /** Lines it grows to before it scrolls. @default 10 */
+  /**
+   * Lines it grows to before it scrolls, or fewer where 40% of the window's height holds fewer (see `rows`). While the words
+   * run past the box, a thin thumb at the text's inline end shows how far down they go, in every engine, overlay scrollbars
+   * included (the browser's own scrollbar is hidden).
+   * @default 10
+   * @claim "or fewer where 40% of the window's height holds fewer" registry/ouro/components/ouro/composer/composer.height.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > stops growing at a share of the window, under maxRows, then scrolls)
+   * @claim "While the words run past the box, a thin thumb at the text's inline end shows how far down they go" registry/ouro/components/ouro/composer/composer.scroll.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.scroll.test.tsx::Composer scroll thumb > shows a thumb beside %s text only while it runs past the box, sized and placed by the scroll, with no scrollbar of the browser's own)
+   */
   maxRows?: number | undefined;
   /** The form field name the text submits under. */
   name?: string | undefined;
@@ -342,6 +366,14 @@ export interface ComposerOwnProps {
    * `selectionEnd` over the text without its marks, and an input method's composition does not pick.
    * Attachments show as they do on the plain box. In rich mode `onPaste`
    * does not apply (`catalogue`, `highlights` and `pasteText` do: see their notes), and ⌘⇧X is strikethrough rather than expanding the box. Use `"plain"` (the default) for text only.
+   * Tab moves focus on and Shift+Tab back, as in a plain box, except in a list, where Tab nests an item under the one before it and Shift+Tab brings a nested one back out,
+   * and in a code block, where Tab indents the line and Shift+Tab takes the indent off. Where there is nothing to nest or take off, focus moves; after Escape, Tab moves focus wherever the caret is.
+   *
+   * @claim "Tab moves focus on and Shift+Tab back, as in a plain box" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on with Tab and back with Shift+Tab in plain text, leaving the words as they were)
+   * @claim "in a list, where Tab nests an item under the one before it" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > nests a list item under the one before it with Tab, keeping focus, and brings it back out with Shift+Tab)
+   * @claim "in a code block, where Tab indents the line" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > indents a code line with Tab and takes the indent back off with Shift+Tab, then moves focus back once there is none)
+   * @claim "Where there is nothing to nest or take off, focus moves" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on from a list item that has nothing to nest under, and back from one at the outer level)
+   * @claim "after Escape, Tab moves focus wherever the caret is" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > after Escape, Tab moves focus on even where it would nest, and the next key gives Tab back to the list)
    *
    * @claim "`value`, `defaultValue` and `onSend` stay Markdown text" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > shows Markdown marks as formatting, and writes formatting back out as the same Markdown)
    * @claim "over words that aren't an address it asks for one in its own popover, never the browser's prompt" registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx::Composer rich paste > asks for an address in its own popover, never the browser's prompt, and links the words it was asked over)
@@ -401,8 +433,16 @@ export interface ComposerOwnProps {
   acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
   /**
    * Told the pictures in the text, with the file that was pasted or dropped, whenever they
-   * change. The Markdown writes a picture as `![alt](src)`.
+   * change. The Markdown writes a picture as `![alt](src)`. A pasted or dropped picture's Markdown
+   * also carries its size, as a hint at the end of its address (`![](blob:…#ouro=1200x800)`), so the
+   * box draws it in its own shape, uncropped, when the text loads again; a picture without one fills a
+   * thumbnail's slot. Renderers ignore the hint, since a browser leaves an address's fragment off when
+   * it fetches it, and `src` here never has it.
    *
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > writes a pasted picture's size into its Markdown as a hint, and leaves the hint off the address it reports)
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > draws a picture whose Markdown gives its size in a slot of its own shape, uncropped)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" https://www.rfc-editor.org/rfc/rfc3986#section-3.5 verify:urlOk(https://www.rfc-editor.org/rfc/rfc3986#section-3.5)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > reads a signed address with its own query string and a data address back out unchanged apart from the size hint)
    * @example
    * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
    */
@@ -442,8 +482,21 @@ const frameClass =
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
   // set, mid-flight reversal included, which the turned-round-mid-way tests below measure directly.
   // The clip itself (moveClip) is set inline while a move runs, and only with motion.
+  // The frame's layout height eases with the clip: its top margin pulls the margin box up by the
+  // hidden part, so what sits around it moves with the visible edge rather than in one frame.
+  "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
+
+// The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
+// a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
+// with a class the page already has.
+const scrollThumbClass =
+  "pointer-events-none absolute px-0.5 rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
+
+// The text's scroll stays inside the box, and its own scrollbar is hidden, since the thumb shows where the words are. Inline,
+// so the page's stylesheet carries nothing more for it.
+const textScroll = { overscrollBehavior: "contain", scrollbarWidth: "none" } as const;
 
 // While the frame moves, its clip cuts its own top edge away, so this layer, outside the clip, draws the frame's border
 // and focus ring along the clip's edge, on the same keyframes: the box reads whole, and focused, in every frame.
@@ -482,6 +535,155 @@ const quoteBodyClass = "flex min-w-0 flex-1 items-center gap-2 p-1.5";
 const quoteButtonClass =
   `${quoteBodyClass} m-0 cursor-pointer rounded-ouro-inner [--ouro-fr:var(--radius-ouro-lg)] [--ouro-fi:0.5rem] border-0 bg-transparent text-start font-[inherit] text-inherit pointer-fine:hover:bg-accent ` +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+
+// The most of the window's height the text takes, whatever maxRows says, so a long message leaves room for what it answers.
+// Inline on the text, so the page's stylesheet carries nothing for it.
+const windowCap = "40dvh";
+
+// Eases the frame's height as the text gains or loses a line (typing, a paste, a send that clears it), as a CSS transition on
+// the base duration and the ease-out curve, so the box and what sits around it move together rather than jumping. It eases
+// on the text's own size changes, by as much as the text changed, so easing the frame starts nothing more. A width change
+// (the window resizing), the resize edge (a drag or its keys) and an expand or collapse take the new height at once, as
+// reduced motion does. `growthRef` gets `stop`, which ends an easing where it is, and `take`, which the composer calls in the
+// commit where the resize edge changes the text's lines, so the report that follows eases nothing, wherever focus has gone by then.
+function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolean, growthRef: RefObject<{ stop: () => void; take: () => void } | null>): void {
+  useLayoutEffect(() => {
+    const frame = frameRef.current!;
+    const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    let seen: { height: number; width: number } | null = null;
+    const settle = () => {
+      frame.removeAttribute("data-growing");
+      frame.style.height = "";
+      frame.style.overflow = "";
+      frame.style.justifyContent = "";
+      frame.style.transition = "";
+    };
+    const ended = (event: TransitionEvent) => {
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
+      if (event.target === frame && event.propertyName === "height") settle();
+    };
+    const observer = new ResizeObserver(([entry]) => {
+      const size = entry!.borderBoxSize[0]!;
+      // The first report is the text as it mounted, with nothing to ease from.
+      if (!seen) {
+        seen = { height: size.blockSize, width: size.inlineSize };
+        return;
+      }
+      // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a report with no change of height has nothing to ease, and the check below finds it the same; in Chromium, where mutation testing runs, a change of width comes in the same report as the height it brings.
+      if (Math.abs(seen.height - size.blockSize) < 0.5) return;
+      const before = seen;
+      seen = { height: size.blockSize, width: size.inlineSize };
+      const current = frame.getBoundingClientRect().height;
+      // An easing still running marks the frame.
+      const running = frame.hasAttribute("data-growing");
+      // A line that comes while one eases takes the frame on from where that easing has it.
+      // Stryker disable next-line ConditionalExpression: with nothing easing, settling clears styles nothing set, the same as not settling.
+      if (running) settle();
+      const to = frame.getBoundingClientRect().height;
+      // The frame was as much shorter or taller as the text was, or, partway through an easing, where that easing had it.
+      const from = running ? current : to - (size.blockSize - before.height);
+      // Stryker disable next-line all: away from an easing the frame is always as far from its new height as the text moved, more than half a pixel above; only a line that lands just where an easing had the frame leaves nothing to ease, which no test can time.
+      if (Math.abs(to - from) < 0.5) return;
+      // Stryker disable next-line EqualityOperator: no test changes the width by exactly half a pixel.
+      if (Math.abs(before.width - size.inlineSize) > 0.5 || frame.hasAttribute("data-ouro-moving")) return;
+      // Stryker disable next-line EqualityOperator: the heights differ by half a pixel or more here, so they are never equal.
+      const direction = to > from ? "grow" : "shrink";
+      if (matchMedia(reducedQuery).matches) {
+        // Taken at once, a line still marks the frame for a frame, so what reads the state sees it come or go.
+        frame.setAttribute("data-growing", direction);
+        requestAnimationFrame(() => frame.removeAttribute("data-growing"));
+        return;
+      }
+      // The frame shows its foot, where the caret and the send button are, while the words above wait for its top edge.
+      frame.style.overflow = "hidden";
+      frame.style.justifyContent = "flex-end";
+      frame.style.height = `${from}px`;
+      // The transition runs from the height just set, so the style is read before the target goes in.
+      void getComputedStyle(frame).height;
+      // Inline, and only here, where motion is allowed, so the page's stylesheet carries nothing for it.
+      frame.style.transition = "height var(--ouro-duration-base) var(--ouro-ease-out)";
+      frame.setAttribute("data-growing", direction);
+      frame.style.height = `${to}px`;
+    });
+    observer.observe(text);
+    frame.addEventListener("transitionend", ended);
+    growthRef.current = {
+      stop: settle,
+      take: () => {
+        // Before the first report there is nothing to ease from, and that report reads the text as it is.
+        // Stryker disable next-line ConditionalExpression: reading the text before its first report sets what that report sets, at the cost of a layout read at mount.
+        if (!seen) return;
+        const box = text.getBoundingClientRect();
+        seen = { height: box.height, width: box.width };
+      },
+    };
+    // Stryker disable next-line BlockStatement: the cleanup only lets go of a frame that is going, which nothing reads afterwards.
+    return () => {
+      // Stryker disable next-line all: as above.
+      observer.disconnect();
+      // Stryker disable next-line all: as above.
+      frame.removeEventListener("transitionend", ended);
+      // Stryker disable next-line all: as above.
+      settle();
+    };
+  },
+  // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  [frameRef, rich, growthRef]);
+}
+
+// The text's own scrollbar is hidden, since overlay scrollbars (macOS, iOS, Android) show none at rest; this thumb shows
+// where the words are whenever they run past the box, in every engine, beside the text at its inline end. It follows the
+// scroll, a resize and every edit, read once a frame. It is drawn only: a wheel, a finger, the keyboard and a selection scroll the text.
+function useScrollIndicator(bodyRef: RefObject<HTMLDivElement | null>, thumbRef: RefObject<HTMLSpanElement | null>, rich: boolean): void {
+  useLayoutEffect(() => {
+    const body = bodyRef.current!;
+    const thumb = thumbRef.current!;
+    // The text is drawn whenever the body is.
+    const text = body.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const hidden = text.scrollHeight - text.clientHeight;
+      // Stryker disable next-line EqualityOperator: a pixel of overflow is rounding, not words out of sight.
+      thumb.hidden = hidden <= 1;
+      // Stryker disable next-line ConditionalExpression: a hidden thumb's place is never seen, and the report that shows it places it first.
+      if (thumb.hidden) return;
+      const style = getComputedStyle(text);
+      const padTop = parseFloat(style.paddingTop);
+      const track = text.clientHeight - padTop - parseFloat(style.paddingBottom);
+      const size = Math.max(track * (text.clientHeight / text.scrollHeight), Math.min(track, parseFloat(style.lineHeight)));
+      const at = text.getBoundingClientRect();
+      const around = body.getBoundingClientRect();
+      // The text has no border of its own in the box, so its padding is all there is between its edge and its lines.
+      thumb.style.top = `${at.top - around.top + padTop + (track - size) * Math.min(1, text.scrollTop / hidden)}px`;
+      thumb.style.height = `${size}px`;
+      // A hair in from the text's inline end.
+      thumb.style.insetInlineEnd = `${(style.direction === "rtl" ? at.left - around.left : around.right - at.right) + 2}px`;
+    };
+    const soon = () => {
+      // Stryker disable next-line ConditionalExpression: a second frame asked for in the same frame reads the same sizes.
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const observer = new ResizeObserver(soon);
+    observer.observe(text);
+    text.addEventListener("scroll", soon);
+    text.addEventListener("input", soon);
+    // Stryker disable next-line BlockStatement: the cleanup only lets go of a box that is going, which nothing can read afterwards.
+    return () => {
+      // Stryker disable next-line all: as above, releasing what watches a box that is going.
+      observer.disconnect();
+      // Stryker disable next-line all: as above.
+      text.removeEventListener("scroll", soon);
+      // Stryker disable next-line all: as above.
+      text.removeEventListener("input", soon);
+      // Stryker disable next-line all: as above.
+      cancelAnimationFrame(frame);
+    };
+  },
+  // Stryker disable next-line ArrayDeclaration: the refs never change, and a switch to the rich editor re-runs it by `rich`.
+  [bodyRef, thumbRef, rich]);
+}
 
 /** The text's line height and its padding and border in px, and its height now. */
 function textMetrics(frame: HTMLElement | null): { line: number; offset: number; now: number } | undefined {
@@ -653,6 +855,7 @@ function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: stri
       if (child === stop && child instanceof Text) at = text.length + stopAt;
       if (child instanceof Text) text += child.data;
       else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      else if (child instanceof HTMLElement && child.dataset.ouroMarkdown !== undefined) text += child.dataset.ouroMarkdown;
       else visit(child, false);
     });
     if (node === stop && at < 0) at = text.length;
@@ -671,7 +874,15 @@ function boxPoint(root: Node, offset: number): [Node, number] {
       if (text.length <= offset) point = [node, Math.min(offset - text.length, node.data.length)];
       text += node.data;
     } else if (node.nodeName === "BR") text += node.nextSibling ? "\n" : "";
-    else node.childNodes.forEach(visit);
+    else if (node instanceof HTMLElement && node.dataset.ouroMarkdown !== undefined) {
+      // A picture is one unit: an offset inside its Markdown is the caret before it, its end the caret after.
+      const markdown = node.dataset.ouroMarkdown;
+      const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);
+      const side = offset < text.length + markdown.length ? index : index + 1;
+      // Stryker disable next-line EqualityOperator: at the offset where the picture starts, the caret before it and the caret at the end of the text before it are one place.
+      if (text.length <= offset) point = [node.parentNode!, side];
+      text += markdown;
+    } else node.childNodes.forEach(visit);
   };
   root.childNodes.forEach((block, i) => {
     if (i > 0) text += "\n";
@@ -681,15 +892,33 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   return point;
 }
 
-/** Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. */
+/**
+ * Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. A
+ * picture's Markdown draws as the editor draws the picture, in its slot, and reads back as that Markdown, so a line with a
+ * picture is as tall before the editor binds as after.
+ */
 function drawBox(root: HTMLElement, text: string): void {
   root.replaceChildren(
     ...text.split("\n").map((line) => {
       const paragraph = document.createElement("p");
-      const run = document.createElement(line ? "span" : "br");
-      if (line) run.setAttribute("data-lexical-text", "true");
-      run.textContent = line || null;
-      paragraph.append(run);
+      if (!line) paragraph.append(document.createElement("br"));
+      const run = (words: string) => {
+        if (!words) return;
+        const span = document.createElement("span");
+        span.setAttribute("data-lexical-text", "true");
+        span.textContent = words;
+        paragraph.append(span);
+      };
+      let at = 0;
+      for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
+        run(line.slice(at, match.index));
+        const { src, size } = readPictureSource(match[2]!);
+        const picture = drawPicture(src, match[1]!, size);
+        picture.dataset.ouroMarkdown = match[0];
+        paragraph.append(picture);
+        at = match.index + match[0].length;
+      }
+      run(line.slice(at));
       return paragraph;
     }),
   );
@@ -859,7 +1088,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
-        style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+        style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll }}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
         onPointerDownCapture={() => keysRef.current?.pointerDown()}
         // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
@@ -1119,6 +1348,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
   }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const richOn = formatMode === "rich" && clientRender;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLSpanElement | null>(null);
+  useScrollIndicator(bodyRef, thumbRef, richOn);
+  const growthRef = useRef<{ stop: () => void; take: () => void } | null>(null);
+  useEasedGrowth(frameRef, richOn, growthRef);
+  // The lines the resize edge holds (a drag, a key, a release, or the height an app passes) change the text's height in this
+  // commit, which a line's easing leaves alone.
+  useLayoutEffect(() => growthRef.current!.take(), [dragLines, heldLines]);
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
@@ -1149,6 +1386,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (!held.current) {
       settling.current?.stop();
       settling.current = null;
+      // A line still easing stops where it is going: its transition would trail the pointer, and the spring after the release.
+      if (frame.hasAttribute("data-growing")) growthRef.current!.stop();
       // Measured as it is on screen, a spring's height included, so a press mid-spring takes the box from where it is.
       held.current = { chrome: frame.getBoundingClientRect().height - edgeMetrics().now };
       frame.style.overflow = "hidden";
@@ -1285,6 +1524,10 @@ export function Composer(props: ComposerProps): JSX.Element {
       });
       return;
     }
+    // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
+    if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
+    // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
+    if (height.current.expanded !== expanded) growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
@@ -1307,6 +1550,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const full = expanded ? px : Math.max(from, px);
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
+    frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
     if (!reduced) {
       ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
       // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
@@ -1357,6 +1601,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
       frame.style.removeProperty("--ouro-composer-gap");
+      frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
@@ -1501,9 +1746,10 @@ export function Composer(props: ComposerProps): JSX.Element {
         )}
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div
+          ref={bodyRef}
           data-ouro-composer-body=""
           className={cn(
-            "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+            "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
             (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
@@ -1553,6 +1799,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           ) : (
           <TextArea
             {...rest}
+            style={{ maxHeight: `min(calc(${maxRows}lh + var(--ouro-text-area-frame)), ${windowCap})`, ...textScroll, ...rest.style }}
             ref={setRef}
             label={label}
             hideLabel
@@ -1574,7 +1821,9 @@ export function Composer(props: ComposerProps): JSX.Element {
             className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
           />
           )}
-          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad)">
+          <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
+          {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
+          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
               <Tooltip
                 content={
