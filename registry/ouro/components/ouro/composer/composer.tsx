@@ -1548,10 +1548,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
     if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
     // A render that leaves the mode as it was only keeps the remembered height current, in the next frame's own layout, so a commit never forces one.
-    if (!running && height.current.expanded === expanded) {
+    if (height.current.expanded === expanded) {
       const current = height.current;
       requestAnimationFrame(() => {
-        if (height.current === current && !move.current) current.px = frame.offsetHeight;
+        current.px = frame.offsetHeight;
       });
       return;
     }
