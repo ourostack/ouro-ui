@@ -3,7 +3,7 @@ name: Screens
 # page at every screen size from 320 to 3840 wide and four short landscape screens, light and dark,
 # for overlap, sideways scroll, clipped text, long lines, narrow text, blurry pictures and serious axe-core
 # violations, and measures layout shift, first content and each press against their budgets; the
-# measured rules are waived in .github/ouro-check.json while they settle. Eight shards side by side, then one report: the merge job's summary, and its artifact
+# measured rules are waived in .github/ouro-check.json while they settle. The sweep visits each page at many times the sizes CI's design shards do, so it takes many times their shard-minutes: its shards are dealt by measured page time (`pageWeights`) across enough runners that each finishes well inside its limit. Then one report: the merge job's summary, and its artifact
 # with a contact sheet per page and a captioned close-up per finding. Not a required check, and it
 # reports without failing: the findings are for whoever changes the page next. So it runs on main
 # once a day and on demand, never on a pull request: a pull request's gate is CI's design shards,
@@ -25,8 +25,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    name: screens (${{ matrix.shard }}/8)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160]
+    name: screens (${{ matrix.shard }}/160)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,7 +42,7 @@ jobs:
         continue-on-error: true
         with:
           targets: site/dist
-          shard: ${{ matrix.shard }}/8
+          shard: ${{ matrix.shard }}/160
           script: registry/ouro/check/check.ts
           config: .github/ouro-check.json
           install-browser: "false"
