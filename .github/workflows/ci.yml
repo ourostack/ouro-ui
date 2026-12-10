@@ -3759,6 +3759,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired), as the browser shards do (scripts/quarantine.mjs shard)
     # In Playwright's image (see the note above jobs:).
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -3871,6 +3875,7 @@ jobs:
           OURO_CI_JOB_BUDGET_MS: "1800000"
           # How long each shipped file and spec took in this app (`node scripts/shard.mjs refresh`'s install times).
           OURO_TIMINGS_DIR: ${{ runner.temp }}/timings
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
           scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
