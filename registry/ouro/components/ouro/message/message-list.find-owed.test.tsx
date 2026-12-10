@@ -49,10 +49,14 @@ describe("MessageList find, and its scroll thumb", () => {
     const { root, scroller } = mount();
     flushSync(() => root.render(list()));
     expect(scroller().hasAttribute(scrollOwed)).toBe(false);
-    // Rendered with a find before the layer's code can be here: the list marks it itself.
-    flushSync(() => root.render(list({ query: "lunch", current: 0 })));
+    // Rendered with a find before the layer's code can be here: the list marks it itself, and drops it when the layer
+    // arrives with no match to scroll to.
+    flushSync(() => root.render(list({ query: "zebra", current: 0 })));
     expect(scroller().hasAttribute(scrollOwed)).toBe(true);
-    // Once the layer has scrolled the match into view, the mark goes, with the match in view.
+    await expect.poll(() => scroller().hasAttribute(scrollOwed)).toBe(false);
+    // With a match, the layer marks it until it has scrolled the match into view.
+    await act(async () => root.render(list({ query: "lunch", current: 0 })));
+    expect(scroller().hasAttribute(scrollOwed)).toBe(true);
     await expect.poll(() => scroller().hasAttribute(scrollOwed)).toBe(false);
     expect(matchInView(scroller())).toBe(true);
   });
