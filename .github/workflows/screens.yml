@@ -16,7 +16,26 @@ on:
 permissions:
   contents: read
 jobs:
+  yield:
+    # The sweep takes about as many runners as a full CI run, so it waits here, in one cheap job, while main's CI in the
+    # org's busy repositories has a job without a runner, and the queue's jobs go first. It never fails: any API error
+    # proceeds at once and it stops waiting at its hard cap. The same pinned tool as ci.yml's yield job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Yield to the default branch
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YIELD_HARD_CAP_MINUTES: 50
+        run: |
+          curl -fsSL --retry 2 --max-time 20 https://raw.githubusercontent.com/ourostack/.github/1adeda52d658498952a81f9201cf18adfc5f7674/tools/yield-to-default-branch/yield.mjs -o "$RUNNER_TEMP/yield.mjs" \
+            && node "$RUNNER_TEMP/yield.mjs" || echo "::warning::the yield step could not run; the sweep proceeds"
   screens-shard:
+    needs: [yield]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
