@@ -363,9 +363,9 @@ function ClosesItself() {
 }
 
 /**
- * Three items sharing one action bar, drawn in the item under the pointer, as a message list's is. Its Done moves the
- * bar on to the next item, and the bar takes 600ms to move between items, as on a slow runner; it shows at once on the
- * first item the pointer finds.
+ * Three items sharing one action bar, drawn in the item under the pointer, as a message list's is. Its Done sends the bar
+ * on to the next item at once; the bar follows the pointer to another item only after 600ms, as on a slow runner, and
+ * shows at once on the first item the pointer finds.
  */
 function HoverBar() {
   const [active, setActive] = useState<number | null>(null);
@@ -384,7 +384,12 @@ function HoverBar() {
       {[0, 1, 2].map((item) => (
         <li key={item} tabIndex={0} onPointerEnter={() => setActive(item)} style={{ height: 80, position: "relative" }}>
           Item {item}
-          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setActive(Math.min(item + 1, 2))}>Done</button>}
+          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => {
+            const next = Math.min(item + 1, 2);
+            showing.current = next;
+            setShown(next);
+            setActive(next);
+          }}>Done</button>}
         </li>
       ))}
     </ul>
