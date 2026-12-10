@@ -435,6 +435,31 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.labelGrouping()).toEqual([]);
   });
 
+  it("ignores wrapped text clipped inside an overflow-hidden box of an active item", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<button type="button" aria-current="true" style="display:flex;align-items:flex-start;width:120px;height:19px;padding:1px 4px;border:0;font:12px/16px system-ui">` +
+      `<span style="display:flex;flex-wrap:wrap;align-content:flex-start;height:16px;overflow:hidden">` +
+      `<span>Standup platform crew</span><span style="white-space:nowrap;margin-left:4px">8:00 AM</span>` +
+      `</span></button>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+  });
+
+  it("skips chrome findings inside an inert or zero-opacity ancestor", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<div inert style="opacity:0">` +
+      `<a role="link" aria-current="page" style="display:block;width:40px;white-space:nowrap;overflow:visible;font:14px system-ui">A label wider than its own item</a>` +
+      `<button type="button" style="height:36px;padding:12px 8px 0;line-height:20px;font:14px/20px system-ui">Send</button>` +
+      `</div>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+    expect(chromeChecks.textOffCenter()).toEqual([]);
+  });
+
   it("reports all six counts and the element-level evidence", async () => {
     await fixture("text-high");
     const report = measureChrome();
