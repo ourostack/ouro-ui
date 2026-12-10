@@ -648,6 +648,8 @@ function MoreEntry({
   squeezed,
   isStop,
   onFocus,
+  open,
+  onOpenChange,
 }: {
   items: readonly NavigationRailEntry[];
   moved: readonly MovedItem[];
@@ -658,12 +660,16 @@ function MoreEntry({
   squeezed: boolean;
   isStop: boolean;
   onFocus: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const movedCount = moved.reduce((sum, { entry }) => sum + countOf(entry), 0);
   return (
     <li data-ouro-navigation-rail-entry="more" className="flex shrink-0">
       <Menu
         side="right"
+        open={open}
+        onOpenChange={onOpenChange}
         trigger={withTip(
           hideLabels,
           moreLabel,
@@ -797,6 +803,11 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const stops = [...items.flatMap((entry, index) => (entry.type === "separator" || hidden.has(index) ? [] : [String(index)])), ...(moved.length > 0 ? ["more"] : [])];
   const stop = stops.find((key) => key === focused) ?? (current === -1 ? stops[0] : String(current));
 
+  // A re-measure that finds every item fits again must not remove the More button under its open menu: the menu goes with it, and focus falls to the page.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const heldMoved = useRef(moved);
+  if (moved.length > 0) heldMoved.current = moved;
+
   const look: Look = hideLabels ? "icons" : "labels";
   const shownSeparatorSet = shownSeparators(items, (index) => !hidden.has(index));
 
@@ -821,8 +832,8 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
             onFocus={setFocused}
           />
         ))}
-        {moved.length > 0 && (
-          <MoreEntry items={items} moved={moved} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
+        {(moved.length > 0 || moreOpen) && (
+          <MoreEntry open={moreOpen} onOpenChange={setMoreOpen} items={items} moved={moved.length > 0 ? moved : heldMoved.current} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
         )}
       </ul>
       {footer !== undefined && <div className={footerClass}>{footer}</div>}

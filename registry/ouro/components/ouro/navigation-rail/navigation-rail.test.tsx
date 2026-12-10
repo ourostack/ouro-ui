@@ -528,6 +528,19 @@ describe("NavigationRail overflow", () => {
     expect(host.querySelector('[data-ouro-part="more"] [data-ouro-part="indicator"]')!.hasAttribute("data-selected")).toBe(false);
   });
 
+  it("keeps the More button, and its open menu, when a re-measure finds every item fits", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} />, 200);
+    const trigger = more!;
+    await userEvent.click(trigger);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.height = "1000px";
+    await expect.poll(() => host.querySelectorAll('[data-ouro-part="link"], [data-ouro-part="button"]').length).toBeGreaterThan(2);
+    expect(trigger.isConnected).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+  });
+
   it("brings items back from More as the rail grows, and moves them again as it shrinks", async () => {
     const { host, nav } = await render(<NavigationRail label="Main" items={many} />, 200);
     const labels = () => [...nav.querySelectorAll<HTMLElement>("[data-ouro-navigation-rail-stop]")].filter((item) => item.getClientRects().length > 0).map(labelOf);
