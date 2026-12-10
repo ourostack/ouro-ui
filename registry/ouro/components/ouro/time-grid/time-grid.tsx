@@ -460,7 +460,7 @@ const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid bor
 const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
 // The height runs between two rounded edges, so events that meet stay flush and an end lands on its hour line.
-/** Draws what `render` returns again only when `deps` change, so a selection change redraws the events it touches, not every event. */
+/** Draws what `render` returns again only when `deps` change, so a selection change redraws only the events it touches. */
 const Held = memo(
   ({ render }: { render: () => ReactNode; deps: readonly unknown[] }) => render(),
   (before, after) => before.deps.length === after.deps.length && before.deps.every((dep, index) => Object.is(dep, after.deps[index])),
