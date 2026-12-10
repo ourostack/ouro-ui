@@ -9,4 +9,5 @@ const report = JSON.parse(readFileSync(join(out, "motion-report.json"), "utf8"))
 const lines = report.attempts.filter((a) => a.interaction === "exercise").map((a) =>
   `${a.motion}: ${Object.entries(a.controls).filter(([name]) => /button\[toolbar:/.test(name)).map(([name, counts]) => `${name.split(">").at(-1)}=${counts.hover}`).join(" ")}`);
 for (const line of lines) console.log(line);
-process.exit(lines.length === 2 && lines[0].slice(lines[0].indexOf(":")) === lines[1].slice(lines[1].indexOf(":")) ? 0 : 1);
+// Passes only when both motions were swept and every toolbar control made 3 hovers.
+process.exit(lines.length === 2 && lines.every((line) => /=\d/.test(line) && !/=(?!3\b)\d+/.test(line)) ? 0 : 1);
