@@ -914,6 +914,31 @@ describe("ConversationList sections", () => {
     expect(disagreements).toEqual([]);
   });
 
+  it("reaches each row of the last section from the Tab stop with the arrows, and chooses it with Enter or Space", async () => {
+    const onSelect = vi.fn();
+    const chats = [
+      { id: "trail", title: "Trail crew", section: "pinned" },
+      { id: "ana", title: "Ana Lind", section: "favorites" },
+      { id: "design", title: "Design review", section: "projects" },
+      { id: "garden", title: "Garden club", section: "recent" },
+      { id: "grace", title: "Grace Hopper", section: "recent" },
+    ];
+    const four = [{ id: "pinned", title: "Pinned" }, { id: "favorites", title: "Favorites" }, { id: "projects", title: "Projects" }, { id: "recent", title: "Recent" }];
+    await render(<ConversationList label="Chats" items={chats} sections={four} selectedId="ana" onSelect={onSelect} />);
+    const focused = () => document.activeElement!.textContent;
+    await pressTab();
+    expect(focused()).toContain("Ana Lind");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(focused()).toContain("Garden club");
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith("garden");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused()).toContain("Grace Hopper");
+    await userEvent.keyboard(" ");
+    expect(onSelect).toHaveBeenLastCalledWith("grace");
+    expect(document.activeElement!.closest('[data-slot="conversation-list-section-rows"]')!.getAttribute("aria-label")).toBe("Recent");
+  });
+
   it("keeps a closed section's rows mounted and hidden, so its height can ease and find-in-page can reach them", async () => {
     const { host } = await render(<ConversationList label="Chats" items={grouped} sections={[sections[0]!, { ...sections[1]!, defaultOpen: false }]} onSelect={() => {}} />);
     const recent = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;

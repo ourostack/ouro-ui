@@ -234,6 +234,8 @@ function operable(control: Element): control is Control {
 }
 
 function reachablePoint(element: Control): { x: number; y: number } | undefined {
+  // A control the page does not draw (in a panel hidden until found) is not reached by a hit on what holds it.
+  if (!element.checkVisibility()) return undefined;
   const rect = element.getBoundingClientRect();
   const label = element.closest("label");
   for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
