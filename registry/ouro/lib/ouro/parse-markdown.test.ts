@@ -257,6 +257,10 @@ describe("parseMarkdown", () => {
     // Only the last line can be a delimiter row so far; one with a row after it is no table's.
     expect(parseMarkdown("-", { streaming: true })).toEqual(parseMarkdown("-"));
     expect(parseMarkdown("| a |\n-\n| b |", { streaming: true })).toEqual(parseMarkdown("| a |\n-\n| b |"));
+    // A line is a delimiter row so far only if it is all dashes, colons, pipes and spaces, and only at the very end.
+    expect(parseMarkdown("a | b\nword -", { streaming: true })).toEqual(parseMarkdown("a | b\nword -"));
+    expect(parseMarkdown("a | b\n- c", { streaming: true })).toEqual(parseMarkdown("a | b\n- c"));
+    expect(parseMarkdown("| a | b |\n--\n| c", { streaming: true })).toEqual(parseMarkdown("| a | b |\n--"));
     // A rule or a list item arriving at the end is no table.
     expect(parseMarkdown("a\n\n---", { streaming: true })).toEqual(parseMarkdown("a\n\n---"));
     expect(parseMarkdown("a\n\n- b", { streaming: true })).toEqual(parseMarkdown("a\n\n- b"));
