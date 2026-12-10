@@ -9,6 +9,7 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  "hoverbar": { runs: repeats, command: ["node", "scripts/probe-hoverbar.mjs"] },
   // #5801: message/Posts in WebKit, every action bar key (probe only).
   "posts": { runs: repeats, command: ["node", "scripts/probe-posts.mjs"] },
   // #5820: sheet/Sides in WebKit, its names and the baseline check (probe only).

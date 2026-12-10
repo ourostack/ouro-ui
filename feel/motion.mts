@@ -472,8 +472,8 @@ for (const engine of engines) {
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer goes back to the control that showed it, and waits there for it, up to 1.5 s.
               const hoveredOn = hoverShownBy.get(target);
-              if (hoveredOn !== undefined && ancestors.at(-1) === hoveredOn) {
-                const way = await locate(hoveredOn, ancestors.slice(0, -1), false);
+              if (hoveredOn !== undefined) {
+                const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
                 if (way?.reachable) {
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
