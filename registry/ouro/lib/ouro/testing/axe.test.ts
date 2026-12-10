@@ -751,6 +751,7 @@ describe("audit", () => {
   // A story is scanned closed and then with each of its popups open, and the page's text was measured again each time:
   // a text keeps its measured pass while nothing painted where it is drawn changes.
   describe("a kept pass", () => {
+    const keepingScan = () => audit({ include: [document.documentElement], exclude: axeExclude.map((selector) => [selector]) }, { keepPasses: true });
     const onGradient = "margin:0;padding:8px;color:#111;background:linear-gradient(90deg,#fff,#ddd);font-size:16px;line-height:24px";
 
     /** The screenshots taken while `work` runs. */
@@ -771,10 +772,10 @@ describe("audit", () => {
 
     it("holds while a popup's layer opens over the text, so the scan takes no picture of it again", async () => {
       const main = mountPage(`<p id="kept" style="${onGradient}">Measured once</p>`);
-      expect(await shotsDuring(async () => expect(await scanPage()).toEqual([]))).toBeGreaterThan(0);
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBeGreaterThan(0);
       const box = textBox(document.querySelector("#kept")!);
       main.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left}px;top:${box.top}px;width:${box.width / 2}px;height:${box.height}px;background:#222"></div></div>`);
-      expect(await shotsDuring(async () => expect(await scanPage()).toEqual([]))).toBe(0);
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
     });
 
     it("is measured again once a shadow from beside the text reaches it", async () => {
@@ -782,9 +783,9 @@ describe("audit", () => {
         `<div style="position:relative"><p id="kept" style="${onGradient}">Measured once</p>` +
           '<span id="beside" aria-hidden="true" style="position:absolute;left:0;top:-40px;width:20px;height:10px"></span></div>',
       );
-      expect(await scanPage()).toEqual([]);
+      expect(await keepingScan()).toEqual([]);
       document.querySelector<HTMLElement>("#beside")!.style.boxShadow = "0 40px 0 60px #222";
-      expect((await scanPage()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
+      expect((await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
     });
 
     it("is measured again once a pseudo-element, which paints past its element's box, appears over the text", async () => {
@@ -792,18 +793,18 @@ describe("audit", () => {
         '<style>#tag.shown::after { content: ""; position: absolute; left: 0; top: 0; width: 300px; height: 40px; background: #222; }</style>' +
           `<div style="position:relative"><span id="tag" aria-hidden="true"></span><p id="kept" style="${onGradient}">Measured once</p></div>`,
       );
-      expect(await scanPage()).toEqual([]);
+      expect(await keepingScan()).toEqual([]);
       document.querySelector("#tag")!.classList.add("shown");
-      expect((await scanPage()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
+      expect((await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
     });
 
     it("is not kept from a scan with a popup over the text, which left the covered part out: it fails once the popup closes", async () => {
       const main = mountPage('<p id="faint" style="margin:0;padding:8px;color:#bbb;background:linear-gradient(90deg,#fff,#eee);font-size:16px;line-height:24px">Under the panel</p>');
       const box = textBox(document.querySelector("#faint")!);
       main.insertAdjacentHTML("beforeend", `<div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;left:${box.left - 4}px;top:${box.top - 4}px;width:${box.width + 8}px;height:${box.height + 8}px;background:#222"></div></div>`);
-      expect(await scanPage()).toEqual([]);
+      expect(await keepingScan()).toEqual([]);
       main.querySelector("[data-base-ui-portal]")!.remove();
-      expect((await scanPage()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #faint"]);
+      expect((await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #faint"]);
     });
 
     // Each case below keeps #kept's pass, proves it is kept (a scan with nothing changed takes no picture), changes one
@@ -822,10 +823,10 @@ describe("audit", () => {
     /** Mounts `content`, keeps #kept's pass, makes `change`, and returns the next scan's findings as `undecided rule target`. */
     async function afterKeeping(content: string, change: (main: HTMLElement) => void): Promise<string[]> {
       const main = mountPage(content);
-      expect(await scanPage()).toEqual([]);
-      expect(await shotsDuring(async () => expect(await scanPage()).toEqual([]))).toBe(0);
+      expect(await keepingScan()).toEqual([]);
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
       change(main);
-      return (await scanPage()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`);
+      return (await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`);
     }
 
     it("is measured again once an ancestor's background colour turns dark", async () => {
@@ -916,6 +917,34 @@ describe("audit", () => {
         `<div style="width:400px;padding:8px;background:linear-gradient(90deg,#fff 0 130px,#222 130px)"><p ${text}>llllllllllllllllllll</p></div>`,
         (main) => {
           main.querySelector<HTMLElement>("#kept")!.style.textTransform = "uppercase";
+        },
+      );
+      expect(found).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("is never kept by a plain audit, which measures the text again each time", async () => {
+      mountPage(`<p ${text.replace('style="', `style="${surface};`)}>Measured once</p>`);
+      expect(await shotsDuring(async () => expect(await scanPage()).toEqual([]))).toBeGreaterThan(0);
+      expect(await shotsDuring(async () => expect(await scanPage()).toEqual([]))).toBeGreaterThan(0);
+    });
+
+    it("is measured again once an element far from the text moves over it", async () => {
+      const found = await afterKeeping(
+        `<div style="position:relative"><p ${text.replace('style="', `style="${surface};`)}>Measured once</p>` +
+          '<div id="far" aria-hidden="true" style="position:absolute;left:0;top:600px;width:320px;height:40px;background:#222"></div></div>',
+        (main) => {
+          main.querySelector<HTMLElement>("#far")!.style.top = "0px";
+        },
+      );
+      expect(found).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("is measured again once an overlay with no box (display: none) shows over the text", async () => {
+      const found = await afterKeeping(
+        `<div style="position:relative"><p ${text.replace('style="', `style="${surface};`)}>Measured once</p>` +
+          '<div id="overlay" aria-hidden="true" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,0.7)"></div></div>',
+        (main) => {
+          main.querySelector<HTMLElement>("#overlay")!.style.display = "block";
         },
       );
       expect(found).toEqual(["undecided color-contrast #kept"]);

@@ -25,7 +25,8 @@ export async function scan(within?: HTMLElement): Promise<GateFinding[]> {
   // so VoiceOver's virtual cursor fires focus on them and the modal's trap catches it
   // (Base UI utils/FocusGuard). Elsewhere they are aria-hidden. They are visually hidden
   // and never reached by Tab.
-  return audit({ include: [within ?? document.documentElement], exclude: axeExclude.map((selector) => [selector]) });
+  // The story check scans a page again with each popup open, so it keeps the passes a page it scanned before still shows.
+  return audit({ include: [within ?? document.documentElement], exclude: axeExclude.map((selector) => [selector]) }, { keepPasses: true });
 }
 
 /**
