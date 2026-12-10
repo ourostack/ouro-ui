@@ -134,7 +134,7 @@ test("layout precision suppresses input, real scroll and active animation, then 
   }
 });
 
-test("layout precision excludes transparent and ancestor-transformed edges without excluding visible overrides or target transforms", async () => {
+test("layout precision counts an edge under a transformed ancestor, and excludes transparent ones, without excluding visible overrides or target transforms", async () => {
   const browser = await chromium.launch();
   try {
     for (const dpr of [1, 2, 1.25]) {
@@ -146,16 +146,16 @@ test("layout precision excludes transparent and ancestor-transformed edges witho
         ["partial opacity", "opacity:.5", "", "", true],
         ["body opacity zero", "", "", "body { opacity:0 }", false],
         ["html opacity zero", "", "", "html { opacity:0 }", false],
-        ["ancestor translate", "transform:translateY(.25px)", "", "", false],
-        ["ancestor scale", "transform:scale(1.25)", "", "", false],
-        ["ancestor rotation", "transform:rotate(5deg)", "", "", false],
-        ["individual translate", "translate:0 .25px", "", "", false],
-        ["individual rotate", "rotate:5deg", "", "", false],
-        ["individual scale", "scale:1.25", "", "", false],
-        ["ancestor perspective", "perspective:500px", "", "", false],
-        ["identity transform", "transform:translateY(0)", "", "", false],
-        ["body transform", "", "", "body { transform:translateY(.25px) }", false],
-        ["html transform", "", "", "html { transform:translateY(.25px) }", false],
+        ["ancestor translate", "transform:translateY(.25px)", "transform:none", "", true],
+        ["ancestor scale", "transform:scale(1.25)", "transform:none", "", true],
+        ["ancestor rotation", "transform:rotate(5deg)", "transform:none", "", true],
+        ["individual translate", "translate:0 .25px", "transform:none", "", true],
+        ["individual rotate", "rotate:5deg", "transform:none", "", true],
+        ["individual scale", "scale:1.25", "transform:none", "", true],
+        ["ancestor perspective", "perspective:500px", "transform:none", "", true],
+        ["identity transform", "transform:translateY(0)", "transform:none", "", false],
+        ["body transform", "", "transform:none", "body { transform:translateY(.25px) }", true],
+        ["html transform", "", "transform:none", "html { transform:translateY(.25px) }", true],
         ["own transform", "", "transform:translateY(.125px) scale(1.25);transform-origin:top left", "", true],
         ["inherited visibility", "visibility:hidden", "", "", false],
         ["visible override", "visibility:hidden", "visibility:visible", "", true],
@@ -224,7 +224,7 @@ test("layout precision keeps excluded edges in drift comparisons and requires tw
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    for (const ancestor of ["opacity:0", "transform:translateY(.25px)"]) {
+    for (const ancestor of ["opacity:0"]) {
       await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) }</style><div id="ancestor" style="${ancestor}"><div id="target"></div></div>`);
       await page.addScriptTag({ content: feelProbeScript(root) });
       const result = await page.evaluate(async () => {
