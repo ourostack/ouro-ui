@@ -24,6 +24,7 @@ import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import {
   chipClass,
   chipRemoveClass,
@@ -778,7 +779,7 @@ function ListBody({
         )}
       </BaseCombobox.Status>
       <BaseCombobox.Empty className={emptyClass}>{!loading && showEmpty && (empty ?? emptyLabel)}</BaseCombobox.Empty>
-      <BaseCombobox.List className={className}>{renderItem}</BaseCombobox.List>
+      <BaseCombobox.List ref={scrollThumbsRef} className={className}>{renderItem}</BaseCombobox.List>
     </>
   );
 }
@@ -1025,6 +1026,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
   // Stryker disable next-line BooleanLiteral: every pointer press on a clear action sets this before the click reads it
   const searchFocusedBeforeClear = useRef(false);
+  // Stryker disable next-line BooleanLiteral: a pointer press on the input resets this before any mousedown it ends in, so the starting value never decides the guard
+  const dismissedSincePress = useRef(false);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
@@ -1302,6 +1305,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       {...extra}
       {...inputHandlers(tokenHandlers.onKeyDown, () => !open && (Array.isArray(baseValue) ? baseValue.length > 0 : baseValue !== null))}
       onPaste={tokenHandlers.onPaste}
+      onPointerDownCapture={() => { dismissedSincePress.current = false; }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
@@ -1365,6 +1369,13 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           // Stryker disable next-line OptionalChaining: outside a sheet the input is mounted, so its ref is never empty
           resetInputRef.current?.focus();
         }
+        // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
+        // No `next` test: input-press only opens. No event type test: Base UI's click handling for it is mousedown-only. No pointer type test: a real mouse press has its own pointerdown, which clears the flag first.
+        if (details.reason === "input-press" && dismissedSincePress.current) {
+          // The list is controlled, so leaving it unchanged is enough.
+          return;
+        }
+        dismissedSincePress.current = !next;
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
         if (!sheet || details.reason !== "trigger-press") changeOpen(next);
       }}

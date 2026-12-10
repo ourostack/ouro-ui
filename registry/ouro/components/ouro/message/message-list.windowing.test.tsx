@@ -2154,7 +2154,8 @@ describe("MessageList windowing", () => {
     const request = window.requestAnimationFrame;
     let asked = 0;
     window.requestAnimationFrame = (callback) => {
-      asked++;
+      // Only the list's own: the scroll thumbs beside it ask for frames of theirs as it scrolls.
+      if (!new Error().stack?.includes("scroll-thumb")) asked++;
       return request(callback);
     };
     try {
@@ -2198,7 +2199,8 @@ describe("MessageList windowing", () => {
     const request = window.requestAnimationFrame;
     let asked = 0;
     window.requestAnimationFrame = (callback) => {
-      asked++;
+      // Only the list's own: the scroll thumbs beside it ask for frames of theirs as it scrolls.
+      if (!new Error().stack?.includes("scroll-thumb")) asked++;
       return request(callback);
     };
     try {
