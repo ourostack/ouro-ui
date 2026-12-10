@@ -448,6 +448,27 @@ function PanelSwitch() {
 }
 
 /**
+ * A toggle and, last on the page, the panel it opens and closes, hidden until found while closed, as a collapsed section
+ * of a list is: the page around it (nothing else lies below it) is where its button would be.
+ */
+function UntilFound() {
+  const [open, setOpen] = useState(true);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) panel.current!.removeAttribute("hidden");
+    else panel.current!.setAttribute("hidden", "until-found");
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Toggle</button>
+      <div ref={panel}>
+        <button type="button">Inside</button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Two triggers whose panels are drawn in one spot, one at a time, each trigger naming its own with `aria-controls`; a
  * panel's link closes it, as a link that navigates does.
  */
@@ -572,6 +593,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
+  "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,
