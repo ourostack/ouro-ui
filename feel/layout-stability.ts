@@ -715,7 +715,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     const named = new Map([...after.keys()].map((element) => [describe(element), element]));
     const panelBefore = intended && before.get(intended);
     const panelAfter = intended && after.get(intended);
-    const panelDh = panelBefore && panelAfter ? panelAfter.height - panelBefore.height : 0;
+    // A panel that leaves the layout (unmounted or display: none) shrinks to nothing, and one that enters grows from nothing.
+    const panelDh = panelBefore || panelAfter ? (panelAfter?.height ?? 0) - (panelBefore?.height ?? 0) : 0;
     // The panel's own subtree, the elements that wrap it (they grow with it) and the ones after it that its height pushes down are the toggle working.
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
       if (phase !== "panel-toggle" || intended === undefined) return false;

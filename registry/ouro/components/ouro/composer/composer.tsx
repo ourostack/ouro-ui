@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { composerDrafts, composerShortcuts, formatEdit, isApple, loadRich, markFormats, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, readPictureSource, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -103,7 +103,7 @@ export interface ComposerEditor {
 export interface ComposerPicture {
   /** Names the picture while it is in the box; it does not reach the Markdown. */
   id: string;
-  /** The address the picture draws from and the Markdown writes. */
+  /** The address the picture draws from and the Markdown writes, without the Markdown's size hint (`#ouro=1200x800`). */
   src: string;
   /** What a screen reader says of the picture; empty reads as "picture". */
   alt: string;
@@ -366,6 +366,14 @@ export interface ComposerOwnProps {
    * `selectionEnd` over the text without its marks, and an input method's composition does not pick.
    * Attachments show as they do on the plain box. In rich mode `onPaste`
    * does not apply (`catalogue`, `highlights` and `pasteText` do: see their notes), and ⌘⇧X is strikethrough rather than expanding the box. Use `"plain"` (the default) for text only.
+   * Tab moves focus on and Shift+Tab back, as in a plain box, except in a list, where Tab nests an item under the one before it and Shift+Tab brings a nested one back out,
+   * and in a code block, where Tab indents the line and Shift+Tab takes the indent off. Where there is nothing to nest or take off, focus moves; after Escape, Tab moves focus wherever the caret is.
+   *
+   * @claim "Tab moves focus on and Shift+Tab back, as in a plain box" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on with Tab and back with Shift+Tab in plain text, leaving the words as they were)
+   * @claim "in a list, where Tab nests an item under the one before it" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > nests a list item under the one before it with Tab, keeping focus, and brings it back out with Shift+Tab)
+   * @claim "in a code block, where Tab indents the line" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > indents a code line with Tab and takes the indent back off with Shift+Tab, then moves focus back once there is none)
+   * @claim "Where there is nothing to nest or take off, focus moves" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on from a list item that has nothing to nest under, and back from one at the outer level)
+   * @claim "after Escape, Tab moves focus wherever the caret is" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > after Escape, Tab moves focus on even where it would nest, and the next key gives Tab back to the list)
    *
    * @claim "`value`, `defaultValue` and `onSend` stay Markdown text" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > shows Markdown marks as formatting, and writes formatting back out as the same Markdown)
    * @claim "over words that aren't an address it asks for one in its own popover, never the browser's prompt" registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx::Composer rich paste > asks for an address in its own popover, never the browser's prompt, and links the words it was asked over)
@@ -425,8 +433,16 @@ export interface ComposerOwnProps {
   acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
   /**
    * Told the pictures in the text, with the file that was pasted or dropped, whenever they
-   * change. The Markdown writes a picture as `![alt](src)`.
+   * change. The Markdown writes a picture as `![alt](src)`. A pasted or dropped picture's Markdown
+   * also carries its size, as a hint at the end of its address (`![](blob:…#ouro=1200x800)`), so the
+   * box draws it in its own shape, uncropped, when the text loads again; a picture without one fills a
+   * thumbnail's slot. Renderers ignore the hint, since a browser leaves an address's fragment off when
+   * it fetches it, and `src` here never has it.
    *
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > writes a pasted picture's size into its Markdown as a hint, and leaves the hint off the address it reports)
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > draws a picture whose Markdown gives its size in a slot of its own shape, uncropped)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" https://www.rfc-editor.org/rfc/rfc3986#section-3.5 verify:urlOk(https://www.rfc-editor.org/rfc/rfc3986#section-3.5)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > reads a signed address with its own query string and a data address back out unchanged apart from the size hint)
    * @example
    * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
    */
@@ -466,6 +482,9 @@ const frameClass =
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
   // set, mid-flight reversal included, which the turned-round-mid-way tests below measure directly.
   // The clip itself (moveClip) is set inline while a move runs, and only with motion.
+  // The frame's layout height eases with the clip: its top margin pulls the margin box up by the
+  // hidden part, so what sits around it moves with the visible edge rather than in one frame.
+  "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
@@ -836,6 +855,7 @@ function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: stri
       if (child === stop && child instanceof Text) at = text.length + stopAt;
       if (child instanceof Text) text += child.data;
       else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      else if (child instanceof HTMLElement && child.dataset.ouroMarkdown !== undefined) text += child.dataset.ouroMarkdown;
       else visit(child, false);
     });
     if (node === stop && at < 0) at = text.length;
@@ -854,7 +874,15 @@ function boxPoint(root: Node, offset: number): [Node, number] {
       if (text.length <= offset) point = [node, Math.min(offset - text.length, node.data.length)];
       text += node.data;
     } else if (node.nodeName === "BR") text += node.nextSibling ? "\n" : "";
-    else node.childNodes.forEach(visit);
+    else if (node instanceof HTMLElement && node.dataset.ouroMarkdown !== undefined) {
+      // A picture is one unit: an offset inside its Markdown is the caret before it, its end the caret after.
+      const markdown = node.dataset.ouroMarkdown;
+      const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);
+      const side = offset < text.length + markdown.length ? index : index + 1;
+      // Stryker disable next-line EqualityOperator: at the offset where the picture starts, the caret before it and the caret at the end of the text before it are one place.
+      if (text.length <= offset) point = [node.parentNode!, side];
+      text += markdown;
+    } else node.childNodes.forEach(visit);
   };
   root.childNodes.forEach((block, i) => {
     if (i > 0) text += "\n";
@@ -864,15 +892,33 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   return point;
 }
 
-/** Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. */
+/**
+ * Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. A
+ * picture's Markdown draws as the editor draws the picture, in its slot, and reads back as that Markdown, so a line with a
+ * picture is as tall before the editor binds as after.
+ */
 function drawBox(root: HTMLElement, text: string): void {
   root.replaceChildren(
     ...text.split("\n").map((line) => {
       const paragraph = document.createElement("p");
-      const run = document.createElement(line ? "span" : "br");
-      if (line) run.setAttribute("data-lexical-text", "true");
-      run.textContent = line || null;
-      paragraph.append(run);
+      if (!line) paragraph.append(document.createElement("br"));
+      const run = (words: string) => {
+        if (!words) return;
+        const span = document.createElement("span");
+        span.setAttribute("data-lexical-text", "true");
+        span.textContent = words;
+        paragraph.append(span);
+      };
+      let at = 0;
+      for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
+        run(line.slice(at, match.index));
+        const { src, size } = readPictureSource(match[2]!);
+        const picture = drawPicture(src, match[1]!, size);
+        picture.dataset.ouroMarkdown = match[0];
+        paragraph.append(picture);
+        at = match.index + match[0].length;
+      }
+      run(line.slice(at));
       return paragraph;
     }),
   );
@@ -1504,6 +1550,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const full = expanded ? px : Math.max(from, px);
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
+    frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
     if (!reduced) {
       ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
       // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
@@ -1554,6 +1601,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
       frame.style.removeProperty("--ouro-composer-gap");
+      frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
