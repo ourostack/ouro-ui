@@ -9,6 +9,10 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  "fcivc": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "registry/ouro/components/ouro/message/message-list.foot.test.tsx", "-t", "in the first painted frame"] },
+  "fcivw": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/message/message-list.foot.test.tsx", "-t", "in the first painted frame"] },
+  "fciboot": { runs: repeats, command: ["node", "feel/stability.mts", "--engine", "chromium", "--shard", "1/1", "--story", "message-list/WithFloatingComposer", "--gate", "bootScrollJumps", "--gate", "bootGeometryJumps", "--out", ".tmp/feel/probe"] },
+  "fcibootw": { runs: repeats, command: ["node", "feel/stability.mts", "--engine", "webkit", "--shard", "1/1", "--story", "message-list/WithFloatingComposer", "--gate", "bootScrollJumps", "--gate", "bootGeometryJumps", "--out", ".tmp/feel/probe"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the

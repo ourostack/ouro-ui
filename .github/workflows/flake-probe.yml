@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5543"]
+        options: ["4641", "4477", "5543", "fcivc", "fcivw", "fciboot", "fcibootw"]
       repeats:
         description: Repeats in each mode
         required: false
