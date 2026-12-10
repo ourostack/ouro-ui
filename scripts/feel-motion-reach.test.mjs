@@ -106,7 +106,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "SameDoorTwice", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "SameDoorTwice", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -146,6 +146,12 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       assert.deepEqual(hides.incomplete, [], run.output);
       assert.ok((hides.skipped ?? []).some((entry) => /button:0: hidden from the rest of the page under div[^ ]* after its first press, so it was not pressed again$/.test(entry)), run.output);
       assert.equal(hides.actions.reversal, undefined, JSON.stringify(hides.actions));
+      // A key that opens a modal hiding its trigger: Escape closes it and the next key reaches the trigger again, with no
+      // fresh render of the story.
+      const escape = attempt("ModalEscape", "exercise", motion);
+      assert.deepEqual(escape.incomplete, [], run.output);
+      assert.deepEqual(Object.values(escape.controls).map((counts) => [counts.Tab, counts.Enter, counts.Space]), [[1, 1, 1]], JSON.stringify(escape.controls));
+      assert.equal(escape.actions.reset, undefined, JSON.stringify(escape.actions));
       // A button each press pushes down is pressed where it went, so its three presses add three rows, each visited.
       const grows = attempt("GrowsAbove", "exercise", motion);
       assert.equal(Object.keys(grows.controls).filter((name) => /^div:0>div:0>div:\d+>button:0$/.test(name)).length, 3, JSON.stringify(grows.controls));

@@ -9,6 +9,9 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5712: the reach test's ModalEscape, and lightbox/Fit's thumbnails in WebKit (probe only).
+  "modal-escape": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "SVG control", "scripts/feel-motion-reach.test.mjs"] },
+  "lightbox-fit": { runs: repeats, command: ["node", "scripts/probe-lightbox.mjs"] },
   // #5712: the engine-aware update rule (probe only).
   "engine-rule": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "cannot lower its count", "scripts/motion-actions.test.mjs"] },
   // #5712: the motion actions guard's rule for skipped and incomplete entries (probe only).
