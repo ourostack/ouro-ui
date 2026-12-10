@@ -28,6 +28,29 @@ test("the motion actions baseline keeps the least any engine made, control by co
   assert.deepEqual(baselineFrom([report([attempt("chromium", { trigger: counts({ hover: 2 }) })])], ["button"]), {});
 });
 
+test("a run that marks a control incomplete cannot lower its count in a new baseline; with every run marking it, the committed count stays", () => {
+  const full = counts({ hover: 2, click: 3, Tab: 1, Enter: 1 });
+  const gone = counts({ hover: 2, click: 3 });
+  const goneBefore = ["bar: gone before Tab", "bar: gone before Enter"];
+  // One run's bar was gone before its keys: the other run's full count is the least.
+  const one = baselineFrom([report([
+    attempt("chromium", { bar: full }),
+    attempt("webkit", { bar: gone }, { incomplete: goneBefore }),
+  ])], ["menu"]);
+  assert.equal(unpacked(one["menu/Items normal exercise"][controlKey("bar")])[at("Tab")], 1);
+  // A run that left it out altogether while marking it does not leave it out of the baseline.
+  const missing = baselineFrom([report([
+    attempt("chromium", { bar: full }),
+    attempt("webkit", {}, { incomplete: ["bar: gone before Tab"] }),
+  ])], ["menu"]);
+  assert.equal(unpacked(missing["menu/Items normal exercise"][controlKey("bar")])[at("Enter")], 1);
+  // Every run marks it: the committed count stays, and with none committed, the least of the runs is all there is.
+  const committed = { "menu/Items normal exercise": { [controlKey("bar")]: "2.3.0.1.0.0.0.0.1" } };
+  const every = [report([attempt("chromium", { bar: gone }, { incomplete: goneBefore }), attempt("webkit", { bar: gone }, { incomplete: goneBefore })])];
+  assert.equal(baselineFrom(every, ["menu"], committed)["menu/Items normal exercise"][controlKey("bar")], "2.3.0.1.0.0.0.0.1");
+  assert.equal(unpacked(baselineFrom(every, ["menu"])["menu/Items normal exercise"][controlKey("bar")])[at("Tab")], 0);
+});
+
 test("a sweep that makes fewer hovers, presses, reversals or keys on a gated control fails, unless an entry names the control or the attempt errored", () => {
   const stories = baselineFrom([report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), item: counts({ hover: 2, click: 1 }) })])], ["menu"]);
   // Clean: the same work, or more.

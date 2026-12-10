@@ -63,16 +63,19 @@ export function secondsFrom(reports, components, runs) {
 /**
  * The baseline from full sweeps' reports, for `components`: each story's attempt, control by control, with each action's
  * count the least any engine in any report made. A control one engine or report never visited is left out, so a control
- * only one of them reaches never fails a run.
+ * only one of them reaches never fails a run. A run whose incomplete entries name a control (a bar gone before its keys)
+ * did not count it fully, so it cannot lower the control's count: the least is taken over the runs that counted it fully,
+ * and when every run names it, the count in `previous` (the committed baseline's stories) stays.
  */
-export function baselineFrom(reports, components) {
+export function baselineFrom(reports, components, previous = {}) {
   const groups = new Map();
   reports.forEach((report, index) => {
     for (const attempt of report.attempts ?? []) {
       if (!interactions.includes(attempt.interaction) || !components.includes(componentOf(attempt.story)) || attempt.error) continue;
       const key = keyOf(attempt);
       if (!groups.has(key)) groups.set(key, new Map());
-      groups.get(key).set(`${index} ${attempt.engine}`, attempt.controls ?? {});
+      const marked = new Set((attempt.incomplete ?? []).map((entry) => entry.split(": ")[0]));
+      groups.get(key).set(`${index} ${attempt.engine}`, { counts: attempt.controls ?? {}, marked });
     }
   });
   const stories = {};
@@ -83,9 +86,16 @@ export function baselineFrom(reports, components) {
     if (sweeping.some((run) => !byRun.has(run))) continue;
     const all = [...byRun.values()];
     const controls = {};
-    for (const control of Object.keys(all[0]).sort()) {
-      if (!all.every((counts) => counts[control])) continue;
-      const least = actions.map((action) => Math.min(...all.map((counts) => counts[control][action] ?? 0)));
+    for (const control of [...new Set(all.flatMap((run) => Object.keys(run.counts)))].sort()) {
+      const full = all.filter((run) => !run.marked.has(control));
+      const kept = previous[key]?.[controlKey(control)];
+      if (full.length === 0 && kept !== undefined) {
+        controls[controlKey(control)] = kept;
+        continue;
+      }
+      const runs = full.length > 0 ? full : all;
+      if (!runs.every((run) => run.counts[control])) continue;
+      const least = actions.map((action) => Math.min(...runs.map((run) => run.counts[control][action] ?? 0)));
       if (least.some((count) => count > 0)) controls[controlKey(control)] = pack(least);
     }
     if (Object.keys(controls).length > 0) stories[key] = controls;
@@ -277,8 +287,8 @@ async function main(args) {
     const dirs = args.slice(1).filter((_, index) => index + 1 !== reasonAt && index + 1 !== reasonAt + 1);
     const { gatedMotion } = await import("./feel-gate.mjs");
     const swept = dirs.flatMap(reports);
-    const stories = baselineFrom(swept, gatedMotion.motionSettleJumps);
     const previous = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : undefined;
+    const stories = baselineFrom(swept, gatedMotion.motionSettleJumps, previous?.stories);
     // Measured on the sources the sweeps ran: update from reports of this checkout's code.
     writeFileSync(baselinePath, format(updated(previous, stories, reason, new Date().toISOString().slice(0, 10), sources(), secondsFrom(swept, gatedMotion.motionSettleJumps, dirs.length))));
     console.log(`Wrote ${Object.keys(stories).length} story attempts to ${baselinePath}.`);
