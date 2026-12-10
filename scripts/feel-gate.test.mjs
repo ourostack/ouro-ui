@@ -114,7 +114,7 @@ test("bootGeometryJumps gates each story file that read 0 in both engines on mai
   assert.deepEqual(files, [...new Set(files)].sort());
   assert.deepEqual(files.filter((file) => !stems.includes(file)), []);
   const waiting = Object.keys(stabilityNotCovered.bootGeometryJumps);
-  assert.deepEqual(waiting, ["composer", "conversation-find", "live-captions", "markdown", "message-list", "porthole", "resizable"]);
+  assert.deepEqual(waiting, ["conversation-find", "live-captions", "markdown", "message-list", "porthole", "resizable"]);
   assert.deepEqual(waiting.filter((file) => files.includes(file)), []);
   // Every story file is gated or waits for its issue: none is left out unnamed.
   assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), []);
