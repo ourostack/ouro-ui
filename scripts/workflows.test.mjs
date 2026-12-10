@@ -1583,8 +1583,7 @@ function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pages
     *"--commit"*) case "$*" in *'--created >=2026-12-02T19:51:18Z'*) [ "$PAGES_RUN" = after ] && echo '[{"databaseId":77}]' || echo '[]' ;; *) [ -n "$PAGES_RUN" ] && echo '[{"databaseId":77}]' || echo '[]' ;; esac | jq -r "\${@: -1}" ;;
     "run view"*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
     *"--event workflow_dispatch"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
-    *"--status in_progress"*) n=$(cat "$DIR/settled" 2>/dev/null || echo 0); if [ "$n" -lt "$BUSY_READS" ]; then echo $(( n + 1 )) > "$DIR/settled"; echo '[{"databaseId":5}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
-    *"--status queued"*) echo '[]' | jq -r "\${@: -1}" ;;
+    *"--json status"*) n=$(cat "$DIR/settled" 2>/dev/null || echo 0); if [ "$n" -lt "$BUSY_READS" ]; then echo $(( n + 1 )) > "$DIR/settled"; echo '[{"status":"waiting"},{"status":"completed"}]'; else echo '[{"status":"completed"}]'; fi | jq -r "\${@: -1}" ;;
     *"--branch main"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
   esac
 }
@@ -1615,7 +1614,7 @@ test("a release's Pages step waits until no Pages run for main is running before
   const result = runDeployStep("success", false, 0, 0, "", 3);
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /Waiting for 1 Pages run\(s\) to finish/);
-  assert.ok(result.calls.indexOf("--status in_progress") < result.calls.indexOf("node scripts/public-registry.mjs verify-live"));
+  assert.ok(result.calls.indexOf("--json status") < result.calls.indexOf("node scripts/public-registry.mjs verify-live"));
 });
 
 test("a release's Pages step waits for the conclusion when gh run watch ended early, as when the API answered 502 mid-watch", () => {
