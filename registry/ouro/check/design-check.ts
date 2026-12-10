@@ -1509,3 +1509,4 @@ async function readCorners(readings: CornerReading[]): Promise<PageIssue[]> {
   }
   return issues;
 }
+
