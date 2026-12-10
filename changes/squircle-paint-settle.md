@@ -1,1 +1,1 @@
-- Fixed: a squircle-paint measurement that fails now reports once its captures are released, so a failed read leaves nothing open behind it.
+- Fixed: [every capture a squircle-paint measurement decoded is released before a failed read is reported](test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::releases decoded PNG resources after %s)"), so a failed read leaves no image or canvas open behind it.
