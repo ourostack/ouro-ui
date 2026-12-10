@@ -111,8 +111,8 @@ function startsTable(lines: readonly string[], i: number): boolean {
  * Reads an agent's Markdown into blocks and runs of text, never into HTML: CommonMark's blocks (paragraphs, headings,
  * nested lists, quotes, fenced code, rules) with GitHub's tables, and inline bold, italic, strikethrough, code, links
  * and line breaks. Raw HTML stays text. A fence still open at the end is code so far, and an emphasis or code mark with
- * no closing mark yet stays text, so a reply that streams in never flips from formatted to plain. With `streaming`, a
- * link still arriving at the end shows its words alone until it closes (`holdArriving`). Its time grows with
+ * no closing mark yet stays text. With `streaming`, a link still arriving at the end, and a mark still open in the last
+ * block, shows its words alone until it closes (`holdArriving`), so the words don't move when it does. Its time grows with
  * the reply's length, not faster, and nesting past 32 levels stays text.
  *
  * Internal: Ouro UI components use it; apps don't need to.
