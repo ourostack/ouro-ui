@@ -81,8 +81,11 @@ describe("Composer commit layout", () => {
     await act(async () => root.render(<Composer label="Reply" onSend={() => {}} />));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const reads = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+    // The height it keeps is read in the next frame, which a slow runner can reach before the commit is awaited.
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
     await act(async () => root.render(<Composer label="Reply" placeholder="Again" onSend={() => {}} />));
     expect(reads).not.toHaveBeenCalled();
+    frames.mockRestore();
     reads.mockRestore();
   });
 });
