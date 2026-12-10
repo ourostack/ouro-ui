@@ -1103,7 +1103,7 @@ export function Message(props: MessageProps): JSX.Element {
       hidden={!worded}
       style={surfaceColors}
       className={cn(
-        "relative box-border max-w-full min-w-0 leading-relaxed [overflow-wrap:anywhere]",
+        "relative box-border max-w-full min-w-0 leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]",
         richBlockGap,
         surface,
         marked ? "pb-6" : "has-[>[data-ouro=code-block]:last-child]:pb-3",
