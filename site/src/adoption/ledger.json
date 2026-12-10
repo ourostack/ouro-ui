@@ -1350,10 +1350,10 @@
               "latestOf": "ourostack/ouro-ui",
               "latestTag": "v1.3.90",
               "source": "https://github.com/ourostack/desk/blob/HEAD/upstream-sources.lock.json",
-              "tag": "commit a91c488",
+              "tag": "the 14 Nov 2026 build",
               "behind": 66,
               "late": 0,
-              "note": "Vendored copy of ourostack/ouro-ui at a91c488, committed 2026-11-14."
+              "note": "Vendored copy of ourostack/ouro-ui as of the 14 Nov 2026 build."
             }
           ],
           "note": null,

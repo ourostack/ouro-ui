@@ -9,7 +9,6 @@ export {
   commandListClass,
   commandListboxClass,
   commandLoadingClass,
-  commandLoadingRowClass,
   commandSearchClass,
   commandSheetListClass,
   commandSheetSearchClass,
@@ -218,15 +217,6 @@ function queryMatch(label: string, keywords: readonly string[], query: string): 
 function matchesQuery(label: string, keywords: readonly string[], query: string): boolean {
   return queryMatch(label, keywords, query) !== undefined;
 }
-
-/**
- * A row's shape while results are on their way: the item's own height, padding and line, so
- * the results that arrive take its place without moving the rows around them.
- *
- * @internal
- */
-const commandLoadingRowClass =
-  "box-border flex min-h-ouro-11 pointer-fine:min-h-9 items-center gap-3 px-2 py-1.5 text-base leading-5 pointer-fine:text-sm";
 
 /** A range of a text, from `start` up to, and not including, `end`. */
 type TextRange = readonly [start: number, end: number];

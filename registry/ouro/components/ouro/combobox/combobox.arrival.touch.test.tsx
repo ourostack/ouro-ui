@@ -22,8 +22,12 @@ it("keeps an open picker's input, focus and text when the sheet's code arrives w
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Combobox label="Herb" items={["Basil", "Chives", "Dill"]} />));
-  await commands.tap('input[data-ouro-part="input"]');
   const input = host.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+  let clicked = false;
+  input.addEventListener("click", () => (clicked = true), { once: true });
+  await commands.tap('input[data-ouro-part="input"]');
+  // A tap's compatibility mouse events can land after the command resolves; one that lands after Escape would reopen the list.
+  await expect.poll(() => clicked).toBe(true);
   await userEvent.type(input, "Ba");
   await expect.poll(() => document.querySelector('[role="listbox"]')).not.toBeNull();
 
@@ -40,9 +44,10 @@ it("keeps an open picker's input, focus and text when the sheet's code arrives w
   await userEvent.type(input, "s");
   expect(input.value).toBe("Bas");
 
-  // Closed, the field takes the sheet's form: the next open is the sheet.
+  // Closed and left, the field takes the sheet's form: the next open is the sheet.
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => document.querySelector('[role="listbox"]')).toBeNull();
+  await act(async () => input.blur());
   await commands.tap("[data-ouro-combobox-trigger]");
   await expect.poll(() => document.querySelector('[data-ouro="sheet"]')).not.toBeNull();
 });
