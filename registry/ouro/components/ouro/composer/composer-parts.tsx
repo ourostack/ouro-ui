@@ -318,7 +318,8 @@ class PictureNode extends DecoratorNode<null> {
     return drawPicture(this.__src, this.__alt, this.__size);
   }
   override updateDOM(prev: PictureNode): boolean {
-    return prev.__src !== this.__src || prev.__alt !== this.__alt || prev.__size?.width !== this.__size?.width || prev.__size?.height !== this.__size?.height;
+    // A picture's size is set when it goes in and never changes after, so only its address and alt text can.
+    return prev.__src !== this.__src || prev.__alt !== this.__alt;
   }
   override isInline(): true {
     return true;
@@ -329,16 +330,16 @@ class PictureNode extends DecoratorNode<null> {
 }
 
 // A picture file's size in pixels, or `undefined` for one the browser can't decode as a bitmap (an SVG, in some).
-async function pictureSize(file: File): Promise<PictureSize | undefined> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const size = { width: bitmap.width, height: bitmap.height };
-    bitmap.close();
-    return size;
-  } catch {
-    return undefined;
-  }
-}
+const pictureSize = (file: File): Promise<PictureSize | undefined> =>
+  createImageBitmap(file).then(
+    (bitmap) => {
+      const size = { width: bitmap.width, height: bitmap.height };
+      // Its pixels are let go of at once, rather than when the bitmap is collected.
+      bitmap.close();
+      return size;
+    },
+    () => undefined,
+  );
 
 // A picture's alt text keeps the brackets out of it, which would end the Markdown early.
 const pictureAlt = (alt: string) => alt.replace(/[[\]\n]/g, " ").trim();

@@ -66,11 +66,18 @@ describe("Composer pictures", () => {
     const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} onPicturesChange={onPictures} />);
     const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     editor.focus();
-    await act(async () => pasteFile(editor, png()));
-    await expect.poll(() => onPictures.mock.lastCall?.[0]).toHaveLength(1);
-    const src: string = onPictures.mock.lastCall![0][0].src;
-    expect(src).toMatch(/^blob:[^#]+$/);
-    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe(`![](${src}#ouro=1x1)`);
+    const close = vi.spyOn(ImageBitmap.prototype, "close");
+    try {
+      await act(async () => pasteFile(editor, png()));
+      await expect.poll(() => onPictures.mock.lastCall?.[0]).toHaveLength(1);
+      const src: string = onPictures.mock.lastCall![0][0].src;
+      expect(src).toMatch(/^blob:[^#]+$/);
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toBe(`![](${src}#ouro=1x1)`);
+      // The bitmap its size was read from lets go of its pixels at once.
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      close.mockRestore();
+    }
   });
 
   it("draws a picture whose Markdown gives its size in a slot of its own shape, uncropped", async () => {
@@ -86,11 +93,12 @@ describe("Composer pictures", () => {
   it("reads a signed address with its own query string and a data address back out unchanged apart from the size hint", async () => {
     const signed = "https://cdn.example.com/photos/a.png?X-Amz-Signature=ab%2Fcd&X-Amz-Expires=300&v=1";
     const data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-    const value = `![s](${signed}#ouro=1200x800) and ![d](${data}#ouro=1x1) and ![f](https://example.com/b.png#top)`;
+    // An address's own fragment that only starts like a hint is the address's, not a size.
+    const value = `![s](${signed}#ouro=1200x800) and ![d](${data}#ouro=1x1) and ![f](https://example.com/b.png#top) and ![g](https://example.com/c.png#ouro=2x2-page)`;
     const onChange = vi.fn();
     const onPictures = vi.fn();
     const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} onValueChange={onChange} onPicturesChange={onPictures} />);
-    await expect.poll(() => onPictures.mock.lastCall?.[0].map((picture: { src: string }) => picture.src)).toEqual([signed, data, "https://example.com/b.png#top"]);
+    await expect.poll(() => onPictures.mock.lastCall?.[0].map((picture: { src: string }) => picture.src)).toEqual([signed, data, "https://example.com/b.png#top", "https://example.com/c.png#ouro=2x2-page"]);
     const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     editor.focus();
     await userEvent.keyboard("{Control>}{End}{/Control}{Meta>}{ArrowDown}{/Meta}!");
