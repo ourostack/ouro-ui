@@ -447,6 +447,28 @@ function PanelSwitch() {
   );
 }
 
+/**
+ * Two triggers whose panels are drawn in one spot, one at a time, each trigger naming its own with `aria-controls`; a
+ * panel's link closes it, as a link that navigates does.
+ */
+function OwnedPanels() {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div>
+      {["A", "B"].map((id) => (
+        <button key={id} type="button" aria-controls={`owned-panel-${id}`} aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>Open {id}</button>
+      ))}
+      <div>
+        {open !== null && (
+          <div key={open} id={`owned-panel-${open}`}>
+            <button type="button" onClick={() => setOpen(null)}>Go to {open}</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Hovering Dismiss lays a card over Keep, and pressing it takes Keep away: a fresh render under a resting pointer would cover Keep. */
 function HoverCovers() {
   const [hovered, setHovered] = useState(false);
@@ -549,6 +571,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
+  "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,
