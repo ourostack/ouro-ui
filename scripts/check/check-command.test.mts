@@ -277,6 +277,8 @@ module.exports = { chromium: { launch: async (options) => {
       [{ press: ["[role=tab]", " "] }, /"press" takes a list of CSS selectors/],
       [{ pressRepeat: 0 }, /"pressRepeat" takes a whole number of presses, 1 or more/],
       [{ pressRepeat: 2.5 }, /"pressRepeat" takes a whole number/],
+      [{ pageWeights: ["/"] }, /"pageWeights" takes pages, each with the seconds/],
+      [{ pageWeights: { "/": 0 } }, /"pageWeights" takes pages, each with the seconds/],
       [{ pressAll: "yes" }, /"pressAll" takes true or false/],
       [{ pressLimit: 0 }, /"pressLimit" takes a whole number of controls, 1 or more/],
       [{ states: ["text=Open"] }, /"states" takes pages, each with its states' names/],
