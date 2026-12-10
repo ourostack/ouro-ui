@@ -312,7 +312,7 @@ test("layout precision reports unavailable comparisons instead of a clean result
   }
 });
 
-test("resting off-pixel counts only a visible edge off the grid: a border, ring, outline or text line, or a text line only when it snaps apart from its row, never a bare box", async () => {
+test("resting off-pixel counts only a visible edge off the grid: a border, ring or outline, and text only when it snaps apart from its row, never a bare box", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
