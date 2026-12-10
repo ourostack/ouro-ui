@@ -573,6 +573,21 @@ function snapshot(): Snapshot {
     contexts.set(element, result);
     return result;
   }
+  function paintsOpaque(element: Element): boolean {
+    const own = getComputedStyle(element);
+    const color = own.backgroundColor.trim();
+    const alpha = /\/\s*([\d.]+%?)\s*\)$/.exec(color) ?? /^rgba\(\s*[^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/.exec(color);
+    const colorAlpha = alpha ? (alpha[1].endsWith("%") ? parseFloat(alpha[1]) / 100 : parseFloat(alpha[1])) : color === "" || color === "transparent" ? 0 : 1;
+    if (colorAlpha !== 1) return false;
+    for (let current: Element | null = element; current; current = current.parentElement) {
+      const style = getComputedStyle(current);
+      if (parseFloat(style.opacity) !== 1) return false;
+      if (style.mixBlendMode !== "normal") return false;
+      const backdrop = style.backdropFilter || (style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter;
+      if (backdrop && backdrop !== "none") return false;
+    }
+    return true;
+  }
   const shifts = new Map<Element, { y: number; reshaped: boolean }>();
   const shiftMemo = new Map<Element, { y: number; reshaped: boolean }>();
   function shiftOf(element: Element, suppliedStyle?: CSSStyleDeclaration): { y: number; reshaped: boolean } {
@@ -921,7 +936,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
           // An edge another element paints over is not seen, as with the far edge of a scaled toast behind the front one.
           const probeY = edge.startsWith("top-") ? after.y + 1 : after.y + after.height - 1;
           const top = document.elementsFromPoint(after.x + after.width / 2, probeY)[0];
-          if (top && top !== element && !element.contains(top)) continue;
+          if (top && top !== element && !element.contains(top) && paintsOpaque(top)) continue;
           record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: (shift.reshaped ? distance : shiftDistance) / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
         }
       }
