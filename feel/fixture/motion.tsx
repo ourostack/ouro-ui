@@ -320,6 +320,17 @@ async function rests(element: Element): Promise<boolean> {
   return false;
 }
 
+/** Whether a control that is visually hidden stops being so within `REST_MS`: one its panel had not laid out yet. */
+async function laidOut(element: Control): Promise<boolean> {
+  const start = performance.now();
+  while (performance.now() - start < REST_MS) {
+    await frame();
+    if (!element.isConnected) return false;
+    if (!visuallyHidden(element)) return true;
+  }
+  return false;
+}
+
 /** Why a pointer cannot reach a control: what covers its middle, or where its box lies. */
 function blocked(element: Control): string {
   const rect = element.getBoundingClientRect();
@@ -512,6 +523,13 @@ const calls = {
     // A popup the sweep just opened may still be sliding in (a sheet from the bottom): wait for it, up to 1.5s, and look again.
     if (!point && await settleRunning()) {
       await frame();
+      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      await frame();
+      point = reachablePoint(element);
+    }
+    // A control a panel lays out a moment after it opens has a box of 1 px until then: it is not taken for a visually hidden
+    // one (a skip link) unless it stays so for `REST_MS`.
+    if (!point && !focus && visuallyHidden(element) && await laidOut(element)) {
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       await frame();
       point = reachablePoint(element);
