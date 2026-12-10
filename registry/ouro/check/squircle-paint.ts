@@ -287,8 +287,15 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       canvas.width = canvas.height = 0;
     }
   };
+  // Promise.all rejects while the other decodes are still running, so a failed read would return with images and canvases yet to be released.
+  const together = async <T extends readonly unknown[]>(work: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> => {
+    const done = await Promise.allSettled(work);
+    const failed = done.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failed) throw failed.reason;
+    return done.map((result) => (result as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> };
+  };
   const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
-    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
+    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
@@ -740,7 +747,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             return (computed.backdropFilter && computed.backdropFilter !== "none") || (computed.filter && computed.filter !== "none");
           }));
           const sameCorners = async (first: string, second: string) => {
-            const [a, b] = await Promise.all([pixels(first), pixels(second)]);
+            const [a, b] = await together([pixels(first), pixels(second)] as const);
             if (a.width !== b.width || a.height !== b.height) throw new Error("squircle-paint screenshots changed size during measurement");
             const scaleX = a.width / clip.width;
             const scaleY = a.height / clip.height;

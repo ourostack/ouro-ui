@@ -1,0 +1,1 @@
+- Fixed: a squircle-paint measurement that fails now reports after every capture it decoded has been released, so a failed read no longer leaves images and canvases open behind it.
