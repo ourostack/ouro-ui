@@ -326,6 +326,14 @@ export const knownFindings: KnownFinding[] = [
       "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
   },
   {
+    story: "TimeGrid/Locales",
+    rule: "doubled-line",
+    issue: 5829,
+    theme: "nova",
+    reason:
+      "An outlined event that ends on the hour draws its bottom border 2px above the hour line, as the Arabic calendar's Architecture forum does at 11:00; the full week (#5780) shows it, and it stays until an outlined event's edges clear the hour lines.",
+  },
+  {
     story: "ThemePicker/InPopover",
     rule: "corners-nest",
     issue: 4077,
