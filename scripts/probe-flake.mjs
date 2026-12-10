@@ -11,6 +11,7 @@ const perRunSeconds = Number(perRunArgument);
 const targets = {
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/menu-open-probe.test.tsx"] },
+  "railopen": { runs: 1, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/rail-open-probe.test.tsx"] },
   "menu": { runs: 1, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/menu-open-probe.test.tsx"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
   // whole spec, so the site is built once; traces of a failure (console, requests) stay under test-results/.

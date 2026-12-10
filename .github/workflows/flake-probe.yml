@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5543", "shard1", "shard4", "shard5", "shard11"]
+        options: ["4641", "4477", "5543", "railopen", "shard1", "shard4", "shard5", "shard11"]
       repeats:
         description: Repeats in each mode
         required: false
