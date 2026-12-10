@@ -404,10 +404,11 @@ function targetInfo(element: Control) {
   const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider], [role=separator][tabindex]:not([tabindex="-1"])') ? "drag" : undefined;
   const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
   const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
+  const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
   const name = describe(element);
   const now = place(element);
   const popup = popupOf(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
@@ -441,6 +442,12 @@ const calls = {
     const element = find(target);
     const active = document.activeElement;
     if (element && active instanceof HTMLElement && element.contains(active)) active.blur();
+  },
+  /** Waits up to `REST_MS` for a tooltip's trigger to say its tooltip is open (`data-popup-open`), then for it to settle. */
+  async tooltipOpen(target: string) {
+    const start = performance.now();
+    while (!find(target)?.hasAttribute("data-popup-open") && performance.now() - start < REST_MS) await frame();
+    await settleRunning();
   },
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
