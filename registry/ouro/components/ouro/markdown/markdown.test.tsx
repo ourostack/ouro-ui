@@ -173,7 +173,8 @@ describe("Markdown", () => {
   it("stays steady while it streams, and gives code its Copy once the fence closes", async () => {
     const view = await render(<Markdown streaming>{"Three **quick"}</Markdown>);
     expect(view.root.getAttribute("aria-busy")).toBe("true");
-    expect(view.parts("paragraph")[0]!.textContent).toBe("Three **quick");
+    // The open mark stays out of the words until it closes, so they are already where the bold ones will be.
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Three quick");
     expect(view.parts("strong")).toEqual([]);
     await view.rerender(<Markdown streaming>{"Three **quick** ones:\n\n```sh\nrecipes sc"}</Markdown>);
     expect(view.parts("strong")[0]!.textContent).toBe("quick");
