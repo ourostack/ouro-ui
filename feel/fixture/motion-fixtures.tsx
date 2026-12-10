@@ -391,6 +391,35 @@ function ModalEscape() {
   );
 }
 
+/** Whether a stuck modal was opened: it stays open through a fresh render of the story, as a page's own state does. */
+let stuckOpened = false;
+
+/** A modal that hides the trigger, closes on Escape over 2.5 s of fade, or (`stuck`) ignores Escape and stays open through a fresh render. */
+function SlowModalEscape({ stuck }: { stuck: boolean }) {
+  const [state, setState] = useState<"closed" | "open" | "closing">(stuck && stuckOpened ? "open" : "closed");
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (state !== "open" || stuck) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setState("closing");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [state, stuck]);
+  return (
+    <div>
+      <div aria-hidden={state === "closed" ? undefined : true}>
+        <button ref={trigger} type="button" onClick={() => { stuckOpened = stuck; setState("open"); }}>Open picture</button>
+      </div>
+      {state !== "closed" && (
+        <div role="dialog" aria-modal="true" aria-label="Picture"
+          style={{ position: "fixed", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)", opacity: state === "open" ? 1 : 0, transition: "opacity 2500ms linear" }}
+          onTransitionEnd={() => { setState("closed"); requestAnimationFrame(() => trigger.current?.focus()); }} />
+      )}
+    </div>
+  );
+}
+
 /**
  * Two buttons that each open a panel in the body, from their own side, in place of any panel open: its Close button is
  * one name, found by each.
@@ -667,6 +696,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
+  "feel-reach-fixture/SlowModalEscape": () => <SlowModalEscape stuck={false} />,
+  "feel-reach-fixture/StuckModal": () => <SlowModalEscape stuck />,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,

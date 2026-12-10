@@ -343,6 +343,7 @@ async function settleRunning(): Promise<boolean> {
 
 /** How long the sweep waits for a control's box to hold still before it presses it. */
 const REST_MS = 1500;
+const UNHIDE_CEILING_MS = 20_000;
 /**
  * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
  * by what holds it (a sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land
@@ -499,11 +500,18 @@ const calls = {
   },
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
-  /** Waits up to `REST_MS` for a modal to stop hiding the control a name was given to; whether it did. */
+  /**
+   * Waits for a modal to stop hiding the control a name was given to; whether it did. While the page still has an animation
+   * running or a popup playing its exit, the modal's close has not ended, so it waits on that; once nothing moves it
+   * allows `REST_MS` after the last of it, and `UNHIDE_CEILING_MS` at most.
+   */
   async unhidden(target: string) {
     const start = performance.now();
+    let lastMoving = start;
     while (hiddenByModal(target)) {
-      if (performance.now() - start >= REST_MS) return false;
+      const now = performance.now();
+      if (document.getAnimations().some((animation) => animation.playState === "running") || document.querySelector("[data-ending-style]")) lastMoving = now;
+      if (now - start >= UNHIDE_CEILING_MS || now - lastMoving >= REST_MS) return false;
       await frame();
     }
     return true;
