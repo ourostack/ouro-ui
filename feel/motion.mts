@@ -616,19 +616,21 @@ for (const engine of engines) {
                     const { presses, after: state, between } = await press(target.target, position, attempt);
                     for (let i = 0; i < presses; i++) count("click", target.target);
                     if (presses > 1) count("reversal", target.target);
-                    // A popup the hovers showed that the presses took away (a tooltip, opened at once beside one that had
-                    // just shown) is shown again by a resting pointer, delayed as a person sees it, and its controls are
-                    // visited first, while the pointer still holds them open.
+                    // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
+                    // tooltip, opened at once beside one that had just shown), is shown again by a resting pointer, delayed
+                    // as a person sees it; what it shows is visited first, while the pointer still holds it open.
                     const pressedAway = new Set((await call<Target[]>(service, "targets")).map((item) => item.target));
                     const shownNames = new Set(shown.map((item) => item.target));
-                    const hoverShown = hovered.some((item) => item.popup !== undefined && !shownNames.has(item.target) && !pressedAway.has(item.target));
-                    if (hoverShown && await restOn(target.target)) count("hover", target.target);
+                    const plain = (item: Target) => /^[a-z]+\{\}:\d+(>|$)/.test(item.target);
+                    const hoverShown = hovered.some((item) => plain(item) && !shownNames.has(item.target) && !pressedAway.has(item.target));
+                    const restedNow = hoverShown && await restOn(target.target);
+                    if (restedNow) count("hover", target.target);
                     const after = await call<Target[]>(service, "targets");
                     for (const name of await call<string[]>(service, "closing")) {
                       const note = `${name}: in a popup on its way out, so not visited`;
                       if (!seen.has(name) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
                     }
-                    const rested = new Set(hoverShown ? after.filter((item) => !pressedAway.has(item.target)).map((item) => item.target) : []);
+                    const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
                     for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
                     const revealed = revealedBy(shown, after, between).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
