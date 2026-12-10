@@ -160,6 +160,7 @@ function holdArriving(source: string): string {
  * of its kind and length.
  *
  * @claim "`text` without the marks still open in its last block" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes)
+ * @claim "A mark before a space, one inside a word and an escaped one open nothing, and inside open code no other mark counts." registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes)
  */
 function withoutOpenMarks(text: string): string {
   // The last block starts after a blank line, or at a line that starts a list item, a heading or a quote.
@@ -197,7 +198,7 @@ function withoutOpenMarks(text: string): string {
       mine.push(opener);
     }
   }
-  if (code !== undefined) open.push(code);
+  if (code !== undefined) open.push({ ...code, index: open.length });
   // Cut once, in order, so many open marks cost one pass over the text.
   let kept = "";
   let from = 0;
