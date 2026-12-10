@@ -438,6 +438,31 @@ test("a panel's wrappers and followers reflow with it without being panel-toggle
   }
 });
 
+test("a panel that leaves the layout moves what follows it without that being a panel-toggle jump", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #panel { height:80px; background:#ccc } #after { height:20px; background:#999 }</style><div id="panel"></div><div id="after"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.display = "none";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
+    assert.deepEqual(jumps, [], "the element after a closed panel follows it up");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel's wrapper counts as a jump when it shifts sideways as well as growing", async () => {
   const browser = await chromium.launch();
   try {
@@ -834,7 +859,8 @@ const settlePage = `<style>:root { --ouro-duration-fast: 200ms; --ouro-ease-out:
       item.setAttribute("data-ouro-settling", "");
       const step = (now) => {
         frames++;
-        const done = window.mode === "snap" ? frames / 2 : Math.min(1, (now - begun) / 100);
+        // A frame's time can be a little before the release that asked for it, so the ease starts no earlier than 0.
+        const done = window.mode === "snap" ? frames / 2 : Math.min(1, Math.max(0, (now - begun) / 100));
         place(from * (1 - Math.min(1, done)));
         if (done < 1) requestAnimationFrame(step);
         else item.removeAttribute("data-ouro-settling");
@@ -897,25 +923,31 @@ test("settle jumps: Ouro's spring moves under a fifth of a settle in any one fra
           const item = document.getElementById("item");
           const read = () => item.getBoundingClientRect().left;
           item.style.transform = "";
-          const seen = [read()];
-          let resting = false;
           await new Promise((done) => requestAnimationFrame(done));
-          const sample = () => {
+          const seen = [read()];
+          const times = [performance.now()];
+          let resting = false;
+          spring({ from: 0, to: distance, element: item, onUpdate: (value) => { item.style.transform = `translateX(${value}px)`; }, onRest: () => { resting = true; } });
+          // Read after the spring's own frame callback, so each read pairs the frame's move with the frame's time.
+          const sample = (now) => {
             seen.push(read());
+            times.push(now);
             if (!resting || seen.length < 3) requestAnimationFrame(sample);
           };
           requestAnimationFrame(sample);
-          spring({ from: 0, to: distance, element: item, onUpdate: (value) => { item.style.transform = `translateX(${value}px)`; }, onRest: () => { resting = true; } });
           while (!resting) await new Promise((done) => requestAnimationFrame(done));
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-          return seen.slice(1).map((value, index) => Math.abs(value - seen[index]));
+          return seen.slice(1).map((value, index) => ({ px: Math.abs(value - seen[index]), ms: times[index + 1] - times[index] }));
         }, distance);
-        const path = steps.reduce((sum, step) => sum + step, 0);
-        const moving = steps.filter((step) => step > 0.01);
+        const path = steps.reduce((sum, step) => sum + step.px, 0);
+        // The spring moves by the time a frame took, so a frame a loaded runner delayed holds as much of it as the 60 Hz
+        // frames it stood for: each step is read per 60 Hz frame.
+        const perFrame = steps.map((step) => step.px / Math.max(1, step.ms / (1000 / 60)));
+        const moving = perFrame.filter((_, index) => steps[index].px > 0.01);
         const label = `${engine.name()} ${distance}px`;
         assert.ok(Math.abs(path - distance) < 0.01, label);
-        assert.ok(moving[0] / path < 0.1, `${label}: first frame ${moving[0] / path}`);
-        assert.ok(Math.max(...steps) / path < 0.2, `${label}: largest frame ${Math.max(...steps) / path}`);
+        assert.ok(moving[0] / path < 0.1, `${label}: first frame ${moving[0] / path} ${JSON.stringify(steps.slice(0, 4))}`);
+        assert.ok(Math.max(...perFrame) / path < 0.2, `${label}: largest frame ${Math.max(...perFrame) / path} ${JSON.stringify(steps)}`);
         assert.ok(moving.length >= 10, `${label}: ${moving.length} moving frames`);
       }
       await page.close();
@@ -1060,6 +1092,53 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
   }
 });
 
+test("settle jumps: a frame a loaded machine delays is judged by the time it could have taken, so a spring through it is clean and a jump in it is a finding, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const run = (mode) => page.evaluate(async (mode) => {
+        const item = document.getElementById("item");
+        const busy = (ms) => {
+          for (const end = performance.now() + ms; performance.now() < end;);
+        };
+        item.style.transform = "";
+        await new Promise((done) => requestAnimationFrame(done));
+        ouroFeel.watchMotion({ case: mode });
+        await new Promise((done) => requestAnimationFrame(done));
+        let resting = false;
+        if (mode === "spring") {
+          // A spring a little stiffer than Ouro's stiffest, under a fifth of the way in any 60 Hz frame, so a frame held for
+          // about two covers more than a quarter of it.
+          spring({ from: 0, to: 200, response: 0.2, element: item, onUpdate: (value) => { item.style.transform = `translateX(${value}px)`; }, onRest: () => { resting = true; } });
+        } else item.setAttribute("data-ouro-settling", "");
+        // Its second frame runs 25 ms of other work, so the frame after it comes late: the spring's fastest two in one.
+        await new Promise((done) => requestAnimationFrame(done));
+        await new Promise((done) => requestAnimationFrame(() => {
+          busy(25);
+          if (mode === "jump") {
+            item.style.transform = "translateX(200px)";
+            item.removeAttribute("data-ouro-settling");
+            resting = true;
+          }
+          done();
+        }));
+        while (!resting) await new Promise((done) => requestAnimationFrame(done));
+        for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+        return ouroFeel.stopMotion(true);
+      }, mode);
+      const sprung = await run("spring");
+      assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()}: ${JSON.stringify(sprung.motionDetails)}`);
+      assert.equal(sprung.unmeasured.motionSettleJumps, undefined, engine.name());
+      const jumped = await run("jump");
+      assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()}: ${JSON.stringify(jumped.unmeasured)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("settle jumps: a scroll under a settling row, a row that lags it and a jump out of sight are no finding, while the row's own jump in view is, during the scroll or after it, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
@@ -1124,8 +1203,59 @@ test("settle jumps: a scroll under a settling row, a row that lags it and a jump
       for (const mode of ["during", "after"]) {
         const jumped = await run(mode);
         assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()} ${mode}: ${JSON.stringify(jumped.motionDetails)}`);
-        assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, `${engine.name()} ${mode}`);
+        // The jump in the scroll's own frame is judged with the frame next to it, as two frames.
+        assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, mode === "during" ? /^settled 40\.0px with 40\.0px \(100%\) in two frames, \d+ms, over 1 moving step$/ : /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, `${engine.name()} ${mode}`);
       }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: a row a key moves focus to lands at once with no finding, while another row's jump in the same frame is a finding, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await settlePageIn(browser);
+      const run = async (mode) => {
+        await page.evaluate((mode) => {
+          document.getElementById("rows")?.remove();
+          // Two rows of a list, each held 20 px off its place by a spring under way; a key moves focus to the first.
+          const rows = document.body.appendChild(document.createElement("div"));
+          rows.id = "rows";
+          rows.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px;";
+          const [first, second] = [0, 1].map(() => {
+            const row = rows.appendChild(document.createElement("div"));
+            row.tabIndex = 0;
+            row.style.cssText = "height: 40px; transform: translateY(20px);";
+            return row;
+          });
+          document.addEventListener("keydown", () => {
+            first.focus();
+            // The focused row lands at once, as keyboard navigation should.
+            first.style.transform = "";
+            first.removeAttribute("data-ouro-settling");
+            // The other row comes to rest too: in place, or, with "other", by a jump in the same frame.
+            if (mode === "other") second.style.transform = "";
+            second.removeAttribute("data-ouro-settling");
+          }, { once: true });
+          ouroFeel.watchMotion({ case: mode });
+          // Marked once the watch has begun, so it watches them.
+          for (const row of [first, second]) row.setAttribute("data-ouro-settling", "");
+        }, mode);
+        await frames(page, 3);
+        await page.keyboard.press("ArrowDown");
+        await frames(page, 6);
+        return page.evaluate(() => ouroFeel.stopMotion(true));
+      };
+      const focused = await run("focus");
+      assert.equal(focused.measures.motionSettleJumps, 0, `${engine.name()}: ${JSON.stringify(focused.motionDetails)}`);
+      const other = await run("other");
+      assert.equal(other.measures.motionSettleJumps, 1, `${engine.name()}: ${JSON.stringify(other.motionDetails)}`);
+      const [detail] = other.motionDetails.filter((d) => d.measure === "motionSettleJumps");
+      assert.match(detail.element, /div#rows > div:nth-child\(2\)$/, engine.name());
+      assert.match(detail.detail, /^settled 20\.0px with 20\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
       await page.close();
     } finally {
       await browser.close();

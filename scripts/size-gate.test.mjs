@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { badRaise, fold } from "./ceiling-fold.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { stableGzip } from "../site/e2e/bytes.ts";
-import { LOOKBACK, baseReport, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches } from "./size-gate.mjs";
+import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches } from "./size-gate.mjs";
 
 // The docs page's JavaScript as #2747 found it: main had crept to 191,889 bytes, 114 under a ceiling of 192,003, and
 // #2747 grew it by 162 bytes without touching site/ (its e2e job 136857850020 read 192,051).
@@ -25,6 +25,19 @@ test("a pull request whose base was already over its ceiling fails too, named by
   assert.equal(verdict.ok, false, "over the ceiling fails whatever its base, not only a pull request that first tips it over");
   assert.deepEqual(verdict.tips, [], "its base was already over: not the first to cross it, so not a tip");
   assert.deepEqual(verdict.failures, ["docs initial JavaScript, gzip bytes: 192060 bytes, 9 more than its base's 192051, within the 512 a pull request may add, but still over its ceiling of 192003: its base was over too. Raise the ceiling with the new measurement and why, or make it smaller"]);
+});
+
+test("a base whose bytes equal the ceiling its raises make is not called over", () => {
+  const raises = { "docs initial JavaScript, gzip bytes": 100 };
+  const verdict = judgeSizes(docs(192_130, 192_003), { mode: "pull", base: docs(192_103, 192_003), raises });
+  assert.deepEqual(verdict.tips.length, 1, "the base sat at its raised ceiling, so growing past it is the first crossing");
+  assert.match(verdict.failures[0], /past its ceiling of 192103 for the first time/);
+  assert.doesNotMatch(verdict.failures[0], /its base was over too/);
+});
+
+test("the ceiling a size log prints is the constant plus its raises", () => {
+  assert.equal(effectiveCeiling("docs-demo CSS, gzip bytes", 64_662, { "docs-demo CSS, gzip bytes": 119 }), 64_781);
+  assert.equal(effectiveCeiling("home CSS, gzip bytes", 100, {}), 100);
 });
 
 test("a pull request that grows a size by more than its budget fails, and says by how much it grew", () => {

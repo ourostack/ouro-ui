@@ -27,9 +27,11 @@ export interface MarkdownProps {
    */
   onLinkClick?: ((href: string) => void) | undefined;
   /**
-   * Whether the reply is still coming in. It marks the reply busy, and code whose closing fence hasn't arrived yet
-   * has no Copy until it does.
+   * Whether the reply is still coming in. It marks the reply busy, code whose closing fence hasn't arrived yet
+   * has no Copy until it does, and a link still arriving at the end shows its words alone until it closes, so they
+   * don't move when it does.
    *
+   * @claim "a link still arriving at the end shows its words alone until it closes" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > keeps a link's words where they are while its address arrives)
    * @claim "It marks the reply busy" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
    */
   streaming?: boolean | undefined;
@@ -116,7 +118,7 @@ export function Markdown(props: MarkdownProps): JSX.Element {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const blocks = useMemo(() => parseMarkdown(typeof children === "string" ? children : ""), [children]);
+  const blocks = useMemo(() => parseMarkdown(typeof children === "string" ? children : "", { streaming }), [children, streaming]);
   const context: Context = { links, onLinkClick, streaming, headingLevel };
   return (
     <div ref={ref} data-ouro="markdown" data-slot="markdown" aria-busy={streaming || undefined} className={cn(rootClass, className)}>

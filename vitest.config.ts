@@ -168,6 +168,9 @@ export default defineConfig({
       // A shard writes its share as coverage/coverage-final.json; CI merges the shards' shares and
       // holds them to the same 100% (scripts/coverage-merge.mjs).
       reporter: shard ? ["json"] : ["text", "lcov"],
+      // A shard that fails only quarantined tests still passes (scripts/quarantine.mjs), and its share must be written all the same:
+      // by default Vitest writes none after a failed run, and the merge counts one file per shard.
+      ...(shard ? { reportOnFailure: true } : {}),
       ...(shard ? {} : { thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 } }),
     },
     projects: [

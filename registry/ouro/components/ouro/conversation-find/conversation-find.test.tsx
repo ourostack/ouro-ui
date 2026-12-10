@@ -216,6 +216,43 @@ describe("ConversationFind", () => {
     }
   });
 
+  it("keeps the find box's width while what it says changes: no match, a match, another of more, and a count more history may add to", async () => {
+    const find = (count: number, current: number | null, partial = false, noMatchesLabel?: string) => (
+      <div style={{ width: 480 }}>
+        <ConversationFind label="Find in conversation" query="lunch" onQueryChange={() => {}} count={count} current={current} partial={partial} noMatchesLabel={noMatchesLabel} onCurrentChange={() => {}} onClose={() => {}} />
+      </div>
+    );
+    const { root } = await render(find(0, null));
+    const width = () => box().getBoundingClientRect().width;
+    // From no match to the first of three: the words get shorter, and the box stays as wide.
+    const none = width();
+    await act(async () => root.render(find(3, 0)));
+    expect(width()).toBe(none);
+    // With a short no-match label the count's words are the widest: the first of twelve leaves the box as the eleventh does.
+    for (const partial of [false, true]) {
+      await act(async () => root.render(find(12, 0, partial, "None")));
+      const first = width();
+      await act(async () => root.render(find(12, 10, partial, "None")));
+      expect(width(), `partial ${partial}`).toBe(first);
+    }
+    // No wider than the widest it says: at the last of nine, the words fill it.
+    await act(async () => root.render(find(9, 8, false, "None")));
+    const result = document.querySelector<HTMLElement>('[data-slot="conversation-find-result"]')!;
+    const padding = parseFloat(getComputedStyle(result).paddingInlineStart) + parseFloat(getComputedStyle(result).paddingInlineEnd);
+    const text = document.querySelector('[data-slot="conversation-find-result-text"]')!;
+    const words = document.createRange();
+    words.selectNodeContents(text);
+    expect(result.getBoundingClientRect().width - padding).toBeCloseTo(words.getBoundingClientRect().width, 1);
+    // The words fill the box, so its own box stays put as they change: nine matches with none chosen yet say less, in the same box.
+    const drawn = text.getBoundingClientRect();
+    await act(async () => root.render(find(9, null, false, "None")));
+    expect(text.textContent).toBe("None");
+    expect(text.getBoundingClientRect().toJSON()).toEqual(drawn.toJSON());
+    // With no match, more history doesn't widen it: no count to mark.
+    await act(async () => root.render(find(0, null, true)));
+    expect(width()).toBe(none);
+  });
+
   it("marks a count that more history may add to, and keeps its buttons off while there is nothing to step to", async () => {
     await render(<Bar partial />);
     await expect.element(page.getByRole("status")).toHaveTextContent("1 of 3+");

@@ -18,7 +18,7 @@ it("matches the open dialog's focus guards, and with them excluded the accessibi
   const root = createRoot(host);
   await act(async () =>
     root.render(
-      <Dialog title="Edit recipe" open onOpenChange={() => {}}>
+      <Dialog title="Edit recipe" presentation="dialog" open onOpenChange={() => {}}>
         Body
       </Dialog>,
     ),
