@@ -1502,7 +1502,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     if (!findHidden) return;
     const content = contentRef.current!;
     content.style.visibility = "hidden";
-    setTimeout(() => setFindHeld(false), HOLD_FIND);
     return () => void content.style.removeProperty("visibility");
   }, [findHidden]);
 
