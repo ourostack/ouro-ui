@@ -808,6 +808,13 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const heldMoved = useRef(moved);
   if (moved.length > 0) heldMoved.current = moved;
 
+  // With nothing left under More the menu has nothing to list: close it, and give focus to the rail's tab stop before More goes, so it never falls to the page.
+  useLayoutEffect(() => {
+    if (!moreOpen || moved.length > 0) return;
+    nav.current?.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${stop}"]`)?.focus();
+    setMoreOpen(false);
+  });
+
   const look: Look = hideLabels ? "icons" : "labels";
   const shownSeparatorSet = shownSeparators(items, (index) => !hidden.has(index));
 

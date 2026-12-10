@@ -528,17 +528,18 @@ describe("NavigationRail overflow", () => {
     expect(host.querySelector('[data-ouro-part="more"] [data-ouro-part="indicator"]')!.hasAttribute("data-selected")).toBe(false);
   });
 
-  it("keeps the More button, and its open menu, when a re-measure finds every item fits", async () => {
+  it("closes More's menu and puts focus on a rail item when a re-measure finds every item fits", async () => {
     const { host, more } = await render(<NavigationRail label="Main" items={many} />, 200);
     const trigger = more!;
     await userEvent.click(trigger);
     await expect.element(page.getByRole("menu")).toBeVisible();
     host.style.height = "1000px";
     await expect.poll(() => host.querySelectorAll('[data-ouro-part="link"], [data-ouro-part="button"]').length).toBeGreaterThan(2);
-    expect(trigger.isConnected).toBe(true);
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    await userEvent.keyboard("{Escape}");
+    // Nothing is left under More, so its menu closes and focus goes to a rail item, never the page.
     await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement!.closest("nav")).not.toBeNull();
   });
 
   it("brings items back from More as the rail grows, and moves them again as it shrinks", async () => {
