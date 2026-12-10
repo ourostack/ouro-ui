@@ -1,4 +1,6 @@
-export { OLDER_CHUNK, isFlingKick, readTop, writeTop, pastEnd };
+import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
+
+export { OLDER_CHUNK, isFlingKick, readTop, writeTop, pastEnd, findChunk, loadFind };
 
 /**
  * How many older messages go into a list in a frame when a page of them comes at once, to keep each frame short. Shared with
@@ -46,3 +48,23 @@ const writeTop = (scroller: HTMLElement, top: number) => {
  * @internal
  */
 const pastEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight;
+
+/**
+ * The find layer's code, a chunk of its own that a list loads with its first `find`: how it loads, the load on its way, and the
+ * layer once it has come. A test replaces `load` to hold the chunk, or clears `loading` and `layer` to start without it.
+ *
+ * @internal
+ * @claim "A test replaces `load` to hold the chunk" registry/ouro/components/ouro/message/message-list.find-open.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.find-open.test.tsx::MessageList find, at the list's opening > hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held)
+ */
+const findChunk: {
+  load: () => Promise<typeof MessageFindLayer>;
+  loading?: Promise<typeof MessageFindLayer> | undefined;
+  layer?: typeof MessageFindLayer | undefined;
+} = { load: () => import("@/registry/ouro/components/ouro/message/message-list-parts").then((module) => module.MessageFindLayer) };
+
+/**
+ * Loads the find layer's code once, and keeps the layer once it has come.
+ *
+ * @internal
+ */
+const loadFind = () => (findChunk.loading ??= findChunk.load().then((layer) => (findChunk.layer = layer)));

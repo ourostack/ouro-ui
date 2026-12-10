@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { loadFind } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { sliced } from "./slice.ts";
 import { cleanupStories, renderStoryFirstCommit, selectedStories, settle, stories } from "./stories.tsx";
 
@@ -84,34 +85,9 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
     "Designed motion: a preview bar that appears after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just appeared. Reduced motion shortens the fade.",
   ),
   ...pin(
-    ["ConversationFind/LongConversation", "ConversationFind/NoMatches"],
+    ["ConversationFind/LongConversation", "ConversationFind/LongConversationFindOnly", "ConversationFind/NoMatches", "ConversationFind/WithMessageList"],
     ["div[data-ouro=conversation-find]"],
     "Designed motion: a find bar that opens after the page has loaded fades in over --ouro-duration-base, and a story mounts it as one that has just opened. Reduced motion shortens the fade.",
-  ),
-  ...pin(
-    ["ConversationFind/LongConversationFindOnly", "ConversationFind/WithMessageList"],
-    [
-      "article[data-ouro=message][data-ouro-part=item]",
-      "div[data-ouro=conversation-find]",
-      "div[data-ouro=message-list]",
-      "div[data-ouro=message]",
-      "span[data-ouro=avatar]",
-      "span[data-ouro=message]",
-    ],
-    "Designed: the find bar fades in as in the other ConversationFind stories, and a MessageList given find and no initialAnchor as it mounts keeps its messages hidden until the find has brought its match into view, the fallback for a find with no anchor. In an app, find in an open conversation comes after mount and holds nothing, and a conversation opened at a search hit passes initialAnchor, as ConversationFind/LongConversation does. Which elements show as hidden depends on whether the find layer's code has loaded when the story mounts.",
-    true,
-  ),
-  ...pin(
-    ["MessageList/Find"],
-    [
-      "article[data-ouro=message][data-ouro-part=item]",
-      "div[data-ouro=message-list]",
-      "div[data-ouro=message]",
-      "span[data-ouro=avatar]",
-      "span[data-ouro=message]",
-    ],
-    "Designed: a MessageList given find and no initialAnchor as it mounts keeps its messages hidden until the find has brought its match into view, the fallback for a find with no anchor. In an app, find in an open conversation comes after mount and holds nothing, and a conversation opened at a search hit passes initialAnchor, as ConversationFind/LongConversation does. Which elements show as hidden depends on whether the find layer's code has loaded when the story mounts.",
-    true,
   ),
   ...pin(
     ["AttentionCard/Actions", "AttentionCard/Opening", "AttentionCard/Playground", "AttentionCard/Reasons"],
@@ -138,6 +114,13 @@ export const firstFrameFindings: Record<string, FirstFrameFinding> = {
 };
 
 describe("first frame, every story", () => {
+  // The find layer's code is here before any story mounts, so a story with `find` draws its first frame as a page's later finds
+  // do, the same in every run. A first find, which holds its messages until the code comes or a cap passes, is
+  // message-list.find-open.test.tsx's to check, with the code held and with it loaded.
+  beforeAll(async () => {
+    await loadFind();
+  });
+
   it("finds the stories to hold to it", () => {
     expect(stories.length).toBeGreaterThan(0);
   });

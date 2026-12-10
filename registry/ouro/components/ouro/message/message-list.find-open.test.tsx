@@ -1,8 +1,9 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListFind } from "@/registry/ouro/components/ouro/message/message-list";
+import { findChunk, loadFind } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -13,15 +14,23 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
+// Each test starts without the find layer's code, however the tests before it left it, and loads it as a list does.
+const loadChunk = findChunk.load;
+beforeEach(() => {
+  findChunk.load = loadChunk;
+  findChunk.loading = undefined;
+  findChunk.layer = undefined;
+});
+
 // A conversation with "lunch" in two messages, the first far above its newest and the second a little above it.
-function Chat({ find, from = 0, initialAnchor, hit }: { find?: MessageListFind; from?: number; initialAnchor?: string; hit?: string }) {
+function Chat({ find, from = 0, initialAnchor }: { find?: MessageListFind; from?: number; initialAnchor?: string }) {
   return (
     <MessageList label="Chat" style={{ height: 240 }} find={find} initialAnchor={initialAnchor}>
       {Array.from({ length: 300 }, (_, at) => {
         const index = from + at;
         return (
           <Message key={index} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
-            {at === 12 ? (hit ?? `Lunch at ${index}?`) : at === 250 ? `Lunch at ${index}?` : `Message ${index}`}
+            {at === 12 || at === 250 ? `Lunch at ${index}?` : `Message ${index}`}
           </Message>
         );
       })}
@@ -92,14 +101,27 @@ describe("MessageList find, at the list's opening", () => {
     expect(atSettle).toBe("visible");
   });
 
-  it("shows its messages after a moment when its find never brings the match fully into view", async () => {
-    // A match taller than the view less the find's margins, which no scroll can bring wholly into it.
-    const hit = "lunch ".repeat(120).trim();
-    const { root, scroller, content } = mount();
-    flushSync(() => root.render(<Chat hit={hit} find={{ query: hit }} />));
+  it("hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held", async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = () => resolve()));
+    findChunk.load = () => held.then(loadChunk);
+    const { root, content } = mount();
+    flushSync(() => root.render(<Chat find={{ query: "lunch", current: 0 }} />));
     expect(getComputedStyle(content()).visibility).toBe("hidden");
+    const firstFrame = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(content()).visibility)));
+    expect(firstFrame).toBe("hidden");
     await expect.poll(() => getComputedStyle(content()).visibility).toBe("visible");
-    expect(scroller().hasAttribute(scrollOwed)).toBe(true);
+    expect(findChunk.layer).toBeUndefined();
+    release();
+  });
+
+  it("shows its messages at the match from its first frame when the find's code is already here", async () => {
+    await loadFind();
+    const { root, scroller, content } = mount();
+    const frames = await framesFrom(() => flushSync(() => root.render(<Chat find={{ query: "lunch", current: 0 }} />)), scroller, "m12", "m299");
+    expect(getComputedStyle(content()).visibility).toBe("visible");
+    expect(frames[0]).toEqual({ match: true, newest: false });
+    expect(frames.filter((frame) => frame.newest)).toEqual([]);
   });
 
   it("opens at initialAnchor's message with find from its first frame, never drawing its newest message first", async () => {
