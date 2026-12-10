@@ -1009,7 +1009,11 @@
     "site (chromium) site/src/voyage/theme-store.test.tsx": 3521,
     "site (chromium) site/src/voyage/voyage.test.tsx": 458602,
     "site (chromium) site/test/scan.test.tsx": 4682,
-    "site (chromium) site/test/toast-watch.test.tsx": 1671
+    "site (chromium) site/test/toast-watch.test.tsx": 1671,
+    "ouro-chromium (chromium) test/find-open-anchor.test.tsx": 3000,
+    "ouro-chromium (chromium) test/find-open-find-only.test.tsx": 3000,
+    "ouro-webkit (webkit) test/find-open-anchor.test.tsx": 3500,
+    "ouro-webkit (webkit) test/find-open-find-only.test.tsx": 3500
   },
   "scripts": {
     "scripts/a11y-evidence/page.test.mjs": 49,

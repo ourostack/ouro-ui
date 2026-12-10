@@ -43,14 +43,17 @@ function FindableChat(): JSX.Element {
   );
 }
 
-/** A 300-message conversation, windowed: stepping to the second match draws and shows a message that was not drawn. */
-function LongFindableChat(): JSX.Element {
+/**
+ * A 300-message conversation, windowed: stepping to the second match draws and shows a message that was not drawn. Opened from a
+ * search result, the app knows the message the hit is in and passes it as `initialAnchor`, so the list opens there.
+ */
+function LongFindableChat({ initialAnchor }: { initialAnchor?: string }): JSX.Element {
   const [current, setCurrent] = useState(0);
   const [report, setReport] = useState<MessageListFindReport>({ count: 0, current: null, partial: false });
   return (
     <div style={{ display: "grid", gap: "var(--ouro-gap-min)", maxWidth: 480, background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", padding: "var(--ouro-gap-min)" }}>
       <ConversationFind label="Find in conversation" query="lunch" onQueryChange={() => {}} count={report.count} current={report.current} partial={report.partial} onCurrentChange={setCurrent} onClose={() => {}} />
-      <MessageList label="Chat" style={{ height: 240 }} find={{ query: "lunch", current }} onFindMatches={setReport}>
+      <MessageList label="Chat" style={{ height: 240 }} initialAnchor={initialAnchor} find={{ query: "lunch", current }} onFindMatches={setReport}>
         {Array.from({ length: 300 }, (_, index) => (
           <Message key={index} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
             {index === 12 || index === 250 ? `Lunch at ${index}?` : `Message ${index}`}
@@ -85,8 +88,17 @@ export const NoMatches: Story = {
   ),
 };
 
-/** A long conversation: the second match lies far below the messages drawn, and stepping to it draws it and scrolls it into view. */
+/**
+ * A long conversation opened from a search result at its first hit, which the app passes as `initialAnchor`: the second match lies
+ * far below the messages drawn, and stepping to it draws it and scrolls it into view.
+ */
 export const LongConversation: Story = {
+  args: { label: "Find in conversation", query: "lunch", onQueryChange: () => {}, count: 2, current: 0, onCurrentChange: () => {}, onClose: () => {} },
+  render: () => <LongFindableChat />,
+};
+
+/** The same conversation with its find and no `initialAnchor`: the list keeps its messages hidden until the find has brought the match into view. */
+export const LongConversationFindOnly: Story = {
   args: { label: "Find in conversation", query: "lunch", onQueryChange: () => {}, count: 2, current: 0, onCurrentChange: () => {}, onClose: () => {} },
   render: () => <LongFindableChat />,
 };
