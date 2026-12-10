@@ -1,4 +1,5 @@
 import { createRef, useState, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -86,7 +87,51 @@ function Chat({
   );
 }
 
+/**
+ * What the next `count` frames showed of the list once each was painted, read as Ouro Feel reads them: a task posted from
+ * the frame's own callback runs after the browser has drawn that frame, ahead of work the frame's observers queued.
+ */
+async function paintedFrames(host: HTMLElement, count: number) {
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+  const channel = new MessageChannel();
+  const frames: { scrollTop: number; scrollHeight: number; padding: string; newest: number }[] = [];
+  for (let frame = 0; frame < count; frame += 1) {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => {
+        channel.port1.onmessage = () => resolve();
+        channel.port2.postMessage(null);
+      }),
+    );
+    const newest = [...content.querySelectorAll('[data-ouro="message"]')].at(-1)!.getBoundingClientRect();
+    frames.push({
+      scrollTop: Math.round(scroller.scrollTop),
+      scrollHeight: scroller.scrollHeight,
+      padding: getComputedStyle(content).paddingBottom,
+      newest: Math.round(newest.bottom - scroller.getBoundingClientRect().top),
+    });
+  }
+  channel.port1.close();
+  return frames;
+}
+
 describe("MessageList foot", () => {
+  it.each([
+    ["a conversation taller than the list", 12],
+    ["a short conversation", 2],
+  ])("reserves the foot's room in the first painted frame of %s, so nothing moves in the frames after", async (_, count) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    // About as tall as WithFloatingComposer's one-line composer, whose room arrived a frame late (#5790's sweep).
+    flushSync(() => root.render(<Chat items={history(count)} foot={<div style={{ height: 52 }}>Composer</div>} />));
+    const [first, , third] = await paintedFrames(host, 3);
+    expect(parseFloat(first!.padding)).toBeCloseTo(52, 0);
+    expect(first).toEqual(third);
+  });
+
   it("reserves room under the last message for the foot's measured height, with scroll-padding-bottom to match", async () => {
     const foot = <div style={{ height: 64 }}>Composer</div>;
     const { host, scroller, content } = await render(<Chat items={history(2)} foot={foot} />);

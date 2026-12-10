@@ -278,11 +278,12 @@ export interface MessageListOwnProps {
    * A composer that floats over the list's bottom edge, as a phone's messaging app floats its own, so
    * the messages scroll on beneath it instead of stopping at an opaque bar across the pane's foot. The
    * list measures it and keeps that much room under its last message, so the newest sits just above it
-   * rather than behind it, and keeps that room in view as the reader scrolls or tabs to a message. It
-   * floats Jump to latest above it too. A composer that grows as the reader types (a textarea that
+   * rather than behind it, from the first frame it draws, and keeps that room in view as the reader
+   * scrolls or tabs to a message. It floats Jump to latest above it too. A composer that grows as the reader types (a textarea that
    * autosizes) keeps the list at its end while the reader is there, as a new message arriving does.
    * Leave it out, and put your composer under MessageList instead, for a plain bar across the pane's foot.
    * @claim "The list measures it and keeps that much room" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > reserves room under the last message for the foot's measured height, with scroll-padding-bottom to match)
+   * @claim "from the first frame it draws" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > reserves the foot's room in the first painted frame of %s, so nothing moves in the frames after)
    * @claim "It floats Jump to latest above it too" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > floats Jump to latest above the foot, not overlapping it)
    * @claim "keeps the list at its end while the reader is there" registry/ouro/components/ouro/message/message-list.foot.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.foot.test.tsx::MessageList foot > keeps a pinned reader at the list's end as the foot grows taller, covering no message)
    * @example
@@ -1383,7 +1384,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
   useLayoutEffect(() => {
     const node = footRef.current;
     if (!node) return setFootHeight(0);
-    const observer = new ResizeObserver(() => setFootHeight(node.offsetHeight));
+    // Measured before the first paint too, so the first frame already keeps the foot's room: a height set from the observer's
+    // first report draws only after that paint, and the list would move by the difference a frame later.
+    const measure = () => setFootHeight(node.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     // Stryker disable next-line ArrowFunction: an observer left on a removed foot reports its height as 0, as the effect's own rerun sets it.
     return () => observer.disconnect();
