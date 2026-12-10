@@ -381,6 +381,8 @@ const calls = {
     feel.watchMotion({ case: name, frequent: true });
   },
   targets: () => controls().map(targetInfo),
+  blurFocus: () => (document.activeElement as HTMLElement | null)?.blur?.(),
+  probeTooltips: () => `active=${document.activeElement && document.activeElement !== document.body ? place(document.activeElement) : "body"} ` + ([...document.querySelectorAll('[data-ouro="tooltip"]')].map((popup) => `${popup.textContent}|instant=${popup.getAttribute("data-instant")}|open=${popup.hasAttribute("data-open")}|end=${popup.hasAttribute("data-ending-style")}|operable=${operable(popup)}|place=${place(popup)}`).join(" ; ") || "none"),
   /** Controls in a popup playing its exit, which the sweep does not operate. */
   closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
   /**

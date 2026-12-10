@@ -466,8 +466,11 @@ for (const engine of engines) {
              * `skipped` says so. Returns how many presses it made, and the control's state after them.
              */
             async function press(target: string, at: { x: number; y: number }, record: Attempt | undefined): Promise<{ presses: number; after: Pressed; between: Target[] }> {
+              const dbg = (line: string) => { if (target.startsWith("div{}") && /message|reaction|Tooltip/.test(story)) (((attempt as unknown as { debug: Record<string, string[]> }).debug ??= {})[target] ??= []).push(line); };
+              dbg(`before press @${at.x},${at.y}: ${await call<string>(service, "probeTooltips")}`);
               await page.mouse.click(at.x, at.y);
               await paint(page);
+              dbg(`after press1: ${await call<string>(service, "probeTooltips")}`);
               // Read at once, so the reversal follows the press as closely as a person's double press would.
               const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false);
               if (!first.present) {
@@ -594,6 +597,7 @@ for (const engine of engines) {
                     if (target.restingOpens) {
                       const again = await call<Located | undefined>(service, "locate", target.target, false, true);
                       if (again?.reachable) {
+                        await call(service, "blurFocus");
                         await page.mouse.move(0, 0);
                         await page.waitForTimeout(restingTiming.close + restingTiming.group);
                         await page.mouse.move(again.x, again.y);
@@ -620,6 +624,7 @@ for (const engine of engines) {
                     }
                     await visit(revealed, [...ancestors, target.target]);
                   }
+                  if (target.target.startsWith("div{}")) (((attempt as unknown as { debug: Record<string, string[]> }).debug ??= {})[target.target] ??= []).push(`before keys: ${await call<string>(service, "probeTooltips")}`);
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
