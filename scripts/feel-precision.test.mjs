@@ -160,7 +160,7 @@ test("layout precision excludes transparent and ancestor-transformed edges witho
         ["inherited visibility", "visibility:hidden", "", "", false],
         ["visible override", "visibility:hidden", "visibility:visible", "", true],
       ]) {
-        await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box } ${rootStyle}</style><div style="${ancestor}"><div><div id="target" style="${target}"></div></div></div>`);
+        await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) } ${rootStyle}</style><div style="${ancestor}"><div><div id="target" style="${target}"></div></div></div>`);
         await page.addScriptTag({ content: feelProbeScript(root) });
         const result = await page.evaluate(async () => {
           const watch = window.ouroFeel.layoutStability();
@@ -182,7 +182,7 @@ test("layout precision keeps edges eligible when computed transform properties a
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    await page.setContent('<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor"><div id="target"></div></div>');
+    await page.setContent('<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) }</style><div id="ancestor"><div id="target"></div></div>');
     await page.addScriptTag({ content: feelProbeScript(root) });
     for (const property of ["transform", "translate", "rotate", "scale", "perspective"]) {
       for (const missing of ["", undefined]) {
@@ -210,7 +210,8 @@ test("layout precision keeps edges eligible when computed transform properties a
           return result;
         }, { property, missing });
         const edges = result.details.filter((detail) => detail.measure === "restingOffPixelElements" && detail.element.includes("#target"));
-        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"], `${property}: ${String(missing)}`);
+        // With the target's own transform unreadable there is no fraction to blame, so nothing counts.
+        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), property === "transform" ? [] : ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"], `${property}: ${String(missing)}`);
       }
     }
     await page.close();
@@ -224,7 +225,7 @@ test("layout precision keeps excluded edges in drift comparisons and requires tw
   try {
     const page = await browser.newPage();
     for (const ancestor of ["opacity:0", "transform:translateY(.25px)"]) {
-      await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor" style="${ancestor}"><div id="target"></div></div>`);
+      await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) }</style><div id="ancestor" style="${ancestor}"><div id="target"></div></div>`);
       await page.addScriptTag({ content: feelProbeScript(root) });
       const result = await page.evaluate(async () => {
         const run = async (reveal, settle) => {
