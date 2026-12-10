@@ -1337,7 +1337,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     () => {
       setMounted(true);
       requestAnimationFrame(() => setPainted(true));
-      setTimeout(() => setFindHeld(false), HOLD_FIND);
     },
     // Stryker disable next-line ArrayDeclaration: an effect that only sets flags runs the same whatever its list holds.
     [],
@@ -1497,6 +1496,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     if (!findHidden) return;
     const content = contentRef.current!;
     content.style.visibility = "hidden";
+    setTimeout(() => setFindHeld(false), HOLD_FIND);
     return () => void content.style.removeProperty("visibility");
   }, [findHidden]);
 
