@@ -1617,97 +1617,100 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
             if (windowed && !rendered(key) && shownRows.length === 0) return null;
             const withMore = hasMenu(section);
             const reorderable = section.reorderable === true;
-            const headerButton = (
-              <button
-                ref={controlRef(key)}
-                type="button"
-                data-ouro-control="conversation-list"
-                data-ouro-part="section"
-                aria-expanded={open}
-                aria-controls={open ? groupId : undefined}
-                tabIndex={key === tabStop ? 0 : -1}
-                onClick={() => toggle(section, !open)}
-                onKeyDown={(event) => {
-                  if (reorderable && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && !event.defaultPrevented) nudge(event, section.id);
-                  else if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
-                    event.preventDefault();
-                    toggle(section, !open);
-                  } else move(event, key);
-                }}
-                onFocus={() => setActive(key)}
-                {...(reorderable ? { ...headerDrag, "data-ouro-reorder": section.id } : undefined)}
-                className={cn(controlClass, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
-              >
-                <Chevron open={open} />
-                <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
-                  {section.title}
-                </span>
-                {shown(section.note) && (
-                  <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
-                    {section.note}
+            // The header names its rows' list in aria-controls while the list is in the page: open, and closing too.
+            const headerFor = (listShown: boolean) => {
+              const headerButton = (
+                <button
+                  ref={controlRef(key)}
+                  type="button"
+                  data-ouro-control="conversation-list"
+                  data-ouro-part="section"
+                  aria-expanded={open}
+                  aria-controls={listShown ? groupId : undefined}
+                  tabIndex={key === tabStop ? 0 : -1}
+                  onClick={() => toggle(section, !open)}
+                  onKeyDown={(event) => {
+                    if (reorderable && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && !event.defaultPrevented) nudge(event, section.id);
+                    else if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
+                      event.preventDefault();
+                      toggle(section, !open);
+                    } else move(event, key);
+                  }}
+                  onFocus={() => setActive(key)}
+                  {...(reorderable ? { ...headerDrag, "data-ouro-reorder": section.id } : undefined)}
+                  className={cn(controlClass, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
+                >
+                  <Chevron open={open} />
+                  <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+                    {section.title}
                   </span>
-                )}
-                {!open && rows.some((item) => item.unread) && (
-                  <span className="ms-auto flex shrink-0 items-center">
-                    <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} />
-                  </span>
-                )}
-              </button>
-            );
-            const header = withMore || reorderable ? (
-              <div
-                data-slot="conversation-list-section-header"
-                data-ouro-section-header={reorderable ? section.id : undefined}
-                // Lifted while it is dragged. The line where it would land is in the gap above or below
-                // a header: below by default, where an absolute box with no top sits after the header's button.
-                className={
-                  `group/row relative ${liftedClass} ` +
-                  "after:pointer-events-none after:absolute after:inset-x-0 data-drop:after:h-0.5 data-drop:after:bg-ring forced-colors:after:bg-[Highlight] data-[drop=before]:after:-top-0.5"
-                }
-              >
-                {headerButton}
-                {reorderable && (
-                  <button
-                    {...headerDrag}
-                    ref={gripRef}
-                    type="button"
-                    tabIndex={-1}
-                    data-slot="conversation-list-section-handle"
-                    data-ouro-control="conversation-list"
-                    data-ouro-part="section-handle"
-                    data-ouro-reorder={section.id}
-                    data-ouro-reorder-handle=""
-                    data-grabbed={grabbed?.id === section.id || undefined}
-                    aria-describedby={`${baseId}-reorder`}
-                    onFocus={() => setActive(key)}
-                    onKeyDown={(event) => onHandleKey(event, section.id)}
-                    // Focus the person moves elsewhere drops a picked-up section where it is.
-                    onBlur={() => grabbedRef.current !== null && drop(grabbedRef.current.id, grabbedRef.current.original)}
-                    className={cn(
-                      "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
-                      withMore ? "end-[2.75rem]" : "end-3",
-                      "[-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
-                      "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
-                      "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] data-grabbed:bg-accent data-grabbed:text-accent-foreground",
-                    )}
-                  >
-                    <TouchTarget fine />
-                    <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
-                      <circle cx="6" cy="4" r="1.2" />
-                      <circle cx="10" cy="4" r="1.2" />
-                      <circle cx="6" cy="8" r="1.2" />
-                      <circle cx="10" cy="8" r="1.2" />
-                      <circle cx="6" cy="12" r="1.2" />
-                      <circle cx="10" cy="12" r="1.2" />
-                    </svg>
-                    <span data-slot="conversation-list-section-handle-label" className="sr-only">{`${reorderLabel} ${section.title}`}</span>
-                  </button>
-                )}
-                {withMore && <MoreButton rowKey={key} name={section.title} moreLabel={moreLabel} onMore={onMore} className="top-1/2 -translate-y-1/2" />}
-              </div>
-            ) : (
-              headerButton
-            );
+                  {shown(section.note) && (
+                    <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+                      {section.note}
+                    </span>
+                  )}
+                  {!open && rows.some((item) => item.unread) && (
+                    <span className="ms-auto flex shrink-0 items-center">
+                      <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} />
+                    </span>
+                  )}
+                </button>
+              );
+              return withMore || reorderable ? (
+                <div
+                  data-slot="conversation-list-section-header"
+                  data-ouro-section-header={reorderable ? section.id : undefined}
+                  // Lifted while it is dragged. The line where it would land is in the gap above or below
+                  // a header: below by default, where an absolute box with no top sits after the header's button.
+                  className={
+                    `group/row relative ${liftedClass} ` +
+                    "after:pointer-events-none after:absolute after:inset-x-0 data-drop:after:h-0.5 data-drop:after:bg-ring forced-colors:after:bg-[Highlight] data-[drop=before]:after:-top-0.5"
+                  }
+                >
+                  {headerButton}
+                  {reorderable && (
+                    <button
+                      {...headerDrag}
+                      ref={gripRef}
+                      type="button"
+                      tabIndex={-1}
+                      data-slot="conversation-list-section-handle"
+                      data-ouro-control="conversation-list"
+                      data-ouro-part="section-handle"
+                      data-ouro-reorder={section.id}
+                      data-ouro-reorder-handle=""
+                      data-grabbed={grabbed?.id === section.id || undefined}
+                      aria-describedby={`${baseId}-reorder`}
+                      onFocus={() => setActive(key)}
+                      onKeyDown={(event) => onHandleKey(event, section.id)}
+                      // Focus the person moves elsewhere drops a picked-up section where it is.
+                      onBlur={() => grabbedRef.current !== null && drop(grabbedRef.current.id, grabbedRef.current.original)}
+                      className={cn(
+                        "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
+                        withMore ? "end-[2.75rem]" : "end-3",
+                        "[-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
+                        "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
+                        "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] data-grabbed:bg-accent data-grabbed:text-accent-foreground",
+                      )}
+                    >
+                      <TouchTarget fine />
+                      <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+                        <circle cx="6" cy="4" r="1.2" />
+                        <circle cx="10" cy="4" r="1.2" />
+                        <circle cx="6" cy="8" r="1.2" />
+                        <circle cx="10" cy="8" r="1.2" />
+                        <circle cx="6" cy="12" r="1.2" />
+                        <circle cx="10" cy="12" r="1.2" />
+                      </svg>
+                      <span data-slot="conversation-list-section-handle-label" className="sr-only">{`${reorderLabel} ${section.title}`}</span>
+                    </button>
+                  )}
+                  {withMore && <MoreButton rowKey={key} name={section.title} moreLabel={moreLabel} onMore={onMore} className="top-1/2 -translate-y-1/2" />}
+                </div>
+              ) : (
+                headerButton
+              );
+            };
             return (
               <li
                 key={key}
@@ -1716,7 +1719,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 aria-setsize={windowed ? outer : undefined}
                 className={windowed ? "m-0 p-0" : "m-0 p-0 not-first:mt-2"}
               >
-                {!windowed ? header : rendered(key) && <div {...slot(key)}>{header}</div>}
+                {windowed && rendered(key) && <div {...slot(key)}>{headerFor(open)}</div>}
                 {windowed ? (
                   open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
@@ -1730,7 +1733,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                   ))
                 ) : (
                   // The rows stay mounted so the section's height eases to and from its rows instead of snapping the whole list.
-                  <CssPanel open={open} onFound={() => toggle(section, true)}>
+                  <CssPanel open={open} onFound={() => toggle(section, true)} before={headerFor}>
                     <ul id={groupId} data-slot="conversation-list-section-rows" aria-label={section.title} className={cn(listClass, "mt-(--ouro-gap-min)")}>
                       {shownRows}
                     </ul>
