@@ -1301,6 +1301,7 @@ test("resting off-pixel counts an edge only when a transform puts its fraction t
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a ring under a fractional ancestor translate");
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;translate:0 .5px">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "the translate property counts the same");
     assert.deepEqual(await run(`<div style="height:51px;display:flex;align-items:center">${ring}</div>`), [], "a ring centred at a half pixel by layout");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;background:#fff;z-index:1"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), [], "an edge another element covers is not seen");
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;transform:translateY(1px)">${ring}</div>`), [], "a whole-pixel translate");
   } finally {
     await browser.close();
