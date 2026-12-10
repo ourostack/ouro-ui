@@ -20,7 +20,6 @@ vi.mock("@/registry/ouro/components/ouro/message/message-list-parts", async (imp
 const host = document.createElement("div");
 const root = createRoot(host);
 afterEach(async () => {
-  chunk.release();
   await act(async () => root.unmount());
   host.remove();
 });
@@ -48,5 +47,8 @@ describe("MessageList find, at the list's opening", () => {
     // The code is still held: the find has drawn no match, and its scroll is still owed.
     expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
     expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);
+    // Released, the code comes and the find draws its match, inside the test rather than after it.
+    chunk.release();
+    await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
   });
 });

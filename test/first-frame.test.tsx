@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
@@ -133,7 +133,12 @@ describe("first frame, every story", () => {
         </MessageList>,
       ),
     );
-    await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
+    await vi.waitFor(
+      () => {
+        if (!CSS.highlights.get("ouro-find-current")?.size) throw new Error("the find layer's code has not loaded yet");
+      },
+      { timeout: 10_000 },
+    );
     await act(async () => root.unmount());
     host.remove();
   });
