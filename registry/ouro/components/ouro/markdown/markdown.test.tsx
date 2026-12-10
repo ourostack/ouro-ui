@@ -196,7 +196,8 @@ describe("Markdown", () => {
   it("shows a streaming table's rows as they arrive without moving its header, and keeps its columns once the reply ends", async () => {
     const reply = "Three dinners:\n\n| Dinner | Time | Oven |\n|:--|--:|:-:|\n| Roast squash with feta and thyme | 35 min | 200°C |\n| Dal | 30 min | no |\n\nDone.";
     const from = reply.indexOf("| Roast");
-    const view = await render(<Markdown streaming>{reply.slice(0, from)}</Markdown>);
+    // Wide enough that a table laid out from its rows would share out the room by what each column holds.
+    const view = await render(<Markdown streaming>{reply.slice(0, from)}</Markdown>, 900);
     const headerAt = () => [...view.host.querySelectorAll("thead th")].map((cell) => JSON.stringify(cell.getBoundingClientRect()));
     const header = headerAt();
     expect(header).toHaveLength(3);
