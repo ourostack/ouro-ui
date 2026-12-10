@@ -1623,6 +1623,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
             const headerFor = (listShown: boolean) => {
               const headerButton = (
                 <button
+                  key={0}
                   ref={controlRef(key)}
                   type="button"
                   data-ouro-control="conversation-list"
@@ -1660,6 +1661,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
               );
               return withMore || reorderable ? (
                 <div
+                  key={0}
                   data-slot="conversation-list-section-header"
                   data-ouro-section-header={reorderable ? section.id : undefined}
                   // Lifted while it is dragged. The line where it would land is in the gap above or below

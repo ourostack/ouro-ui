@@ -30,7 +30,7 @@ export interface CssPanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
  *
  * @internal
  */
-export function CssPanel({ open, onFound, children, contentClassName, before, ...rest }: CssPanelProps): JSX.Element {
+export function CssPanel({ open, onFound, children, contentClassName, before, ...rest }: CssPanelProps): ReactNode {
   const untilFound = useUntilFound();
   const panelRef = useRef<HTMLDivElement>(null);
   const foundRef = useRef(onFound);
@@ -89,14 +89,15 @@ export function CssPanel({ open, onFound, children, contentClassName, before, ..
     // Stryker disable next-line OptionalChaining: the ref is set before layout effects run.
     if (!shown && untilFound) panelRef.current?.setAttribute("hidden", "until-found");
   }, [shown, untilFound]);
-  return (
-    <>
-    {before?.(shown)}
+  // An array, not a fragment, so a panel with nothing before it costs a page's first script no more than it did.
+  return [
+    before?.(shown),
     <div
+      key={0}
       {...rest}
       ref={panelRef}
       // Stryker disable next-line BooleanLiteral: hidden="false" would still hide in the same way for the browser engines under test.
-      hidden={!shown}
+      hidden={shown ? undefined : true}
       // Stryker disable next-line StringLiteral: any value of a presence attribute styles the same.
       data-open={open ? "" : undefined}
       // Stryker disable next-line StringLiteral: any value of a presence attribute styles the same.
@@ -110,7 +111,6 @@ export function CssPanel({ open, onFound, children, contentClassName, before, ..
       <div className="min-h-0 overflow-hidden">
         <div className={contentClassName}>{children}</div>
       </div>
-    </div>
-    </>
-  );
+    </div>,
+  ];
 }
