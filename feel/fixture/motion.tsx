@@ -379,6 +379,8 @@ const calls = {
     feel.watchMotion({ case: name, frequent: true });
   },
   targets: () => controls().map(targetInfo),
+  /** Takes focus off the page, so what a resting pointer shows is the pointer's alone. */
+  blurFocus: () => (document.activeElement as HTMLElement | null)?.blur?.(),
   /** Controls in a popup playing its exit, which the sweep does not operate. */
   closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
   /**
