@@ -94,7 +94,7 @@ export const NoMatches: Story = {
  */
 export const LongConversation: Story = {
   args: { label: "Find in conversation", query: "lunch", onQueryChange: () => {}, count: 2, current: 0, onCurrentChange: () => {}, onClose: () => {} },
-  render: () => <LongFindableChat />,
+  render: () => <LongFindableChat initialAnchor="m12" />,
 };
 
 /** The same conversation with its find and no `initialAnchor`: the list keeps its messages hidden until the find has brought the match into view. */
