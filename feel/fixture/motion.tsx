@@ -243,6 +243,27 @@ async function settleRunning(): Promise<boolean> {
   return true;
 }
 
+/** How long the sweep waits for a control's box to hold still before it presses it. */
+const REST_MS = 1500;
+/**
+ * Whether a control's box holds still for two frames in a row within `REST_MS`: one still moving with what holds it (a
+ * sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land where it was.
+ */
+async function rests(element: Element): Promise<boolean> {
+  const start = performance.now();
+  let last = element.getBoundingClientRect();
+  let still = 0;
+  while (performance.now() - start < REST_MS) {
+    await frame();
+    if (!element.isConnected) return true;
+    const now = element.getBoundingClientRect();
+    still = [now.x - last.x, now.y - last.y, now.width - last.width, now.height - last.height].every((change) => Math.abs(change) < 0.5) ? still + 1 : 0;
+    if (still >= 2) return true;
+    last = now;
+  }
+  return false;
+}
+
 /** Why a pointer cannot reach a control: what covers its middle, or where its box lies. */
 function blocked(element: Control): string {
   const rect = element.getBoundingClientRect();
@@ -419,11 +440,18 @@ const calls = {
       await frame();
       point = reachablePoint(element);
     }
+    // A control the pointer reaches while what holds it still moves (a sheet sliding up) is pressed where it comes to rest,
+    // not where it was a moment before: wait for its box to hold still, and one that never does is not reachable.
+    let moving = false;
+    if (point && !focus) {
+      moving = !(await rests(element));
+      point = moving ? undefined : reachablePoint(element);
+    }
     const rect = element.getBoundingClientRect();
     return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
       reachable: !!point,
-      concealed: !point && visuallyHidden(element),
-      ...(point ? {} : { blocked: blocked(element) }),
+      concealed: !point && !moving && visuallyHidden(element),
+      ...(point ? {} : { blocked: moving ? `its box was still moving ${REST_MS / 1000} s after the sweep found it` : blocked(element) }),
       focused: document.activeElement === element,
       // Where focus went instead, when the control handed it on (an OTP field to its first empty slot).
       ...(focus && document.activeElement !== element && document.activeElement && document.activeElement !== document.body ? { focusedOn: describe(document.activeElement) } : {}),

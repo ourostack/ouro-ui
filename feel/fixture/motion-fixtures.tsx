@@ -377,6 +377,30 @@ function SlideIn() {
   );
 }
 
+/**
+ * A panel that slides up over 600ms, as a sheet does, whose every choice closes it: each choice after the first is reached
+ * by opening the panel again, and is in the window while the panel still slides.
+ */
+function ReopenSlide() {
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    setShown(false);
+    if (next) requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+  };
+  return (
+    <div>
+      <button type="button" onClick={() => toggle(!open)}>Open choices</button>
+      {open && (
+        <div style={{ position: "fixed", insetInline: 0, bottom: 0, height: 600, display: "flex", alignItems: "flex-start", gap: 8, padding: 8, background: "var(--background)", transform: shown ? "translateY(0)" : "translateY(100%)", transition: "transform 600ms linear" }}>
+          {["A", "B", "C", "D"].map((choice) => <button key={choice} type="button" onClick={() => toggle(false)}>Choose {choice}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Hovering Dismiss lays a card over Keep, and pressing it takes Keep away: a fresh render under a resting pointer would cover Keep. */
 function HoverCovers() {
   const [hovered, setHovered] = useState(false);
@@ -476,6 +500,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PortalBesideLiveRegion": PortalBesideLiveRegion,
   "feel-reach-fixture/Exiting": () => <div><div data-ending-style=""><button type="button">Leaving</button></div><button type="button">Staying</button></div>,
   "feel-reach-fixture/SlideIn": SlideIn,
+  "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,

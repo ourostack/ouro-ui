@@ -11,7 +11,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
   const work = scratchDir("feel-motion-alike-work-");
   try {
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -19,7 +19,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       child.on("close", (status) => resolve({ status, output }));
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
-    assert.equal(report.selected.length, 12, run.output);
+    assert.equal(report.selected.length, 13, run.output);
     const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
     for (const motion of ["normal", "reduced"]) {
       // Fourteen alike controls are a catalogue: three are clicked three times each, and the other eleven, listed, once each in
@@ -45,6 +45,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const slide = attempt("SlideIn", "exercise", motion);
       assert.deepEqual(slide.incomplete, [], run.output);
       assert.equal(slide.actions.click, 4, JSON.stringify(slide.actions));
+      // A choice in a panel still sliding up after the sweep opened it again is pressed where it comes to rest: once, which
+      // closes the panel, as a person's press would.
+      const reopen = attempt("ReopenSlide", "exercise", motion);
+      assert.deepEqual(reopen.incomplete, [], run.output);
+      const choices = Object.entries(reopen.controls).filter(([name]) => />div:1>button:\d+$/.test(name));
+      assert.equal(choices.length, 4, JSON.stringify(reopen.controls));
+      assert.deepEqual(choices.map(([, counts]) => counts.click), [1, 1, 1, 1], JSON.stringify(reopen.controls));
       // A control that takes no focus is tried with one key, not each.
       const noFocus = attempt("NoFocus", "exercise", motion);
       assert.deepEqual(noFocus.skipped.filter((reason) => reason.includes("no focus")).map((reason) => reason.replace(/^.*: takes/, "takes")), ["takes no focus, so no key reaches it"]);
