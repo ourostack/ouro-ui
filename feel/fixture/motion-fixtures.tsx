@@ -302,6 +302,43 @@ function Modal({ jump: jumps, hides = false }: { jump: boolean; hides?: boolean 
 }
 
 /**
+ * Two buttons that each open their own sheet in the body, in the same spot; opening one while the other shows sends the
+ * other away, playing its exit (`data-ending-style`) beside the new one for `leaveMs`, as Base UI's sheets do. A sheet's
+ * own button is hidden from the rest of the page while its sheet shows, as a modal sheet hides what is behind it.
+ */
+function TwoSheets({ leaveMs }: { leaveMs: number }) {
+  const [open, setOpen] = useState<"a" | "b" | null>(null);
+  const [leaving, setLeaving] = useState<"a" | "b" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (next: "a" | "b" | null) => {
+    if (open && open !== next && leaveMs > 0) {
+      setLeaving(open);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setLeaving(null), leaveMs);
+    }
+    setOpen(next);
+  };
+  const sheet = (id: "a" | "b", ending: boolean) => createPortal(
+    <div key={id} data-ending-style={ending ? "" : undefined} style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
+      <div role="dialog" aria-label={`Sheet ${id}`}>
+        <button type="button" onClick={() => show(null)}>Close</button>
+      </div>
+    </div>,
+    document.body,
+  );
+  return (
+    <div>
+      {(["a", "b"] as const).map((id) => (
+        <button key={id} type="button" aria-haspopup="dialog" aria-expanded={open === id} aria-hidden={open === id ? true : undefined} onClick={() => show(open === id ? null : id)}>Open {id}</button>
+      ))}
+      {leaving && leaving !== open && sheet(leaving, true)}
+      {open && sheet(open, false)}
+    </div>
+  );
+}
+
+/**
  * Two buttons that each open a panel in the body, from their own side, in place of any panel open: its Close button is
  * one name, found by each.
  */
@@ -562,6 +599,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
+  "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
+  "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/StealsFocus": StealsFocus,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,
