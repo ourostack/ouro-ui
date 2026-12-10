@@ -820,24 +820,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
    */
   function recordScrollJumps(before: Snapshot, after: Snapshot, atMs: number): void {
     for (const element of new Set([...before.scroll.keys(), ...after.scroll.keys()])) {
+      if (!(element instanceof Element)) continue;
       // Painted in the frame before: a scroller that first paints in this one opens where it is.
+      const was = before.boxes.get(element);
       const box = after.boxes.get(element);
-      if (!before.boxes.has(element) || !box) continue;
+      if (!was || !box) continue;
       const [x0, y0] = before.scroll.get(element) ?? [0, 0];
       const [x1, y1] = after.scroll.get(element) ?? [0, 0];
       if (x0 === x1 && y0 === y1) continue;
       const moved: number[] = [];
       for (const [inner, now] of after.boxes) {
-        const was = before.boxes.get(inner);
-        if (!was || inner === element || !element.contains(inner)) continue;
+        const then = before.boxes.get(inner);
+        if (!then || inner === element || !element.contains(inner)) continue;
         if (now.x >= box.x + box.width || now.x + now.width <= box.x || now.y >= box.y + box.height || now.y + now.height <= box.y) continue;
-        moved.push(Math.max(Math.abs(now.x - was.x), Math.abs(now.y - was.y)));
+        moved.push(Math.max(Math.abs(now.x - then.x), Math.abs(now.y - then.y)));
       }
       if (moved.length === 0) continue;
       moved.sort((a, b) => a - b);
       const valuePx = moved[Math.floor(moved.length / 2)]!;
       if (valuePx < 1) continue;
-      record({ measure: "bootScrollJumps", phase, element: describe(element), measurement: Math.abs(y1 - y0) >= Math.abs(x1 - x0) ? "scroll-top" : "scroll-left", frame, atMs: Math.round(atMs), valuePx, before: before.boxes.get(element), after: box }, element);
+      record({ measure: "bootScrollJumps", phase, element: describe(element), measurement: Math.abs(y1 - y0) >= Math.abs(x1 - x0) ? "scroll-top" : "scroll-left", frame, atMs: Math.round(atMs), valuePx, before: was, after: box }, element);
     }
   }
 
