@@ -539,7 +539,7 @@ for (const engine of engines) {
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
               count("reset");
-              appendFileSync(join(out, "timing.jsonl"), `${JSON.stringify({ story, motion, ev: "reset", target, t: Math.round(performance.now()) })}\n`);
+              appendFileSync(process.env.FEEL_TIMING_FILE ?? join(out, "timing.jsonl"), `${JSON.stringify({ story, motion, ev: "reset", target, t: Math.round(performance.now()) })}\n`);
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
@@ -607,7 +607,7 @@ for (const engine of engines) {
                 seen.add(target.target);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 // Probe only (#5838): when each control's visit, its children's and its keys start and end.
-                const mark = (ev: string) => appendFileSync(join(out, "timing.jsonl"), `${JSON.stringify({ story, motion, ev, target: target.target, t: Math.round(performance.now()) })}\n`);
+                const mark = (ev: string) => appendFileSync(process.env.FEEL_TIMING_FILE ?? join(out, "timing.jsonl"), `${JSON.stringify({ story, motion, ev, target: target.target, t: Math.round(performance.now()) })}\n`);
                 mark("start");
                 try {
                   const position = await locate(target.target, ancestors, false);

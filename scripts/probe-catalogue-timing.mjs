@@ -5,7 +5,7 @@ import { existsSync, readFileSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 const out = mkdtempSync(join(tmpdir(), "probe-timing-"));
-spawnSync(process.execPath, ["feel/motion.mts", "--engine", process.env.PROBE_ENGINE ?? "webkit", "--story", "reaction-bar/ImageCatalogue", "--story-timeout", "400", "--out", out], { stdio: "ignore" });
+spawnSync(process.execPath, ["feel/motion.mts", "--engine", process.env.PROBE_ENGINE ?? "webkit", "--story", "reaction-bar/ImageCatalogue", "--story-timeout", "400", "--out", out], { stdio: "ignore", env: { ...process.env, FEEL_TIMING_FILE: join(out, "timing.jsonl") } });
 const report = JSON.parse(readFileSync(join(out, "motion-report.json"), "utf8"));
 for (const a of report.attempts) console.log(`attempt ${a.motion} ${a.interaction}: ${a.ms} ms ${a.error ?? ""} ${JSON.stringify(a.actions)}`);
 const lines = existsSync(join(out, "timing.jsonl")) ? readFileSync(join(out, "timing.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
