@@ -813,7 +813,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // The row to keep in view while the heights around it settle, and where in the view.
   const keepInView = useRef<{ key: string; block: "nearest" | "center" } | null>(null);
   const known = useMemo(() => new Set<string | undefined>(sections.map((section) => section.id)), [sections]);
-  const stray = items.find((item) => item.section !== undefined && !known.has(item.section));
+  const stray = process.env.NODE_ENV !== "production" ? items.find((item) => item.section !== undefined && !known.has(item.section)) : /* istanbul ignore next @preserve -- production only */ undefined;
   const grouped = process.env.NODE_ENV !== "production" ? items.find((item) => isValidElement(item.avatar) && (item.avatar as ReactElement).type === AvatarGroup) : /* istanbul ignore next @preserve -- production only */ undefined;
   useAppearanceClassNameCheck(
     "ConversationList",
