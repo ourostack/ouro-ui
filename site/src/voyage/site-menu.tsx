@@ -168,8 +168,13 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
   useSheetShown(list, (on) => {
     cancelAnimationFrame(frame.current);
     revealToken.current += 1;
-    if (!on) return;
+    const show = (): void => {
+      if (list.current) list.current.style.visibility = "";
+    };
+    if (!on) return show();
     const token = revealToken.current;
+    // The menu stays out of sight until it is scrolled to the page you are on, so its first drawn frame is its place.
+    if (list.current) list.current.style.visibility = "hidden";
     const reveal = (): boolean => {
       if (!list.current) return true;
       if (list.current.querySelector("[data-nav-pending]")) return false;
@@ -205,11 +210,12 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
       if (token !== revealToken.current) return;
       frame.current = requestAnimationFrame(function again() {
         if (!reveal() && ++tries < 30) frame.current = requestAnimationFrame(again);
+        else show();
       });
     });
   });
   return (
-    <div ref={list} className="pt-2">
+    <div ref={list} data-site-menu-list="" className="pt-2">
       <PhoneNav current={current} more={more} />
     </div>
   );

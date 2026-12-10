@@ -698,10 +698,28 @@ test("on a phone the menu holds X-ray, which the bar has no room for, and closes
   await expect(page.getByRole("region", { name: "X-ray" })).toHaveCount(0);
 });
 
-test("on a phone the menu opens scrolled to a page far down it", async ({ page }) => {
+test("on a phone the menu opens scrolled to a page far down it, with no frame drawn at its top", async ({ page }) => {
   await open(page, "docs/tooltip/");
+  // Each frame the menu is drawn (its sheet showing, its list not hidden), where the sheet's content is scrolled to.
+  await page.evaluate(() => {
+    const drawn: number[] = [];
+    Object.assign(window, { drawnScrolls: drawn });
+    const frame = (): void => {
+      const list = document.querySelector<HTMLElement>('[data-ouro="sheet"]:not([hidden]) [data-site-menu-list]');
+      const content = list?.closest<HTMLElement>("[data-ouro-sheet-content]");
+      if (list && content && getComputedStyle(list).visibility !== "hidden") drawn.push(content.scrollTop);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
   await openMenu(page);
-  expect(await sheet(page).locator("[data-ouro-sheet-content]").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  // The list is drawn once it is scrolled into place; the frame loop has seen that frame by the next one.
+  await expect(sheet(page).locator("[data-site-menu-list]")).toBeVisible();
+  const drawn = await page.evaluate(
+    () => new Promise<number[]>((done) => requestAnimationFrame(() => done((window as unknown as { drawnScrolls: number[] }).drawnScrolls))),
+  );
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn.filter((top) => top === 0)).toEqual([]);
   await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
 });
 
