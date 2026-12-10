@@ -9,6 +9,8 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5712: the engine-aware update rule (probe only).
+  "engine-rule": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "cannot lower its count", "scripts/motion-actions.test.mjs"] },
   // #5712: the motion actions guard's rule for skipped and incomplete entries (probe only).
   "guard-rule": { runs: repeats, command: ["node", "--test", "--test-name-pattern", "excuses a control|makes fewer hovers", "scripts/motion-actions.test.mjs"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
