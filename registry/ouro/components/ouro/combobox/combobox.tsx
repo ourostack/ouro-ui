@@ -1364,7 +1364,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           resetInputRef.current?.focus();
         }
         // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
-        if (next && details.reason === "input-press" && details.event?.type === "mousedown" && touchDismissed.current.touch && touchDismissed.current.dismissed) {
+        // No `next` test: input-press only opens. No event type test: Base UI's click handling for it is mousedown-only.
+        if (details.reason === "input-press" && touchDismissed.current.touch && touchDismissed.current.dismissed) {
           // The list is controlled, so leaving it unchanged is enough.
           return;
         }
