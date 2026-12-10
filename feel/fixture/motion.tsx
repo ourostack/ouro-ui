@@ -150,7 +150,8 @@ function ownerOf(node: Element): Element | undefined {
     const roles = new Set([...node.querySelectorAll("[role]")].map((element) => element.getAttribute("role")));
     const openers = [...document.querySelectorAll('[aria-expanded="true"][aria-haspopup]')].filter((opener) => {
       const kind = opener.getAttribute("aria-haspopup") === "true" ? "menu" : opener.getAttribute("aria-haspopup");
-      return !!kind && roles.has(kind) && !node.contains(opener) && opener.matches(selector) && operable(opener);
+      // A modal popup hides its opener from the rest of the page while it shows, so the opener need not be operable now.
+      return !!kind && roles.has(kind) && !node.contains(opener) && opener.matches(selector);
     });
     const nested = openers.filter((opener) => !host.contains(opener));
     const owner = openers.length === 1 ? openers.at(0) : nested.length === 1 ? nested.at(0) : undefined;
