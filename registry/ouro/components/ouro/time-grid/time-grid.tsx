@@ -829,7 +829,6 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     }
     // Stryker disable next-line ArrowFunction,BlockStatement: once the grid is gone, nothing reads what the observers would set.
     return () => {
-      cancelled = true;
       // Stryker disable next-line all: the same cleanup, unobservable once the grid is gone.
       for (const watcher of watchers) watcher.disconnect();
     };
