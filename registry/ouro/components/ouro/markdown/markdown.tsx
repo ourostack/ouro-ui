@@ -27,9 +27,12 @@ export interface MarkdownProps {
    */
   onLinkClick?: ((href: string) => void) | undefined;
   /**
-   * Whether the reply is still coming in. It marks the reply busy, and code whose closing fence hasn't arrived yet
-   * has no Copy until it does.
+   * Whether the reply is still coming in. It marks the reply busy, code whose closing fence hasn't arrived yet
+   * has no Copy until it does, and a link still arriving at the end shows its words alone until it closes, so they
+   * don't move when it does. So does an emphasis or code mark still open at the end.
    *
+   * @claim "So does an emphasis or code mark still open at the end." registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
+   * @claim "a link still arriving at the end shows its words alone until it closes" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > keeps a link's words where they are while its address arrives)
    * @claim "It marks the reply busy" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
    */
   streaming?: boolean | undefined;
@@ -64,8 +67,8 @@ export interface MarkdownProps {
  * rules, with bold, italic, strikethrough, inline code and links; fenced code is a CodeBlock with Copy. It builds React
  * elements and never HTML: raw HTML in the reply shows as text, a link opens only to an `http:`, `https:` or `mailto:`
  * address, and an image stays its words as a link to it, so the reply never makes the page fetch or run anything.
- * While it streams in, an emphasis or code mark with no closing mark yet stays text and an open fence is code so far,
- * so the reply never flips between plain and formatted. It takes the size of the text around it.
+ * While it streams in, a link or an emphasis or code mark still open at the end shows its words alone and an open fence
+ * is code so far, so the words already drawn stay where they are as more arrives. It takes the size of the text around it.
  *
  * Use `Text` instead for the app's own words, and `CodeBlock` alone for code that isn't part of a reply.
  *
@@ -116,7 +119,7 @@ export function Markdown(props: MarkdownProps): JSX.Element {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const blocks = useMemo(() => parseMarkdown(typeof children === "string" ? children : ""), [children]);
+  const blocks = useMemo(() => parseMarkdown(typeof children === "string" ? children : "", { streaming }), [children, streaming]);
   const context: Context = { links, onLinkClick, streaming, headingLevel };
   return (
     <div ref={ref} data-ouro="markdown" data-slot="markdown" aria-busy={streaming || undefined} className={cn(rootClass, className)}>

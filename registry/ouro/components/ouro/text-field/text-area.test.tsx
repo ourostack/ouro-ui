@@ -406,6 +406,23 @@ describe("TextArea autoGrow", () => {
     expect(supportsFieldSizing()).toBe(chromium);
   });
 
+  it("measures with fitHeight up to a max-height the page sets, and scrolls past it, with or without maxRows", async () => {
+    const safari = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
+    const lines = Array.from({ length: 8 }, (_, line) => `Line ${line}`).join("\n");
+    for (const maxRows of [10, undefined]) {
+      const { textarea } = await render(<TextArea label="Notes" autoGrow rows={1} maxRows={maxRows} style={{ maxHeight: "4lh" }} defaultValue={lines} />);
+      const cap = 4 * parseFloat(getComputedStyle(textarea).lineHeight);
+      expect(height(textarea)).toBeCloseTo(cap, 0);
+      expect(textarea.style.overflowY).toBe("auto");
+      expect(textarea.scrollHeight).toBeGreaterThan(textarea.clientHeight);
+    }
+    // With no cap of the page's and no maxRows, it grows to fit every line.
+    const { textarea } = await render(<TextArea label="Notes" autoGrow rows={1} defaultValue={lines} />);
+    expect(height(textarea)).toBeCloseTo(linesHeight(textarea, 8), 0);
+    expect(textarea.style.overflowY).toBe("hidden");
+  });
+
   it("measures with fitHeight when the user agent is Safari, clearing what it set when the browser sizes it, and back again", async () => {
     const safari = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
     const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
@@ -457,13 +474,18 @@ describe("TextArea autoGrow", () => {
 
     it("refits when the width changes, with the rows it has now", async () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
-      const long = "word ".repeat(40);
+      const long = "word ".repeat(80);
       const { host, textarea, rerender } = await render(<TextArea label="Notes" autoGrow rows={1} maxRows={20} defaultValue={long} />);
       await rerender(<TextArea label="Notes" autoGrow rows={4} maxRows={20} defaultValue={long} />);
-      host.style.width = "900px";
-      await expect.poll(() => height(textarea)).toBeLessThan(linesHeight(textarea, 10));
       host.style.width = "360px";
-      await expect.poll(() => height(textarea)).toBeGreaterThan(linesHeight(textarea, 3));
+      await frames(4);
+      const narrow = height(textarea);
+      expect(narrow).toBeGreaterThan(linesHeight(textarea, 6));
+      // Each width change moves the height: wider, the text takes fewer lines; narrow again, the same as before.
+      host.style.width = "900px";
+      await expect.poll(() => height(textarea)).toBeLessThan(narrow - linesHeight(textarea, 1) / 2);
+      host.style.width = "360px";
+      await expect.poll(() => height(textarea)).toBeCloseTo(narrow, 0);
     });
 
     it("does not watch the width when the browser does the sizing, or when the field does not grow", async () => {

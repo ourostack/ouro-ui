@@ -3,7 +3,7 @@ import { moves, type Box } from "./transition-check.ts";
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -35,6 +35,8 @@ interface Hooks {
 
 interface Snapshot {
   boxes: Map<Element, Box>;
+  /** Each boxed element's text, so a box that grew because words arrived at its end can be told from one that moved. */
+  texts: Map<Element, string>;
   edges: Map<Element, Map<string, number>>;
   inked: Set<Element>;
   splitContainers: Map<Element, Box>;
@@ -121,6 +123,7 @@ const GEOMETRY_PROPERTIES = new Set([
 ]);
 const MEASURES: LayoutResult["measures"] = {
   bootGeometryJumps: 0,
+  bootScrollJumps: 0,
   panelToggleGeometryJumps: 0,
   splitContainerMotion: 0,
   splitContentMotion: 0,
@@ -442,8 +445,39 @@ function redrawn(indicator: FocusIndicator, side: Side): boolean {
 }
 
 /**
+ * The element a focus indicator was handed to: its owner keeps the ring's or the cue's stroke but paints it in a transparent
+ * colour, and another element in its component draws the same stroke around all the owner still shows of it (Composer's
+ * ring layer while its box moves, so the edge is painted once). Null when none does, and the ring has gone.
+ */
+function handedTo(owner: Element, kind: FocusIndicator["kind"], ownerStyle: CSSStyleDeclaration): Element | null {
+  const sides = ["top", "right", "bottom", "left"] as const;
+  const handed = kind === "outline"
+    ? ownerStyle.outlineStyle !== "none" && Number.parseFloat(ownerStyle.outlineWidth) > 0 && alpha(ownerStyle.outlineColor) === 0
+    : owner.matches(".ouro-field-cue[data-ouro-pressed-within]") && sides.every((side) => Number.parseFloat(ownerStyle[`border${SIDE_NAMES[side]}Width`]) > 0 && alpha(ownerStyle[`border${SIDE_NAMES[side]}Color`]) === 0);
+  const scope = owner.parentElement?.closest("[data-ouro]") ?? owner.parentElement;
+  const visible = handed ? shown(grow(owner.getBoundingClientRect(), kind === "outline" ? outlineReach(ownerStyle) : 0), clipsOf(owner)) : null;
+  if (!scope || !visible) return null;
+  for (const other of scope.querySelectorAll("*")) {
+    if (other === owner || owner.contains(other)) continue;
+    const style = getComputedStyle(other);
+    if (style.display === "none" || style.visibility !== "visible" || style.opacity === "0") continue;
+    const same = kind === "outline"
+      ? drawsOutline(style) && style.outlineWidth === ownerStyle.outlineWidth && style.outlineOffset === ownerStyle.outlineOffset
+      : sides.every((side) => drawsBorder(style, side) && style[`border${SIDE_NAMES[side]}Width`] === ownerStyle[`border${SIDE_NAMES[side]}Width`]);
+    if (!same) continue;
+    const reach = kind === "outline" ? outlineReach(style) : 0;
+    const edge = grow(other.getBoundingClientRect(), reach);
+    // Around what the owner shows, within a pixel, or out by no more than its own ring where a clip cut the owner's.
+    const outward = [visible.x - edge.x, visible.y - edge.y, edge.x + edge.width - (visible.x + visible.width), edge.y + edge.height - (visible.y + visible.height)];
+    if (outward.every((px) => px >= -1 && px <= reach + 1)) return other;
+  }
+  return null;
+}
+
+/**
  * The focused element and what draws its focus: its own outline (unless it is visually hidden, as a native input a
- * custom control wraps is), else the nearest element around it that draws an outline or is a pressed field cue.
+ * custom control wraps is), else the nearest element around it that draws an outline or is a pressed field cue, or the
+ * element either was handed to.
  */
 function focusSample(): FocusSample {
   let element = document.activeElement;
@@ -452,10 +486,17 @@ function focusSample(): FocusSample {
   const rect = element.getBoundingClientRect();
   const hidden = rect.width <= 1 && rect.height <= 1;
   for (let owner: Element | null = element; owner && owner !== document.body && owner !== document.documentElement; owner = owner.parentElement) {
-    const style = getComputedStyle(owner);
-    const outline = drawsOutline(style) && !(owner === element && hidden);
+    let style = getComputedStyle(owner);
+    let outline = drawsOutline(style) && !(owner === element && hidden);
     const cue = !outline && isFieldCue(owner, style);
-    if (!outline && !cue) continue;
+    if (!outline && !cue) {
+      const ring = handedTo(owner, "outline", style);
+      const stand = ring ?? handedTo(owner, "field-cue", style);
+      if (!stand) continue;
+      outline = ring !== null;
+      owner = stand;
+      style = getComputedStyle(stand);
+    }
     const kind = outline ? "outline" : "field-cue";
     const box = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
     const visible = shown(box, clipsOf(owner));
@@ -514,6 +555,7 @@ function scrollerOf(element: Element, style: CSSStyleDeclaration, box: Box): Scr
 
 function snapshot(): Snapshot {
   const boxes = new Map<Element, Box>();
+  const texts = new Map<Element, string>();
   const edges = new Map<Element, Map<string, number>>();
   const inked = new Set<Element>();
   const contexts = new Map<Element, { transparent: boolean; transformed: boolean }>();
@@ -583,6 +625,7 @@ function snapshot(): Snapshot {
     }
     const box = { x, y, width, height };
     boxes.set(element, box);
+    texts.set(element, element.textContent ?? "");
     const ownContext = context(element, style);
     const parentContext = element.parentElement ? context(element.parentElement) : undefined;
     if (style.visibility === "visible" && !ownContext.transparent) {
@@ -604,7 +647,7 @@ function snapshot(): Snapshot {
       });
     }
   }
-  return { boxes, edges, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers };
+  return { boxes, texts, edges, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -647,6 +690,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const inputEvents = ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "mousemove", "click", "keydown", "keyup", "wheel", "touchstart", "touchmove", "touchend", "input", "scroll"];
   const onInput = () => { inputSinceSample = true; };
   for (const event of inputEvents) window.addEventListener(event, onInput, true);
+  // Whether a person has done anything yet: a press, a key, a wheel or a touch. A scroll event is not one, since the page
+  // fires it for its own scrolls too.
+  let prompted = false;
+  const promptEvents = inputEvents.filter((event) => event !== "scroll");
+  const onPrompt = () => { prompted = true; };
+  for (const event of promptEvents) window.addEventListener(event, onPrompt, true);
   // A press takes a keyboard-only ring away on purpose (ouro-base's keyboard-only focus rings).
   let pressSinceSample = false;
   const pressEvents = ["pointerdown", "mousedown", "touchstart"];
@@ -672,12 +721,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
     atMs: number,
     wasAnimated: Set<Element>,
     nowAnimated: Set<Element>,
+    texts?: { before: Map<Element, string>; after: Map<Element, string> },
+    seenOnly = false,
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
+    // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
+    // view does when its estimate is measured and the scroll pays for it in the same frame.
+    const seen = (box: Box) => box.x <= innerWidth && box.x + box.width >= 0 && box.y <= innerHeight && box.y + box.height >= 0;
+    // Words arriving at the end of an element grow it at its end: the page filling in, not a jump. Its text only gained words
+    // after what it said, its start edges stayed, and it grew rather than shrank. Anything already drawn that moves for them,
+    // a line after them pushed down, text before them reflowing or a column lifting its lines, still counts.
+    const arrived = (element: Element, before: Box, after: Box) => {
+      const [said, says] = [texts?.before.get(element), texts?.after.get(element)];
+      if (said === undefined || says === undefined || says.length <= said.length || !says.startsWith(said)) return false;
+      return Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1 && after.width > before.width - 1 && after.height > before.height - 1;
+    };
     const named = new Map([...after.keys()].map((element) => [describe(element), element]));
     const panelBefore = intended && before.get(intended);
     const panelAfter = intended && after.get(intended);
-    const panelDh = panelBefore && panelAfter ? panelAfter.height - panelBefore.height : 0;
+    // A panel that leaves the layout (unmounted or display: none) shrinks to nothing, and one that enters grows from nothing.
+    const panelDh = panelBefore || panelAfter ? (panelAfter?.height ?? 0) - (panelBefore?.height ?? 0) : 0;
     // The panel's own subtree, the elements that wrap it (they grow with it) and the ones after it that its height pushes down are the toggle working.
     const intendedReflow = (element: Element, dy: number, dx: number, dw: number, dh: number) => {
       if (phase !== "panel-toggle" || intended === undefined) return false;
@@ -691,6 +754,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
+      if (arrived(element, beforeBox, afterBox) || (seenOnly && !seen(beforeBox) && !seen(afterBox))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
     }
@@ -747,6 +811,38 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /**
+   * A scroller that moves its own content after it was painted, before a person did anything: a list drawn at one place that
+   * then scrolls itself to another. A scroll set before the scroller's first painted frame is where it opens, and a scroll
+   * that pays for content changing above the view (the content stays where it was on screen) moves nothing a person sees, so
+   * neither counts: what counts is the content the scroller shows moving on screen, read as the median move of the
+   * elements in its view.
+   */
+  function recordScrollJumps(before: Snapshot, after: Snapshot, atMs: number): void {
+    for (const element of new Set([...before.scroll.keys(), ...after.scroll.keys()])) {
+      if (!(element instanceof Element)) continue;
+      // Painted in the frame before: a scroller that first paints in this one opens where it is.
+      const was = before.boxes.get(element);
+      const box = after.boxes.get(element);
+      if (!was || !box) continue;
+      const [x0, y0] = before.scroll.get(element) ?? [0, 0];
+      const [x1, y1] = after.scroll.get(element) ?? [0, 0];
+      if (x0 === x1 && y0 === y1) continue;
+      const moved: number[] = [];
+      for (const [inner, now] of after.boxes) {
+        const then = before.boxes.get(inner);
+        if (!then || inner === element || !element.contains(inner)) continue;
+        if (now.x >= box.x + box.width || now.x + now.width <= box.x || now.y >= box.y + box.height || now.y + now.height <= box.y) continue;
+        moved.push(Math.max(Math.abs(now.x - then.x), Math.abs(now.y - then.y)));
+      }
+      if (moved.length === 0) continue;
+      moved.sort((a, b) => a - b);
+      const valuePx = moved[Math.floor(moved.length / 2)]!;
+      if (valuePx < 1) continue;
+      record({ measure: "bootScrollJumps", phase, element: describe(element), measurement: Math.abs(y1 - y0) >= Math.abs(x1 - x0) ? "scroll-top" : "scroll-left", frame, atMs: Math.round(atMs), valuePx, before: was, after: box }, element);
+    }
+  }
+
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
@@ -784,7 +880,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
-      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated);
+      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
+      if (previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
       if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
@@ -836,9 +933,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
     stop() {
       active = false;
       for (const event of inputEvents) window.removeEventListener(event, onInput, true);
+      for (const event of promptEvents) window.removeEventListener(event, onPrompt, true);
       for (const event of pressEvents) window.removeEventListener(event, onPress, true);
       if (precisionComparisons[phase] === 0) unmeasured.subpixelShifts = "no comparable frames in this phase without input, scrolling or finite geometry animation";
       if (restingEdges[phase] === 0) unmeasured.restingOffPixelElements = "no resting edges were measured in this phase without input, scrolling or finite geometry animation";
+      if (phaseFrames.boot < 2) unmeasured.bootScrollJumps = "fewer than two painted boot frames, so no scroll after first paint could be seen";
       for (const [measure, seen] of [
         ["bootGeometryJumps", observed.boot],
         ["panelToggleGeometryJumps", observed.panel],

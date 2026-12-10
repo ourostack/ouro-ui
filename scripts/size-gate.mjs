@@ -16,13 +16,19 @@
 // request is the first to cross it" from "this pull request's base was already over" in its own message. With no base
 // measurement within LOOKBACK commits, the ceiling decides, as it does on a run by hand.
 //
+// On a pull request's own run (not in the merge queue, where a pull request ahead in the group can shrink a size), a
+// raise must be exact: a size whose ceiling this pull request raised fails when its measurement sits under that ceiling,
+// naming the raise this run measured, so a raise with slack never waits for a person to spot it. The base's report
+// records the raises it carried, so only this pull request's own raise is judged.
+//
 //   node scripts/size-gate.mjs base <check>   fetch the base commit's report (CI, on a pull request or in the merge queue)
 //   node scripts/size-gate.mjs main <check>…  list the sizes over their ceilings in this commit's tree (CI, on main)
 import { Buffer } from "node:buffer";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { badRaise } from "./ceiling-fold.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Where the size checks write their reports, and where CI puts the base's. */
@@ -38,6 +44,34 @@ export const reportName = (check, tree) => `size-${check}-${tree}`;
 export function gateMode(env = process.env) {
   if (env.SIZE_GATE === "pull" || env.SIZE_GATE === "main") return env.SIZE_GATE;
   return "local";
+}
+
+/**
+ * A raise as a delta: each file in ceiling-raises/ holds lines `ceiling-raise: <size name> +<bytes> <reason>`, and a size's
+ * ceiling is its constant plus every delta named for it. Pull requests whose raises are deltas stack in a merge group in any
+ * order, where absolute ceilings made whichever sat behind measure the sum against one pull request's number.
+ */
+export function readRaises(dir = join(repo, "ceiling-raises")) {
+  const raises = {};
+  if (!existsSync(dir)) return raises;
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
+    for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
+      if (!line.startsWith("ceiling-raise:")) continue;
+      const bad = badRaise(line);
+      if (bad) throw new Error(`ceiling-raises/${file}: "${line}": ${bad}`);
+      const m = /^ceiling-raise: (.+?) \+(\d+) /.exec(line);
+      raises[m[1]] = (raises[m[1]] ?? 0) + Number(m[2]);
+    }
+  }
+  return raises;
+}
+
+/**
+ * Whether a run judges a raise as exact: on a pull request's own run only. In a merge group the run measures the pull
+ * request on top of those ahead of it, which can shrink a size, so a raise its own run measured exactly reads as slack.
+ */
+export function exactRaise(env = process.env) {
+  return env.GITHUB_EVENT_NAME === "pull_request";
 }
 
 /** How many commits of main's first-parent history the base step looks through for a report. */
@@ -56,15 +90,25 @@ export function readBase(check, dir = reportDir) {
   return base;
 }
 
-/** Writes a check's report: each size's name, its bytes, its ceiling and the most a pull request may add to it. */
-export function writeReport(check, sizes, dir = reportDir) {
+/**
+ * Writes a check's report: each size's name, its bytes, its ceiling, the most a pull request may add to it, and the
+ * raises its ceiling carries, which the next pull request's base reads to tell its own raise from those before it.
+ */
+export function writeReport(check, sizes, dir = reportDir, raises = readRaises()) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${check}.json`), `${JSON.stringify(sizes, null, 2)}\n`);
+  const report = Object.fromEntries(Object.entries(sizes).map(([name, size]) => [name, { ...size, raise: raises[name] ?? 0 }]));
+  writeFileSync(join(dir, `${check}.json`), `${JSON.stringify(report, null, 2)}\n`);
+}
+
+/** A size's ceiling as the gate judges it: its constant plus every delta the raises name for it. */
+export function effectiveCeiling(name, ceiling, raises = readRaises()) {
+  return ceiling + (raises[name] ?? 0);
 }
 
 /** The sizes over their ceilings. */
-export function mainBreaches(sizes) {
+export function mainBreaches(sizes, raises = readRaises()) {
   return Object.entries(sizes)
+    .map(([name, size]) => [name, { ...size, ceiling: size.ceiling + (raises[name] ?? 0) }])
     .filter(([, size]) => size.bytes > size.ceiling)
     .map(([name, size]) => `${name}: ${size.bytes} bytes, over its ceiling of ${size.ceiling}`);
 }
@@ -73,9 +117,11 @@ export function mainBreaches(sizes) {
  * Judges a run's sizes. Each size is `{ bytes, ceiling, budget }`; `base` is the base commit's report, or null when
  * there is none. Returns `ok`, the failures (which, for a pull request, include a size over its ceiling whatever its
  * base, not only its own growth over budget), a tip naming the failures where this change is the first to carry a
- * size past its ceiling (its base was still under), and a line for every size for the job's log.
+ * size past its ceiling (its base was still under), and a line for every size for the job's log. With `exact` (a pull
+ * request's own run, `exactRaise()`), a size whose ceiling this pull request raised also fails when it measures under it.
  */
-export function judgeSizes(sizes, { mode, base }) {
+export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact = exactRaise() }) {
+  const sizes = Object.fromEntries(Object.entries(rawSizes).map(([name, size]) => [name, { ...size, ceiling: size.ceiling + (raises[name] ?? 0) }]));
   const lines = [];
   const failures = [];
   const tips = [];
@@ -92,11 +138,17 @@ export function judgeSizes(sizes, { mode, base }) {
         failures.push(`${name}: ${size.bytes} bytes, ${growth}, over the ${allowed} a pull request may add. Make it smaller, or raise its ceiling with the new measurement and why`);
         lines.push(failures.at(-1));
       } else if (over) {
-        const first = was.bytes <= was.ceiling;
+        const first = was.bytes <= size.ceiling;
         const failure = `${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, but ${first ? `past its ceiling of ${size.ceiling} for the first time: this pull request tips it over` : `still over its ceiling of ${size.ceiling}: its base was over too`}. Raise the ceiling with the new measurement and why, or make it smaller`;
         failures.push(failure);
         if (first) tips.push(failure);
         lines.push(failure);
+      } else if (exact && !behind && was.raise !== undefined && size.ceiling > was.ceiling + was.raise && size.bytes < size.ceiling) {
+        const before = was.ceiling + was.raise;
+        const needed = size.bytes - before;
+        const fix = needed > 0 ? `Set the raise to +${needed}, the exact figure this run measured` : "Drop the raise: this run measured it under the ceiling without one";
+        failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${size.ceiling - before}: ${size.ceiling - size.bytes} bytes of slack. ${fix}`);
+        lines.push(failures.at(-1));
       } else {
         lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, under its ceiling of ${size.ceiling}`);
       }

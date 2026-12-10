@@ -173,7 +173,8 @@ describe("Markdown", () => {
   it("stays steady while it streams, and gives code its Copy once the fence closes", async () => {
     const view = await render(<Markdown streaming>{"Three **quick"}</Markdown>);
     expect(view.root.getAttribute("aria-busy")).toBe("true");
-    expect(view.parts("paragraph")[0]!.textContent).toBe("Three **quick");
+    // The open mark stays out of the words until it closes, so they are already where the bold ones will be.
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Three quick");
     expect(view.parts("strong")).toEqual([]);
     await view.rerender(<Markdown streaming>{"Three **quick** ones:\n\n```sh\nrecipes sc"}</Markdown>);
     expect(view.parts("strong")[0]!.textContent).toBe("quick");
@@ -192,6 +193,28 @@ describe("Markdown", () => {
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
   });
 
+  it("keeps a link's words where they are while its address arrives", async () => {
+    /** Where `words` start on screen, in whichever text node of `paragraph` holds them. */
+    const leftOf = (paragraph: Element, words: string) => {
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node !== null && !node.textContent!.includes(words)) node = walker.nextNode();
+      const range = document.createRange();
+      range.setStart(node!, node!.textContent!.indexOf(words));
+      range.setEnd(node!, node!.textContent!.indexOf(words) + words.length);
+      return range.getBoundingClientRect().left;
+    };
+    const view = await render(<Markdown streaming>{"Leek tart, from the [recipe you sa"}</Markdown>);
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Leek tart, from the recipe you sa");
+    const left = leftOf(view.parts("paragraph")[0]!, "recipe");
+    await view.rerender(<Markdown streaming>{"Leek tart, from the [recipe you saved](https://example.com/rec"}</Markdown>);
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Leek tart, from the recipe you saved");
+    expect(view.root.querySelectorAll("a")).toHaveLength(0);
+    await view.rerender(<Markdown streaming>{"Leek tart, from the [recipe you saved](https://example.com/recipes)"}</Markdown>);
+    expect(view.root.querySelector("a")!.getAttribute("href")).toBe("https://example.com/recipes");
+    expect(Math.abs(leftOf(view.root.querySelector("a")!, "recipe") - left)).toBeLessThan(1);
+  });
+
   it("takes the size of the text around it", async () => {
     const view = await render(
       <div style={{ fontSize: "19px" }}>
@@ -201,6 +224,13 @@ describe("Markdown", () => {
     expect(getComputedStyle(view.parts("paragraph")[0]!).fontSize).toBe("19px");
     expect(getComputedStyle(view.parts("item")[0]!).fontSize).toBe("19px");
     expect(Number.parseFloat(getComputedStyle(view.parts("code-span")[0]!).fontSize)).toBeCloseTo(19 * 0.875, 1);
+  });
+
+  it("spaces a list item's blocks by position, so its first block touches the item and a later one sits half a line below", async () => {
+    const view = await render(<Markdown>{"- first block\n\n  second block\n\n  - nested"}</Markdown>);
+    const [first, second] = [...view.parts("item")[0]!.children] as HTMLElement[];
+    expect(getComputedStyle(first!).marginTop).toBe("0px");
+    expect(Number.parseFloat(getComputedStyle(second!).marginTop)).toBeGreaterThan(0);
   });
 
   it("wraps only a table column whose text runs long, so a short table takes only the width it needs", async () => {
