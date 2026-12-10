@@ -1,7 +1,7 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 
-export { clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
-export type { ComposerEdit, RichModule };
+export { clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
+export type { ComposerEdit, PictureSize, RichModule };
 
 // The text edits and keys Composer's formatting uses, apart from the component so its file
 // exports only components and types (React Fast Refresh).
@@ -206,17 +206,19 @@ const pictureMarkdown = /!\[([^\]\n]*)\]\(((?:blob:|data:image\/|https?:)[^()\s]
 /**
  * A picture as the rich box draws it, before its editor has loaded and after: a labelled, undraggable frame around a
  * decorative image, in a slot of a fixed size reserved from the first frame, so its line is as tall before the picture
- * decodes as after. A picture of unknown size fills the slot and is cropped, as a thumbnail is.
+ * decodes as after. A picture whose size is known (`size`, from its Markdown's hint) gets a slot of its own shape,
+ * uncropped; one of unknown size fills a slot twice as wide as it is tall and is cropped, as a thumbnail is.
  *
  * @internal
  */
-function drawPicture(src: string, alt: string): HTMLSpanElement {
+function drawPicture(src: string, alt: string, size?: PictureSize): HTMLSpanElement {
   const frame = document.createElement("span");
   frame.dataset.ouroPicture = "";
   frame.contentEditable = "false";
   frame.setAttribute("role", "img");
   frame.setAttribute("aria-label", alt || "picture");
-  frame.className = "inline-block h-20 w-40 max-w-full align-text-bottom rounded-ouro-lg outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
+  frame.className = size ? pictureFrameClass : `${pictureFrameClass} w-40`;
+  if (size) frame.style.aspectRatio = `${size.width} / ${size.height}`;
   const picture = document.createElement("img");
   picture.alt = "";
   picture.src = src;
@@ -224,4 +226,41 @@ function drawPicture(src: string, alt: string): HTMLSpanElement {
   picture.className = "block size-full rounded-ouro-lg object-cover";
   frame.append(picture);
   return frame;
+}
+
+// A picture's slot: its height fixed, its width its own shape's or, for an unknown size, `w-40`.
+const pictureFrameClass = "inline-block h-20 max-w-full align-text-bottom rounded-ouro-lg outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
+
+/**
+ * A picture's width and height in pixels, as its Markdown's size hint gives them.
+ *
+ * @internal
+ */
+interface PictureSize {
+  width: number;
+  height: number;
+}
+
+// The size hint at the end of a picture's address in the Markdown: `#ouro=160x90`. A fetch leaves a fragment off.
+const sizeHint = /#ouro=([1-9]\d*)x([1-9]\d*)$/;
+
+/**
+ * A picture's address as its Markdown writes it, read into the address apps see, without the size hint, and the size
+ * the hint gives.
+ *
+ * @internal
+ */
+function readPictureSource(written: string): { src: string; size?: PictureSize } {
+  const hint = sizeHint.exec(written);
+  return hint ? { src: written.slice(0, hint.index), size: { width: Number(hint[1]), height: Number(hint[2]) } } : { src: written };
+}
+
+/**
+ * A picture's address as its Markdown writes it: with its size as a hint at the end, `#ouro=160x90`, unless its size is
+ * unknown or the address has a fragment of its own.
+ *
+ * @internal
+ */
+function writePictureSource(src: string, size: PictureSize | undefined): string {
+  return size && !src.includes("#") ? `${src}#ouro=${size.width}x${size.height}` : src;
 }

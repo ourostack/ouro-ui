@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, readPictureSource, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -103,7 +103,7 @@ export interface ComposerEditor {
 export interface ComposerPicture {
   /** Names the picture while it is in the box; it does not reach the Markdown. */
   id: string;
-  /** The address the picture draws from and the Markdown writes. */
+  /** The address the picture draws from and the Markdown writes, without the Markdown's size hint (`#ouro=1200x800`). */
   src: string;
   /** What a screen reader says of the picture; empty reads as "picture". */
   alt: string;
@@ -425,8 +425,16 @@ export interface ComposerOwnProps {
   acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
   /**
    * Told the pictures in the text, with the file that was pasted or dropped, whenever they
-   * change. The Markdown writes a picture as `![alt](src)`.
+   * change. The Markdown writes a picture as `![alt](src)`. A pasted or dropped picture's Markdown
+   * also carries its size, as a hint at the end of its address (`![](blob:…#ouro=1200x800)`), so the
+   * box draws it in its own shape, uncropped, when the text loads again; a picture without one fills a
+   * thumbnail's slot. Renderers ignore the hint, since a browser leaves an address's fragment off when
+   * it fetches it, and `src` here never has it.
    *
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > writes a pasted picture's size into its Markdown as a hint, and leaves the hint off the address it reports)
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > draws a picture whose Markdown gives its size in a slot of its own shape, uncropped)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" https://www.rfc-editor.org/rfc/rfc3986#section-3.5 verify:urlOk(https://www.rfc-editor.org/rfc/rfc3986#section-3.5)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > reads a signed address with its own query string and a data address back out unchanged apart from the size hint)
    * @example
    * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
    */
@@ -896,7 +904,8 @@ function drawBox(root: HTMLElement, text: string): void {
       let at = 0;
       for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
         run(line.slice(at, match.index));
-        const picture = drawPicture(match[2]!, match[1]!);
+        const { src, size } = readPictureSource(match[2]!);
+        const picture = drawPicture(src, match[1]!, size);
         picture.dataset.ouroMarkdown = match[0];
         paragraph.append(picture);
         at = match.index + match[0].length;

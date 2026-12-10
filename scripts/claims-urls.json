@@ -1255,6 +1255,10 @@
     "status": 200,
     "checked": "2026-11-06"
   },
+  "https://www.rfc-editor.org/rfc/rfc3986#section-3.5": {
+    "status": 200,
+    "checked": "2026-12-08"
+  },
   "https://www.unicode.org/reports/tr51/#Diversity": {
     "status": 200,
     "checked": "2026-11-06"
