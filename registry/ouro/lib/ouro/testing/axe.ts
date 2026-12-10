@@ -212,6 +212,10 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 // inside such an element) is keyed by that alone, so gaining a box is a change. ::before and ::after are read for every
 // element, as a pseudo-element can paint anywhere.
 //
+// Where an element paints is cut to the boxes around it that clip their overflow (a list that scrolls), unless it is
+// placed out of the flow, which can take it past them; and it is kept on the page, not the screen, so a scroll of the
+// window moves nothing.
+//
 // A change reaches everything inside the element too, unless it is one that paints only the element's own box and text
 // (paintsOwnBox), and one to a pseudo-element, a filter or an SVG marker can reach anywhere. An open popup's own layer is
 // left out, as the measuring leaves out what a popup paints over page text. Only a pass measured over the whole page is
@@ -329,11 +333,12 @@ function paintSnapshot(texts: Element[]): PaintSnapshot {
   }
   const targets = texts.flatMap((text) => [text.getBoundingClientRect(), ...textBoxes(text)]);
   const elements = new Map<Element, Paint>();
+  const clips = new Map<Element, DOMRect | null>();
   for (const element of elementsWithin(document)) {
     if (element.closest("head")) continue;
     const layer = closestAcross(element, "[data-base-ui-portal]");
     if (layer && !layer.closest(hiddenFromAt)) continue;
-    elements.set(element, paintOf(element, lineage, targets, moving.has(element), pseudoMoving.has(element)));
+    elements.set(element, paintOf(element, lineage, targets, moving.has(element), pseudoMoving.has(element), clips));
   }
   const selection = document.getSelection();
   // Web fonts that finish loading move text without any property changing.
@@ -346,9 +351,29 @@ function shadowReach(value: string): number {
   return [...value.matchAll(/-?\d*\.?\d+(?:e-?\d+)?px/g)].reduce((sum, [length]) => sum + Math.abs(Number.parseFloat(length)), 0);
 }
 
-function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], moving: boolean, pseudoMoving: boolean): Paint {
+// The box that clips an element's paint, from the boxes around it that clip what overflows them (one that scrolls, or
+// hides its overflow), or null when none does. A box placed out of the flow (absolute or fixed) can escape the boxes
+// around it, so nothing is taken to clip it. `clips` holds what each box read before it clips inside it.
+function clipOf(element: Element, style: CSSStyleDeclaration, box: DOMRect, clips: Map<Element, DOMRect | null>): DOMRect | null {
+  const parent = element.parentElement ?? (element.getRootNode() instanceof ShadowRoot ? (element.getRootNode() as ShadowRoot).host : null);
+  const around = style.position === "absolute" || style.position === "fixed" || !parent ? null : (clips.get(parent) ?? null);
+  // The overflow of <html> and <body> is the viewport's, which clips nothing a measurement shows.
+  const clipping = element !== document.documentElement && element !== document.body && [style.overflowX, style.overflowY].every((overflow) => /^(?:hidden|auto|scroll)$/.test(overflow));
+  clips.set(element, clipping ? (around ? meet(around, box) : box) : around);
+  return around;
+}
+
+// Where two boxes overlap: a box with no size where they do not.
+function meet(a: DOMRect, b: DOMRect): DOMRect {
+  const left = Math.max(a.left, b.left);
+  const top = Math.max(a.top, b.top);
+  return new DOMRect(left, top, Math.max(0, Math.min(a.right, b.right) - left), Math.max(0, Math.min(a.bottom, b.bottom) - top));
+}
+
+function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], moving: boolean, pseudoMoving: boolean, clips: Map<Element, DOMRect | null>): Paint {
   const style = getComputedStyle(element);
   const box = element.getBoundingClientRect();
+  const clip = clipOf(element, style, box, clips);
   const resource = element instanceof SVGElement && (!(element instanceof SVGGraphicsElement) || element.closest("defs, symbol, clipPath, mask, pattern, marker") !== null);
   // No box, so nothing painted: display: none, or inside it. display: contents draws its children and pseudo-elements.
   if (!resource && element.getClientRects().length === 0 && style.display !== "contents") {
@@ -375,7 +400,8 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
   // Where it paints is kept on the page, not the screen, so a scroll of the window moves nothing: the window's scroll is
   // no element's, and an element the scroll does move against the page (a fixed or sticky one) changes its place.
   const near = [box, ...textBoxes(element)].map(grow);
-  const reach = near.map(onPage);
+  // What a box around it clips away paints nothing, as a scrolled list's rows paint nothing outside the list.
+  const reach = (clip ? near.map((rect) => meet(rect, clip)).filter((rect) => rect.width > 0 && rect.height > 0) : near).map(onPage);
   const placed = onPage(box);
   const scroll = element === document.scrollingElement ? [0, 0] : [element.scrollLeft, element.scrollTop];
   const place = [placed.x, placed.y, box.width, box.height, ...scroll, margin].join();

@@ -671,7 +671,9 @@ describe("audit", () => {
     mountPage(`<div style="height:120px"><p style="${onGradient}">First box</p></div><div style="height:${innerHeight * 2}px"></div><div style="height:120px"><p style="${onGradient}">Last box</p></div>`);
     const before = [...document.head.children];
     let sheets = 0;
-    const count = (records: MutationRecord[]) => records.forEach((record) => (sheets += [...record.addedNodes].filter((node) => node instanceof HTMLStyleElement).length));
+    // Playwright's own screenshot puts a style sheet of its own on the page in WebKit, so only the kit's are counted.
+    const ours = (node: Node) => node instanceof HTMLStyleElement && node.textContent!.includes("data-ouro-measure");
+    const count = (records: MutationRecord[]) => records.forEach((record) => (sheets += [...record.addedNodes].filter(ours).length));
     const watch = new MutationObserver(count);
     watch.observe(document.head, { childList: true });
     const take = page.screenshot.bind(page);
@@ -832,6 +834,15 @@ describe("audit", () => {
       }
     });
 
+    it("holds while a box beside it scrolls, whose content paints nothing outside the box", async () => {
+      mountPage(
+        `<div tabindex="0" role="region" aria-label="List" id="list" style="height:60px;overflow:auto"><div style="height:600px"></div></div><p id="kept" style="${onGradient}">Measured once</p>`,
+      );
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector("#list")!.scrollTop = 100;
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+    });
+
     it("is measured again once a shadow from beside the text reaches it", async () => {
       mountPage(
         `<div style="position:relative"><p id="kept" style="${onGradient}">Measured once</p>` +
@@ -988,6 +999,18 @@ describe("audit", () => {
           '<div id="far" aria-hidden="true" style="position:absolute;left:0;top:600px;width:320px;height:40px;background:#222"></div></div>',
         (main) => {
           main.querySelector<HTMLElement>("#far")!.style.top = "0px";
+        },
+      );
+      expect(found).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("is measured again once an element inside a scrolling box, but placed out of its flow, moves over the text", async () => {
+      const found = await afterKeeping(
+        `<div style="position:relative"><div tabindex="0" role="region" aria-label="List" style="height:60px;overflow:auto"><div style="height:600px"></div>` +
+          '<div id="out" aria-hidden="true" style="position:absolute;left:0;top:600px;width:320px;height:40px;background:#222"></div></div>' +
+          `<p ${text.replace('style="', `style="${surface};`)}>Measured once</p></div>`,
+        (main) => {
+          main.querySelector<HTMLElement>("#out")!.style.top = "60px";
         },
       );
       expect(found).toEqual(["undecided color-contrast #kept"]);
