@@ -184,25 +184,27 @@ function withoutOpenMarks(text: string): string {
     const before = text.charAt(at - 1);
     const after = text.charAt(at + mark.length);
     const word = mark[0] === "_" ? /\w/ : /(?!)/;
+    // Stryker disable next-line ArrayDeclaration: the loop below drops whatever a new kind's list starts with, as no open mark is it.
     const mine = byMark.get(mark) ?? [];
     byMark.set(mark, mine);
     while (mine.length > 0 && open[mine.at(-1)!.index] !== mine.at(-1)) mine.pop();
-    if (before !== "" && !/\s/.test(before) && !word.test(after) && mine.length > 0) {
+    if (/\S/.test(before) && !word.test(after) && mine.length > 0) {
       // It closes its own kind's last open mark, and any opened inside it that never closed.
       open.length = mine.pop()!.index;
       continue;
     }
-    if (after !== "" && !/\s/.test(after) && !word.test(before)) {
+    if (/\S/.test(after) && !word.test(before)) {
       const opener = { at, mark, index: open.length };
       open.push(opener);
       mine.push(opener);
     }
   }
   if (code !== undefined) open.push({ ...code, index: open.length });
-  // Cut once, in order, so many open marks cost one pass over the text.
+  // Cut once, in order, so many open marks cost one pass over the text. They are in order already: openers come in the
+  // text's order, and none opens inside open code, which comes last.
   let kept = "";
   let from = 0;
-  for (const { at, mark } of open.sort((a, b) => a.at - b.at)) {
+  for (const { at, mark } of open) {
     kept += text.slice(from, at);
     from = at + mark.length;
   }

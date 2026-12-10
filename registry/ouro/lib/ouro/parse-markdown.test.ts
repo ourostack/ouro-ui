@@ -247,6 +247,27 @@ describe("parseMarkdown", () => {
     expect(streamed("a \\*b")).toEqual([text("a *b")]);
     expect(streamed("**a\n\nb")).toEqual([text("b")]);
     expect((parseMarkdown("**a\n\nb", { streaming: true })[0] as Extract<MarkdownBlock, { type: "paragraph" }>).children).toEqual([text("**a")]);
+    expect(streamed("x\n\n**a")).toEqual([text("a")]);
+    // Openers and closers: a mark before a space opens nothing and one after a space closes nothing, `~` takes two, `__` is
+    // one mark, a star closes before a word, and a mark at the very end opens nothing.
+    expect(streamed("*a *b")).toEqual([text("a b")]);
+    expect(streamed("a *")).toEqual([text("a *")]);
+    expect(streamed("a ~b")).toEqual([text("a ~b")]);
+    expect(streamed("a __b")).toEqual([text("a b")]);
+    expect(streamed("*a*b")).toEqual([{ type: "em", children: [text("a")] }, text("b")]);
+    // A closer closes its kind's last open mark and drops what opened inside it; a dropped one closes nothing later.
+    expect(streamed("**a *b** c*")).toEqual([strong("a *b"), text(" c*")]);
+    // Inside open code no other mark counts, and closed code is no longer open.
+    expect(streamed("Use `a *b")).toEqual([text("Use a *b")]);
+    expect(streamed("Use `a` *b")).toEqual([text("Use "), { type: "code", text: "a" }, text(" b")]);
+    // The last block starts after a blank line, even one with spaces, or at a list item, a heading or a quote, indented
+    // up to three spaces.
+    for (const [start, block] of [["- ", "list"], ["+ ", "list"], ["12. ", "list"], ["12) ", "list"], ["## ", "heading"], ["   > ", "quote"], [" \t\n", "paragraph"]] as const) {
+      const blocks = parseMarkdown(`**a\n${start}*b`, { streaming: true });
+      expect(blocks[0], start).toEqual(paragraph(text("**a")));
+      expect(JSON.stringify(blocks.at(-1)), start).toContain('{"type":"text","text":"b"}');
+      expect(blocks.at(-1)!.type, start).toBe(block);
+    }
     // An open fence's text is kept as written.
     expect(parseMarkdown("```\nlet *a", { streaming: true })).toEqual([{ type: "code", language: "", code: "let *a", open: true }]);
   });
