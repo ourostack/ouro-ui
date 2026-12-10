@@ -843,6 +843,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  const rowParents = new Map<Element, number>();
+  const snappedRows = new Map<string, { element: Element; physicalPosition: number; after: Box }[]>();
+
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
@@ -868,12 +871,32 @@ function createWatch(hooks: Hooks): LayoutWatch {
           restingEdges[phase] += 1;
           const dpr = window.devicePixelRatio;
           const physicalPosition = position * dpr;
+          if (edge.startsWith("text-baseline-")) {
+            // Browsers draw a line of text at the nearest device pixel whatever the box's own fraction, so the box edge blurs nothing.
+            // What a person can see is two lines meant for one row snapping to different rows.
+            const parent = element.parentElement;
+            if (parent && !rowParents.has(parent)) rowParents.set(parent, rowParents.size);
+            const key = `${parent ? rowParents.get(parent) : -1}\u0000${edge}`;
+            const row = snappedRows.get(key) ?? [];
+            row.push({ element, physicalPosition, after });
+            snappedRows.set(key, row);
+            continue;
+          }
           const distance = Math.abs(physicalPosition - Math.round(physicalPosition));
           if (distance < 1e-6) continue;
           record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: distance / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
         }
       }
     }
+    for (const row of snappedRows.values()) {
+      for (const { element, physicalPosition, after } of row) {
+        const mate = row.find((other) => other.element !== element && Math.abs(other.physicalPosition - physicalPosition) < 1 && Math.round(other.physicalPosition) !== Math.round(physicalPosition));
+        if (!mate) continue;
+        const dpr = window.devicePixelRatio;
+        record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: "text-baseline-snaps-apart", frame, atMs: Math.round(atMs), valuePx: Math.abs(mate.physicalPosition - physicalPosition) / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
+      }
+    }
+    snappedRows.clear();
     finishing = lastAnimated;
     lastAnimated = sample.animated;
     inputSinceSample = false;
