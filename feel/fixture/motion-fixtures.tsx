@@ -303,7 +303,8 @@ function Modal({ jump: jumps, hides = false }: { jump: boolean; hides?: boolean 
 
 /**
  * Two buttons that each open their own sheet in the body, in the same spot; opening one while the other shows sends the
- * other away, playing its exit (`data-ending-style`) beside the new one for `leaveMs`, as Base UI's sheets do.
+ * other away, playing its exit (`data-ending-style`) beside the new one for `leaveMs`, as Base UI's sheets do. A sheet's
+ * own button is hidden from the rest of the page while its sheet shows, as a modal sheet hides what is behind it.
  */
 function TwoSheets({ leaveMs }: { leaveMs: number }) {
   const [open, setOpen] = useState<"a" | "b" | null>(null);
@@ -329,7 +330,7 @@ function TwoSheets({ leaveMs }: { leaveMs: number }) {
   return (
     <div>
       {(["a", "b"] as const).map((id) => (
-        <button key={id} type="button" aria-haspopup="dialog" aria-expanded={open === id} onClick={() => show(open === id ? null : id)}>Open {id}</button>
+        <button key={id} type="button" aria-haspopup="dialog" aria-expanded={open === id} aria-hidden={open === id ? true : undefined} onClick={() => show(open === id ? null : id)}>Open {id}</button>
       ))}
       {leaving && leaving !== open && sheet(leaving, true)}
       {open && sheet(open, false)}
