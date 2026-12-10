@@ -145,6 +145,26 @@ describe("drawScrollThumbs", () => {
     expect(box(end).bottom).toBeCloseTo(box(free).bottom - 2, 0);
   });
 
+  it("marks each thumb as pending until it first shows or is found to have nothing to show", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "position: relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    const inner = document.createElement("div");
+    inner.style.height = "400px";
+    element.append(inner);
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    stops.push(drawScrollThumbs(element));
+    const thumbs = [...host.querySelectorAll<HTMLElement>("[data-ouro-scroll-affordance]")];
+    expect(thumbs.map((thumb) => thumb.hasAttribute("data-ouro-scroll-pending"))).toEqual([true, true]);
+    await shown();
+    await shown();
+    expect(thumbs.map((thumb) => thumb.hasAttribute("data-ouro-scroll-pending"))).toEqual([false, false]);
+    expect(thumbs.map((thumb) => thumb.hidden)).toEqual([false, true]);
+  });
+
   it("never draws a thumb on the way while the surface's content settles over its first frames", async () => {
     const host = document.createElement("div");
     host.style.cssText = "position: relative";

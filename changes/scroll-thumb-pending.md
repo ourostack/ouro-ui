@@ -1,0 +1,1 @@
+- Changed: a scroll thumb carries `data-ouro-scroll-pending` until it first shows, so Ouro Feel counts a surface whose thumb is on its way as covered.

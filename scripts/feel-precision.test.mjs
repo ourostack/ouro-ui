@@ -781,6 +781,7 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
         ["an Ouro thumb inside it", surface("overflow-y:auto; scrollbar-width:none", "", thumb("data-ouro-scroll-affordance")), undefined],
         ["Composer's thumb", surface("overflow-y:auto; scrollbar-width:none", thumb('data-slot="composer-scroll-thumb"')), undefined],
         ["a hidden thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance hidden")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
+        ["a thumb waiting to first show", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance data-ouro-scroll-pending hidden")), undefined],
         ["a transparent thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("data-ouro-scroll-affordance", "opacity:0")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
         ["an unmarked thumb", surface("overflow-y:auto; scrollbar-width:none", thumb("")), { measurement: "y-scroll-without-affordance", valuePx: 180 }],
       ]) {

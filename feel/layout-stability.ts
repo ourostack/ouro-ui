@@ -517,6 +517,8 @@ function focusSample(): FocusSample {
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
   for (const mark of around.querySelectorAll(SCROLL_AFFORDANCE)) {
+    // A thumb that waits for its surface to settle says so, and shows within two seconds: it is on its way, not missing.
+    if (mark.hasAttribute("data-ouro-scroll-pending")) return true;
     const { width, height } = mark.getBoundingClientRect();
     if (width <= 0 || height <= 0 || getComputedStyle(mark).visibility !== "visible") continue;
     let transparent = false;
