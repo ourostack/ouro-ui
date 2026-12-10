@@ -145,11 +145,67 @@ function holdArriving(source: string): string {
   // `[words`, `[words]` or `[words](address` at the very end, with no other bracket inside and words not starting with a space.
   const open = /!?\[(?!\s)([^[\]\n]*)(?:\](?:\([^)\n]*)?)?$/.exec(text);
   if (open !== null && !escaped(text, open.index)) text = text.slice(0, open.index) + open[1]!;
+  text = withoutOpenMarks(text);
   // A bare address the next character could still lengthen, not a closed link's `](address)`: escaping its colon
   // keeps it text.
   const bare = /(^|[\s*_~(])(https?)(:\/\/[^\s<>"'`]*)$/i.exec(text);
   if (bare !== null && !(bare[1] === "(" && text[bare.index - 1] === "]")) text = `${text.slice(0, text.length - bare[3]!.length)}\\${bare[3]!}`;
   return text;
+}
+
+/**
+ * `text` without the marks still open in its last block (emphasis, strikethrough and code that no closing mark has reached),
+ * so their words show as they will once the mark closes, and don't move when it does. A mark before a space, one inside a
+ * word and an escaped one open nothing, and inside open code no other mark counts. A closing mark closes the last open mark
+ * of its kind and length.
+ *
+ * @claim "`text` without the marks still open in its last block" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes)
+ */
+function withoutOpenMarks(text: string): string {
+  // The last block starts after a blank line, or at a line that starts a list item, a heading or a quote.
+  let start = 0;
+  for (const boundary of text.matchAll(/\n[ \t]*\n|\n(?= {0,3}(?:[-*+] |\d{1,9}[.)] |#{1,6} |>))/g)) start = boundary.index + boundary[0].length;
+  type Opener = { at: number; mark: string; index: number };
+  const open: Opener[] = [];
+  // Each kind's openers, latest last, so a closing mark finds its own at once; ones a closer has dropped are skipped.
+  const byMark = new Map<string, Opener[]>();
+  let code: { at: number; mark: string } | undefined;
+  for (const run of text.slice(start).matchAll(/\*+|_+|~+|`+/g)) {
+    const at = start + run.index;
+    const mark = run[0];
+    if (escaped(text, at)) continue;
+    if (mark[0] === "`") {
+      if (code === undefined) code = { at, mark };
+      else if (code.mark === mark) code = undefined;
+      continue;
+    }
+    if (code !== undefined || (mark[0] === "~" && mark.length !== 2)) continue;
+    const before = text.charAt(at - 1);
+    const after = text.charAt(at + mark.length);
+    const word = mark[0] === "_" ? /\w/ : /(?!)/;
+    const mine = byMark.get(mark) ?? [];
+    byMark.set(mark, mine);
+    while (mine.length > 0 && open[mine.at(-1)!.index] !== mine.at(-1)) mine.pop();
+    if (before !== "" && !/\s/.test(before) && !word.test(after) && mine.length > 0) {
+      // It closes its own kind's last open mark, and any opened inside it that never closed.
+      open.length = mine.pop()!.index;
+      continue;
+    }
+    if (after !== "" && !/\s/.test(after) && !word.test(before)) {
+      const opener = { at, mark, index: open.length };
+      open.push(opener);
+      mine.push(opener);
+    }
+  }
+  if (code !== undefined) open.push(code);
+  // Cut once, in order, so many open marks cost one pass over the text.
+  let kept = "";
+  let from = 0;
+  for (const { at, mark } of open.sort((a, b) => a.at - b.at)) {
+    kept += text.slice(from, at);
+    from = at + mark.length;
+  }
+  return kept + text.slice(from);
 }
 
 /** Whether the character at `at` follows an odd run of backslashes, which escapes it. */
