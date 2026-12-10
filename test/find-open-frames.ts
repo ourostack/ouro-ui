@@ -11,10 +11,16 @@ function showing(scroller: HTMLElement, id: string): { any: boolean; whole: bool
 
 /**
  * What a story shows at its first commit and then in each frame, read in each frame's animation callbacks: whether its find's match
- * shows whole, and whether its newest message shows at all, until the match has shown for five frames.
+ * shows whole, and whether its newest message shows at all, until the match has shown for five frames. `afterMount` runs right after
+ * the first commit, before any frame.
  */
-export async function storyFrames(id: string, match: string, newest: string): Promise<{ match: boolean; newest: boolean }[]> {
-  const host = renderStoryFirstCommit(story(id));
+export async function storyFrames(id: string, match: string, newest: string, afterMount?: () => void): Promise<{ match: boolean; newest: boolean }[]> {
+  let host: HTMLElement;
+  try {
+    host = renderStoryFirstCommit(story(id));
+  } finally {
+    afterMount?.();
+  }
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   // The first commit, before any frame or the find layer's code can come: what the first paint shows unless a frame moves it.
   const frames = [{ match: showing(scroller, match).whole, newest: showing(scroller, newest).any }];
