@@ -211,6 +211,18 @@ describe("keepFocusClear", () => {
       expect(stateOf(bar).moved).toBe("top");
     });
 
+    it("stops watching the edge once released", async () => {
+      const bar = setup({ edge: "top" });
+      control("covered", COVERED);
+      await tab("covered");
+      advance(FADE_MS);
+      handle!.release();
+      bar.setAttribute("data-edge", "bottom");
+      await frames();
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBeNull();
+    });
+
     it("leaves a toaster at the top edge alone, and keeps the page's own padding for it", async () => {
       document.documentElement.style.scrollPaddingBottom = "7px";
       const bar = setup({ edge: "top" });
