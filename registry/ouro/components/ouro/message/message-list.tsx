@@ -19,6 +19,7 @@ import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import type { FindFold } from "@/registry/ouro/lib/ouro/find-text";
 import { MessageListItemContext } from "@/registry/ouro/lib/ouro/message-list-item";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useOuro, type OuroMotion } from "@/registry/ouro/lib/ouro/use-ouro";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
@@ -1453,6 +1454,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
     if (!findModule) void loadFind().then((layer) => setFindModule(() => layer));
   }, [hasFind, findModule]);
   const FindLayer = hasFind ? findModule : undefined;
+  // A find opens at its match, which the find layer scrolls to once its code is here: until then the list's first scroll
+  // is still to come, so its scroll thumb waits rather than showing at the place it is about to leave. The layer takes
+  // the mark over when it mounts, in the same commit.
+  useLayoutEffect(() => {
+    if (!hasFind || findModule) return;
+    const scroller = scrollerRef.current!;
+    scroller.setAttribute(scrollOwed, "");
+    return () => scroller.removeAttribute(scrollOwed);
+  }, [hasFind, findModule]);
 
   // The window: which children draw, and the space kept for the others. Each child sits in a slot of its own that draws
   // no box, so the list's spacing and the continued messages' margins work as without one.

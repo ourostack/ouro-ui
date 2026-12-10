@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { locateMatch, rangesIn } from "@/registry/ouro/lib/ouro/find-messages";
 import type { MessageFind, MessageFindResult } from "@/registry/ouro/lib/ouro/find-messages";
+import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
 
 export { useFindHighlights, ALL_MATCHES, CURRENT_MATCH };
 
@@ -75,7 +76,11 @@ function useFindHighlights(options: {
     const match = drawn.current!.getBoundingClientRect();
     const edge = view.getBoundingClientRect();
     const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
-    if (move === 0) return true;
+    if (move === 0) {
+      // The match is in view: the scroll the list owed has come.
+      view.removeAttribute(scrollOwed);
+      return true;
+    }
     watch();
     const top = view.scrollTop + move;
     view.scrollTo({ top, behavior: settle || latest.current.reduced ? "instant" : "smooth" });
@@ -158,7 +163,12 @@ function useFindHighlights(options: {
   }, [scroller]);
 
   useLayoutEffect(() => {
+    const view = scroller.current!;
     owed.current = drawn.current === undefined && hasTarget;
+    // Until the current match is in view, the list's scroll to it is still to come, so its scroll thumb waits for it.
+    if (hasTarget) view.setAttribute(scrollOwed, "");
+    else view.removeAttribute(scrollOwed);
     if (drawn.current) scrollRef.current();
+    return () => view.removeAttribute(scrollOwed);
   }, [scroller, query, fold, locale, hasTarget, target?.key, target?.occurrence]);
 }
