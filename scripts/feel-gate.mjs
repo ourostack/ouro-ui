@@ -53,10 +53,8 @@ export const gatedMotion = {
 /**
  * The layout-stability measures the gate fails on for some story files only, each with those files: the ones that read 0 for
  * the measure in both engines on a full sweep. It is a ratchet, as gatedMotion is: a story file joins once it reads 0, and
- * none leaves. bootGeometryJumps leaves out the story files that read findings on main's full sweep (run 48124540122) or on
- * the one after it (48127961678, Porthole's text a pixel wider a frame late) until #5695 brings them to 0. Composer joined
- * once #5711 drew its pictures in a fixed slot from the first frame. ConversationFind waits with MessageList: its
- * LongConversation story holds a MessageList whose scroll thumb jumps at boot.
+ * none leaves. bootGeometryJumps covers every story file: the seven that read findings on main's full sweeps (runs 48124540122
+ * and 48127961678) joined as #5695 brought them to 0.
  */
 export const gatedStability = {
   bootGeometryJumps: [
@@ -64,15 +62,15 @@ export const gatedStability = {
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip",
     "button", "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox",
     "checkbox-group", "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle",
-    "combobox", "command", "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button",
+    "combobox", "command", "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button",
     "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty",
     "family-bar", "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero",
     "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
-    "level-meter", "lightbox", "link", "local-date", "media-tile", "menu", "message", "message-list-row",
+    "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
-    "plan-approval", "popover", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
-    "read-receipt", "relative-time", "reorderable", "ring-card", "route-progress", "row", "scroll-area",
+    "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
+    "read-receipt", "relative-time", "reorderable", "resizable", "ring-card", "route-progress", "row", "scroll-area",
     "section-header", "segmented-control", "select", "separator", "share-button", "sheet", "show-more", "sidebar",
     "sidebar-layout", "skeleton", "skip-link", "slider", "snap-pip", "spinner", "stack", "stacked-layout",
     "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar", "table", "tabs", "text", "text-area",
@@ -173,12 +171,13 @@ export const motionNotCovered = {
 
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
 export const stabilityNotCovered = {
-  bootGeometryJumps: Object.fromEntries(["conversation-find", "live-captions", "markdown", "message-list", "porthole", "resizable"].map((file) => [file, "#5695"])),
+  bootGeometryJumps: {},
 };
 
 /** The job summary's list of what the gate's per-component measures do not cover. */
 export function notCoveredSummary() {
-  return Object.entries({ ...stabilityNotCovered, ...motionNotCovered }).flatMap(([measure, components]) => [
+  // A measure that now covers every component has no section.
+  return Object.entries({ ...stabilityNotCovered, ...motionNotCovered }).filter(([, components]) => Object.keys(components).length > 0).flatMap(([measure, components]) => [
     `### Not covered by the ${measure} gate`, "",
     "| Component | Issue |", "| --- | --- |",
     ...Object.entries(components).map(([component, issue]) => `| ${component} | ${issue} |`), "",
