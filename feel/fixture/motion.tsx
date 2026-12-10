@@ -379,6 +379,11 @@ const calls = {
     feel.watchMotion({ case: name, frequent: true });
   },
   targets: () => controls().map(targetInfo),
+  probeTooltips: () => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((popup) => {
+    const chain: string[] = [];
+    for (let node: Element | null = popup; node && node !== document.body; node = node.parentElement) chain.unshift(`${node.tagName.toLowerCase()}${node.getAttribute("data-ouro") ? `(${node.getAttribute("data-ouro")})` : ""}`);
+    return `${popup.textContent}|instant=${popup.getAttribute("data-instant")}|open=${popup.hasAttribute("data-open")}|start=${popup.hasAttribute("data-starting-style")}|end=${popup.hasAttribute("data-ending-style")}|role=${popup.getAttribute("role")}|tabindex=${popup.getAttribute("tabindex")}|operable=${operable(popup)}|place=${place(popup)}|chain=${chain.join(">")}`;
+  }).join(" ; ") || "none",
   /** Controls in a popup playing its exit, which the sweep does not operate. */
   closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
   /**

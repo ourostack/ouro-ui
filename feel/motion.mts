@@ -562,11 +562,16 @@ for (const engine of engines) {
                     await page.mouse.move(0, 0);
                     await paint(page);
                     const shown = await call<Target[]>(service, "targets");
+                    const debug: string[] = [];
+                    const popups = (list: Target[]) => list.map((item) => item.target).filter((name) => name.includes("{")).join(",");
+                    const t0 = Date.now();
+                    debug.push(`shown[${popups(shown)}] probe=${await call<string>(service, "probeTooltips")}`);
                     for (let i = 0; i < 2; i++) {
                       await page.mouse.move(0, 0);
                       await page.mouse.move(position.x, position.y);
                       await paint(page);
                       count("hover", target.target);
+                      debug.push(`hover${i}@${Date.now() - t0}[${popups(await call<Target[]>(service, "targets"))}] probe=${await call<string>(service, "probeTooltips")}`);
                     }
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, after: state, between } = await press(target.target, position, attempt);
@@ -578,6 +583,8 @@ for (const engine of engines) {
                       if (!seen.has(name) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
                     }
                     const revealed = revealedBy(shown, after, between);
+                    debug.push(`pressed@${Date.now() - t0} between[${popups(between)}] after[${popups(after)}] revealed[${revealed.map((item) => item.target).join(",")}] probe=${await call<string>(service, "probeTooltips")}`);
+                    if (/message|reaction|tooltip/.test(story)) ((attempt as unknown as { debug: Record<string, string[]> }).debug ??= {})[target.target] = debug;
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
