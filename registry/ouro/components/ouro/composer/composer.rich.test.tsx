@@ -55,6 +55,20 @@ afterEach(async () => {
 const rich = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message Mia" format="rich" onSend={() => {}} {...props} />;
 
 describe("Composer rich mode", () => {
+  it("resyncs the editor when a controlled parent re-renders with the same value after an edit", async () => {
+    let seen = "";
+    const view = await render(rich({ value: "", onValueChange: (v) => { seen = v; } }));
+    const control = view.editor as unknown as { value: string; setRangeText: (t: string, s: number, e: number) => void };
+    await act(async () => {
+      control.setRangeText("Draft sent in the same turn", 0, 0);
+    });
+    expect(seen).toBe("Draft sent in the same turn");
+    // Parent batches set(text) + set("") before committing, so the re-render delivers value="" again.
+    await view.rerender(rich({ value: "", onValueChange: (v) => { seen = v; } }));
+    expect(control.value).toBe("");
+    expect(view.editor.textContent?.trim() ?? "").toBe("");
+  });
+
   it("renders the plain textarea on the server, so a server render never touches the editor", () => {
     const html = renderToString(rich({ defaultValue: "hi", placeholder: "Write a message" }));
     expect(html).toContain("<textarea");
