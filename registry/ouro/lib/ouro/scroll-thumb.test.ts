@@ -145,6 +145,71 @@ describe("drawScrollThumbs", () => {
     expect(box(end).bottom).toBeCloseTo(box(free).bottom - 2, 0);
   });
 
+  it("never draws a thumb on the way while the surface's content settles over its first frames", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "position: relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    const inner = document.createElement("div");
+    inner.style.height = "200px";
+    element.append(inner);
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    stops.push(drawScrollThumbs(element));
+    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    // As MessageList lays out its rows: the content grows over its first frames, and once it has, the surface goes to its
+    // end. Each frame reads where, from the top of the scroller, and how long the one before drew the thumb, before the
+    // content changes again.
+    const heights = [300, 400, 500];
+    const drawn: (string | null)[] = [];
+    await new Promise<void>((resolve) => {
+      const step = () => {
+        drawn.push(y.hidden ? null : `${Math.round(box(y).top - box(element).top)}x${Math.round(box(y).height)}`);
+        const height = heights.shift();
+        if (height !== undefined) inner.style.height = `${height}px`;
+        if (height !== undefined && heights.length === 0) element.scrollTop = element.scrollHeight;
+        if (drawn.length < 9) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+    // At the end: 2px in, then all of the 72px a 24px thumb travels on a 96px track.
+    expect(drawn.filter((at) => at !== null && at !== "74x24")).toEqual([]);
+    expect(drawn.at(-1)).toBe("74x24");
+  });
+
+  it("never draws a thumb on the way when rows arrive in the frame it would first show in", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "position: relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    element.innerHTML = "<div style='height: 200px'></div>";
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    stops.push(drawScrollThumbs(element));
+    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    // A frame with nothing new, then, in the frame the thumbs would first show in, rows arrive as new children and the
+    // surface goes to its end, before any resize report can say so.
+    const drawn: (string | null)[] = [];
+    await new Promise<void>((resolve) => {
+      const step = () => {
+        drawn.push(y.hidden ? null : `${Math.round(box(y).top - box(element).top)}x${Math.round(box(y).height)}`);
+        if (drawn.length === 3) {
+          element.append(Object.assign(document.createElement("div"), { style: "height: 300px" }));
+          element.scrollTop = element.scrollHeight;
+        }
+        if (drawn.length < 9) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+    // 400 of 500 hidden, at its end: 2px in, then all of the 72px a 24px thumb travels on a 96px track.
+    expect(drawn.filter((at) => at !== null && at !== "74x24")).toEqual([]);
+    expect(drawn.at(-1)).toBe("74x24");
+  });
+
   it("keeps its track clear of the rounded corners of the nearest box around the scroller that has them", async () => {
     const { host, element, inner, y } = await scroller({ width: 100, height: 400 });
     // A box around the scroller's own parent, as a ScrollArea's viewport sits in its root in the app's rounded card.
