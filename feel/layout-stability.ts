@@ -513,12 +513,23 @@ function focusSample(): FocusSample {
   return { element };
 }
 
+const pendingSince = new WeakMap<Element, number>();
+/** A thumb places itself within 2 s at the latest (its owed-scroll cap), so a pending mark covers a surface for that long plus a margin. */
+const PENDING_LIMIT_MS = 2500;
+
 /** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
   for (const mark of around.querySelectorAll(SCROLL_AFFORDANCE)) {
-    // A thumb that waits for its surface to settle says so, and shows within two seconds: it is on its way, not missing.
-    if (mark.hasAttribute("data-ouro-scroll-pending")) return true;
+    // A thumb that waits for its surface to settle says so, and shows within two seconds: it is on its way, not missing, until it has been pending longer than that.
+    if (mark.hasAttribute("data-ouro-scroll-pending")) {
+      const now = performance.now();
+      if (now - (pendingSince.get(mark) ?? now) <= PENDING_LIMIT_MS) {
+        pendingSince.set(mark, pendingSince.get(mark) ?? now);
+        return true;
+      }
+      continue;
+    }
     const { width, height } = mark.getBoundingClientRect();
     if (width <= 0 || height <= 0 || getComputedStyle(mark).visibility !== "visible") continue;
     let transparent = false;
