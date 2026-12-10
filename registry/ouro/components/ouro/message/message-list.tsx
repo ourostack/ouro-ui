@@ -1461,7 +1461,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   useLayoutEffect(() => {
     if (!hasFind || findSettled) return;
     const scroller = scrollerRef.current!;
-    scroller.setAttribute(scrollOwed, "");
+    scroller.toggleAttribute(scrollOwed, true);
     return () => scroller.removeAttribute(scrollOwed);
   }, [hasFind, findSettled]);
 
