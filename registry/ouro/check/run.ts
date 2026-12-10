@@ -1,5 +1,5 @@
-export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, SIZES, summary, transportIssues };
-export type { Budgets, CheckOptions, CheckResult, Finding, Gate, ImageEntry, MergeOptions, Report };
+export { blank, BUDGETS, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, SIZES, summary, transportIssues };
+export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, Report };
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -7,7 +7,7 @@ import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } f
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism, freemem, tmpdir } from "node:os";
 import type { Browser, BrowserType, Page, Request } from "playwright";
 import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
@@ -181,6 +181,10 @@ interface Gate {
   // each.
   press?: string[];
   pressRepeat?: number;
+  // How long each page took in a measured run, in seconds, by page. With it, a sharded run deals the pages out heaviest
+  // first, each to the shard with the least so far (dealUnits), so no shard draws the slow pages together; a page it
+  // does not list weighs the median of those it does. Without it, pages go round the shards by count.
+  pageWeights?: Record<string, number>;
   // true: inp also presses every Ouro control that is a button, switch, checkbox, tab or menu item (AUTO_PRESS), with the
   // page opened again after each one, up to pressLimit of them a page (24 unless it says). Off unless set.
   pressAll?: boolean;
@@ -247,6 +251,8 @@ interface CheckOptions {
   pageDeadline?: number;
   /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
   paintSlice?: number;
+  /** Milliseconds a painted-corner slice may stay silent before its tab is replaced. The default is in the code below. */
+  frozenAfter?: number;
   log?: (line: string) => void;
   /** How the https rule asks a site: fetch, unless a test gives another. */
   fetch?: typeof fetch;
@@ -507,6 +513,27 @@ export const turnsOf = (slots: number) => {
     }
   };
 };
+/**
+ * Deals units of work to `n` shards by weight, heavier units going first to the shard with the lighter load. Ties go to
+ * the lower shard and the earlier unit, so the shards agree on the plan. Returns the shard of the units, in their order.
+ * A unit without a weight weighs the median of the known ones.
+ */
+export const dealUnits = (units: Array<{ page: string }>, weights: Record<string, number>, n: number): number[] => {
+  const known = Object.values(weights).sort((a, b) => a - b);
+  const median = known.length ? known[Math.floor(known.length / 2)]! : 1;
+  const weigh = (page: string) => weights[page] ?? median;
+  const load = Array.from({ length: n }, () => 0);
+  const dealt = Array.from({ length: units.length }, () => 0);
+  units
+    .map((unit, i) => ({ i, w: weigh(unit.page) }))
+    .sort((a, b) => b.w - a.w || a.i - b.i)
+    .forEach(({ i, w }) => {
+      const to = load.indexOf(Math.min(...load));
+      load[to]! += w;
+      dealt[i] = to;
+    });
+  return dealt;
+};
 const paintTurns = turnsOf(availableParallelism());
 /** Tracks how long a page's paint scans wait for a slot behind other pages' scans, so a page deadline can set that time aside. */
 export const pageClock = (turns: <T>(work: () => Promise<T>) => Promise<T> = paintTurns) => {
@@ -554,11 +581,141 @@ export const pageDeadlineOf = <H,>(clock: { idled: () => number }, limit: number
     arm(limit);
   });
 };
+/** The machine's free memory, so a log of a freeze shows whether it came with memory pressure. */
+const memoryFree = () => `${Math.round(freemem() / 1048576)} MB of memory free`;
+
+/** A browser-level CDP session (Chromium only), read when diagnosing a frozen tab. */
+interface FreezeCdp {
+  send(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  on(event: string, listener: (payload: unknown) => void): void;
+  off(event: string, listener: (payload: unknown) => void): void;
+  detach(): Promise<unknown>;
+}
+
+interface ProcessSample {
+  type: string;
+  id: number;
+  cpuTime: number;
+}
+
+const race = <T,>(work: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    work.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(timer));
+  });
+
+/** Stops an active `disabled-by-default-cc.debug.scheduler` trace and reads the first compositor scheduler state tuple, if present. */
+async function readSchedulerTrace(cdp: FreezeCdp, limitMs: number): Promise<string | null> {
+  const stream = await new Promise<string | null>((resolve) => {
+    const onComplete = (payload: unknown) => {
+      clearTimeout(timer);
+      cdp.off("Tracing.tracingComplete", onComplete);
+      resolve((payload as { stream?: string }).stream ?? null);
+    };
+    const timer = setTimeout(() => onComplete({}), limitMs);
+    cdp.on("Tracing.tracingComplete", onComplete);
+    void cdp.send("Tracing.end").catch(() => onComplete({}));
+  });
+  if (!stream) return null;
+  let text = "";
+  try {
+    for (let reads = 0; reads < 8; reads++) {
+      const chunk = (await cdp.send("IO.read", { handle: stream, size: 262_144 }).catch(() => null)) as { data?: string; eof?: boolean } | null;
+      if (!chunk) break;
+      text += chunk.data ?? "";
+      if (chunk.eof) break;
+    }
+  } finally {
+    await cdp.send("IO.close", { handle: stream }).catch(() => {});
+  }
+  const match = /"begin_main_frame_state":"([^"]+)"[^}]{0,600}"has_pending_tree":(true|false)[^}]{0,600}"pending_tree_is_ready_for_activation":(true|false)/.exec(text);
+  return match ? `${match[1]}(pending=${match[2]},ready=${match[3]})` : null;
+}
+
+/** Reads whether a frozen tab still answers script and animation frames, plus its browser's renderer CPU delta and Chromium compositor scheduler state over `sampleMs`. */
+async function diagnoseFreeze(
+  tab: Pick<Page, "evaluate">,
+  browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> },
+  sampleMs = 500,
+): Promise<string> {
+  const parts: string[] = [];
+  const frameState = await race(
+    tab.evaluate(
+      `new Promise((done) => { const t = setTimeout(() => done("no-frame"), ${sampleMs}); requestAnimationFrame(() => { clearTimeout(t); done("frame"); }); })`,
+    ) as Promise<string>,
+    sampleMs + 500,
+    "unanswered",
+  );
+  parts.push(`eval=${frameState}`);
+  const cdp = browser.newBrowserCDPSession ? await race(browser.newBrowserCDPSession(), 1000, null) : null;
+  if (!cdp) return parts.join(", ");
+  try {
+    const readProcs = async () =>
+      ((await race(cdp.send("SystemInfo.getProcessInfo"), 1000, null)) as { processInfo?: ProcessSample[] } | null)?.processInfo;
+    const before = await readProcs();
+    const tracing = await race(
+      cdp
+        .send("Tracing.start", {
+          transferMode: "ReturnAsStream",
+          traceConfig: { recordMode: "recordUntilFull", includedCategories: ["disabled-by-default-cc.debug.scheduler"] },
+        })
+        .then(() => true),
+      1000,
+      false,
+    );
+    await new Promise((done) => setTimeout(done, sampleMs));
+    const after = await readProcs();
+    if (before && after) {
+      const prior = new Map(before.map((p) => [p.id, p.cpuTime]));
+      const busy = after
+        .filter((p) => (p.type === "renderer" || p.type === "GPU") && prior.has(p.id))
+        .map((p) => ({ type: p.type, delta: Math.max(0, p.cpuTime - prior.get(p.id)!) }))
+        .sort((a, b) => b.delta - a.delta)
+        .slice(0, 4)
+        .map((p) => `${p.type}:${p.delta.toFixed(2)}s`);
+      if (busy.length) parts.push(`cpu=[${busy.join(",")}]`);
+    }
+    if (tracing) {
+      const trace = await readSchedulerTrace(cdp, 2000);
+      if (trace) parts.push(`scheduler=${trace}`);
+    }
+  } finally {
+    await race(cdp.detach(), 500, null);
+  }
+  return parts.join(", ");
+}
+
+/** What a tab's scan settles with when it was silent for `limit` ms. */
+export class RendererFroze extends Error {}
+/** Settles with `work`, or with a RendererFroze when `ticks` has not changed for `limit` ms. The host watches, because a frozen page's own timers do not run. */
+export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: number) =>
+  new Promise<T | RendererFroze>((resolve, reject) => {
+    let seen = ticks();
+    let since = Date.now();
+    const timer = setInterval(() => {
+      const now = ticks();
+      if (now !== seen) {
+        seen = now;
+        since = Date.now();
+      } else if (Date.now() - since > limit) {
+        clearInterval(timer);
+        resolve(new RendererFroze(`no progress in ${limit / 1000} s`));
+      }
+    }, Math.max(10, limit / 4));
+    work.then(resolve, reject).finally(() => clearInterval(timer));
+  });
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
 const PAGE_DEADLINE_MS = 280_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
+/** The count of marks set per slice, which the host compares between polls. */
+const paintTicks = new Map<string, number>();
+const ticksOf = (key: string) => paintTicks.get(key) ?? 0;
+const setMark = (key: string, where: string) => {
+  paintMarks.set(key, where);
+  paintTicks.set(key, ticksOf(key) + 1);
+};
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
 // browser refuses.
@@ -829,7 +986,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, log = console.log, fetch: ask = fetch } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -844,7 +1001,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   let stride = 7;
   while (gcd(stride, n) !== 1) stride++;
   // A page's sizes and themes are each a unit, so the heaviest page's visits fall to as many shards as it has visits.
-  const unit = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  const diagonal = (size: number, theme: number, page: number) => (size * themes.length + theme + page * stride) % n === k - 1;
+  // With measured page times, the triples are dealt by weight instead (every shard computes the same deal).
+  const triples = list.flatMap((t, p) => sizes.flatMap((_, s) => themes.map((_, h) => ({ page: t.page, p, s, h }))));
+  const dealt = config.pageWeights ? new Map(dealUnits(triples, config.pageWeights, n).map((shardOf, i) => [`${triples[i]!.s}/${triples[i]!.h}/${triples[i]!.p}`, shardOf])) : undefined;
+  const unit = (size: number, theme: number, page: number) => (dealt ? dealt.get(`${size}/${theme}/${page}`) === k - 1 : diagonal(size, theme, page));
   const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
   const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
@@ -1219,7 +1380,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
   const lightArt = new Map<string, HeroArt | null>();
-  const checkPage = async (page: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
+  const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
+    // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
+    let page = first;
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
@@ -1273,18 +1436,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       const markKey = (part: number) => `${pageOf(target)} ${width}×${height} ${theme} slice ${part + 1}`;
-      await page.exposeBinding("__ouroPaintAt", (_, where: string) => void paintMarks.set(markKey(0), where));
-      await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
-      );
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
-      const scanPaint = async (tab: Page, slice?: PaintSlice) => {
+      const scanPaint = async (tab: Page, slice: PaintSlice, inPlace: boolean) => {
         try {
-          if (slice) await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void paintMarks.set(markKey(slice.slice![0]), where));
-          if (slice) await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-            (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
-          );
-          return await tab.evaluate(findSquirclePaint, slice ?? {});
+          await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(slice.slice![0]), where));
+          // The page itself already has the capture, from the count.
+          if (!inPlace)
+            await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
+              (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+            );
+          return await tab.evaluate(findSquirclePaint, slice);
         } catch (error) {
           // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
           const reason = (error as Error).message.split("\n")[0]!;
@@ -1292,21 +1453,44 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
       };
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
+        // The count runs in this page, which needs the host's capture like a scan's tab does.
+        await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
+          (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+        );
         const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
         const scanStart = Date.now();
         const took = (part: number) => (parts > 1 || Date.now() - scanStart >= 20_000) && log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: ${surfaces} surfaces, slice ${part + 1} of ${parts}, ${Math.round((Date.now() - scanStart) / 1000)} s`);
-        if (parts === 1) {
-          shown.push(...(await clock.turn(() => scanPaint(page))));
-          took(0);
-        } else {
-          // Each slice loads the page in a context of its own and judges its share of the surfaces with the same shots, so the findings are the page's whole scan and the time is split.
-          await Promise.all(Array.from({ length: parts }, async (_, part) => {
-            const own = await contextFor(width, height, theme);
+        // A page scanned in one slice is scanned where it is loaded, and watched there; a page in several slices loads in a context of its own for each, with the same shots, so the findings are the page's whole scan and the time is split. A frozen renderer takes only its own tab: the host watches each scan's ticks.
+        await Promise.all(Array.from({ length: parts }, async (_, part) => {
+          // A slice whose tab freezes is closed and run again in a fresh one; a second freeze is a finding that names the surface.
+          for (let attempt = 1; ; attempt++) {
+            const inPlace = parts === 1 && attempt === 1;
+            const own = inPlace ? undefined : await contextFor(width, height, theme);
             try {
-              const tab = await own.newPage();
-              await reach(tab, target);
-              const found = await clock.turn(() => scanPaint(tab, { slice: [part, parts] }));
+              log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} starts with ${memoryFree()}`);
+              const tab = own ? await own.newPage() : page;
+              if (own) await reach(tab, target);
+              const key = markKey(part);
+              paintMarks.set(key, "its start");
+              const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }, inPlace), () => ticksOf(key), frozenAfter));
+              if (found instanceof RendererFroze) {
+                const where = paintMarks.get(key) as string;
+                const diagnosis = await diagnoseFreeze(tab, browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> });
+                if (inPlace) {
+                  // The page's own renderer is frozen: the rest of its checks run on a fresh load of it.
+                  const frozen = page;
+                  page = await frozen.context().newPage();
+                  void Promise.allSettled([frozen.close()]);
+                  await reach(page, target);
+                }
+                if (attempt === 2) {
+                  shown.push({ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: renderer froze on ${where} (${diagnosis}), with ${memoryFree()}` });
+                  return;
+                }
+                log(`  paint scan ${pageOf(target)} ${width}×${height} ${theme}: slice ${part + 1} froze at ${where} (${diagnosis}) with ${memoryFree()}; running it again in a new tab`);
+                continue;
+              }
               took(part);
               const refs = [...new Set(found.map((issue) => issue.ref))];
               const hidden = new Set([...(await tab.evaluate(behindModal, refs)), ...(await tab.evaluate(veiled, refs))]);
@@ -1314,11 +1498,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 await record(tab, target, issue, width, height, theme);
                 paintFound++;
               }
+              return;
             } finally {
-              await own.close();
+              await own?.close();
             }
-          }));
-        }
+          }
+        }));
       }
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
@@ -1970,7 +2155,7 @@ async function readJson<T>(file: string): Promise<T> {
 }
 
 // What is wrong with a config's press and state settings, which JSON leaves unchecked: a string would read as its letters.
-function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets }: Gate): string | null {
+function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets }: Gate): string | null {
   const waived = Object.entries(waive ?? {}).find(([, rules]) => Object.hasOwn(Object(rules), "blurry-image"));
   if (waived)
     return `"waive" > "${waived[0]}" waives blurry-image, which cannot be waived: remove it, and give each picture it reports a larger source, or a srcset whose largest file covers its drawn width at 2x.`;
@@ -1993,6 +2178,8 @@ function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive
   )) return '"windowInsets" takes non-negative top, right, bottom and left in CSS pixels.';
   if (press !== undefined && !(Array.isArray(press) && press.every((selector) => typeof selector === "string" && selector.trim() !== ""))) return '"press" takes a list of CSS selectors, such as ["[role=tab]"].';
   if (pressRepeat !== undefined && !(Number.isInteger(pressRepeat) && pressRepeat >= 1)) return '"pressRepeat" takes a whole number of presses, 1 or more.';
+  if (pageWeights !== undefined && !(typeof pageWeights === "object" && pageWeights !== null && !Array.isArray(pageWeights) && Object.values(pageWeights).every((seconds) => typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0)))
+    return '"pageWeights" takes pages, each with the seconds it took in a measured run, as a positive number, such as {"/docs/message-list/": 471}.';
   if (pressAll !== undefined && typeof pressAll !== "boolean") return '"pressAll" takes true or false.';
   if (pressLimit !== undefined && !(Number.isInteger(pressLimit) && pressLimit >= 1)) return '"pressLimit" takes a whole number of controls, 1 or more.';
   const listOf = (steps: unknown) => Array.isArray(steps) && steps.length > 0 && steps.every((step) => typeof step === "string" && step.trim() !== "");

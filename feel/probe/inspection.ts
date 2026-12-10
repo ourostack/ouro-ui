@@ -29,6 +29,7 @@ export interface InspectionOptions {
 }
 
 const primaryIds = new WeakMap<Element, number>();
+const primaryElements = new Map<number, WeakRef<Element>>();
 let nextPrimaryId = 1;
 const documentId = `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 const separatorSnapshots = new WeakMap<FeelInspection, Map<Element, { paint: string; hovered: boolean }>>();
@@ -83,7 +84,7 @@ function visible(element: Element): boolean {
   return rect.width > 0 && rect.height > 0;
 }
 
-function clippedRect(element: Element): { left: number; right: number; top: number; bottom: number } {
+function clippedRect(element: Element, scrollReveals = false): { left: number; right: number; top: number; bottom: number } {
   const rect = element.getBoundingClientRect();
   let left = rect.left;
   let right = rect.right;
@@ -94,11 +95,12 @@ function clippedRect(element: Element): { left: number; right: number; top: numb
     // The root's overflow is the viewport's edge, which is what an overlay is measured against, not a clip of it.
     if (!(ancestor instanceof HTMLElement) || ancestor === document.body || ancestor === document.documentElement) continue;
     const bounds = ancestor.getBoundingClientRect();
-    if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
+    const scrolls = (overflow: string, scrollSize: number, clientSize: number) => scrollReveals && /^(auto|scroll)$/.test(overflow) && scrollSize > clientSize;
+    if (/(hidden|clip|auto|scroll)/.test(style.overflowX) && !scrolls(style.overflowX, ancestor.scrollWidth, ancestor.clientWidth)) {
       left = Math.max(left, bounds.left + ancestor.clientLeft);
       right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
     }
-    if (/(hidden|clip|auto|scroll)/.test(style.overflowY)) {
+    if (/(hidden|clip|auto|scroll)/.test(style.overflowY) && !scrolls(style.overflowY, ancestor.scrollHeight, ancestor.clientHeight)) {
       top = Math.max(top, bounds.top + ancestor.clientTop);
       bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
     }
@@ -133,9 +135,9 @@ function neighbourDrawsEdge(separator: Element, surface: number[]): boolean {
   });
 }
 
-function onScreen(element: Element): boolean {
+function onScreen(element: Element, scrollReveals = false): boolean {
   if (!visible(element)) return false;
-  const rect = clippedRect(element);
+  const rect = clippedRect(element, scrollReveals);
   return Math.min(innerWidth, rect.right) > Math.max(0, rect.left) &&
     Math.min(innerHeight, rect.bottom) > Math.max(0, rect.top);
 }
@@ -276,7 +278,7 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
     if (clipped) found("clippedTextLines", parent, index);
   }
 
-  const separators = [...document.querySelectorAll('[role="separator"]')].filter(onScreen);
+  const separators = [...document.querySelectorAll('[role="separator"]')].filter((element) => onScreen(element));
   count("invisibleSeparators");
   let unknownPaint = false;
   separators.forEach((element, index) => {
@@ -339,9 +341,10 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   separatorSnapshots.set(result, currentSeparators);
 
   const primary = [...document.querySelectorAll("[data-ouro-feel-primary]")];
-  for (const [index, element] of primary.filter(onScreen).entries()) {
+  for (const [index, element] of primary.filter((element) => onScreen(element)).entries()) {
     if (!primaryIds.has(element)) primaryIds.set(element, nextPrimaryId++);
     const id = primaryIds.get(element)!;
+    primaryElements.set(id, new WeakRef(element));
     result.primary.push(id);
     result.primaryDetails.push({ measure: "disappearedPrimaryControls", index, selector: selector(element), rect: box(element), value: 1 });
   }
@@ -349,7 +352,11 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
   else if (options.previous.document !== documentId) unknown("disappearedPrimaryControls", "the earlier inspection belongs to another document");
   else if (!options.previous.primary.length) unknown("disappearedPrimaryControls", "the earlier inspection had no visible marked primary controls");
   else {
-    const missing = options.previous.primary.filter((id) => !result.primary.includes(id));
+    const missing = options.previous.primary.filter((id) => !result.primary.includes(id)).filter((id) => {
+      const element = primaryElements.get(id)?.deref();
+      // Still attached and shown, only scrolled out of a scroller that can bring it back: reachable, not lost.
+      return !(element?.isConnected && onScreen(element, true));
+    });
     const added = result.primary.some((id) => !options.previous!.primary.includes(id));
     if (missing.length && added) unknown("disappearedPrimaryControls", "marked controls were replaced or added, so their identities cannot be compared");
     else if (missing.some((id) => !options.previous!.primaryDetails?.[options.previous!.primary.indexOf(id)])) unknown("disappearedPrimaryControls", "the earlier inspection's control locations are unavailable");

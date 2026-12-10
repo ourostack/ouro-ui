@@ -298,4 +298,33 @@ test(`Ouro Feel does not mistake a replaced primary control for a disappearance 
     await browser.close();
   }
 });
+
+test(`Ouro Feel counts a control a scroller can reveal as reachable, and one a plain clip hides as disappeared in ${name}`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+    await page.setContent(`
+      <div id="scroller" style="height:40px; overflow:auto"><div style="height:30px"></div><button id="reach" data-ouro-feel-primary>Reach</button></div>
+      <div id="clip" style="height:40px; overflow:hidden"><div style="height:30px"></div><button id="lost" data-ouro-feel-primary>Lost</button></div>
+      <div id="list"><div class="row">row</div></div>`);
+    await page.evaluate(() => {
+      globalThis.document.querySelector("#scroller").style.height = "100px";
+      globalThis.document.querySelector("#clip").style.height = "100px";
+    });
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const result = await page.evaluate(async () => {
+      const feel = globalThis.ouroFeel;
+      const before = feel.inspect();
+      globalThis.document.querySelector("#scroller").style.height = "20px";
+      const scrolled = feel.inspect({ previous: before });
+      globalThis.document.querySelector("#clip").style.height = "20px";
+      const clipped = feel.inspect({ previous: before });
+      return { scrolled, clipped };
+    });
+    assert.equal(result.scrolled.measures.disappearedPrimaryControls, 0);
+    assert.equal(result.clipped.measures.disappearedPrimaryControls, 1);
+  } finally {
+    await browser.close();
+  }
+});
 }

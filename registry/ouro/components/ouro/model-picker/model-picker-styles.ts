@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
+export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
 export type { ModelPickerModel, ModelPickerGroup, ModelPickerModels, ModelPickerEffort };
 
 // Types, helpers and class strings for ModelPicker, apart from the component so its file exports only
@@ -12,6 +12,11 @@ interface ModelPickerEffort {
   value: string;
   /** What the picker shows: `"High"`. */
   name: string;
+  /**
+   * One word the button shows when it is too narrow for `name`: `"X-high"` for `"Extra high"`.
+   * @default the first word of `name`
+   */
+  shortName?: string | undefined;
 }
 
 /** One model in the list. */
@@ -20,6 +25,18 @@ interface ModelPickerModel {
   value: string;
   /** What the list and the button show: `"Claude Sonnet 5"`. */
   name: string;
+  /**
+   * What the button shows when it is too narrow for `name`: `"Sonnet"` for `"Claude Sonnet 5"`. The list
+   * shows `name`, and screen readers hear `name` at every width. Without it the button shows `name` at
+   * every width, so give one to a long name.
+   * @claim "The list shows `name`, and screen readers hear `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > lists every model by its whole name, whatever its short one) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
+   * @claim "Without it the button shows `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shows a short form only where it differs, and uses an effort's own one word or its name's first)
+   */
+  shortName?: string | undefined;
+  /** Not a field: the short form is `shortName`. */
+  short?: { 'Use shortName': never } | undefined;
+  /** Not a field: the short form is `shortName`. */
+  abbreviation?: { 'Use shortName': never } | undefined;
   /**
    * Who makes the model: `"Anthropic"`. The row shows a small round mark with its first letter
    * before the name, and reads the name after it, so a search for the provider finds its models.
@@ -73,18 +90,23 @@ function isModelGroup(entry: ModelPickerModel | ModelPickerGroup): entry is Mode
   return "models" in entry;
 }
 
-/** The names ModelPicker gives the efforts runtimes name. */
+/** The names ModelPicker gives the efforts runtimes name, and the one word for a narrow button where it is not the name. */
 const effortWords: Readonly<Record<string, string>> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+const effortShortWords: Readonly<Record<string, string>> = { xhigh: "X-high" };
 
 /**
- * A model's efforts as `{ value, name }`: a plain value takes its word, or its own value with the first letter capitalized.
+ * A model's efforts as `{ value, name, shortName }`: a plain value takes its words, or its own value with the first
+ * letter capitalized; a short name is the effort's own, else its name's first word.
  *
  * @internal
  */
-function effortsOf(model: ModelPickerModel | undefined): ModelPickerEffort[] {
-  return (model?.efforts ?? []).map((effort) =>
-    typeof effort === "string" ? { value: effort, name: effortWords[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1) } : effort,
-  );
+function effortsOf(model: ModelPickerModel | undefined): Array<Required<ModelPickerEffort> & { shortName: string }> {
+  return (model?.efforts ?? []).map((effort) => {
+    if (typeof effort !== "string") return { ...effort, shortName: effort.shortName ?? effort.name.split(" ")[0]! };
+    const own = effort.charAt(0).toUpperCase() + effort.slice(1);
+    const name = effortWords[effort] ?? own;
+    return { value: effort, name, shortName: effortShortWords[effort] ?? name };
+  });
 }
 
 /**
@@ -136,7 +158,7 @@ function markOf(provider: string): string {
  * @claim "the 44px touch target on phones" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::gives its button a 44px target to a finger, and is 44px tall in a Composer)
  */
 const triggerClass =
-  "press relative isolate m-0 box-border inline-flex min-w-0 max-w-full shrink items-center gap-1 h-[max(var(--ouro-button-h),var(--ouro-size-6))] px-2 py-0 " +
+  "press relative isolate m-0 box-border inline-flex shrink-0 items-center gap-1 h-[max(var(--ouro-button-h),var(--ouro-size-6))] px-2 py-0 " +
   "[--ouro-button-h:calc(var(--spacing)*11)] sm:[--ouro-button-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control border border-solid [--ouro-bd:transparent] [--ouro-bg:transparent] bg-(--ouro-bg) state-layer " +
   "text-start text-sm leading-5 font-medium font-[inherit] whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] " +
@@ -147,6 +169,54 @@ const triggerClass =
   "aria-expanded:[--ouro-state:var(--ouro-state-pressed,14%)] aria-expanded:state-wash " +
   "motion-safe:not-data-disabled:active:scale-(--ouro-press-scale) " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
+
+/**
+ * The picker and the forms its buttons step down through: with an effort button, the whole name and effort, then the
+ * model's short name, then the effort's one word, then its meter; without one, the whole name, then the short name.
+ * Each step shows when the step before it doesn't fit, judged against the buttons' own widths, so no width is fixed and
+ * no script measures anything.
+ *
+ * Each step is a row of the picker's width that holds an invisible copy of that step's buttons and a room before it.
+ * While the copy fits, the room gets a thousandth of the row's spare width, under 4px; once it doesn't, the row breaks
+ * before the copy and the room gets the whole row. The room is a CSS container, and container queries on its width
+ * choose the forms. A room that has the row holds the next step's row, so each step is judged at the picker's full
+ * width; a room under 4px means its step fits, and so do the smaller ones inside it.
+ *
+ * The picker asks a parent that sizes to its content for the width of its whole forms, and can be squeezed to its
+ * smallest form, from an invisible copy of that form. Squeezed below it, the effort button goes under the model button.
+ *
+ * @internal
+ * @claim "Each step is a row of the picker's width that holds an invisible copy" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "While the copy fits, the room gets a thousandth of the row's spare width, under 4px" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /full: "@min-\[4px\]\/fit1:sr-only"/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "A room that has the row holds the next step's row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "Each step shows when the step before it doesn't fit, judged against the buttons' own widths" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "The picker asks a parent that sizes to its content for the width of its whole forms" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > asks a parent that sizes to its content for its smallest form at least, and its whole forms at most)
+ * @claim "Squeezed below it, the effort button goes under the model button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
+ */
+const fitClasses = {
+  root: "flex min-w-0 flex-1 flex-col",
+  // A step's row: its room, then its copy, which goes to a line of its own when it doesn't fit. A Composer's actions
+  // reverse it, so the buttons sit at the end, beside the send button.
+  row: "flex min-w-0 flex-1 flex-wrap",
+  room: ["@container/fit0 flex min-w-0 basis-0 grow", "@container/fit1 flex min-w-0 basis-0 grow", "@container/fit2 flex min-w-0 basis-0 grow"],
+  // A copy may break anywhere, so it asks a parent for no more than the least copy does at its least.
+  copy: "invisible flex h-0 min-w-0 grow-[999] flex-wrap gap-0.5 overflow-hidden wrap-anywhere",
+  // The buttons, at the start of the room or at its end; with no step left that fits, the effort button wraps under.
+  buttons: "flex min-w-0 flex-1 items-center gap-0.5 @min-[4px]/fit2:flex-wrap",
+  // The least width a parent that sizes the picker to its content reads; in a narrower slot it is clipped, unseen.
+  least: "invisible flex h-0 gap-0.5 overflow-hidden whitespace-nowrap",
+  copyButton: "inline-flex items-center gap-1 border border-solid border-transparent px-2 text-sm leading-5 font-medium",
+  copyIcon: "size-ouro-4 shrink-0",
+  name: { full: "@min-[4px]/fit0:sr-only", short: "hidden @min-[4px]/fit0:block" },
+  effort: {
+    full: "@min-[4px]/fit1:sr-only",
+    word: "hidden @min-[4px]/fit1:@max-[4px]/fit2:block",
+    meter: "hidden size-ouro-4 shrink-0 @min-[4px]/fit2:block",
+  },
+  short: "after:content-[attr(data-short)]",
+  forms: "flex min-w-0 items-center whitespace-nowrap",
+} as const;
+
 
 /**
  * The chevron after the name, in the muted foreground.
