@@ -656,7 +656,10 @@ export const OlderHistoryDrawn: Story = {
 async function hoverNewest(canvasElement: HTMLElement) {
   const newest = await frameUntil(() => canvasElement.querySelector<HTMLElement>("#post-39"));
   return frameUntil(() => {
-    newest.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    // Where a pointer over the post would be: the list takes a pointer that has not moved since its last move for one
+    // resting still, which the page moved rather than the person.
+    const box = newest.getBoundingClientRect();
+    newest.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
     return newest.querySelector<HTMLElement>('[data-ouro-part="menu"]');
   });
 }

@@ -261,7 +261,9 @@ export const ChatLeaving: Story = {
     }
     const row = message.closest<HTMLElement>('[data-ouro="message"]') ?? message;
     while (row.querySelector('[data-ouro-part="bar"]') === null) {
-      message.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      // Where a pointer over the message would be, so the list does not take it for one resting still.
+      const box = message.getBoundingClientRect();
+      message.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
       await frame();
     }
     // pointerleave does not bubble, so it goes to each element the list may listen on.

@@ -125,7 +125,7 @@ test("the motion sweep reaches what is hidden until focus, moved by an earlier c
   const work = scratchDir("feel-motion-reach-work-");
   try {
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/HiddenUntilFocus", "--story", "feel-reach-fixture/Covered", "--story", "feel-reach-fixture/Dismissed", "--story", "feel-reach-fixture/Guarded", "--story", "feel-reach-fixture/GuardedCovered", "--story", "feel-reach-fixture/DelayedOpen", "--story", "feel-reach-fixture/Trickle", "--story", "feel-reach-fixture/TrickleHeld", "--story", "feel-reach-fixture/Played", "--story", "feel-reach-fixture/PlayFails", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -152,12 +152,14 @@ test("the motion sweep reaches what is hidden until focus, moved by an earlier c
       // A control an earlier one took away is reached on a fresh render.
       const dismissed = attempt("Dismissed", "exercise", motion);
       assert.ok(clean(dismissed), JSON.stringify(dismissed));
-      assert.ok(dismissed.actions.reset >= 1 && dismissed.actions.click >= 6, JSON.stringify(dismissed.actions));
+      // Dismiss is pressed once, since the press took it away, and Keep three times.
+      assert.ok(dismissed.actions.reset >= 1 && dismissed.actions.click === 4, JSON.stringify(dismissed.actions));
       // A focus guard beside an open menu's trigger does not rename it; a menu that covers its trigger still stops the loop.
       const guarded = attempt("Guarded", "frequent", motion);
       assert.ok(clean(guarded), JSON.stringify(guarded));
       assert.equal(guarded.actions.menu, 4, JSON.stringify(guarded.actions));
-      assert.ok(attempt("GuardedCovered", "frequent", motion).incomplete.some((reason) => /button:0: menu trigger not reachable for repeated open and close: \d+x\d+ at \d+,\d+; its middle hits /.test(reason)), run.output);
+      // A menu that covers its own trigger is pressed through, as a person presses its backdrop to close it.
+      assert.equal(attempt("GuardedCovered", "frequent", motion).actions.menu, 4, run.output);
       // A label that opens 600ms after the pointer rests comes to rest; a bar that steps forward forever does not, unless the story holds its intervals.
       assert.ok(clean(attempt("DelayedOpen", "exercise", motion)), JSON.stringify(attempt("DelayedOpen", "exercise", motion)));
       assert.ok(clean(attempt("DelayedOpen", "frequent", motion)), JSON.stringify(attempt("DelayedOpen", "frequent", motion)));
