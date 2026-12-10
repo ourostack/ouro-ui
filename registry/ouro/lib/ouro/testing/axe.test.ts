@@ -716,7 +716,8 @@ describe("audit", () => {
       return take(options);
     });
     try {
-      expect(await measureTextContrast(document.querySelector("#text")!, 4.5)).toEqual({ pass: true });
+      // The scan pictures the box around the text, which reaches the panel.
+      expect(await scanPage()).toEqual([]);
     } finally {
       spy.mockRestore();
     }
