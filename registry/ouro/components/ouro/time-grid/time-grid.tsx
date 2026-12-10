@@ -458,8 +458,9 @@ const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid bor
 // Whole pixels, so an event's edge and the hour lines sit on the device pixel grid however tall the hour is drawn.
 const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // The height runs between two rounded edges, so events that meet stay flush and an end lands exactly on its hour line,
-// where an outlined event's border draws as the line instead of a second line beside it.
-const eventHeight = (top: number, bottom: number) => `calc(${minutesTall(bottom)} - ${minutesTall(top)})`;
+// where an outlined event's border draws as the line instead of a second line beside it. The extra pixel is the line's
+// own, so events that meet share one border pixel rather than draw two side by side.
+const eventHeight = (top: number, bottom: number) => `calc(${minutesTall(bottom)} - ${minutesTall(top)} + 1px)`;
 
 /**
  * A day, work week or week of hours, with events placed by their times: the calendar grid of
