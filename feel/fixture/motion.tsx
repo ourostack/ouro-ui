@@ -246,8 +246,9 @@ async function settleRunning(): Promise<boolean> {
 /** How long the sweep waits for a control's box to hold still before it presses it. */
 const REST_MS = 1500;
 /**
- * Whether a control's box holds still for two frames in a row within `REST_MS`: one still moving with what holds it (a
- * sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land where it was.
+ * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
+ * by what holds it (a sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land
+ * where it was. The last pixels of an easing's tail, and a change of its size, leave its middle under the pointer.
  */
 async function rests(element: Element): Promise<boolean> {
   const start = performance.now();
@@ -257,7 +258,8 @@ async function rests(element: Element): Promise<boolean> {
     await frame();
     if (!element.isConnected) return true;
     const now = element.getBoundingClientRect();
-    still = [now.x - last.x, now.y - last.y, now.width - last.width, now.height - last.height].every((change) => Math.abs(change) < 0.5) ? still + 1 : 0;
+    const moved = Math.hypot(now.x + now.width / 2 - (last.x + last.width / 2), now.y + now.height / 2 - (last.y + last.height / 2));
+    still = moved < 1 ? still + 1 : 0;
     if (still >= 2) return true;
     last = now;
   }
