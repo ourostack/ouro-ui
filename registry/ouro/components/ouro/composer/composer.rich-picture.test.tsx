@@ -80,6 +80,16 @@ describe("Composer pictures", () => {
     }
   });
 
+  it("writes no size hint for a picture the browser can't read the size of", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    // Called a picture, but not one: no bitmap can be made from it, so its size is unknown.
+    await act(async () => pasteFile(editor, new File(["not a picture"], "broken.png", { type: "image/png" })));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:[^#)]+\)$/);
+  });
+
   it("draws a picture whose Markdown gives its size in a slot of its own shape, uncropped", async () => {
     const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![wide](https://example.invalid/wide.png#ouro=300x100) b ![tall](https://example.invalid/tall.png#ouro=40x80) c ![none](https://example.invalid/none.png) d" />);
     await expect.poll(() => screen.container.querySelectorAll("[data-ouro-picture]:not([data-ouro-markdown])").length).toBe(3);
