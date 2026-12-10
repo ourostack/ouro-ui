@@ -1454,15 +1454,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     if (!findModule) void loadFind().then((layer) => setFindModule(() => layer));
   }, [hasFind, findModule]);
   const FindLayer = hasFind ? findModule : undefined;
-  // A find opens at its match, which the find layer scrolls to once its code is here: until then the list's first scroll
-  // is still to come, so its scroll thumb waits rather than showing at the place it is about to leave. The layer takes
-  // the mark over when it mounts, in the same commit.
-  useLayoutEffect(() => {
-    if (!hasFind || findModule) return;
-    const scroller = scrollerRef.current!;
-    scroller.setAttribute(scrollOwed, "");
-    return () => scroller.removeAttribute(scrollOwed);
-  }, [hasFind, findModule]);
 
   // The window: which children draw, and the space kept for the others. Each child sits in a slot of its own that draws
   // no box, so the list's spacing and the continued messages' margins work as without one.
@@ -3740,6 +3731,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
           aria-label={label}
           data-ouro-message-list-jump-guard=""
           data-ouro-message-list-scroller=""
+          // A find opens at its match, which the find layer scrolls to once its code is here: until then the list's first
+          // scroll is still to come, so its scroll thumb waits rather than showing at the place it is about to leave. The
+          // layer takes the mark over when it mounts, in the same commit.
+          {...{ [scrollOwed]: hasFind && !findModule ? "" : undefined }}
           data-ouro-control="message-list"
           data-ouro-part="scroller"
           onKeyDown={(event) => keyHandler.current!(event)}

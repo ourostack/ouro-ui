@@ -166,8 +166,8 @@ function useFindHighlights(options: {
     const view = scroller.current!;
     owed.current = drawn.current === undefined && hasTarget;
     // Until the current match is in view, the list's scroll to it is still to come, so its scroll thumb waits for it.
+    // The mark goes with a match in view, or with this find, a new one included.
     if (hasTarget) view.setAttribute(scrollOwed, "");
-    else view.removeAttribute(scrollOwed);
     if (drawn.current) scrollRef.current();
     return () => view.removeAttribute(scrollOwed);
   }, [scroller, query, fold, locale, hasTarget, target?.key, target?.occurrence]);
