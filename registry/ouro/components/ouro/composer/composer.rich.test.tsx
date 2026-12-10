@@ -8,6 +8,7 @@ import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/c
 import { forgetRichEditor, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { $getRoot, type ElementNode } from "lexical";
 
 const roots: Root[] = [];
@@ -71,7 +72,7 @@ describe("Composer rich mode", () => {
     const root = document.documentElement;
     const seen = root.hasAttribute("data-ouro-input-seen");
     root.setAttribute("data-ouro-input-seen", "");
-    await userEvent.tab();
+    await pressTab();
     expect(document.activeElement).toBe(view.editor);
     await expect.poll(ringed).toBe(true);
     frame.setAttribute("data-ouro-pressed-within", "");
