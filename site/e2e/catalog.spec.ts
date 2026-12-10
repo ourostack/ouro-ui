@@ -190,7 +190,9 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
 // Ouro's scroll thumbs (#5416) add 1,401 voyage bytes over main's 294,733 (to 296,134): CI run 47705091942, e2e job
 // 146267342254. The thumb draws beside every scroll surface the pages carry, where the browser's own scrollbar shows
 // nothing at rest; loading it on first use put a chunk outside the page's closure, and CSS alone misses phones and Firefox.
-const MEASURED = { voyage: 303_774 + 545 + 1_401, docs: 204_001 + 529 } as const;
+// The voyage's set again to 297,660 bytes, what main measures with the scroll thumbs merged (#5416): merge-group run
+// 48453982464, e2e job 148837486347. That is 8,060 under the 305,720 it was, so its ceiling comes down to what main carries.
+const MEASURED = { voyage: 297_660, docs: 204_001 + 529 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
