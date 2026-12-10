@@ -463,7 +463,7 @@ const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) 
 /** Draws what `render` returns again only when `deps` change, so a selection change redraws only the events it touches. */
 const Held = memo(
   ({ render }: { render: () => ReactNode; deps: readonly unknown[] }) => render(),
-  (before, after) => before.deps.length === after.deps.length && before.deps.every((dep, index) => Object.is(dep, after.deps[index])),
+  (before, after) => before.deps.every((dep, index) => Object.is(dep, after.deps[index])),
 );
 
 const eventHeight = (top: number, bottom: number) => {

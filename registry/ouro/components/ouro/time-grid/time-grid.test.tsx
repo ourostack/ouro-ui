@@ -3202,12 +3202,18 @@ describe("TimeGrid event redraws", () => {
     expect(opened).toBeGreaterThan(0);
     titleReads = 0;
     await view.rerender({ events, selectedId: "e1" });
-    expect(view.grid.querySelector('[aria-current="true"]')!.getAttribute("data-ouro-event-key")).toContain("e1");
+    expect([...view.grid.querySelectorAll('[aria-current="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e1")]);
     expect(titleReads).toBeLessThanOrEqual((opened / events.length) * 2 + 2);
+    await view.rerender({ events, selectedId: "e1", expandedId: "e2" });
+    expect([...view.grid.querySelectorAll('[aria-expanded="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e2")]);
+    await view.rerender({ events, selectedId: "e1", expandedId: "e4" });
+    expect([...view.grid.querySelectorAll('[aria-expanded="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e4")]);
+    await view.rerender({ events, selectedId: "e1" });
     const picked: string[] = [];
     await view.rerender({ events, selectedId: "e1", onEventSelect: (event) => void picked.push(event.id) });
     await userEvent.click(view.grid.querySelector<HTMLElement>('[data-ouro-event-key*="e3"]')!);
     expect(picked).toEqual(["e3"]);
+    expect([...view.grid.querySelectorAll('[tabindex="0"][data-ouro-event-key]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e3")]);
   });
 });
 
