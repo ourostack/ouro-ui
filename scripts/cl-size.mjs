@@ -7,10 +7,10 @@ if (process.argv[2] === "one") {
   const { build } = await import("vite");
   const result = await build({ root, configFile: false, logLevel: "silent", mode: "production", define: { "process.env.NODE_ENV": '"production"' }, resolve: { alias: { "@": root } },
     build: { write: false, minify: true, rollupOptions: { input: join(root, "scripts/cl-size-entry.ts"), external: [/^react($|\/)/, /^react-dom($|\/)/, /^@base-ui/, /^tailwind-merge/, /^clsx/] } } });
-  const chunks = (Array.isArray(result) ? result[0] : result).output.filter((o) => o.type === "chunk" && o.isEntry);
+  const chunks = (Array.isArray(result) ? result[0] : result).output.filter((o) => o.type === "chunk");
   const code = chunks.map((c) => c.code).join("\n");
   const at = code.indexOf("aria-controls");
-  console.log(`raw ${code.length} gzip ${chunks.reduce((s, c) => s + gzipSync(c.code).byteLength, 0)} at ${at}`);
+  console.log(`${chunks.map((c) => c.fileName + ":" + gzipSync(c.code).byteLength + ":" + c.code.includes("aria-controls")).join(" ")} raw ${code.length} gzip ${chunks.reduce((s, c) => s + gzipSync(c.code).byteLength, 0)} at ${at}`);
   process.exit(0);
 }
 const targets = { "css-panel.tsx": "registry/ouro/lib/ouro/css-panel.tsx", "conversation-list.tsx": "registry/ouro/components/ouro/conversation-list/conversation-list.tsx" };
