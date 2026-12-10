@@ -123,6 +123,10 @@
     "status": 200,
     "checked": "2026-11-27"
   },
+  "https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter": {
+    "status": 200,
+    "checked": "2026-12-06"
+  },
   "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow": {
     "status": 200,
     "checked": "2026-11-14"
@@ -815,6 +819,18 @@
     "status": 200,
     "checked": "2026-11-24"
   },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48306818735/job/148314028805": {
+    "status": 200,
+    "checked": "2026-12-09"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48426076868/job/148740696210": {
+    "status": 200,
+    "checked": "2026-12-09"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48476091147/job/148917018675": {
+    "status": 200,
+    "checked": "2026-12-10"
+  },
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-11-18"
@@ -1242,6 +1258,10 @@
   "https://www.nngroup.com/articles/theory-user-delight/": {
     "status": 200,
     "checked": "2026-11-06"
+  },
+  "https://www.rfc-editor.org/rfc/rfc3986#section-3.5": {
+    "status": 200,
+    "checked": "2026-12-08"
   },
   "https://www.unicode.org/reports/tr51/#Diversity": {
     "status": 200,

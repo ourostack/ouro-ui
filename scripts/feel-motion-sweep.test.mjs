@@ -119,3 +119,61 @@ test("--gate fails the motion sweep only on findings for the measures it names: 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep reaches what is hidden until focus, moved by an earlier control, shown after a delay or set up by a play function, and still reports what is covered or never rests", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-reach-");
+  const work = scratchDir("feel-motion-reach-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    assert.equal(report.selected.length, 10, run.output);
+    assert.ok(report.attempts.every((a) => !a.error), run.output);
+    const attempt = (story, interaction, motion = "normal") => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
+    const clean = (a) => a.incomplete.length === 0 && a.result?.settled === true;
+    for (const motion of ["normal", "reduced"]) {
+      // A skip link hidden until focus is the keyboard's: skipped by the pointer, pressed from the keyboard, never incomplete.
+      const skip = attempt("HiddenUntilFocus", "exercise", motion);
+      assert.ok(clean(skip), JSON.stringify(skip));
+      assert.ok(skip.skipped.some((reason) => /^a:0: visually hidden, so only the keyboard reaches it$/.test(reason.replace(/^.*>/, ""))), JSON.stringify(skip.skipped));
+      assert.ok(skip.actions.Tab >= 2 && skip.actions.Enter >= 2, JSON.stringify(skip.actions));
+      assert.ok(clean(attempt("HiddenUntilFocus", "frequent", motion)), JSON.stringify(attempt("HiddenUntilFocus", "frequent", motion)));
+      // A control in plain sight under a layer stays incomplete, after the sweep renders the story afresh to look again.
+      const covered = attempt("Covered", "exercise", motion);
+      assert.ok(covered.incomplete.some((reason) => /button:0: not reachable by pointer: 120x40 at \d+,\d+; its middle hits .*div:1$/.test(reason)), JSON.stringify(covered.incomplete));
+      assert.ok(covered.actions.reset >= 1, JSON.stringify(covered.actions));
+      assert.ok(attempt("Covered", "frequent", motion).incomplete.some((reason) => /not reachable for repeated hover: 120x40/.test(reason)), run.output);
+      // A control an earlier one took away is reached on a fresh render.
+      const dismissed = attempt("Dismissed", "exercise", motion);
+      assert.ok(clean(dismissed), JSON.stringify(dismissed));
+      assert.ok(dismissed.actions.reset >= 1 && dismissed.actions.click >= 6, JSON.stringify(dismissed.actions));
+      // A focus guard beside an open menu's trigger does not rename it; a menu that covers its trigger still stops the loop.
+      const guarded = attempt("Guarded", "frequent", motion);
+      assert.ok(clean(guarded), JSON.stringify(guarded));
+      assert.equal(guarded.actions.menu, 4, JSON.stringify(guarded.actions));
+      assert.ok(attempt("GuardedCovered", "frequent", motion).incomplete.some((reason) => /button:0: menu trigger not reachable for repeated open and close: \d+x\d+ at \d+,\d+; its middle hits /.test(reason)), run.output);
+      // A label that opens 600ms after the pointer rests comes to rest; a bar that steps forward forever does not, unless the story holds its intervals.
+      assert.ok(clean(attempt("DelayedOpen", "exercise", motion)), JSON.stringify(attempt("DelayedOpen", "exercise", motion)));
+      assert.ok(clean(attempt("DelayedOpen", "frequent", motion)), JSON.stringify(attempt("DelayedOpen", "frequent", motion)));
+      const trickle = attempt("Trickle", "exercise", motion);
+      assert.equal(trickle.result.settled, false, JSON.stringify(trickle.result));
+      assert.ok(trickle.result.stillMoving.some((item) => /^transition transform on div:0>div:0, running at \d+ms of 300ms$/.test(item.replace(/^(transition \w+ on ).*>(div:0>div:0, )/, "$1$2"))), JSON.stringify(trickle.result.stillMoving));
+      assert.equal(attempt("TrickleHeld", "exercise", motion).result.settled, true, JSON.stringify(attempt("TrickleHeld", "exercise", motion).result));
+      // A play function runs before the watch, and one that fails is reported.
+      const played = attempt("Played", "exercise", motion);
+      assert.ok(clean(played), JSON.stringify(played));
+      assert.ok(played.actions.click >= 3, JSON.stringify(played.actions));
+      assert.ok(attempt("PlayFails", "exercise", motion).incomplete.includes("Storybook play function failed: Error: the story never reached the state it shows"), run.output);
+    }
+    assert.match(readFileSync(`${out}/motion-report.md`, "utf8"), /feel-reach-fixture\/Trickle normal exercise: still animating at the end of observation: transition transform on /);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
