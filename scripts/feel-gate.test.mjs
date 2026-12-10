@@ -54,7 +54,8 @@ test("the Feel gate's jobs pass every gated measure to the sweep, and every stor
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
     "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops",
-    "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`, "--out", "o",
+    "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
+    "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);
   assert.deepEqual(sweepArgs({ engine: "chromium", shard: "1/1", stories: ["resizable", "time-grid"], out: "o" }).slice(5, 9), ["--story", "resizable", "--story", "time-grid"]);
   assert.throws(() => sweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
@@ -106,20 +107,23 @@ test("the Feel gate's job summary lists the components a motion measure does not
   assert.match(summary, /^\| combobox \| #5671 \|$/m);
 });
 
-test("bootGeometryJumps gates every story file but ConversationFind and Markdown, each named once and in order, and the job summary lists those under #5695", () => {
+test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
   const dir = join(root, "registry/ouro/components/ouro");
   const stems = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, "")));
-  const files = gatedStability.bootGeometryJumps;
-  assert.deepEqual(files, [...new Set(files)].sort());
-  assert.deepEqual(files.filter((file) => !stems.includes(file)), []);
-  const waiting = Object.keys(stabilityNotCovered.bootGeometryJumps);
-  assert.deepEqual(waiting, ["conversation-find", "markdown"]);
-  assert.deepEqual(waiting.filter((file) => files.includes(file)), []);
-  // Every story file is gated or waits for its issue: none is left out unnamed.
-  assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), []);
-  assert.match(notCoveredSummary(), /^### Not covered by the bootGeometryJumps gate$/m);
-  assert.match(notCoveredSummary(), /^\| conversation-find \| #5695 \|$/m);
+  assert.deepEqual(Object.keys(gatedStability), ["bootGeometryJumps", "bootScrollJumps"]);
+  const waitingFor = { bootGeometryJumps: { markdown: "#5695" }, bootScrollJumps: { "conversation-find": "#5797", "message-list": "#5794" } };
+  for (const [measure, files] of Object.entries(gatedStability)) {
+    assert.deepEqual(files, [...new Set(files)].sort(), measure);
+    assert.deepEqual(files.filter((file) => !stems.includes(file)), [], measure);
+    assert.deepEqual(stabilityNotCovered[measure], waitingFor[measure], measure);
+    const waiting = Object.keys(stabilityNotCovered[measure]);
+    assert.deepEqual(waiting.filter((file) => files.includes(file)), [], measure);
+    // Every story file is gated or waits for its issue: none is left out unnamed.
+    assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), [], measure);
+    assert.match(notCoveredSummary(), new RegExp(`^### Not covered by the ${measure} gate$`, "m"));
+    for (const [file, issue] of Object.entries(waitingFor[measure])) assert.match(notCoveredSummary(), new RegExp(`^\\| ${file} \\| ${issue} \\|$`, "m"));
+  }
 });
 
 test("each gated motion component is a story file, named once and in order, and MessageList and ConversationFind wait for #5667", () => {
