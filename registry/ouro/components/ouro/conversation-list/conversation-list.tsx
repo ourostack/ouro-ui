@@ -468,6 +468,61 @@ function Chevron({ open }: { open: boolean }): JSX.Element {
   );
 }
 
+export interface ConversationListSectionHeaderProps {
+  /** The header's words: "Skimming", "Quiet". They also name the section for screen readers. */
+  title: ReactNode;
+  /** A quieter line after the title: a count, or what the section holds. */
+  note?: ReactNode;
+  /** Whether the section below shows its content. */
+  open: boolean;
+  /** Called with whether the section is now open, when the header is pressed. */
+  onOpenChange: (open: boolean) => void;
+  /** The `id` of the content the header opens and closes. */
+  controls?: string | undefined;
+}
+
+/**
+ * A section header drawn as ConversationList's own, for a section whose content is not rows: the same size, weight,
+ * indent and press as the headers inside the list. It opens and closes what
+ * follows it; the app draws that content and keeps the state.
+ *
+ * Use `Collapsible` instead for a section that opens and closes outside a ConversationList.
+ * @example
+ * <ConversationListSectionHeader title="Skimming" note="3 teams" open={open} onOpenChange={setOpen} />
+ *
+ * @group Chat
+ */
+export function ConversationListSectionHeader({ title, note, open, onOpenChange, controls }: ConversationListSectionHeaderProps): JSX.Element {
+  return (
+    <button
+      type="button"
+      data-slot="conversation-list-section-trigger"
+      data-ouro-control="conversation-list"
+      data-ouro-part="section"
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      onClick={() => onOpenChange(!open)}
+      onKeyDown={(event) => {
+        if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
+          event.preventDefault();
+          onOpenChange(!open);
+        }
+      }}
+      className={cn(controlClass, headerClass)}
+    >
+      <Chevron open={open} />
+      <span data-slot="conversation-list-section-title" data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+        {title}
+      </span>
+      {shown(note) && (
+        <span data-slot="conversation-list-section-note" data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+          {note}
+        </span>
+      )}
+    </button>
+  );
+}
+
 type RowProps = {
   item: ConversationListItem;
   rowKey: string;

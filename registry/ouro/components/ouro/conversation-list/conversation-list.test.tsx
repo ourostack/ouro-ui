@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { commands, page, userEvent } from "vitest/browser";
 import { Avatar, AvatarGroup } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
-import { ConversationList, type ConversationListItem, type ConversationListProps } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { ConversationList, ConversationListSectionHeader, type ConversationListItem, type ConversationListProps } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
@@ -1545,5 +1545,53 @@ describe("ConversationList in a bordered container, under forced colours", () =>
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
+  });
+});
+
+describe("ConversationListSectionHeader", () => {
+  it("is drawn as the list's own section header and opens and closes what it controls", async () => {
+    const calls: boolean[] = [];
+    const view = await render(
+      <>
+        <ConversationList label="Chats" sections={[{ id: "pinned", title: "Pinned" }]} items={[{ id: "ana", title: "Ana Lind", section: "pinned" }]} onSelect={() => {}} />
+        <ConversationListSectionHeader title="Skimming" note="3 teams" open={false} onOpenChange={(next) => calls.push(next)} />
+      </>,
+    );
+    const [own, alone] = [...view.host.querySelectorAll<HTMLElement>('[data-ouro-part="section"]')];
+    const sized = (el: HTMLElement) => {
+      const title = el.querySelector<HTMLElement>("[data-ouro-conversation-section-title]")!;
+      return [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, title.getBoundingClientRect().left - el.getBoundingClientRect().left];
+    };
+    expect(sized(alone!)).toEqual(sized(own!));
+    expect(alone!.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => alone!.click());
+    alone!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(calls).toEqual([true, true]);
+  });
+
+  it("opens on ArrowRight only when closed and closes on ArrowLeft only when open, taking only those keys, and draws a note only when given one", async () => {
+    const calls: boolean[] = [];
+    const header = (open: boolean, note?: string) => <ConversationListSectionHeader title="Skimming" note={note} open={open} onOpenChange={(next) => calls.push(next)} />;
+    const view = await render(header(false));
+    const button = () => view.host.querySelector<HTMLElement>('[data-ouro-part="section"]')!;
+    const press = async (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      await act(async () => void button().dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect(button().querySelector("[data-ouro-conversation-section-note]")).toBeNull();
+    expect(await press("ArrowLeft")).toBe(false);
+    expect(await press("a")).toBe(false);
+    expect(calls).toEqual([]);
+    expect(await press("ArrowRight")).toBe(true);
+    expect(calls).toEqual([true]);
+    await view.rerender(header(true, "3 teams"));
+    expect(button().querySelector("[data-ouro-conversation-section-note]")!.textContent).toBe("3 teams");
+    expect(await press("ArrowRight")).toBe(false);
+    expect(await press("a")).toBe(false);
+    expect(calls).toEqual([true]);
+    expect(await press("ArrowLeft")).toBe(true);
+    expect(calls).toEqual([true, false]);
   });
 });
