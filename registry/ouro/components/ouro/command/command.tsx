@@ -395,8 +395,6 @@ type TriggerProps = {
   onKeyDown?: ((event: KeyboardEvent<HTMLElement>) => void) | undefined;
   "aria-haspopup"?: string;
   "aria-expanded"?: boolean;
-  "aria-busy"?: boolean | undefined;
-  "data-ouro-waiting"?: string | undefined;
 };
 
 /**
@@ -640,7 +638,7 @@ export function Command(props: CommandProps): JSX.Element {
   const isOpenNow = controlled ? open : ownOpen;
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
   // A sheet once its code is here, and while open, the form the palette opened with (sheet-loader.ts).
-  const { sheet: sheetCode, asSheet, waiting } = useLatchedSheet(useSheetPresentation("auto"), isOpenNow);
+  const { sheet: sheetCode, asSheet } = useLatchedSheet(useSheetPresentation("auto"), isOpenNow);
   const SheetFrame = sheetCode?.SheetFrame;
   // Stryker disable next-line ConditionalExpression: asSheet is true only once the sheet's module is here (useLatchedSheet), so SheetFrame is too; the check narrows its type.
   const sheet = asSheet && SheetFrame !== undefined;
@@ -697,8 +695,6 @@ export function Command(props: CommandProps): JSX.Element {
       },
       "aria-haspopup": "dialog",
       "aria-expanded": isOpenNow,
-      "aria-busy": waiting || undefined,
-      "data-ouro-waiting": waiting ? "" : undefined,
     });
   // Focus returns to the trigger on close; Safari does not focus a button on click.
   // A command with restoreFocus: false, or one that navigates and says nothing else, leaves focus where its onSelect put it.
@@ -1098,7 +1094,7 @@ export function Command(props: CommandProps): JSX.Element {
         </SheetFrame>
       ) : (
         (!keepMounted || kept || isOpenNow) && (
-        <DialogRoot open={isOpenNow && !waiting} onOpenChange={(next) => setOpen(next)} onOpenChangeComplete={emptyOnceClosed}>
+        <DialogRoot open={isOpenNow} onOpenChange={(next) => setOpen(next)} onOpenChangeComplete={emptyOnceClosed}>
           <DialogPortal keepMounted={keepMounted}>
             <DialogBackdrop />
             <DialogViewport>
