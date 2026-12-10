@@ -209,9 +209,9 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 interface Paint {
   /** Its computed {@link paintProperties}, in order. */
   properties: string[];
-  /** Its ::before and ::after, which have no box to read, so a change to them can paint anywhere. */
+  /** Its ::before and ::after, which lack a box to read, so a change to them can paint anywhere. */
   pseudo: string;
-  /** Its box, its scroll, and what it shows that no property holds: its text, a field's value, an image's source. */
+  /** Its box, its scroll, and what it shows beyond its properties: its text, a field's value, an image's source. */
   content: string;
   box: DOMRect;
   /** Where it paints: its box and its own text, grown by its shadow and outline. Null: past them by an amount the page does not give. */
@@ -220,13 +220,13 @@ interface Paint {
   usedElsewhere: boolean;
 }
 
-/** The page's paint, element by element, and what decides all of it at once (the window's size, a selection). */
+/** The page's paint, element by element, and what decides the whole page at once (the window's size, a selection). */
 interface PaintSnapshot {
   page: string;
   elements: Map<Element, Paint>;
 }
 
-/** An audit's passes to keep, the page's paint before it measured them, and where the page changed since each kept pass. */
+/** An audit's passes to keep, the page's paint before it measured them, and where the page changed since a kept pass. */
 interface Keeping {
   before?: PaintSnapshot | undefined;
   passed: { element: Element; required: number }[];
