@@ -15,6 +15,30 @@ function Boot({ shifts }: { shifts: boolean }) {
   return <div><div style={{ height: moved ? 80 : 20 }} /><p data-testid="boot-target">Boot target</p></div>;
 }
 
+/**
+ * A box above the top of the viewport changes a few frames after boot. `hidden`: it shrinks and stays out of view, as a
+ * windowed list's spacer does when the scroll pays for it. `shown`: it moves down into view, where a person sees it arrive.
+ */
+function Offscreen({ ends }: { ends: "hidden" | "shown" }) {
+  const [changed, setChanged] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await window.ouroFeel!.painted();
+      await window.ouroFeel!.painted();
+      if (active) setChanged(true);
+    })();
+    return () => { active = false; };
+  }, []);
+  const box = !changed ? { top: -400, height: 300 } : ends === "hidden" ? { top: -400, height: 100 } : { top: -260, height: 300 };
+  return (
+    <div>
+      <div data-testid="offscreen" style={{ position: "fixed", left: 0, width: 200, ...box }} />
+      <p style={{ margin: 0 }}>Boot target</p>
+    </div>
+  );
+}
+
 const words = ["Soften the peppers", ", add the tomatoes", ", then crack in the eggs", " and cover the pan", " until they set."];
 
 /**
@@ -134,4 +158,6 @@ export const stabilityFixtures: Record<string, ComponentType> = {
   "feel-fixture/StreamPush": () => <Stream arrives="push" />,
   "feel-fixture/StreamRewrap": () => <Stream arrives="rewrap" />,
   "feel-fixture/StreamRise": () => <Stream arrives="rise" />,
+  "feel-fixture/OffscreenShown": () => <Offscreen ends="shown" />,
+  "feel-fixture/OffscreenHidden": () => <Offscreen ends="hidden" />,
 };
