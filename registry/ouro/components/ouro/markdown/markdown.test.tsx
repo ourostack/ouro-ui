@@ -173,7 +173,8 @@ describe("Markdown", () => {
   it("stays steady while it streams, and gives code its Copy once the fence closes", async () => {
     const view = await render(<Markdown streaming>{"Three **quick"}</Markdown>);
     expect(view.root.getAttribute("aria-busy")).toBe("true");
-    expect(view.parts("paragraph")[0]!.textContent).toBe("Three **quick");
+    // The open mark stays out of the words until it closes, so they are already where the bold ones will be.
+    expect(view.parts("paragraph")[0]!.textContent).toBe("Three quick");
     expect(view.parts("strong")).toEqual([]);
     await view.rerender(<Markdown streaming>{"Three **quick** ones:\n\n```sh\nrecipes sc"}</Markdown>);
     expect(view.parts("strong")[0]!.textContent).toBe("quick");
@@ -223,6 +224,13 @@ describe("Markdown", () => {
     expect(getComputedStyle(view.parts("paragraph")[0]!).fontSize).toBe("19px");
     expect(getComputedStyle(view.parts("item")[0]!).fontSize).toBe("19px");
     expect(Number.parseFloat(getComputedStyle(view.parts("code-span")[0]!).fontSize)).toBeCloseTo(19 * 0.875, 1);
+  });
+
+  it("spaces a list item's blocks by position, so its first block touches the item and a later one sits half a line below", async () => {
+    const view = await render(<Markdown>{"- first block\n\n  second block\n\n  - nested"}</Markdown>);
+    const [first, second] = [...view.parts("item")[0]!.children] as HTMLElement[];
+    expect(getComputedStyle(first!).marginTop).toBe("0px");
+    expect(Number.parseFloat(getComputedStyle(second!).marginTop)).toBeGreaterThan(0);
   });
 
   it("wraps only a table column whose text runs long, so a short table takes only the width it needs", async () => {

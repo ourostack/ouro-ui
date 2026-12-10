@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { badRaise, fold } from "./ceiling-fold.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { stableGzip } from "../site/e2e/bytes.ts";
-import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches } from "./size-gate.mjs";
+import { LOOKBACK, baseReport, effectiveCeiling, judgeSizes, mainBreaches, readBase, readRaises, readZipEntry, reportName, treeBreaches, writeReport } from "./size-gate.mjs";
+import * as sizeGate from "./size-gate.mjs";
 
 // The docs page's JavaScript as #2747 found it: main had crept to 191,889 bytes, 114 under a ceiling of 192,003, and
 // #2747 grew it by 162 bytes without touching site/ (its e2e job 136857850020 read 192,051).
@@ -240,4 +241,61 @@ test("fold adds the deltas into the constants and deletes the folded files", () 
   assert.equal(readFileSync(join(root, "site/e2e/catalog.spec.ts"), "utf8"), "const MEASURED = { voyage: 1 + 2, docs: 204_001 + 529 + 7 } as const;\nconst CSS_CEILINGS = { voyage: 63200, docs: 64648 + 97, docsPage: 44054, docsShell: 32891 } as const;\n");
   assert.match(readFileSync(join(root, "scripts/pattern-size.mjs"), "utf8"), /"dashboard-page": \{ js: 87_617 \+ 3, css: 11_127 \+ 256 \},\n {2}"settings-page": \{ js: 106_479, css: 14_586 \+ 256 \+ 4 \}/);
   assert.deepEqual(readdirSync(dir), []);
+});
+
+// #5772 raised two pattern ceilings by 62 and 71 bytes, where its own run measured 61 and 69 (#5787 made them exact): the
+// gate passed it, because a raise only ever widened what a pull request may add.
+const named = "docs initial JavaScript, gzip bytes";
+const recorded = (bytes, raise) => ({ [named]: { bytes, ceiling: 192_003, budget: 512, raise } });
+
+test("a pull request that raises a ceiling by more than its own run measured fails, naming the exact raise", () => {
+  const verdict = judgeSizes(docs(192_101), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: true });
+  assert.equal(verdict.ok, false, "2 bytes of slack under a ceiling this pull request raised");
+  assert.deepEqual(verdict.failures, [`${named}: 192101 bytes, under the ceiling of 192103 this pull request raised by 100: 2 bytes of slack. Set the raise to +98, the exact figure this run measured`]);
+});
+
+test("a raise that matches the run's measurement to the byte passes", () => {
+  assert.equal(judgeSizes(docs(192_103), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: true }).ok, true);
+});
+
+test("a raise a pull request did not need at all fails, and says to drop it", () => {
+  const verdict = judgeSizes(docs(191_990), { mode: "pull", base: recorded(191_980, 0), raises: { [named]: 100 }, exact: true });
+  assert.deepEqual(verdict.failures, [`${named}: 191990 bytes, under the ceiling of 192103 this pull request raised by 100: 113 bytes of slack. Drop the raise: this run measured it under the ceiling without one`]);
+});
+
+test("only this pull request's own raise is judged: the raises its base already carried are not", () => {
+  const base = recorded(192_053, 50);
+  assert.equal(judgeSizes(docs(192_153), { mode: "pull", base, raises: { [named]: 150 }, exact: true }).ok, true, "own raise 100 is exact");
+  assert.equal(judgeSizes(docs(192_000), { mode: "pull", base, raises: { [named]: 50 }, exact: true }).ok, true, "no raise of its own: shrinking under the ceiling is fine");
+  assert.equal(judgeSizes(docs(192_152), { mode: "pull", base, raises: { [named]: 150 }, exact: true }).ok, false, "own raise 100, measured 99");
+});
+
+test("in a merge group a raise with slack passes: a pull request ahead in the group can shrink the size", () => {
+  // The group's run measures this pull request on top of the ones ahead of it; one of them shrank the size by 2 bytes,
+  // so the raise this pull request's own run measured exactly reads 2 bytes of slack here.
+  const group = judgeSizes(docs(192_101), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: false });
+  assert.equal(group.ok, true);
+  assert.deepEqual(group.failures, []);
+});
+
+test("exact raises are judged on a pull request's own run only, not in the merge queue or on main", () => {
+  assert.equal(sizeGate.exactRaise({ GITHUB_EVENT_NAME: "pull_request" }), true);
+  assert.equal(sizeGate.exactRaise({ GITHUB_EVENT_NAME: "merge_group" }), false);
+  assert.equal(sizeGate.exactRaise({ GITHUB_EVENT_NAME: "push" }), false);
+  assert.equal(sizeGate.exactRaise({}), false);
+});
+
+test("a base report that records no raise, or was measured commits back, leaves a raise unjudged", () => {
+  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: docs(192_003), raises: { [named]: 100 }, exact: true }).ok, true, "a report from before raises were recorded");
+  const behind = recorded(192_003, 0);
+  Object.defineProperty(behind, "origin", { value: { commit: "abcdef1234567890", behind: 2 }, enumerable: false });
+  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: behind, raises: { [named]: 100 }, exact: true }).ok, true, "the commits between may have raised it too");
+});
+
+test("a report records each size's raises beside its ceiling, so the next pull request's base knows them", () => {
+  const dir = scratchDir("ouro-size-gate-");
+  writeReport("closure", docs(192_051), dir, { [named]: 48 });
+  assert.equal(JSON.parse(readFileSync(join(dir, "closure.json"), "utf8"))[named].raise, 48);
+  writeReport("closure", docs(192_051), dir, {});
+  assert.equal(JSON.parse(readFileSync(join(dir, "closure.json"), "utf8"))[named].raise, 0);
 });
