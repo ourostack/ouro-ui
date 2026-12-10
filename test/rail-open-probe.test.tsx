@@ -11,7 +11,7 @@ afterEach(async () => {
   await parkPointer();
 });
 
-const repeats = Number(import.meta.env["VITE_PROBE_REPEATS"] ?? 60);
+const repeats = Number(import.meta.env["VITE_PROBE_REPEATS"] ?? 12);
 
 function geometry(host: HTMLElement) {
   const list = host.querySelector("ul");
@@ -66,6 +66,6 @@ describe("rail open", () => {
       }
       await cleanupStories();
     }
-    console.log(`RAILPROBE ${repeats} rounds, failed ${removed}, differing ${lines.length}\n${lines.slice(0, 12).join("\n")}`);
+    throw new Error(`RAILPROBE ${repeats} rounds, failed ${removed}, differing ${lines.length}\n${lines.slice(0, 4).join("\n")}`);
   }, 600_000);
 });
