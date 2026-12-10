@@ -167,9 +167,9 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       // A panel the second button opens anew holds the Close button already visited, and `skipped` says so.
       // Each sheet's Close is named by the button that opened its sheet, whether or not the other sheet is still leaving.
       const sheets = attempt("TwoSheets", "exercise", motion);
-      const closes = Object.keys(sheets.controls).filter((name) => name.endsWith("⇢div>div:0>button:0"));
-      assert.equal(closes.length, 2, JSON.stringify(sheets.controls));
-      assert.ok(closes.every((name) => sheets.controls[name].hover === 2) && !Object.keys(sheets.controls).some((name) => /~\d/.test(name)), JSON.stringify(sheets.controls));
+      const sheetCloses = Object.keys(sheets.controls).filter((name) => name.endsWith("⇢div>div:0>button:0"));
+      assert.equal(sheetCloses.length, 2, JSON.stringify(sheets.controls));
+      assert.ok(sheetCloses.every((name) => sheets.controls[name].hover === 2) && !Object.keys(sheets.controls).some((name) => /~\d/.test(name)), JSON.stringify(sheets.controls));
       const twice = attempt("SameDoorTwice", "exercise", motion);
       assert.deepEqual(Object.values(twice.controls).map((control) => control.hover), [2, 2, 2], JSON.stringify(twice.controls));
       assert.ok((twice.skipped ?? []).some((entry) => / showed .*button:0 again, the control already visited, so it was not visited again$/.test(entry)), run.output);
