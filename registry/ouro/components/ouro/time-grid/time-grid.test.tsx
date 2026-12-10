@@ -3190,6 +3190,27 @@ describe("TimeGrid", () => {
   });
 });
 
+describe("TimeGrid event redraws", () => {
+  it("redraws only the events a selection change touches, and still hands a click to the latest onEventSelect", async () => {
+    let titleReads = 0;
+    const events = Array.from({ length: 12 }, (_, index) => {
+      const event: TimeGridEvent = { id: `e${index}`, title: `Event ${index}`, start: at(12, `${String(8 + (index % 8)).padStart(2, "0")}:00`), end: at(12, `${String(9 + (index % 8)).padStart(2, "0")}:00`) };
+      return Object.defineProperty({ ...event }, "title", { get: () => (titleReads++, event.title), enumerable: true }) as TimeGridEvent;
+    });
+    const view = await render({ events, selectedId: "e0" });
+    const opened = titleReads;
+    expect(opened).toBeGreaterThan(0);
+    titleReads = 0;
+    await view.rerender({ events, selectedId: "e1" });
+    expect(view.grid.querySelector('[aria-current="true"]')!.getAttribute("data-ouro-event-key")).toContain("e1");
+    expect(titleReads).toBeLessThanOrEqual((opened / events.length) * 2 + 2);
+    const picked: string[] = [];
+    await view.rerender({ events, selectedId: "e1", onEventSelect: (event) => void picked.push(event.id) });
+    await userEvent.click(view.grid.querySelector<HTMLElement>('[data-ouro-event-key*="e3"]')!);
+    expect(picked).toEqual(["e3"]);
+  });
+});
+
 describe("TimeGrid plain event hover", () => {
   it("fills a hovered free or tentative event with --ouro-time-grid-hover, and with the accent colour where the theme sets none", async () => {
     const { host, grid } = await render({

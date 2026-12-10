@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useEffect,
   useId,
   useLayoutEffect,
@@ -459,6 +460,12 @@ const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid bor
 const minutesTall = (minutes: number) => `round(calc(var(--ouro-time-grid-hour) * ${minutes / 60}), 1px)`;
 // A short piece at the end of a day must retain some height even when the gap is taller than it.
 // The height runs between two rounded edges, so events that meet stay flush and an end lands on its hour line.
+/** Draws what `render` returns again only when `deps` change, so a selection change redraws the events it touches, not every event. */
+const Held = memo(
+  ({ render }: { render: () => ReactNode; deps: readonly unknown[] }) => render(),
+  (before, after) => before.deps.length === after.deps.length && before.deps.every((dep, index) => Object.is(dep, after.deps[index])),
+);
+
 const eventHeight = (top: number, bottom: number) => {
   const tall = `(${minutesTall(bottom)} - ${minutesTall(top)})`;
   return `max(calc(${tall} * 0.5), calc(${tall} - var(--spacing, 0.25rem) * 0.5))`;
@@ -1032,7 +1039,19 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     .trim();
   const hourLabels = Array.from({ length: 23 }, (_, index) => index + 1).filter((hour) => !nowAt || todayIndex < 0 || Math.abs(hour * 60 - nowAt.minutes) > 20);
 
-  const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => {
+  const selectRef = useRef(onEventSelect);
+  useLayoutEffect(() => {
+    selectRef.current = onEventSelect;
+  });
+  // An event is drawn again only when something it shows changes: itself, its place, whether it is selected, open or the tab stop, and the formats, words and height its text reads. The select handler is read when it is clicked.
+  const renderEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => (
+    <Held
+      key={piece.key}
+      deps={[piece, placed, piece.event.id === selectedId, piece.event.id === expandedId, piece.key === tabStop, formats, labelBackground, backgroundLabel, words[piece.status], hourPx]}
+      render={() => drawEvent(piece, placed)}
+    />
+  );
+  const drawEvent = (piece: Piece, placed?: { top: number; bottom: number; end: number }) => {
     const { event, status, background } = piece;
     const bar = background && !labelBackground;
     const tone = oneOf(tones, event.tone, "primary");
@@ -1101,7 +1120,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       ),
       onClick: (click: MouseEvent<HTMLElement>) => {
         setActive(piece.key);
-        onEventSelect?.(event, { element: click.currentTarget, background });
+        selectRef.current?.(event, { element: click.currentTarget, background });
       },
     };
     const body = (
