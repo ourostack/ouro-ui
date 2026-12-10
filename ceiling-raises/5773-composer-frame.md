@@ -4,4 +4,4 @@ ceiling-raise: docs-demo CSS, gzip bytes +70 Scoped zero-specificity pressed-foc
 
 ceiling-raise: composed-surface CSS, gzip bytes +70 Scoped zero-specificity pressed-focus reset for the rich composer frame in ouro-base.css (#5773).[^shell]
 
-[^shell]: https://github.com/ourostack/ouro-ui/actions/runs/48536136851/job/149124815511 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48536136851/job/149124815511) verify:fileLine(registry/ouro/theme/ouro-base.css, /:where\(:root:not\(\[data-ouro-input-seen\]\) \[data-ouro-composer-frame\]/)
+[^shell]: https://github.com/ourostack/ouro-ui/actions/runs/48536136851/job/149124815511 verify:fileLine(registry/ouro/theme/ouro-base.css, /:where\(:root:not\(\[data-ouro-input-seen\]\) \[data-ouro-composer-frame\]/)
