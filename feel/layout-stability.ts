@@ -715,8 +715,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
     wasAnimated: Set<Element>,
     nowAnimated: Set<Element>,
     texts?: { before: Map<Element, string>; after: Map<Element, string> },
+    seenOnly = false,
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
+    // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
+    // view does when its estimate is measured and the scroll pays for it in the same frame.
+    const seen = (box: Box) => box.x <= innerWidth && box.x + box.width >= 0 && box.y <= innerHeight && box.y + box.height >= 0;
     // Words arriving at the end of an element grow it at its end: the page filling in, not a jump. Its text only gained words
     // after what it said, its start edges stayed, and it grew rather than shrank. Anything already drawn that moves for them,
     // a line after them pushed down, text before them reflowing or a column lifting its lines, still counts.
@@ -743,7 +747,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
-      if (arrived(element, beforeBox, afterBox)) continue;
+      if (arrived(element, beforeBox, afterBox) || (seenOnly && !seen(beforeBox) && !seen(afterBox))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
     }
@@ -837,7 +841,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
-      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts });
+      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
       if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -182,6 +182,11 @@ test("the command merges cleanly, noting the reconciliation, when a shard's extr
 test("the merge holds the shards to the thresholds vitest.config.ts holds an unsharded run to", async () => {
   const config = (await import("../vitest.config.ts")).default;
   assert.deepEqual(config.test.coverage.thresholds, thresholds);
+});
+
+test("a shard writes its coverage after a run that failed only quarantined tests, which the merge counts one file per shard", () => {
+  const config = readFileSync(join(root, "vitest.config.ts"), "utf8");
+  assert.match(config, /\.\.\.\(shard \? \{ reportOnFailure: true \} : \{\}\)/);
 });
 
 test("the command fails when a shard's coverage is missing, and when the merge is short", () => {

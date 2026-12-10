@@ -190,9 +190,10 @@ export function ConversationFind({
         className="min-w-0 flex-1"
       />
       {/* As wide as the widest thing it says for this search, so new words never move the box beside it: what it says over
-          copies of the no-match words and of the last match's, unseen. */}
+          copies of the no-match words and of the last match's, unseen. What it says fills the cell, ending at its end, so
+          its own box stays put as the words change. */}
       <span data-slot="conversation-find-result" aria-hidden="true" className="grid shrink-0 justify-items-end px-1 text-sm tabular-nums text-muted-foreground">
-        <span data-slot="conversation-find-result-text" data-ouro-conversation-find-result="" className="[grid-area:1/1]">
+        <span data-slot="conversation-find-result-text" data-ouro-conversation-find-result="" className="justify-self-stretch text-end [grid-area:1/1]">
           {said}
         </span>
         <span data-slot="conversation-find-result-reserve" className="invisible [grid-area:1/1]">{noMatchesLabel}</span>
