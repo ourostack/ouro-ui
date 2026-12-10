@@ -64,7 +64,7 @@ function report(): { pass: boolean; md: string } {
   const findings = runs.flatMap((run) => run.result.details.map((detail) => ({ engine: run.engine, story: run.story, target: run.target, ...detail })));
   const unmeasured = runs.flatMap((run) => Object.entries(run.result.unmeasured ?? {}).map(([measure, reason]) => ({ engine: run.engine, story: run.story, phase: run.phase, target: run.target, measure, reason })));
   const required: Record<StabilityRun["phase"], string[]> = {
-    boot: ["bootGeometryJumps", "restingOffPixelElements", "subpixelShifts"],
+    boot: ["bootGeometryJumps", "bootScrollJumps", "restingOffPixelElements", "subpixelShifts"],
     "panel-toggle": ["panelToggleGeometryJumps", "restingOffPixelElements", "subpixelShifts"],
     split: ["splitContainerMotion", "splitContentMotion", "restingOffPixelElements", "subpixelShifts"],
   };
