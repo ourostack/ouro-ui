@@ -2668,7 +2668,7 @@ describe("TimeGrid", () => {
     }
   });
 
-  it("opens scrolled in the commit that mounts it, so no painted frame shows the top first", () => {
+  it("opens scrolled in the commit's microtask, before any frame paints", async () => {
     const host = document.createElement("div");
     host.style.cssText = "width: 1000px; height: 400px";
     document.body.append(host);
@@ -2679,7 +2679,21 @@ describe("TimeGrid", () => {
     });
     // The resize observer's report has not run yet: a frame drawn now is the first frame.
     flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="work-week" workingHours={{ start: 9, end: 17 }} events={[{ id: "a", title: "Standup", start: at(12, "10:00"), end: at(12, "10:30") }]} />));
+    await Promise.resolve();
     expect(host.querySelector<HTMLElement>("[data-scroll-viewport]")!.scrollTop).toBeGreaterThan(100);
+  });
+
+  it("makes no scroll write when it unmounts before the commit's microtask runs", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "width: 1000px; height: 400px";
+    document.body.append(host);
+    onTestFinished(() => host.remove());
+    const root = createRoot(host);
+    flushSync(() => root.render(<TimeGrid label="Team calendar" date="2026-03-12" view="work-week" workingHours={{ start: 9, end: 17 }} events={[]} />));
+    const viewport = host.querySelector<HTMLElement>("[data-scroll-viewport]")!;
+    flushSync(() => root.unmount());
+    await Promise.resolve();
+    expect(viewport.scrollTop).toBe(0);
   });
 
   // The resize observer is held, so only the commit can open the grid; scrollTop writes are counted.

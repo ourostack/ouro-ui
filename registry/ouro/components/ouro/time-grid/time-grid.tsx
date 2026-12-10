@@ -798,10 +798,16 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // Seen when it is not under an inert ancestor and has a height to place the line in (a viewport with none still opens, at the working day's opening).
     const visible = () => !viewport.closest("[inert]") && body.offsetHeight > 0;
     // Opened here, in the commit, so the first frame drawn is the opened one: an observer's report can come after a frame has
-    // painted on a loaded machine, and an empty day's hours would slide up under the reader. Once, with no observer.
+    // painted on a loaded machine, and an empty day's hours would slide up under the reader. Once, with no observer, from a microtask so a
+    // parent's layout effects (a header that folds and resizes the grid) have settled when the viewport is read.
+    let cancelled = false;
     if (visible()) {
-      open();
-      return;
+      queueMicrotask(() => {
+        if (!cancelled) open();
+      });
+      return () => {
+        cancelled = true;
+      };
     }
     // Laid out ahead under an inert ancestor, or not sized yet, nobody sees the grid: it opens the first time it is seen, as
     // that ancestor stops being inert (in the same task, before its first frame) or as it gets its size, so it never scrolls
@@ -823,6 +829,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     }
     // Stryker disable next-line ArrowFunction,BlockStatement: once the grid is gone, nothing reads what the observers would set.
     return () => {
+      cancelled = true;
       // Stryker disable next-line all: the same cleanup, unobservable once the grid is gone.
       for (const watcher of watchers) watcher.disconnect();
     };
