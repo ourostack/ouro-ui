@@ -35,7 +35,7 @@ export const gatedMotion = {
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "command",
     "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-list", "copy-button", "cover", "date-picker",
-    "description-list", "dialog", "edit-sheet", "emoji", "empty", "family-bar", "family-footer", "field", "fieldset",
+    "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar", "family-footer", "field", "fieldset",
     "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
     "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
@@ -114,7 +114,7 @@ export const engines = ["chromium", "webkit"];
  * path, which the design shards set.
  */
 export const storiesPerShard = 45;
-export const fullShards = 16;
+export const fullShards = 18;
 
 /**
  * Files every story reads, or that decide what the gate checks: a change to one sweeps every story, whatever
@@ -124,7 +124,7 @@ export const sharedPaths = [
   [/^registry\/ouro\/lib\//, "a shared helper every component imports"],
   [/^registry\/ouro\/theme\//, "the theme every story reads"],
   [/^feel\//, "Ouro Feel, which measures the stories"],
-  [/^scripts\/(feel-gate|test-impact|ci-paths)(\.test)?\.mjs$/, "the gate's own selection"],
+  [/^scripts\/(feel-gate|test-impact|ci-paths|motion-actions)(\.test)?\.mjs$/, "the gate's own selection"],
   [/^\.github\/workflows\/ci\.yml$/, "the workflow that runs the gate"],
   [/^app\.css$/, "the stylesheet every story compiles"],
   [/^(package\.json|pnpm-lock\.yaml)$/, "the dependencies"],
@@ -190,7 +190,7 @@ export function sweepArgs({ engine, shard, stories, out }) {
 export const motionNotCovered = {
   motionSettleJumps: {
     "conversation-find": "#5667", "message-list": "#5667",
-    combobox: "#5671", "emoji-picker": "#5671",
+    combobox: "#5671",
   },
 };
 
@@ -211,16 +211,36 @@ export function notCoveredSummary() {
 }
 
 /**
- * feel/motion.mts's arguments for one job, one sweep per gated motion measure: this job's share of the components that
- * measure gates, among the planned story files (every one when `stories` is empty). A component's stories all run in one
- * job, so the gate can tell a component none of whose stories it could prove. None when this job's share is empty.
+ * Job `index` of `count`'s share of `components`, each whole: the slowest first, each to the job with the least time so far,
+ * by `seconds` (feel/motion-actions.json's `seconds`, how long each took a full motion sweep; one not measured yet counts
+ * as the median), ties by name. So a component with many slow stories (EmojiPicker's) gets a job to itself.
  */
-export function motionSweepArgs({ engine, shard, stories, out }) {
+export function motionShare(components, count, index, seconds) {
+  const known = Object.values(seconds).sort((a, b) => a - b);
+  const median = known.length > 0 ? known[Math.floor(known.length / 2)] : 1;
+  const time = (component) => seconds[component] ?? median;
+  const load = Array.from({ length: count }, () => 0);
+  const share = [];
+  for (const component of [...components].sort((a, b) => time(b) - time(a) || a.localeCompare(b))) {
+    const job = load.indexOf(Math.min(...load));
+    load[job] += time(component);
+    if (job === index - 1) share.push(component);
+  }
+  return components.filter((component) => share.includes(component));
+}
+
+/**
+ * feel/motion.mts's arguments for one job, one sweep per gated motion measure: this job's share (`motionShare`) of the
+ * components that measure gates, among the planned story files (every one when `stories` is empty). A component's stories
+ * all run in one job, so the gate can tell a component none of whose stories it could prove. None when this job's share
+ * is empty.
+ */
+export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.parse(readFileSync(join(repoRoot, "feel/motion-actions.json"), "utf8")).seconds ?? {}) {
   sweepArgs({ engine, shard, stories, out });
   const [index, count] = shard.split("/").map(Number);
   return Object.entries(gatedMotion).flatMap(([measure, components]) => {
     const planned = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
-    const selection = planned.filter((_, at) => at % count === index - 1);
+    const selection = motionShare(planned, count, index, seconds);
     if (selection.length === 0) return [];
     return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--out", `${out}/${measure}`]];
   });
@@ -250,9 +270,19 @@ async function main(args) {
     const job = { engine: option("--engine"), shard: option("--shard"), stories };
     const sweep = spawnSync(process.execPath, sweepArgs({ ...job, out: ".tmp/feel/gate" }), { cwd: repoRoot, stdio: "inherit" });
     // Every sweep runs, so a stability finding does not hide a motion one.
-    const motion = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" }).map((args) => spawnSync(process.execPath, args, { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
-    if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${notCoveredSummary()}\n`);
-    return [sweep.status ?? 1, ...motion].some((status) => status !== 0) ? 1 : 0;
+    const sweeps = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" });
+    const motion = sweeps.map((args) => spawnSync(process.execPath, args, { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
+    // The sweep never measures less than the baseline on a gated component (scripts/motion-actions.mjs).
+    const { baselinePath, describeDrops, foldersOf, guard, sources } = await import("./motion-actions.mjs");
+    const reports = sweeps.map((args) => join(repoRoot, args[args.indexOf("--out") + 1], "motion-report.json")).filter((report) => existsSync(report));
+    const { drops, stale } = guard(JSON.parse(readFileSync(baselinePath, "utf8")), reports.map((report) => JSON.parse(readFileSync(report, "utf8"))), sources(), foldersOf());
+    const dropped = drops.length === 0 ? "" : ["### The motion sweep measured less than its baseline", "", ...describeDrops(drops), "",
+      "Each needs a skipped or incomplete entry naming the control, or the baseline lowered with a reason: `node scripts/motion-actions.mjs update <sweep reports> --reason \"<why>\"`.", ""].join("\n");
+    const stalely = stale.length === 0 ? "" : `### The motion actions baseline was measured on other sources for\n\n${stale.map((item) => `- ${item}`).join("\n")}\n\nThey are still compared: a drop fails until \`node scripts/motion-actions.mjs update <sweep reports> --reason "<why>"\` records the new counts, from this run's \`feel-gate-*\` artifacts.\n`;
+    if (dropped) console.log(dropped);
+    if (stalely) console.log(stalely);
+    if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${notCoveredSummary()}\n${dropped}${stalely}`);
+    return [sweep.status ?? 1, ...motion, drops.length > 0 ? 1 : 0].some((status) => status !== 0) ? 1 : 0;
   }
   console.error("Usage: node scripts/feel-gate.mjs plan <base> <head> | plan --full | run --engine <engine> --shard <index>/<count> [--stories <stems>]");
   return 2;
