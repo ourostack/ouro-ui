@@ -635,9 +635,11 @@ for (const engine of engines) {
                     const shownNames = new Set(shown.map((item) => item.target));
                     const plain = (item: Target) => /^[a-z]+\{\}:\d+(>|$)/.test(item.target);
                     const hoverShown = hovered.some((item) => plain(item) && !shownNames.has(item.target) && !pressedAway.has(item.target));
-                    // A tooltip's trigger is rested on whether or not its hovers showed the tooltip in time: on a slow runner
-                    // the two hovers end before its open delay, and the tooltip would go unvisited.
-                    const restedNow = (hoverShown || !!target.tooltip) && await restOn(target.target);
+                    // A tooltip's trigger whose hovers showed nothing is rested on too: on a slow runner the two hovers end
+                    // before its open delay, and the tooltip would go unvisited. One whose tooltip its hovers showed and its
+                    // presses left is visited as it stands.
+                    const hoverShowedNone = !hovered.some((item) => plain(item) && !shownNames.has(item.target));
+                    const restedNow = (hoverShown || (!!target.tooltip && hoverShowedNone)) && await restOn(target.target);
                     if (restedNow) count("hover", target.target);
                     const after = await call<Target[]>(service, "targets");
                     for (const name of await call<string[]>(service, "closing")) {
