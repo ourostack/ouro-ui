@@ -894,6 +894,33 @@ describe("audit", () => {
       expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
     });
 
+    /** A box that scrolls, `box` its own style, with a sticky bar at its top and #kept far enough down to scroll. */
+    const scrollingBox = (box: string, over = "") =>
+      `<div style="position:relative">${over}<div tabindex="0" role="region" aria-label="List" id="list" style="height:160px;overflow:auto;${box}">` +
+      '<div aria-hidden="true" style="position:sticky;top:0;height:40px;background:#222"></div>' +
+      `<div style="height:80px"></div><div style="padding:0 32px"><p id="kept" style="${onGradient}">Measured once</p></div><div style="height:400px"></div></div></div>`;
+
+    it("holds while the box that scrolls it moves the text with everything behind it, so the scan takes no picture of it again", async () => {
+      mountPage(scrollingBox("background:#fff"));
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector("#list")!.scrollTop = 20;
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+    });
+
+    it("is measured again once the box that scrolls it moves it over what stays put: a background image, a sticky bar, a layer beside", async () => {
+      const overlay = '<div aria-hidden="true" style="position:absolute;left:0;top:40px;width:100%;height:40px;background:rgba(0,0,0,0.5);z-index:1"></div>';
+      for (const [name, page, top] of [
+        ["background image", scrollingBox("background:#fff linear-gradient(#fff,#ccc)"), 20],
+        ["sticky bar", scrollingBox("background:#fff"), 100],
+        ["layer beside", scrollingBox("background:#fff", overlay), 50],
+      ] as const) {
+        mountPage(page);
+        expect(await keepingScan(), name).toEqual([]);
+        document.querySelector("#list")!.scrollTop = top;
+        expect(await shotsDuring(async () => keepingScan()), name).toBeGreaterThan(0);
+      }
+    });
+
     it("is measured again once a shadow from beside the text reaches it", async () => {
       mountPage(
         `<div style="position:relative"><p id="kept" style="${onGradient}">Measured once</p>` +

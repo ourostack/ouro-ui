@@ -491,10 +491,32 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | 
     reach.push(...(paint?.reach ?? []));
     return true;
   };
+  const scrolled = scrolledBoxes(before, after, reach);
+  for (const [box] of scrolled) {
+    // What stays put inside a box that scrolled (a sticky header, its own outlines) now lies over other text.
+    for (const inside of subtree(box)) {
+      const was = before.elements.get(inside);
+      const is = after.elements.get(inside);
+      if (inside !== box && was?.boxed && is?.boxed && was.place === is.place && !add(is)) return null;
+    }
+  }
   for (const element of new Set([...before.elements.keys(), ...after.elements.keys()])) {
     const was = before.elements.get(element);
     const is = after.elements.get(element);
     if (was && is && !was.boxed && !is.boxed) continue;
+    if (was?.boxed && is?.boxed && carried(element, was, is, scrolled)) continue;
+    // A box that only scrolled moves the thumbs of the scrollbars it draws, at either side and its foot, and nothing else;
+    // what it scrolls is judged on its own above. Overlay scrollbars, and hidden ones, take no room and draw no thumb at rest.
+    if (scrolled.has(element)) {
+      const style = getComputedStyle(element);
+      const side = (element as HTMLElement).offsetWidth - element.clientWidth - Number.parseFloat(style.borderLeftWidth) - Number.parseFloat(style.borderRightWidth);
+      const foot = (element as HTMLElement).offsetHeight - element.clientHeight - Number.parseFloat(style.borderTopWidth) - Number.parseFloat(style.borderBottomWidth);
+      for (const box of [was!.box, is!.box]) {
+        if (side > 0) reach.push(new DOMRect(box.left, box.top, side, box.height), new DOMRect(box.right - side, box.top, side, box.height));
+        if (foot > 0) reach.push(new DOMRect(box.left, box.bottom - foot, box.width, foot));
+      }
+      continue;
+    }
     // Came, went, or gained or lost its box: where it paints with one.
     if (!was || !is || was.boxed !== is.boxed) {
       if ((was?.boxed && was.usedElsewhere) || (is?.boxed && is.usedElsewhere) || !add(was) || !add(is)) return null;
@@ -511,6 +533,62 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): DOMRect[] | 
     } else if (!add(was) || !add(is)) return null;
   }
   return reach;
+}
+
+// An element's place, as its snapshot reads it: its box on the page, its scroll and how far its shadow and outline reach.
+function placeOf(paint: Paint): { x: number; y: number; width: number; height: number; left: number; top: number; margin: number } {
+  const [x, y, width, height, left, top, margin] = paint.place.split(",").map(Number) as [number, number, number, number, number, number, number];
+  return { x, y, width, height, left, top, margin };
+}
+
+// The boxes that only scrolled between two snapshots, each with how far it moved what it scrolls, when it scrolls its
+// content over a plain background, its own and every box's around it. Text that scrolls with everything behind it is still
+// drawn against the same pixels, as a box that scrolls under the pointer to open a popover leaves it (#5831). What stays
+// put over it, another element's paint reaching into the box, now lies over other text, so `still` gathers where it paints.
+function scrolledBoxes(before: PaintSnapshot, after: PaintSnapshot, still: DOMRect[]): Map<Element, { x: number; y: number }> {
+  const scrolled = new Map<Element, { x: number; y: number }>();
+  for (const [element, is] of after.elements) {
+    const was = before.elements.get(element);
+    if (!was?.boxed || !is.boxed || was.place === is.place) continue;
+    const [a, b] = [placeOf(was), placeOf(is)];
+    if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height || a.margin !== b.margin) continue;
+    if (was.pseudo !== is.pseudo || changedParts(was, is).some((part) => part !== "(place)")) continue;
+    let plain = true;
+    for (let node: Element | null = element; node && plain; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      plain = style.backgroundImage === "none" && ["", "none"].includes(style.getPropertyValue("backdrop-filter")) && ["", "none"].includes(style.getPropertyValue("-webkit-backdrop-filter"));
+    }
+    const box = is.box;
+    const over: DOMRect[] = [];
+    for (const snapshot of [before, after]) {
+      for (const [other, paint] of snapshot.elements) {
+        if (!paint.boxed || element.contains(other) || other.contains(element)) continue;
+        if (paint.reach === null) plain = false;
+        else over.push(...paint.reach.filter((part) => overlapping(part, box)));
+      }
+    }
+    if (!plain) continue;
+    scrolled.set(element, { x: a.left - b.left, y: a.top - b.top });
+    still.push(...over);
+  }
+  return scrolled;
+}
+
+// Whether an element only moved with the boxes around it that scrolled, by as far as they moved what they scroll.
+function carried(element: Element, was: Paint, is: Paint, scrolled: Map<Element, { x: number; y: number }>): boolean {
+  let x = 0;
+  let y = 0;
+  let any = false;
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const by = scrolled.get(node);
+    if (!by) continue;
+    x += by.x;
+    y += by.y;
+    any = true;
+  }
+  if (!any || was.pseudo !== is.pseudo || changedParts(was, is).some((part) => part !== "(place)")) return false;
+  const [a, b] = [placeOf(was), placeOf(is)];
+  return Math.abs(b.x - a.x - x) < 0.01 && Math.abs(b.y - a.y - y) < 0.01 && a.width === b.width && a.height === b.height && a.left === b.left && a.top === b.top && a.margin === b.margin;
 }
 
 // A box on the screen, placed on the page.
