@@ -124,6 +124,7 @@
 @source not "../../../registry/ouro/lib/ouro/celebration-cap.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme-script.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme.ts";
+@source not "../../../registry/ouro/lib/ouro/copy-text.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
 @source not "../../../registry/ouro/lib/ouro/find-messages.ts";
@@ -156,6 +157,7 @@
 @source not "../../../registry/ouro/lib/ouro/stretched-link.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/toast.ts";
+@source not "../../../registry/ouro/lib/ouro/update-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
 @source not "../../../registry/ouro/lib/ouro/use-drag.ts";
 @source not "../../../registry/ouro/lib/ouro/use-find-highlights.ts";

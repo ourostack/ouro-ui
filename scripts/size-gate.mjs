@@ -83,6 +83,11 @@ export function writeReport(check, sizes, dir = reportDir) {
   writeFileSync(join(dir, `${check}.json`), `${JSON.stringify(sizes, null, 2)}\n`);
 }
 
+/** A size's ceiling as the gate judges it: its constant plus every delta the raises name for it. */
+export function effectiveCeiling(name, ceiling, raises = readRaises()) {
+  return ceiling + (raises[name] ?? 0);
+}
+
 /** The sizes over their ceilings. */
 export function mainBreaches(sizes, raises = readRaises()) {
   return Object.entries(sizes)
@@ -115,7 +120,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises() }) {
         failures.push(`${name}: ${size.bytes} bytes, ${growth}, over the ${allowed} a pull request may add. Make it smaller, or raise its ceiling with the new measurement and why`);
         lines.push(failures.at(-1));
       } else if (over) {
-        const first = was.bytes <= was.ceiling;
+        const first = was.bytes <= size.ceiling;
         const failure = `${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, but ${first ? `past its ceiling of ${size.ceiling} for the first time: this pull request tips it over` : `still over its ceiling of ${size.ceiling}: its base was over too`}. Raise the ceiling with the new measurement and why, or make it smaller`;
         failures.push(failure);
         if (first) tips.push(failure);
