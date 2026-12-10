@@ -276,6 +276,28 @@ describe("Badge", () => {
     expect(element).toBe(badge);
     expect(getComputedStyle(badge).marginInlineStart).toBe("8px");
   });
+
+  it("trims its text label to cap height so the words sit centred in every kind of badge", async () => {
+    const { host } = await render(
+      <OuroProvider linkComponent={RouterLink}>
+        <Badge tone="success" variant="soft">Accepted</Badge>
+        <Badge onClick={() => {}}>Filter</Badge>
+        <Badge href="/tags/vegan">Vegan</Badge>
+      </OuroProvider>,
+    );
+    const badges = [...host.querySelectorAll<HTMLElement>('[data-ouro="badge"]')];
+    expect(badges).toHaveLength(3);
+    for (const badge of badges) {
+      const label = badge.querySelector<HTMLElement>('[data-slot="badge-label"]');
+      expect(label).not.toBeNull();
+      if (CSS.supports("text-box", "trim-both cap alphabetic")) {
+        expect(getComputedStyle(label!).getPropertyValue("text-box-trim")).toBe("trim-both");
+        const box = badge.getBoundingClientRect();
+        const text = label!.getBoundingClientRect();
+        expect(Math.abs((text.top + text.height / 2) - (box.top + box.height / 2))).toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
 });
 
 describe("Badge development messages", () => {

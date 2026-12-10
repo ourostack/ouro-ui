@@ -295,6 +295,17 @@ export function Badge(props: BadgeProps): JSX.Element {
   // screen readers hear) it stays in the badge's middle.
   const icon = Icon && <Icon aria-hidden="true" className="relative -ms-0.5 size-ouro-3_5 shrink-0 [&:has(+.sr-only)]:ms-0" />;
   const statusDot = dot && <span data-slot="badge-dot" data-ouro-dot="" aria-hidden="true" className="relative size-ouro-1_5 shrink-0 rounded-full bg-current" />;
+  // Trim the label's line box to its cap height so the words sit at the vertical middle of the pill on every platform
+  // (as Button's button-label does); leave element children (such as an .sr-only label after an icon) unwrapped.
+  const raw = oneText(children);
+  const label =
+    typeof raw === "string" || typeof raw === "number" ? (
+      <span data-slot="badge-label" className="[text-box:trim-both_cap_alphabetic]">
+        {raw}
+      </span>
+    ) : (
+      raw
+    );
 
   if (rest.href !== undefined) {
     const { type: _type, disabled: _disabled, ...anchorProps } = rest as Omit<BadgeLinkProps, keyof BadgeBaseProps>;
@@ -303,7 +314,7 @@ export function Badge(props: BadgeProps): JSX.Element {
         <TouchTarget />
         {statusDot}
         {icon}
-        {oneText(children)}
+        {label}
       </RouterLink>
     );
   }
@@ -314,7 +325,7 @@ export function Badge(props: BadgeProps): JSX.Element {
         <TouchTarget />
         {statusDot}
         {icon}
-        {oneText(children)}
+        {label}
       </BaseButton>
     );
   }
@@ -324,7 +335,7 @@ export function Badge(props: BadgeProps): JSX.Element {
     <span data-slot="badge" {...(spanProps as HTMLAttributes<HTMLSpanElement>)} ref={ref} data-ouro="badge" className={cn(base, look, className)}>
       {statusDot}
       {icon}
-      {oneText(children)}
+      {label}
     </span>
   );
 }
