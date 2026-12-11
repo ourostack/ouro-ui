@@ -3,7 +3,7 @@
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -564,6 +564,7 @@ for (const engine of engines) {
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
               count("reset");
+              appendFileSync(process.env.FEEL_TIMING_FILE ?? join(out, "timing.jsonl"), `${JSON.stringify({ story, motion, ev: "reset", target, t: Math.round(performance.now()) })}\n`);
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
@@ -602,7 +603,9 @@ for (const engine of engines) {
                 }
                 const alike = exercised[index] && target.catalogue !== undefined &&
                   ((doneBefore.get(target.catalogue) ?? 0) >= ALIKE || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
+                const mark = (ev: string) => appendFileSync(process.env.FEEL_TIMING_FILE ?? join(out, "timing.jsonl"), `${JSON.stringify({ story, motion, ev, target: target.target, t: Math.round(performance.now()) })}\n`);
                 if (!exercised[index] || alike) {
+                  mark("quick");
                   seen.add(target.target);
                   // Under reduced motion no settle is judged, so the press that would catch one is not made.
                   if (motion === "reduced") {
@@ -632,6 +635,7 @@ for (const engine of engines) {
                     if (controller.signal.aborted) throw error;
                     attempt.incomplete.push(`${target.target}: ${String(error)}`);
                   }
+                  mark("quickEnd");
                   if (!unreached) continue;
                 }
                 if (seen.size >= 100 || ancestors.length >= 20) {
@@ -641,6 +645,7 @@ for (const engine of engines) {
                 seen.add(target.target);
                 if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
+                mark("start");
                 try {
                   const position = await locate(target.target, ancestors, false);
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
@@ -701,8 +706,11 @@ for (const engine of engines) {
                     if (target.haspopup && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
+                    mark("children");
                     await visit(revealed, [...ancestors, target.target]);
+                    mark("childrenEnd");
                   }
+                  mark("keys");
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
@@ -744,6 +752,7 @@ for (const engine of engines) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
                 }
+                mark("end");
               }
             }
             const first = await call<Target[]>(service, "targets");
