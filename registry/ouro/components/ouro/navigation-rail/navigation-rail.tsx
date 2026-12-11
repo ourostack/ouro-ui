@@ -418,9 +418,10 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
       const moved = !same(last.hidden, next.hidden) || !same(last.truncated, next.truncated);
       // Stryker disable next-line LogicalOperator,ConditionalExpression: a name left in `squeezed` sets no label smaller until a label of that name, as wide, comes back.
       if (!moved && same(last.squeezed, next.squeezed)) return;
-      // The button that holds focus is about to leave with More: hand focus to the rail's first stop, so it never falls to the page.
+      // Focus on More, or still in its closing menu, is about to leave with More: hand it to the rail's current stop, so it never falls to the page.
       const active = element.ownerDocument.activeElement;
-      if (next.hidden.length === 0 && active?.getAttribute("data-ouro-navigation-rail-stop") === "more") element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")?.focus();
+      const leaving = !active || active === element.ownerDocument.body || active.getAttribute("data-ouro-navigation-rail-stop") === "more" || active.closest('[role="menu"]') !== null;
+      if (next.hidden.length === 0 && leaving) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])"))?.focus();
       shown.current = next;
       setFit(next);
     };
@@ -795,11 +796,14 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const nav = useRef<HTMLElement>(null);
   const navRef = useMergedRef(ref, nav);
   const list = useRef<HTMLUListElement>(null);
-  // Stryker disable next-line UnaryOperator: -2 only stands for "no current item"; +2 is as absent from the rail's items.
   // Whether More's menu is open; a change measures again, so the fit held while it was open is put right when it closes.
   const [moreOpen, setMoreOpen] = useState(false);
   const openHeld = useRef(false);
-  openHeld.current = moreOpen;
+  // Set before useFit's effects run, so a measure sees the menu's state from this commit.
+  useLayoutEffect(() => {
+    openHeld.current = moreOpen;
+  });
+  // Stryker disable next-line UnaryOperator: -2 only stands for "no current item"; +2 is as absent from the rail's items.
   const fit = useFit(list, items, current, fitInputs(items, current, hideLabels, moreLabel, className) + String(moreOpen), fitInputs(items, -2, hideLabels, moreLabel, className) + String(moreOpen), openHeld);
   // Indexed once per measure, which keeps its last result while nothing moves.
   const { hidden, truncated, squeezed } = useMemo(() => ({ hidden: new Set(fit.hidden), truncated: new Set(fit.truncated), squeezed: new Set(fit.squeezed) }), [fit]);
@@ -813,13 +817,19 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const stop = stops.find((key) => key === focused) ?? (current === -1 ? stops[0] : String(current));
 
   // A re-measure that finds every item fits again must not remove the More button under its open menu: the menu goes with it, and focus falls to the page.
-  const heldMoved = useRef(moved);
-  if (moved.length > 0) heldMoved.current = moved;
+  const [lastMoved, setLastMoved] = useState(moved);
+  const movedKey = moved.map((entry) => entry.index).join(",");
+  const [lastKey, setLastKey] = useState(movedKey);
+  if (moved.length > 0 && movedKey !== lastKey) {
+    setLastKey(movedKey);
+    setLastMoved(moved);
+  }
 
   // With nothing left under More the menu has nothing to list: close it, and give focus to the rail's tab stop before More goes, so it never falls to the page.
   useLayoutEffect(() => {
     if (!moreOpen || moved.length > 0) return;
     nav.current?.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${stop}"]`)?.focus();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the menu must close in the commit that finds nothing under More, after focus has left it
     setMoreOpen(false);
   });
 
@@ -848,7 +858,7 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
           />
         ))}
         {(moved.length > 0 || moreOpen) && (
-          <MoreEntry open={moreOpen} onOpenChange={setMoreOpen} items={items} moved={moved.length > 0 ? moved : heldMoved.current} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
+          <MoreEntry open={moreOpen} onOpenChange={setMoreOpen} items={items} moved={moved.length > 0 ? moved : lastMoved} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
         )}
       </ul>
       {footer !== undefined && <div className={footerClass}>{footer}</div>}
