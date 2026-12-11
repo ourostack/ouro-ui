@@ -429,7 +429,7 @@ describe("MessageList springs", () => {
   });
 
   it("follows the keys, with the focused message where the scroll starts, and its focus ring moves with it", async () => {
-    const { scroller, messages } = await render(<Chat count={30} words={12} />);
+    const { scroller, messages } = await render(<Chat count={30} words={24} />);
     (document.querySelector("button") as HTMLElement).focus();
     await pressTab();
     const frames = holdFrames();
