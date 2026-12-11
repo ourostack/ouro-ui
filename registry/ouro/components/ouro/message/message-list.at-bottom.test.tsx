@@ -287,10 +287,8 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   actions.current!.holdPlace();
   await frames();
   short.focus();
-  // Revealing the newest message at the end keeps keepWhole padding and stays flush with the bottom.
-  await userEvent.keyboard("{End}");
-  await frames();
-  await frames();
+  // Revealing the newest message at the end keeps keepWhole padding synchronously (no 1-frame drop) and stays flush with the bottom.
+  short.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
   expect(parseFloat(content.style.paddingTop)).toBeGreaterThan(16);
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0);
 
