@@ -461,7 +461,7 @@ describe("MessageList springs", () => {
     for (const message of others) expect(shiftOf(message)).toBeLessThan(0);
     // The up arrow at once: the message above, still trailing, stops where the key puts it.
     const above = messages()[messages().indexOf(paged) - 1]!;
-    expect(shiftOf(above)).toBeLessThan(0);
+    expect(shiftOf(above), JSON.stringify({ kick: scroller.scrollTop - top, gap: laidOut(paged).top - laidOut(above).bottom, shifts: messages().map(shiftOf), at: messages().indexOf(paged) })).toBeLessThan(0);
     await userEvent.keyboard("{ArrowUp}");
     // As focus arrives, before the next frame.
     expect(above.style.transform).toBe("");
