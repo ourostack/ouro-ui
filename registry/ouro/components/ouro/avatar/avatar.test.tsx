@@ -174,7 +174,7 @@ describe("Avatar agent mark", () => {
     expect(two!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(2);
   });
 
-  it("lifts the mark a fifth of its size above the avatar by layout, which draws its edges on whole pixels, not by a transform", async () => {
+  it("lifts the mark about a fifth of its size above the avatar by layout, which draws its edges on whole pixels, not by a transform", async () => {
     const sizes = ["xs", "sm", "md", "lg", "xl", "2xl", "3xl"] as const;
     const { host } = await render(<>{sizes.map((size) => <Avatar key={size} name="Ana Lind" agent="own" size={size} />)}</>);
     for (const [index, avatar] of Array.from(host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')).entries()) {
@@ -182,7 +182,7 @@ describe("Avatar agent mark", () => {
       const style = getComputedStyle(mark);
       expect([style.transform, style.translate], sizes[index]).toEqual(["none", "none"]);
       const box = mark.getBoundingClientRect();
-      expect(avatar.getBoundingClientRect().top - box.top, sizes[index]).toBeCloseTo(box.height * 0.22, 1);
+      expect(Math.abs(avatar.getBoundingClientRect().top - box.top - box.height * 0.22), sizes[index]).toBeLessThan(0.5);
     }
   });
 

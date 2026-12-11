@@ -324,17 +324,6 @@ const presenceBoxes = {
   "2xl": "size-[20px] -end-[4.3px]",
   "3xl": "size-[31px] -end-[6.6px]",
 } as const;
-// How far the agent mark rises above the avatar's top edge: about a fifth of the mark's own size, set as layout, which
-// draws on whole pixels, rather than a translate, which would leave its edges between them.
-const agentTops = {
-  xs: "-top-[1.76px]",
-  sm: "-top-[1.98px]",
-  md: "-top-[2.42px]",
-  lg: "-top-[2.86px]",
-  xl: "-top-[3.96px]",
-  "2xl": "-top-[4.4px]",
-  "3xl": "-top-[6.82px]",
-} as const;
 const presenceBottoms = {
   xs: "-bottom-[2.1px]",
   sm: "-bottom-[2px]",
@@ -848,9 +837,8 @@ export function Avatar(props: AvatarProps): JSX.Element {
           data-ouro-allow="nested-frame"
           data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
           className={cn(
-            "pointer-events-none absolute box-border flex items-center justify-center rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle] bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background))",
+            "pointer-events-none absolute box-border flex items-center justify-center rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle] bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) -top-[6%]",
             presenceBoxes[size],
-            agentTops[size],
           )}
         >
           <svg data-slot="avatar-agent-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" width="70%" height="70%">
