@@ -941,9 +941,11 @@ function drawBox(root: HTMLElement, text: string): void {
   );
 }
 
-type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
+type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
   /** The rich editor's module's component, once it has loaded. */
   Editor: typeof RichEditor | undefined;
+  /** Asks Composer to bind the rich editor now when a rich-only action (format, link, HTML paste) or interaction lands before the idle bind. */
+  onNeedEditor: () => void;
   label: string;
   placeholder: string | undefined;
   describedBy: string | undefined;
@@ -975,12 +977,16 @@ type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "
  * so nothing is swapped. Until then the box takes plain typing, answers value and selection as the editor will, and hands
  * the editor its words, caret and focus.
  */
-function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
+function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<RichEditorHandle | null>(null);
   // The editor's own key and press handlers, there once it has bound to the box.
   const keysRef = useRef<RichKeys | null>(null);
+  // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
+  const pendingRef = useRef<(() => void)[]>([]);
+  // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone; shared with RichEditor in case it binds between keydown and paste.
+  const plainPasteRef = useRef(false);
   const held = useRef(value);
   const [empty, setEmpty] = useState(value === "");
   // A mount that has the editor already points at the marks' description from its first render, so the editor's report of
@@ -1058,10 +1064,31 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
     document.execCommand("insertText", false, text);
   };
+  useEffect(() => {
+    if (!Editor || pendingRef.current.length === 0) return;
+    for (const run of pendingRef.current.splice(0)) run();
+  }, [Editor]);
   useImperativeHandle(handleRef, () => ({
-    format: (kind) => editorRef.current?.format(kind),
-    insert: (text) => (editorRef.current ? editorRef.current.insert(text) : readOnly || insertPlain(text)),
-    focus: () => (editorRef.current ? editorRef.current.focus() : focusEnd()),
+    format: (kind) => {
+      if (keysRef.current) return editorRef.current!.format(kind);
+      if (readOnly) return;
+      const root = rootRef.current! as HTMLDivElement & { selectionStart: number; selectionEnd: number };
+      const at = document.activeElement === root && root.selectionStart === root.selectionEnd ? { offset: root.selectionStart, before: readBox(root).text.slice(0, root.selectionStart) } : null;
+      pendingRef.current.push(() => {
+        const ed = editorRef.current!;
+        const el = rootRef.current! as HTMLDivElement & { value: string; selectionStart: number; selectionEnd: number };
+        // If a format toggle like Mod+B landed at a collapsed caret and the person kept typing before Lexical bound,
+        // apply the format across what they typed since and keep it active at the caret.
+        if (at !== null && el.selectionStart === el.selectionEnd && el.selectionStart > at.offset && el.value.slice(0, at.offset) === at.before) {
+          ed.format(kind, { start: at.offset, end: el.selectionStart });
+          return;
+        }
+        ed.format(kind);
+      });
+      onNeedEditor();
+    },
+    insert: (text) => (keysRef.current ? editorRef.current!.insert(text) : readOnly || insertPlain(text)),
+    focus: () => (keysRef.current ? editorRef.current!.focus() : focusEnd()),
   }));
   return (
     <div ref={frameRef} data-slot={slot} className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
@@ -1074,17 +1101,31 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         }}
         // Once the editor binds, its own listener takes each input event and stops it before it reaches this one.
         onInput={(event) => {
-          typed();
+          if (!keysRef.current) typed();
           onInput?.(event);
         }}
         onSelect={onSelect}
         onFocus={onFocus}
         onBlur={onBlur}
-        // Until the editor binds, a paste goes in as plain text, as the editor's allowlist would read it.
+        // Until the editor binds, plain text (and pasteText Markdown) goes in at once; HTML without pasteText replays once Lexical binds.
         onPaste={(event) => {
           if (keysRef.current || event.defaultPrevented) return;
+          const plain = plainPasteRef.current;
+          plainPasteRef.current = false;
           event.preventDefault();
-          insertPlain(pasteText?.(event.clipboardData) ?? event.clipboardData.getData("text/plain"));
+          const given = pasteText?.(event.clipboardData);
+          if (given !== undefined) {
+            insertPlain(given);
+            return;
+          }
+          const html = plain ? "" : event.clipboardData.getData("text/html");
+          if (html) {
+            const fallback = event.clipboardData.getData("text/plain");
+            pendingRef.current.push(() => editorRef.current!.pasteHtml(html, fallback));
+            onNeedEditor();
+            return;
+          }
+          insertPlain(event.clipboardData.getData("text/plain"));
         }}
         role="textbox"
         aria-multiline={comboboxProps.role === "combobox" ? undefined : "true"}
@@ -1107,13 +1148,23 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
         style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll }}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
-        onPointerDownCapture={() => keysRef.current?.pointerDown()}
-        // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
-        // editor binds, a mark's key does nothing, rather than the browser's own bold or italic.
+        onPointerDownCapture={() => (keysRef.current ? keysRef.current.pointerDown() : onNeedEditor())}
+        // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Before the
+        // editor binds, Mod+Shift+V marks plain paste, Mod+K queues the link popover, and any editing key triggers bind.
         onKeyDownCapture={(event) => {
           if (keysRef.current) return keysRef.current.keyDown(event);
+          const mod = event.metaKey || event.ctrlKey;
+          if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPasteRef.current = true;
+          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !readOnly) {
+            event.preventDefault();
+            event.stopPropagation();
+            pendingRef.current.push(() => editorRef.current!.openLink());
+            onNeedEditor();
+            return;
+          }
           onKeyDown(event);
           if (event.defaultPrevented) event.stopPropagation();
+          else if (event.key !== "Escape" && event.key !== "Tab") onNeedEditor();
         }}
         className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
       />
@@ -1122,7 +1173,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
           {placeholder}
         </span>
       )}
-      {Editor && <Editor {...editorProps} highlights={highlights} pasteText={pasteText} value={value} onValueChange={onValueChange} disabled={disabled} readOnly={readOnly} onKeyDown={onKeyDown} handleRef={editorRef} rootRef={rootRef} frameRef={frameRef} keysRef={keysRef} marksId={marksId} onEmptyChange={setEmpty} onDescribedChange={setDescribed} />}
+      {Editor && <Editor {...editorProps} highlights={highlights} pasteText={pasteText} value={value} onValueChange={onValueChange} disabled={disabled} readOnly={readOnly} onKeyDown={onKeyDown} handleRef={editorRef} rootRef={rootRef} frameRef={frameRef} keysRef={keysRef} plainPasteRef={plainPasteRef} marksId={marksId} onEmptyChange={setEmpty} onDescribedChange={setDescribed} />}
     </div>
   );
 }
@@ -1350,24 +1401,54 @@ export function Composer(props: ComposerProps): JSX.Element {
   // words, caret and focus: nothing is swapped. A mount that hydrates server HTML draws the plain box the server drew (the
   // server snapshot is false), then the editor's box; the plain box's focus goes with it, as it does when an app turns rich on.
   const clientRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
+  const needsRichNow = text !== "";
   const [rich, setRich] = useState<{ Editor: typeof RichEditor } | undefined>(() => {
+    if (!needsRichNow) return undefined;
     const warm = richEditorModule();
     return warm ? { Editor: warm.RichEditor } : undefined;
   });
+  const [richRequested, setRichRequested] = useState(false);
+  const needRich = () => {
+    const warm = richEditorModule();
+    if (warm) return setRich({ Editor: warm.RichEditor });
+    setRichRequested(true);
+  };
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: loading the editor in plain mode changes nothing a person or a test can read, as the box below also needs the rich format.
     if (formatMode !== "rich" || rich !== undefined) return;
     let live = true;
-    void loadRich().then(({ RichEditor: Editor }) => {
-      // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
-      if (live) setRich({ Editor });
+    const bind = () => {
+      const warm = richEditorModule();
+      if (warm) return setRich({ Editor: warm.RichEditor });
+      void loadRich().then(({ RichEditor: Editor }) => {
+        // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
+        if (live) setRich({ Editor });
+      });
+    };
+    if (needsRichNow || richRequested) {
+      bind();
+      return () => {
+        // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
+        live = false;
+      };
+    }
+    let inner = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Wait past the painted frames and settle window before binding Lexical to an idle empty box; any pointer or key interaction binds immediately.
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        timer = setTimeout(bind, 450);
+      });
     });
     return () => {
       // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
       live = false;
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+      clearTimeout(timer);
     };
     // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
-  }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [formatMode, needsRichNow, richRequested]); // eslint-disable-line react-hooks/exhaustive-deps
   const richOn = formatMode === "rich" && clientRender;
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
@@ -1746,6 +1827,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       data-sending={sending ? "" : undefined}
       data-send-disabled={sendDisabledReason !== undefined ? "" : undefined}
       className={cn("relative box-border flex min-w-0 flex-col gap-2", className)}
+      onPointerEnter={richOn && rich === undefined ? needRich : undefined}
       // A press anywhere in the composer that isn't on a control of its own (the editor, a button, the resize
       // edge, a quote's link) still means "put the caret here", as a press on the text itself does — including a
       // consumer's own padding added through `className`, since that padding sits in this same box. Neither this
@@ -1809,6 +1891,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           {richOn ? (
             <RichBox
               Editor={rich?.Editor}
+              onNeedEditor={needRich}
               handleRef={richRef}
               catalogue={catalogue}
               highlights={highlights}
