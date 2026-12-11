@@ -584,6 +584,7 @@ test("focus ring drops: a clip that cuts the focused field's ring or field cue i
         assert.equal(detail.measurement, measurement, label);
         assert.equal(detail.valuePx, valuePx, label);
         assert.equal(detail.after.y - detail.before.y, valuePx, `${label}: the clip's top is that far into the ring`);
+        assert.ok(detail.clippers?.some((c) => /div#frame[^ ]* box=/.test(c)), `${label}: the finding names the clip that cut the ring`);
       }
       await page.close();
     } finally {
@@ -785,6 +786,9 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
           const watch = window.ouroFeel.layoutStability();
           await watch.ready();
           for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+          // A surface is judged only once it has been at rest past a thumb's longest wait.
+          await new Promise((resolve) => window.setTimeout(resolve, 2600));
+          for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
           return watch.stop();
         });
         const name = `${engine.name()}${hiddenBars ? " with scrollbars hidden" : ""} ${label}`;
@@ -796,6 +800,33 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
           assert.equal(detail.measurement, expected.measurement, name);
           assert.equal(detail.valuePx, expected.valuePx, name);
         }
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("boot jumps are judged only until the boot ends: a block that moves after endBoot is no boot jump, while one that moves before it is", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [label, endFirst, expected] of [["before the end", false, 1], ["after the end", true, 0]]) {
+        await page.setContent('<div data-ouro="card" style="height:300px; display:flow-root"><p id="late" style="margin:0">Following content</p></div>');
+        await page.addScriptTag({ content: feelProbeScript(root) });
+        const result = await page.evaluate(async (endFirst) => {
+          const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const watch = window.ouroFeel.layoutStability();
+          await watch.ready();
+          for (let i = 0; i < 3; i++) await frame();
+          if (endFirst) watch.endBoot();
+          document.getElementById("late").style.marginTop = "40px";
+          for (let i = 0; i < 4; i++) await frame();
+          return watch.stop();
+        }, endFirst);
+        assert.equal(result.measures.bootGeometryJumps, expected, `${engine.name()} ${label} ${JSON.stringify(result.details)}`);
       }
       await page.close();
     } finally {
@@ -1310,5 +1341,44 @@ test("resting off-pixel counts an edge only when a transform puts its fraction t
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;transform:translateY(1px)">${ring}</div>`), [], "a whole-pixel translate");
   } finally {
     await browser.close();
+  }
+});
+
+test("resting off-pixel: a finished transition still listed is animating only while its element's computed value differs from the transition's end, in Chromium and WebKit", async () => {
+  const run = async (launcher, settle) => {
+    const browser = await launcher.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
+      await page.setContent('<body style="margin:0"><div id="wrap" style="position:absolute;top:10px;left:0;transition:transform 10s linear"><div id="target" style="width:30px;height:20px;box-shadow:0 0 0 1px #000"></div></div></body>');
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async (mode) => {
+        const wrap = document.getElementById("wrap");
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        wrap.style.transform = mode === "mid" ? "translateY(101px)" : "translateY(.5px)";
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const transition = wrap.getAnimations()[0];
+        if (mode === "mid") {
+          transition.pause();
+          transition.currentTime = 5000;
+          transition.effect.updateTiming({ fill: "both" });
+          // Report what WebKit reports: finished, while the computed value is still mid-transition.
+          Object.defineProperty(transition, "playState", { value: "finished" });
+        } else {
+          transition.effect.updateTiming({ fill: "forwards", duration: 1 });
+          transition.finish();
+        }
+        for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      }, settle);
+      await page.close();
+      return result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort();
+    } finally {
+      await browser.close();
+    }
+  };
+  for (const launcher of [chromium, webkit]) {
+    assert.deepEqual(await run(launcher, "mid"), [], `${launcher.name()}: a finished transition left mid-value is animating`);
+    assert.deepEqual(await run(launcher, "settled"), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], `${launcher.name()}: a finished transition settled at a fractional translate is judged`);
   }
 });

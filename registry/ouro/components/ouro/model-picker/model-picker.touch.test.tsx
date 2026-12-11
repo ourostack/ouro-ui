@@ -5,6 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
@@ -87,7 +88,7 @@ it("puts the search at the top of the sheet, 44px tall with 16px text, and leave
   const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
   const search = () => document.querySelector<HTMLInputElement>('[data-ouro-part="search"]')!;
   await expect.poll(() => sheet()).not.toBeNull();
-  await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
+  await settled(sheet);
   // The sheet takes focus, not the search, so the keyboard does not cover the list.
   await expect.poll(() => sheet()!.contains(document.activeElement)).toBe(true);
   expect(document.activeElement).not.toBe(search());
