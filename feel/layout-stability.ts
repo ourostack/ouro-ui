@@ -25,6 +25,7 @@ interface LayoutResult {
 interface LayoutWatch {
   ready(): Promise<void>;
   phase(name: LayoutPhase, scope?: Element | null): void;
+  endBoot(): void;
   stop(): LayoutResult;
 }
 
@@ -515,6 +516,9 @@ function focusSample(): FocusSample {
   return { element };
 }
 
+/** A scroll thumb shows by 2 s at the latest (its owed-scroll cap), so a surface is judged only once it has been at rest from load for that long plus a margin. */
+const SCROLL_REST_MS = 2500;
+
 /** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
@@ -721,6 +725,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const elementIds = new Map<Element, number>();
   const foundElements = new Map<Finding["measure"], Set<Element>>();
   let phase: LayoutPhase = "boot";
+  // Boot geometry and scroll jumps are judged only until endBoot(), so a later wait for a scroll thumb widens nothing they judge.
+  let bootJudged = true;
   seenPhases.add(phase);
   let previous: Snapshot | undefined;
   let active = true;
@@ -859,7 +865,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
   // At rest only: a surface that overflows for a frame while it opens or grows is not one a person scrolls.
   function recordScrollers(sample: Snapshot, atMs: number): void {
-    if (!previous || previous.animated.size > 0 || sample.animated.size > 0) return;
+    if (!previous || atMs < SCROLL_REST_MS || previous.animated.size > 0 || sample.animated.size > 0) return;
     for (const [element, now] of sample.scrollers) {
       const was = previous.scrollers.get(element);
       if (!was || was.hidden.x !== now.hidden.x || was.hidden.y !== now.hidden.y) continue;
@@ -971,8 +977,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
-      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
-      if (previous && !prompted) recordScrollJumps(previous, sample, atMs);
+      if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
+      if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
       if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
@@ -1020,6 +1026,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
       intended = scope ?? undefined;
       seenPhases.add(name);
       if (previous !== undefined) previous = hooks.quietly(snapshot);
+    },
+    endBoot() {
+      bootJudged = false;
     },
     stop() {
       active = false;
