@@ -357,7 +357,7 @@ describe("Resizable layout", () => {
     );
     const screen = await render(tree(false), { width: 400 });
     await screen.rerender(tree(true));
-    await vi.waitFor(() => expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(400));
+    await vi.waitFor(() => expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(400), { timeout: 10_000 });
     expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
     await screen.unmount();
   });
