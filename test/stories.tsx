@@ -398,6 +398,20 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     let reached = false;
     const reach = () => (reached = true);
     element.addEventListener("pointerdown", reach, { capture: true });
+    // The press is sent once, yet WebKit's log has shown a second pointer sequence 60 ms after the first (#5654): it landed on the
+    // backdrop the first press had just opened and closed the overlay. Once the opener has been clicked, a press elsewhere is dropped.
+    let clicked = false;
+    const click = () => (clicked = true);
+    element.addEventListener("click", click, { capture: true });
+    const dropSecond = (event: Event) => {
+      if (clicked && !element.contains(event.target as Node)) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        pressNote?.(`clickExactly #${clickId} dropped a second ${event.type} on ${(event.target as Element).localName}`);
+      }
+    };
+    const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+    for (const kind of kinds) window.addEventListener(kind, dropSecond, { capture: true });
     let stop = () => {};
     const gone = new Promise<never>((_, reject) => {
       const observer = new MutationObserver(() => {
@@ -424,6 +438,8 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     } finally {
       stop();
       element.removeEventListener("pointerdown", reach, { capture: true });
+      element.removeEventListener("click", click, { capture: true });
+      for (const kind of kinds) window.removeEventListener(kind, dropSecond, { capture: true });
     }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
