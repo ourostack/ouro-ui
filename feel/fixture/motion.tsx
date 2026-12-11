@@ -288,8 +288,44 @@ function received(): { landed: boolean; wentTo?: string } {
   const presses = pressedOn.splice(0);
   if (!was) return { landed: true };
   if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
-  const first = presses[0]?.on;
-  return { landed: false, wentTo: !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page` };
+  return { landed: false, wentTo: whereWent(presses[0]?.on) };
+}
+
+/** Where a press or a hover that missed its control went. */
+function whereWent(first: Element | undefined): string {
+  return !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page`;
+}
+
+/**
+ * The hover the sweep is judging, and what each move of the pointer since went to, judged as it is made: a hover reaches
+ * its control only on the control, its label or what holds it and no other control, never on what lies under a control
+ * no pointer can hit (a screen reader's close button, `pointer-events: none`).
+ */
+let hoverArmed: Element | undefined;
+const movedOnto: { on: Element; reached: boolean }[] = [];
+window.addEventListener("pointermove", (event) => {
+  const on = event.composedPath()[0];
+  if (hoverArmed && event.isTrusted && on instanceof Element) movedOnto.push({ on, reached: reaches(hoverArmed, on) });
+}, true);
+/** Starts judging a hover of a control. */
+function armHover(target: string): void {
+  const element = find(target) ?? holdersOf.get(target)?.deref();
+  movedOnto.length = 0;
+  hoverArmed = element?.isConnected ? element : undefined;
+}
+/**
+ * Whether the hover since `armHover` reached its control: a move went to it, or the pointer, resting at (x, y), is on it
+ * now, as it is on a message's action bar that the hover itself showed under it. Otherwise, where it went.
+ */
+function hovered(x: number, y: number): { landed: boolean; wentTo?: string } {
+  const was = hoverArmed;
+  hoverArmed = undefined;
+  const moves = movedOnto.splice(0);
+  if (!was) return { landed: true };
+  const hit = document.elementFromPoint(x, y);
+  if (hit) moves.push({ on: hit, reached: reaches(was, hit) });
+  if (moves.some(({ reached }) => reached)) return { landed: true };
+  return { landed: false, wentTo: whereWent(moves[0]?.on) };
 }
 
 /** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
@@ -688,6 +724,9 @@ const calls = {
   arm,
   /** Whether the press since `arm` reached its control, and if not, where it went. */
   received,
+  armHover,
+  /** Whether the hover since `armHover` reached its control, and if not, where it went. */
+  hovered,
   /** Whether the control a name was given to is still in a panel hidden until found, which the page does not draw. */
   undrawn: (target: string) => !find(target) && [...document.querySelectorAll(selector)].some((element) => describe(element) === target && undrawn(element)),
   /** Controls in a popup playing its exit, which the sweep does not operate. */
@@ -761,9 +800,18 @@ const calls = {
       await frame();
       point = reachablePoint(element);
     }
+    // A catalogue's control, pressed at once rather than waited for, still waits while what holds it moves (a picker's
+    // sheet sliding up after the sweep opened it again), or a press goes to whatever has slid under the pointer: for its
+    // popup to start opening, then for it to come to rest, as a pressed control does (`rests`).
+    let moving = false;
+    if (point && !rest && !focus && (carried(element) || !!element.closest("[data-starting-style]"))) {
+      const start = performance.now();
+      while (element.closest("[data-starting-style]") && performance.now() - start < REST_MS) await frame();
+      moving = !(await rests(element));
+      point = moving ? undefined : reachablePoint(element);
+    }
     // A control the pointer reaches while what holds it still moves (a sheet sliding up) is pressed where it comes to rest,
     // not where it was a moment before: wait for its box to hold still, and one that never does is not reachable.
-    let moving = false;
     if (point && rest) {
       moving = !(await rests(element));
       point = moving ? undefined : reachablePoint(element);
