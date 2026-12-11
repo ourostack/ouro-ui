@@ -493,6 +493,7 @@ function MenuSurface({
       if (!popup) return;
       if (anchored) popup.focus({ preventScroll: true });
     },
+    // Stryker disable next-line ArrayDeclaration: a menu does not gain or lose its anchor while it is open, so the callback is only ever made once.
     [anchored],
   );
   // An open menu leaves two focus guards beside its trigger (Base UI's FloatingPortal): a menubar's menu leaves them in

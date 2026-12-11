@@ -2265,6 +2265,30 @@ describe("Menu and the page's scroll", () => {
     }
   }
 
+  it("leaves the page where it is as an anchored menu opens and takes focus", async () => {
+    let show: (open: boolean) => void = () => {};
+    function Opens() {
+      const [open, setOpen] = useState(false);
+      show = setOpen;
+      return (
+        <div style={{ height: 5000 }}>
+          <Menu anchor={{ x: 20, y: 20 }} open={open} onOpenChange={setOpen} aria-label="Actions">
+            {basicItems}
+          </Menu>
+        </div>
+      );
+    }
+    await render(<Opens />);
+    window.scrollTo({ top: 2000, behavior: "instant" });
+    Object.assign(document.documentElement.style, { scrollBehavior: "smooth", scrollPaddingTop: "120px" });
+    await act(async () => show(true));
+    await expect.poll(() => menu()?.contains(document.activeElement) ?? false).toBe(true);
+    await frame();
+    await frame();
+    await frame();
+    expect(window.scrollY).toBe(2000);
+  });
+
   for (const reduced of [false, true]) {
     it(`stays open and stops the page where it is, pressed mid-scroll${reduced ? ", with reduced motion" : ""}`, async () => {
       // A smooth scroll to an anchor is under way when the person presses the trigger. The menu opens
