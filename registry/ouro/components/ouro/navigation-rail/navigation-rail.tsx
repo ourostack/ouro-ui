@@ -831,7 +831,7 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
     nav.current?.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${stop}"]`)?.focus();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the menu must close in the commit that finds nothing under More, after focus has left it
     setMoreOpen(false);
-  });
+  }, [moreOpen, moved.length, stop]);
 
   const look: Look = hideLabels ? "icons" : "labels";
   const shownSeparatorSet = shownSeparators(items, (index) => !hidden.has(index));
