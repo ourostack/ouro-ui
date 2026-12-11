@@ -45,6 +45,8 @@ export interface SubagentThreadProps {
   onOpen?: (() => void) | undefined;
   /** Whether their thread is open now: the button is filled, and says so to a screen reader (`aria-expanded`). */
   open?: boolean | undefined;
+  /** The `id` of the `ThreadRail` this button opens: the button points at it (`aria-controls`) while `open`, so a screen reader and Ouro Feel know the rail is its panel. */
+  controls?: string | undefined;
   /** The button's label. A screen reader hears it with the helper's name: "Open thread for Research helper". @default "Open thread" */
   openLabel?: string | undefined;
   /** Layout only: margins, width (`mt-1`). Appearance classes warn in development. */
@@ -99,6 +101,7 @@ export function SubagentThread(props: SubagentThreadProps): JSX.Element {
     duration,
     onOpen,
     open,
+    controls,
     openLabel = "Open thread",
     className,
     ref,
@@ -178,6 +181,7 @@ export function SubagentThread(props: SubagentThreadProps): JSX.Element {
           variant={open === true ? "soft" : "outline"}
           size="sm"
           aria-expanded={open === true}
+          aria-controls={open === true ? controls : undefined}
           onClick={onOpen}
           className="self-center"
         >
