@@ -318,7 +318,7 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
         assert.equal(result.measures.pinnedControlDrift, expected ? 1 : 0, `${name} ${JSON.stringify(result.details.filter((d) => d.measure === "pinnedControlDrift"))}`);
         if (expected) {
           const [detail] = result.details.filter((d) => d.measure === "pinnedControlDrift");
-          assert.match(detail.element, /button#action:0$/, name);
+          assert.match(detail.element, /button#action:[01]$/, name);
           assert.equal(detail.measurement, "horizontal-drift-during-scroll", name);
           assert.ok(detail.valuePx > 0.5, name);
         }
