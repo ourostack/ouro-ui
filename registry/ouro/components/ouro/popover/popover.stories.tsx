@@ -60,6 +60,17 @@ export const Playground: Story = {
   parameters: { screenshot: { name: "popover-open", open: true } },
 };
 
+/** `glass` draws the popover as the theme's blurred glass, for one that floats over a picture or other rich content. */
+export const Glass: Story = {
+  render: (args) => (
+    <div className="bg-linear-to-br from-sky-400 to-fuchsia-500 p-16">
+      <Popover {...args} glass title="Priya Shah" trigger={<Button>Profile</Button>}>
+        <p>Design lead, available until 4 pm.</p>
+      </Popover>
+    </div>
+  ),
+};
+
 /** `presentation="auto"` turns a popover with fields into a bottom sheet below 640px. */
 export const AutoPresentation: Story = {
   args: {

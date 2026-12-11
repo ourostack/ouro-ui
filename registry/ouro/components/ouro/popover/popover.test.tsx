@@ -1572,6 +1572,64 @@ describe("Popover under forced colours", () => {
   });
 });
 
+describe("Popover glass", () => {
+  const open = async (props: Partial<PopoverProps> = {}) => {
+    await render(
+      <Popover title="Profile" trigger={<Button>Open</Button>} {...props}>
+        <p>Details</p>
+      </Popover>,
+    );
+    await userEvent.click(trigger());
+    await settled();
+  };
+
+  it("draws a blurred, tinted surface with the float shadow and is marked as glass", async () => {
+    await open({ glass: true });
+    const panel = popoverPopup()!;
+    const style = getComputedStyle(panel);
+    expect(panel.hasAttribute("data-ouro-glass")).toBe(true);
+    expect(style.backdropFilter).toMatch(/^blur\(/);
+    expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(style.boxShadow).not.toBe("none");
+  });
+
+  it("is a solid, unblurred surface without glass", async () => {
+    await open();
+    const panel = popoverPopup()!;
+    expect(panel.hasAttribute("data-ouro-glass")).toBe(false);
+    expect(getComputedStyle(panel).backdropFilter).toBe("none");
+  });
+
+  it("has a see-through fill where the plain popover's is opaque", async () => {
+    await open({ glass: true });
+    const glass = getComputedStyle(popoverPopup()!).backgroundColor;
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted) node.remove();
+    mounted = [];
+    await open();
+    const solid = getComputedStyle(popoverPopup()!).backgroundColor;
+    expect(glass).not.toBe(solid);
+  });
+
+  it("is solid with a defined edge under more contrast", async () => {
+    await commands.emulateMedia({ contrast: "more" } as never);
+    try {
+      await open({ glass: true });
+      expect(getComputedStyle(popoverPopup()!).backdropFilter).toBe("none");
+    } finally {
+      await commands.emulateMedia({ contrast: "no-preference" } as never);
+    }
+  });
+
+  it("keeps the bottom sheet solid", async () => {
+    await open({ glass: true, presentation: "sheet" });
+    const sheet = popup()!;
+    expect(sheet.getAttribute("data-ouro-presentation")).toBe("sheet");
+    expect(sheet.hasAttribute("data-ouro-glass")).toBe(false);
+    expect(getComputedStyle(sheet).backdropFilter).toBe("none");
+  });
+});
+
 describe("Popover handing focus to a layer opened from inside it", () => {
   it("leaves focus in the dialog the popover's own button opened, a second later", async () => {
     function App() {
