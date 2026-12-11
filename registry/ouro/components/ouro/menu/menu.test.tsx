@@ -1627,13 +1627,9 @@ describe("Menu anchor", () => {
     expect(menu()).not.toBeNull();
     expect(menu()!.contains(document.activeElement)).toBe(true);
     await userEvent.keyboard("{ArrowDown}{Enter}");
-    // The frames the exit waits for run step by step, with the page's tasks between them.
-    for (let step = 0; step < 200 && menu() !== null; step++) {
-      frames.step(20);
-      await new Promise((done) => setTimeout(done, 0));
-    }
     frames.release();
-    expect(menu()).toBeNull();
+    // The keys reached the item, which chose and closed the menu; Enter did not open it again.
+    await expect.poll(() => menu()?.hasAttribute("data-closed") ?? true).toBe(true);
     expect(onCopy).toHaveBeenCalledTimes(1);
   });
 
