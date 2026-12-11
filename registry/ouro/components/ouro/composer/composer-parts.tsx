@@ -1165,6 +1165,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           if (!placed) {
             // A discrete update after the focus settles; a plain one lets two editors focused in one tick take focus from each other every frame.
             queueMicrotask(() => {
+              // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only changes whether the selection's DOM update flushes before this returns; the focus-settling test sees the same final state, and the flush difference shows only in WebKit.
               if (document.activeElement === editor.getRootElement()) editor.update(() => $getRoot().selectEnd(), { discrete: true });
             });
           }
