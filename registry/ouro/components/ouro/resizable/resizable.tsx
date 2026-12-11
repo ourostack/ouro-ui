@@ -62,6 +62,10 @@ interface GroupState {
   ids: string[];
   /** Which panels are giving way because the group is narrower than their `yieldBelow`. */
   yielded: boolean[];
+  /** Which panels are hidden but still laid out, sliding out. */
+  kept: boolean[];
+  /** A kept panel's slide out has ended: the group lays it out of the row. */
+  release: (index: number) => void;
   /** Shows sizes during a drag, without reporting or saving them. */
   preview: (sizes: number[]) => void;
   /** Sets sizes the user settled on: reports them with `onLayout` and saves them with `autoSaveId`. */
@@ -158,7 +162,16 @@ export function ResizableGroupFrame({
   const panelElements = items.filter(isPanel);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
-  const panels: PanelLimits[] = panelElements.map(({ props }) => {
+  // A panel with `keepsRoom` that hides keeps its room until its slide out ends, so the others reflow once, after it has left.
+  const [kept, setKept] = useState<boolean[]>([]);
+  const [asked, setAsked] = useState<boolean[]>([]);
+  const askedNow = panelElements.map(({ props }) => props.hidden === true);
+  if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
+    setAsked(askedNow);
+    setKept(askedNow.map((h, i) => h && asked[i] === false && panelElements[i]!.props.keepsRoom === true && panelElements[i]!.props.instant !== true));
+  }
+  const release = useCallback((index: number) => setKept((now) => (now[index] ? now.map((k, i) => k && i !== index) : now)), []);
+  const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
     const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
     return {
       defaultSize: props.defaultSize,
@@ -166,7 +179,7 @@ export function ResizableGroupFrame({
       maxSize: Math.max(props.maxSize ?? 100, minSize),
       collapsible: props.collapsible === true,
       yieldBelow: props.yieldBelow,
-      hidden: props.hidden === true,
+      hidden: props.hidden === true && kept[index] !== true,
     };
   });
   const defaults = initialSizes(panels);
@@ -327,11 +340,13 @@ export function ResizableGroupFrame({
       labels: stableLabels,
       ids: stableIds,
       yielded,
+      kept,
+      release,
       preview: setOwn,
       commit,
       setResizing,
     }),
-    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, commit],
+    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, kept, release, commit],
   );
 
   let panelIndex = -1;
@@ -430,6 +445,8 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /** With `hidden`: the panel keeps its room while it slides out, and the others reflow once, after it has left, not in the first frame. */
+  keepsRoom?: boolean | undefined;
   /** Pass it in the render where `hidden` changes because the layout changed (a fold when the room narrows) rather than because the person asked. */
   instant?: boolean | undefined;
   /**
@@ -493,7 +510,13 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const yielded = group.yielded[index] === true;
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
-  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true);
+  const { release } = group;
+  const left = useCallback(() => release(index), [release, index]);
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true, props.keepsRoom === true ? left : undefined);
+  const kept = group.kept[index] === true;
+  useEffect(() => {
+    if (kept && !slide.leaving) release(index);
+  }, [kept, slide.leaving, release, index]);
   const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.

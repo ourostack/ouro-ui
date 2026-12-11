@@ -110,7 +110,7 @@ const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => 
  *
  * @internal
  */
-export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming, instant: boolean): { leaving: boolean; style: CSSProperties | undefined } {
+export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming, instant: boolean, onLeft?: () => void): { leaving: boolean; style: CSSProperties | undefined } {
   const [seen, setSeen] = useState(hidden);
   const [leaving, setLeaving] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
@@ -148,6 +148,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
         void fade.finished.then(
           () => {
             setLeaving(false);
+            onLeft?.();
           },
           () => undefined,
         );
@@ -166,9 +167,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The group lays the others out in the same commit that drops the slide, so no frame shows the panel back in place.
         setLeaving(false);
+        onLeft?.();
       });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
-  }, [hidden, leaving, panel, duration, ease, instant]);
+  }, [hidden, leaving, panel, duration, ease, instant, onLeft]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {
@@ -208,6 +210,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
 
   return {
     leaving,
-    style: leaving ? { zIndex: 1, ...(box ? { position: "absolute" as const, left: box.left, top: box.top, width: box.width, height: box.height } : null) } : undefined,
+    style: leaving ? { zIndex: 1, ...(box && !onLeft ? { position: "absolute" as const, left: box.left, top: box.top, width: box.width, height: box.height } : null) } : undefined,
   };
 }

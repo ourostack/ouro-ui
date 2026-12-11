@@ -323,6 +323,29 @@ describe("Resizable layout", () => {
     await screen.unmount();
   });
 
+  it("keeps a hiding panel's room while it slides out when it keepsRoom, then reflows the rest once", async () => {
+    const tree = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} keepsRoom>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false), { width: 400 });
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
+    const stage = screen.panels[1]!;
+    const shownStage = Math.round(stage.getBoundingClientRect().width);
+    await screen.rerender(tree(true));
+    expect(Math.round(stage.getBoundingClientRect().width)).toBe(shownStage);
+    expect(screen.panels[0]!.style.position).not.toBe("absolute");
+    await vi.waitFor(() => expect(Math.round(stage.getBoundingClientRect().width)).toBe(400), { timeout: 10_000 });
+    expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    expect(screen.handles).toHaveLength(0);
+    await screen.unmount();
+  });
+
   it("slides a hidden panel out on transforms, gives its room to the rest, and slides it back", async () => {
     const tree = (hidden: boolean) => (
       <Resizable>
@@ -1902,6 +1925,33 @@ describe("Resizable slide", () => {
     expect(back[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
     await screen.unmount();
     expect(fades[0]!.playState).toBe("idle");
+  });
+
+  it("lets a keepsRoom panel fade out in its room under reduced motion, then reflows the rest, and takes an instant hide at once", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
+    );
+    const keeping = (hidden: boolean, instant = false) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} instant={instant} keepsRoom>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(keeping(false), { width: 400 });
+    await settle();
+    const stage = screen.panels[1]!;
+    const shownStage = Math.round(stage.getBoundingClientRect().width);
+    await screen.rerender(keeping(true));
+    expect(Math.round(stage.getBoundingClientRect().width)).toBe(shownStage);
+    await expect.poll(() => Math.round(stage.getBoundingClientRect().width)).toBe(400);
+    await settle();
+    await screen.rerender(keeping(false));
+    await settle();
+    await screen.rerender(keeping(true, true));
+    expect(Math.round(stage.getBoundingClientRect().width)).toBe(400);
+    await screen.unmount();
   });
 
   it("leaves a row that is already positioned as it is while a panel fades out under reduced motion", async () => {
