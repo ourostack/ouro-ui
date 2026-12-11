@@ -9,6 +9,8 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5873: stacked-layout/Reader in Chromium, the toaster stories and the two stories, checked against the baseline.
+  "w5873reader": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine chromium --engine webkit --shard 1/1 --story stacked-layout --story toaster --story composer/WithContext --story lightbox/Fit --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/motion-actions.mjs check .tmp/feel/probe/motion-report.json; c=$?; node scripts/w5873-print.mjs .tmp/feel/probe; p=$?; node -e 'const r=require(\"./.tmp/feel/probe/motion-report.json\");for(const a of r.attempts)for(const e of a.incomplete||[])console.log(\"INC\",a.engine,a.story,a.motion,a.interaction,e.slice(0,200))'; echo check=$c reach=$p; exit $((c | p))"] },
   // #5873: composer/WithContext and lightbox/Fit in WebKit, both motions: the tooltip and the zoom button's presses.
   "w5873": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine webkit --shard 1/1 --story composer/WithContext --story lightbox/Fit --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/motion-actions.mjs check .tmp/feel/probe/motion-report.json; c=$?; node scripts/w5873-print.mjs .tmp/feel/probe; p=$?; echo check=$c reach=$p; exit $((c | p))"] },
   // #5873: the TipTakesPlace and MovesBeforePress fixtures in both engines.
