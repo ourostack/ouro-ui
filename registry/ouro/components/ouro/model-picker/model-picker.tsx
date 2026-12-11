@@ -111,7 +111,7 @@ export interface ModelPickerProps {
   /**
    * One more fact about the chosen model for the model list's foot, such as how much of its context window the
    * conversation fills (`"~12k of ~200k tokens, estimated"`). It is read-only text under the rows, outside the scrolling
-   * list, and takes no focus: keys and presses go on to the rows as before. The effort's list has none.
+   * list, so keys and presses go on to the rows as before. Only the model list shows it.
    */
   footer?: ReactNode | undefined;
   /** Turns the picker off, as while a reply is streaming. */
@@ -554,7 +554,7 @@ interface SelectListProps {
   groups: Groups;
   /** What the button shows. */
   shown: ReactNode;
-  /** The model button's footer; the effort's list has none. */
+  /** The model button's footer; only the model list shows it. */
   footer?: ReactNode;
   triggerRef?: Ref<HTMLDivElement> | undefined;
   returnTo: ReturnTo;
