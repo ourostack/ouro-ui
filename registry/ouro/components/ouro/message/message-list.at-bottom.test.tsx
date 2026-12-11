@@ -251,7 +251,7 @@ it("switches rounding cleanly between a real first box and a display:contents sl
   }).toBe(true);
 
   // Shrinking below overflow with a real first box clears marginTop to "" rather than leaving "0px".
-  await act(async () => root.render(wholeList(3, true, 40.25)));
+  await act(async () => root.render(wholeList(2, true, 40.25)));
   await expect.poll(async () => {
     await frames();
     return (content.firstElementChild as HTMLElement).style.marginTop;
