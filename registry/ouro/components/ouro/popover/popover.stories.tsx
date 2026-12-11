@@ -60,10 +60,10 @@ export const Playground: Story = {
   parameters: { screenshot: { name: "popover-open", open: true } },
 };
 
-/** `glass` draws the popover as the theme's blurred glass, for one that floats over a picture or other rich content. */
+/** `glass` draws the popover as the theme's blurred glass, for one that floats over rich content. */
 export const Glass: Story = {
   render: () => (
-    <div className="bg-linear-to-br from-primary to-ring p-16">
+    <div className="bg-muted p-16">
       <Popover glass title="Priya Shah" trigger={<Button>Profile</Button>}>
         <p>Design lead, available until 4 pm.</p>
       </Popover>
