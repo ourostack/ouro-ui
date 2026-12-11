@@ -68,6 +68,7 @@ test("a run in which a story timed out lowers none of its counts; when every run
   const committed = { "menu/Items normal exercise": { [controlKey("bar")]: "2.3" } };
   const webkitNever = [report([attempt("chromium", { bar: full }), timedOut("webkit")]), report([attempt("chromium", { bar: full }), timedOut("webkit")])];
   assert.deepEqual(baselineFrom(webkitNever, ["menu"], committed), committed);
+  assert.equal(unpacked(baselineFrom(webkitNever, ["menu"])["menu/Items normal exercise"][controlKey("bar")])[at("Tab")], 1);
   // Every run timed out: the committed counts stay.
   const never = [report([timedOut("chromium"), timedOut("webkit")])];
   assert.deepEqual(baselineFrom(never, ["menu"], committed), committed);
