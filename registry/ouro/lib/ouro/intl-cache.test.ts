@@ -43,3 +43,44 @@ describe("relativeFormatter", () => {
     expect(relativeFormatter("en-x-0")).not.toBe(first);
   });
 });
+
+let serial = 0;
+/** Fills `make` until a sentinel is rebuilt, which leaves its cache holding exactly the new fresh key and the sentinel. */
+function emptied(make: (locale: string) => object): { sentinel: object; fresh: () => string } {
+  const fresh = () => `en-x-b${serial++}`;
+  let sentinel = make("en-x-sentinel");
+  for (let at = 0; at < 70; at++) {
+    make(fresh());
+    const again = make("en-x-sentinel");
+    if (again !== sentinel) {
+      sentinel = again;
+      break;
+    }
+  }
+  return { sentinel, fresh };
+}
+
+describe("the bound", () => {
+  it.each([
+    ["dateFormatter", dateFormatter],
+    ["relativeFormatter", relativeFormatter],
+  ])("%s keeps sixty-four and starts again on the sixty-fifth", (_name, make) => {
+    const { sentinel, fresh } = emptied(make);
+    for (let at = 0; at < 62; at++) make(fresh());
+    expect(make("en-x-sentinel")).toBe(sentinel);
+    make(fresh());
+    expect(make("en-x-sentinel")).not.toBe(sentinel);
+  });
+});
+
+describe("the key", () => {
+  it("tells language lists apart whose joined letters match", () => {
+    expect(dateFormatter(["en-x-a", "en"])).not.toBe(dateFormatter(["en-x-aen"]));
+    expect(relativeFormatter(["en-x-a", "en"])).not.toBe(relativeFormatter(["en-x-aen"]));
+  });
+
+  it("keeps no language apart from the language tag undefined", () => {
+    expect(dateFormatter(undefined)).not.toBe(dateFormatter("und"));
+    expect(dateFormatter(undefined)).toBe(dateFormatter(undefined));
+  });
+});
