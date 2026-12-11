@@ -652,7 +652,11 @@ function focusSample(): FocusSample {
     const kind = outline ? "outline" : "field-cue";
     const box = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
     const clippers: string[] = [];
-    const visible = shown(box, clipsOf(owner, clippers));
+    const clips = clipsOf(owner, clippers);
+    // A transition that advances between the reads leaves the owner's box and its clips in two moments: the owner moved, so judge no cut from this frame.
+    const moved = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
+    const steady = [box.x - moved.x, box.y - moved.y, box.width - moved.width, box.height - moved.height].every((px) => Math.abs(px) <= FOCUS_CUT_THRESHOLD_PX);
+    const visible = shown(box, steady ? clips : []);
     const stroke = outline ? Number.parseFloat(style.outlineWidth) : Math.max(...(["Top", "Right", "Bottom", "Left"] as const).map((side) => Number.parseFloat(style[`border${side}Width`]) || 0));
     const indicator: FocusIndicator = { owner, kind, box, visible, stroke, clippers };
     for (const [side, px] of cuts(box, visible).sort((a, b) => b[1] - a[1])) {
