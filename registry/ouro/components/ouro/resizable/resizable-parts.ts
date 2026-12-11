@@ -65,7 +65,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const timing = timingOf(element, own);
   const was = { position: row.style.position, overflow: row.style.overflow };
   if (out) {
-    if (getComputedStyle(row).position === "static") row.style.position = "relative";
+    if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
     row.style.overflow = "clip";
   }
   // A panel in the row's second half leaves toward the row's end, so it never crosses the panels beside it.
@@ -117,11 +117,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   const boxRef = useRef<Box | null>(null);
   const wasHidden = useRef(hidden);
   const lefts = useRef<Map<Element, number>>(new Map());
-  const left = useRef(onLeft);
-  // Stryker disable next-line BlockStatement,CallExpression: the ref already holds the first onLeft; only an app that swaps its callback between renders reads the update.
-  useLayoutEffect(() => {
-    left.current = onLeft;
-  });
   if (seen !== hidden) {
     setSeen(hidden);
     setLeaving(hidden && box !== null && !instant && !!panel.current!.getClientRects().length);
@@ -145,17 +140,22 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (reduced()) {
       // Under reduced motion a panel fades, with no travel; the others reflow once, after a hidden one has faded out.
       if (leaving) {
+        // The panel fades pinned where it was, so the row positions it while the others are already laid out.
+        const placed = row.style.position;
+        if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
         const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { ...reducedFade(element), fill: "forwards" });
         // A fade cancelled before it ends rejects its finished promise, so only a fade that ran to its end lays the others out.
         void fade.finished.then(
           () => {
             setLeaving(false);
-            // Stryker disable next-line OptionalChaining: the group always passes onLeft; the guard serves a caller that has none.
-            left.current?.();
+            onLeft?.();
           },
           () => undefined,
         );
-        return () => fade.cancel();
+        return () => {
+          row.style.setProperty("position", placed);
+          fade.cancel();
+        };
       }
       if (!hidden && wasHidden.current) {
         const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], reducedFade(element));
@@ -167,11 +167,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The group lays the others out in the same commit that drops the slide, so no frame shows the panel back in place.
         setLeaving(false);
-        // Stryker disable next-line OptionalChaining: the group always passes onLeft; the guard serves a caller that has none.
-        left.current?.();
+        onLeft?.();
       });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
-  }, [hidden, leaving, panel, duration, ease, instant]);
+  }, [hidden, leaving, panel, duration, ease, instant, onLeft]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {
@@ -211,6 +210,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
 
   return {
     leaving,
-    style: leaving ? { zIndex: 1 } : undefined,
+    style: leaving ? { zIndex: 1, ...(box && !onLeft ? { position: "absolute" as const, left: box.left, top: box.top, width: box.width, height: box.height } : null) } : undefined,
   };
 }

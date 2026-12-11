@@ -1339,7 +1339,48 @@ test("resting off-pixel counts an edge only when a transform puts its fraction t
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;z-index:1;background:#fff;backdrop-filter:blur(4px)"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a frosted cover still shows the edge");
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;z-index:1;background:#fff;mix-blend-mode:multiply"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a blended cover still shows the edge");
     assert.deepEqual(await run(`<div style="position:absolute;top:10px;transform:translateY(1px)">${ring}</div>`), [], "a whole-pixel translate");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;background:#fff;z-index:1"><div style="height:100%"></div></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), [], "an opaque cover is not seen through its own transparent content, as a front toast's");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;background:#fff"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div><div style="position:absolute;top:10px;left:0;width:30px;height:60px;z-index:1"></div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "an opaque box under the edge does not cover it, though a clear one lies over it");
   } finally {
     await browser.close();
+  }
+});
+
+test("resting off-pixel: a finished transition still listed is animating only while its element's computed value differs from the transition's end, in Chromium and WebKit", async () => {
+  const run = async (launcher, settle) => {
+    const browser = await launcher.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
+      await page.setContent('<body style="margin:0"><div id="wrap" style="position:absolute;top:10px;left:0;transition:transform 10s linear"><div id="target" style="width:30px;height:20px;box-shadow:0 0 0 1px #000"></div></div></body>');
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async (mode) => {
+        const wrap = document.getElementById("wrap");
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        wrap.style.transform = mode === "mid" ? "translateY(101px)" : "translateY(.5px)";
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const transition = wrap.getAnimations()[0];
+        if (mode === "mid") {
+          transition.pause();
+          transition.currentTime = 5000;
+          transition.effect.updateTiming({ fill: "both" });
+          // Report what WebKit reports: finished, while the computed value is still mid-transition.
+          Object.defineProperty(transition, "playState", { value: "finished" });
+        } else {
+          transition.effect.updateTiming({ fill: "forwards", duration: 1 });
+          transition.finish();
+        }
+        for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      }, settle);
+      await page.close();
+      return result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort();
+    } finally {
+      await browser.close();
+    }
+  };
+  for (const launcher of [chromium, webkit]) {
+    assert.deepEqual(await run(launcher, "mid"), [], `${launcher.name()}: a finished transition left mid-value is animating`);
+    assert.deepEqual(await run(launcher, "settled"), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], `${launcher.name()}: a finished transition settled at a fractional translate is judged`);
   }
 });
