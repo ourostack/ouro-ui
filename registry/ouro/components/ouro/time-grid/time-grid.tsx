@@ -1444,15 +1444,15 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               </span>
             ) : null}
           </div>
+          <div aria-hidden="true" data-slot="time-grid-lines" className="pointer-events-none absolute inset-y-0 end-0 start-(--ouro-time-grid-gutter)">
+            {hourLines.map((line) => (
+              <span key={line.at} data-slot="time-grid-line" className={line.half ? halfHourLineClass : hourLineClass} style={{ top: minutesTall(line.at) }} />
+            ))}
+          </div>
           {days.map((day, index) => {
             const off = weekend.includes(utcDate(day).getUTCDay());
             return (
               <div key={day} data-ouro-time-grid-day="" data-slot="time-grid-day" className="relative @container/col min-w-0 border-0 border-s border-solid border-border">
-                <div aria-hidden="true" data-slot="time-grid-lines" className="pointer-events-none absolute inset-0">
-                  {hourLines.map((line) => (
-                    <span key={line.at} data-slot="time-grid-line" className={line.half ? halfHourLineClass : hourLineClass} style={{ top: minutesTall(line.at) }} />
-                  ))}
-                </div>
                 {off ? (
                   <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" />
                 ) : (
