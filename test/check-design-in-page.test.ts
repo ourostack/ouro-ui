@@ -1950,6 +1950,16 @@ describe("findDesignIssues: doubled-line", () => {
     expect(of("doubled-line").map(({ element }) => element)).toEqual(["div#later and span#event"]);
   });
 
+  it("passes a strong line beside a faint one", () => {
+    render(`<div style="border-bottom:1px solid #2563eb;border-radius:6px;width:300px;height:20px"></div><div style="border-top:1px solid #e8e8e8;width:300px;margin-top:3px;height:20px"></div>`);
+    expect(of("doubled-line")).toEqual([]);
+  });
+
+  it("still finds a saturated line beside a dark one, and two lines of one strength", () => {
+    render(`<div style="border-bottom:1px solid #2563eb;width:300px;height:20px"></div><div style="border-top:1px solid #111;width:300px;margin-top:3px;height:20px"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(3)]);
+  });
+
   it("treats a cover with no fill of its own as resting on the page's own opaque background", () => {
     render(`<div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div><div style="position:fixed;inset:0;z-index:5"></div>`);
     expect(of("doubled-line")).toEqual([]);
