@@ -17,8 +17,10 @@ const tokenFallbacks: Record<string, string> = {
 const tokenProbes = new Map<string, HTMLElement>();
 
 export function prepareChromeTokens(): void {
+  // A WebKit init script runs before the document has its root element; the first token read adds the probes instead.
+  if (!document.documentElement) return;
   for (const token of tokenNames) {
-    if (tokenProbes.has(token)) continue;
+    if (tokenProbes.get(token)?.isConnected) continue;
     const probe = document.createElement("span");
     probe.dataset["ouroFeelInternal"] = token;
     probe.setAttribute("aria-hidden", "true");
