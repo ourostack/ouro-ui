@@ -1883,7 +1883,10 @@ describe("Resizable slide", () => {
     expect((fades[0]!.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity)).toEqual(["1", "0"]);
     expect((fades[0]!.effect as KeyframeEffect).getKeyframes().some((k) => "transform" in k)).toBe(false);
     expect(screen.group.style.overflow).toBe("");
+    // It fades pinned where it was, out of the row's flow, so the others already have its room.
+    expect(screen.panels[1]!.style.position).toBe("absolute");
     await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
+    expect(screen.group.style.position).not.toBe("relative");
     await screen.rerender(tree(false));
     const back = screen.panels[1]!.getAnimations();
     expect(back).toHaveLength(1);

@@ -140,6 +140,9 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (reduced()) {
       // Under reduced motion a panel fades, with no travel; the others reflow once, after a hidden one has faded out.
       if (leaving) {
+        // The panel fades pinned where it was, so the row positions it while the others are already laid out.
+        const placed = row.style.position;
+        if (getComputedStyle(row).position === "static") row.style.position = "relative";
         const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { ...reducedFade(element), fill: "forwards" });
         // A fade cancelled before it ends rejects its finished promise, so only a fade that ran to its end lays the others out.
         void fade.finished.then(
@@ -148,7 +151,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
           },
           () => undefined,
         );
-        return () => fade.cancel();
+        return () => {
+          row.style.position = placed;
+          fade.cancel();
+        };
       }
       if (!hidden && wasHidden.current) {
         const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], reducedFade(element));
@@ -202,6 +208,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
 
   return {
     leaving,
-    style: leaving ? { zIndex: 1, ...(box && !reduced() ? { position: "absolute" as const, left: box.left, top: box.top, width: box.width, height: box.height } : null) } : undefined,
+    style: leaving ? { zIndex: 1, ...(box ? { position: "absolute" as const, left: box.left, top: box.top, width: box.width, height: box.height } : null) } : undefined,
   };
 }
