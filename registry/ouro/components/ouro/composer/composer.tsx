@@ -1068,8 +1068,8 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     document.execCommand("insertText", false, text);
   };
   useEffect(() => {
-    if (!Editor || pendingRef.current.length === 0) return;
-    for (const run of pendingRef.current.splice(0)) run();
+    // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
+    if (Editor) for (const run of pendingRef.current.splice(0)) run();
   }, [Editor]);
   useImperativeHandle(handleRef, () => ({
     format: (kind) => {
@@ -1104,7 +1104,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
         }}
         // Once the editor binds, its own listener takes each input event and stops it before it reaches this one.
         onInput={(event) => {
-          if (!keysRef.current) typed();
+          typed();
           onInput?.(event);
         }}
         onSelect={onSelect}
@@ -1413,6 +1413,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const [richRequested, setRichRequested] = useState(false);
   const needRich = () => {
     const warm = richEditorModule();
+    // Stryker disable next-line ConditionalExpression: fast path sets the cached module in one render instead of an extra richRequested effect pass.
     if (warm) return setRich({ Editor: warm.RichEditor });
     setRichRequested(true);
   };
@@ -1420,29 +1421,27 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: loading the editor in plain mode changes nothing a person or a test can read, as the box below also needs the rich format.
     if (formatMode !== "rich" || rich !== undefined) return;
     let live = true;
+    let outer = 0;
+    let inner = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const bind = () => {
       const warm = richEditorModule();
+      // Stryker disable next-line ConditionalExpression: fast path avoids one resolved-Promise microtask when the module is already cached.
       if (warm) return setRich({ Editor: warm.RichEditor });
       void loadRich().then(({ RichEditor: Editor }) => {
         // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
         if (live) setRich({ Editor });
       });
     };
-    if (needsRichNow || richRequested) {
-      bind();
-      return () => {
-        // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
-        live = false;
-      };
-    }
-    let inner = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // Wait past the painted frames and settle window before binding Lexical to an idle empty box; any pointer or key interaction binds immediately.
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => {
-        timer = setTimeout(bind, 450);
+    if (needsRichNow || richRequested) bind();
+    else {
+      // Wait past the painted frames and settle window before binding Lexical to an idle empty box; any pointer or key interaction binds immediately.
+      outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => {
+          timer = setTimeout(bind, 450);
+        });
       });
-    });
+    }
     return () => {
       // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
       live = false;
@@ -1830,6 +1829,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       data-sending={sending ? "" : undefined}
       data-send-disabled={sendDisabledReason !== undefined ? "" : undefined}
       className={cn("relative box-border flex min-w-0 flex-col gap-2", className)}
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: attaching onPointerEnter only while richOn and unbound only avoids redundant setRich calls once bound or in plain mode.
       onPointerEnter={richOn && rich === undefined ? needRich : undefined}
       // A press anywhere in the composer that isn't on a control of its own (the editor, a button, the resize
       // edge, a quote's link) still means "put the caret here", as a press on the text itself does — including a

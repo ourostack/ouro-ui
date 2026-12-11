@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
-import { forgetRichEditor, isApple, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { forgetRichEditor, isApple, preloadRichEditor, richEditorModule } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // A file of its own: each box here first draws before Composer's cache holds the rich editor's module, as on a page that
@@ -343,8 +343,9 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect([box.value, ...caret(box)]).toEqual(["", 0, 0]);
   });
 
-  it("takes a plain paste, a pasteText callback, and ⌘⇧V with HTML as plain text at once", () => {
-    const box = boxOf(draw({ defaultValue: "ab" }));
+  it("takes a plain paste, a pasteText callback, and ⌘⇧V with HTML as plain text at once", async () => {
+    const seen: string[] = [];
+    const box = boxOf(draw({ defaultValue: "ab", onValueChange: (value) => void seen.push(value) }));
     box.focus();
     box.setSelectionRange(1, 1);
     const plain = new DataTransfer();
@@ -365,6 +366,15 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect(box.value).toBe("aXYb");
     expect(box.querySelector("b")).toBeNull();
 
+    // The plain-paste flag resets after consuming ⌘⇧V, so the next HTML paste replays formatted.
+    const nextHtml = new DataTransfer();
+    nextHtml.setData("text/plain", "Z");
+    nextHtml.setData("text/html", "<b>Z</b>");
+    flushSync(() => box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: nextHtml, bubbles: true, cancelable: true })));
+    await expect.poll(() => bound(box)).toBe(true);
+    await expect.poll(() => seen.at(-1)).toBe("aXY**Z**b");
+
+    forgetRichEditor();
     const custom = boxOf(draw({ defaultValue: "ab", pasteText: () => "Z" }));
     custom.focus();
     custom.setSelectionRange(1, 1);
@@ -415,14 +425,20 @@ describe("Composer rich mode, its box before the editor binds", () => {
     await act(async () => void pressedBox.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
     expect(bound(pressedBox)).toBe(true);
 
-    // Unmounting before the idle timer fires cleans up without binding.
-    const gone = draw();
-    const goneRoot = roots.pop()!;
-    await raf();
-    await raf();
-    await act(async () => goneRoot.unmount());
-    await act(async () => void vi.advanceTimersByTime(500));
-    expect(gone.childElementCount).toBe(0);
+    // Unmounting at any stage before the idle bind fires cancels the pending frames and timer so the cold module stays unloaded.
+    for (const framesBeforeUnmount of [0, 1, 2]) {
+      forgetRichEditor();
+      const gone = draw();
+      const goneRoot = roots.pop()!;
+      for (let i = 0; i < framesBeforeUnmount; i++) await raf();
+      await act(async () => goneRoot.unmount());
+      await raf();
+      await raf();
+      await act(async () => void vi.advanceTimersByTime(500));
+      await Promise.resolve();
+      expect(gone.childElementCount).toBe(0);
+      expect(richEditorModule()).toBeUndefined();
+    }
 
     // When the module is cold, a pointer press requests and binds it without waiting on the idle timer.
     forgetRichEditor();
@@ -450,6 +466,18 @@ describe("Composer rich mode, its box before the editor binds", () => {
     await userEvent.keyboard("!");
     await expect.poll(() => seen.at(-1)).toBe("**bold!**");
 
+    // Mid-line Mod+B compares only the prefix before the caret, so typing inside existing text formats the inserted run.
+    forgetRichEditor();
+    const midSeen: string[] = [];
+    const midHost = draw({ defaultValue: "ac", onValueChange: (value) => void midSeen.push(value) });
+    const midBox = boxOf(midHost);
+    midBox.focus();
+    midBox.setSelectionRange(1, 1);
+    flushSync(() => midBox.dispatchEvent(new KeyboardEvent("keydown", { key: "b", code: "KeyB", ...mod, bubbles: true, cancelable: true })));
+    flushSync(() => document.execCommand("insertText", false, "b"));
+    await expect.poll(() => bound(midBox)).toBe(true);
+    await expect.poll(() => midSeen.at(-1)).toBe("a**b**c");
+
     // Collapsed Mod+B with no typing before bind leaves bold armed for the next typed character.
     forgetRichEditor();
     const toggleSeen: string[] = [];
@@ -476,7 +504,19 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect(editedSeen.at(-1)).toBe("xyz");
     expect(editedBox.querySelector("strong")).toBeNull();
 
-    // A non-collapsed selection formatted before bind formats that selection once bound; unfocused leaves text intact.
+    // Selecting a range after collapsed Mod+B + typing replays format on that selection rather than the typed range.
+    forgetRichEditor();
+    const rangeSeen: string[] = [];
+    const rangeHost = draw({ onValueChange: (value) => void rangeSeen.push(value) });
+    const rangeBox = boxOf(rangeHost);
+    rangeBox.focus();
+    flushSync(() => rangeBox.dispatchEvent(new KeyboardEvent("keydown", { key: "b", code: "KeyB", ...mod, bubbles: true, cancelable: true })));
+    flushSync(() => document.execCommand("insertText", false, "ab"));
+    rangeBox.setSelectionRange(1, 2);
+    await expect.poll(() => bound(rangeBox)).toBe(true);
+    await expect.poll(() => rangeSeen.at(-1)).toBe("a**b**");
+
+    // A non-collapsed selection formatted before bind formats that selection; collapsing it before bind leaves it unformatted.
     forgetRichEditor();
     const selSeen: string[] = [];
     const selHandle = createRef<ComposerEditor>();
@@ -489,21 +529,42 @@ describe("Composer rich mode, its box before the editor binds", () => {
     await expect.poll(() => selSeen.at(-1)).toBe("**ab**");
 
     forgetRichEditor();
+    const collapsedHandle = createRef<ComposerEditor>();
+    const collapsedHost = draw({ defaultValue: "ab", editorRef: collapsedHandle });
+    const collapsedBox = boxOf(collapsedHost);
+    collapsedBox.focus();
+    collapsedBox.setSelectionRange(0, 2);
+    collapsedHandle.current!.format("bold");
+    collapsedBox.setSelectionRange(2, 2);
+    await expect.poll(() => bound(collapsedBox)).toBe(true);
+    expect(collapsedBox.querySelector("strong")).toBeNull();
+
+    // Unfocused format before bind does not range-format text typed after focusing.
+    forgetRichEditor();
     const unfocusedHandle = createRef<ComposerEditor>();
-    const unfocusedHost = draw({ defaultValue: "ab", editorRef: unfocusedHandle });
+    const unfocusedHost = draw({ editorRef: unfocusedHandle });
     const unfocusedBox = boxOf(unfocusedHost);
     unfocusedHandle.current!.format("bold");
+    unfocusedBox.focus();
+    flushSync(() => document.execCommand("insertText", false, "x"));
     await expect.poll(() => bound(unfocusedBox)).toBe(true);
-    expect(unfocusedBox.value).toBe("ab");
     expect(unfocusedBox.querySelector("strong")).toBeNull();
 
-    // Read-only ignores format before bind without binding.
+    // On a warm empty box, editorRef.format binds immediately while readOnly ignores it without binding.
     await preloadRichEditor();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const roHandle = createRef<ComposerEditor>();
     const roHost = draw({ readOnly: true, editorRef: roHandle });
     const roBox = boxOf(roHost);
-    roHandle.current!.format("bold");
+    await act(async () => void roHandle.current!.format("bold"));
     expect(bound(roBox)).toBe(false);
+
+    const immediateHandle = createRef<ComposerEditor>();
+    const immediateHost = draw({ editorRef: immediateHandle });
+    const immediateBox = boxOf(immediateHost);
+    await act(async () => void immediateHandle.current!.format("bold"));
+    expect(bound(immediateBox)).toBe(true);
+    vi.useRealTimers();
   });
 
   it("replays ⌘K pressed before the editor binds to open the link popover once bound, and ignores Shift, Alt and readOnly", async () => {
@@ -526,7 +587,8 @@ describe("Composer rich mode, its box before the editor binds", () => {
     flushSync(() => lockedBox.dispatchEvent(lockedKey));
     expect(lockedKey.defaultPrevented).toBe(false);
 
-    forgetRichEditor();
+    await preloadRichEditor();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const host = draw();
     const box = boxOf(host);
     const bubbled: string[] = [];
@@ -534,11 +596,12 @@ describe("Composer rich mode, its box before the editor binds", () => {
     host.addEventListener("keydown", listen);
     box.focus();
     const shortcut = new KeyboardEvent("keydown", { key: "K", ctrlKey: true, bubbles: true, cancelable: true });
-    flushSync(() => box.dispatchEvent(shortcut));
+    await act(async () => void box.dispatchEvent(shortcut));
     host.removeEventListener("keydown", listen);
     expect(shortcut.defaultPrevented).toBe(true);
     expect(bubbled).toEqual([]);
-    await expect.poll(() => bound(box)).toBe(true);
+    expect(bound(box)).toBe(true);
+    vi.useRealTimers();
     await expect.poll(() => document.querySelector("[data-ouro-composer-link]")).not.toBeNull();
   });
 
@@ -556,6 +619,21 @@ describe("Composer rich mode, its box before the editor binds", () => {
     await expect.poll(() => bound(focusedBox)).toBe(true);
     await expect.poll(() => focusedSeen.at(-1)).toBe("a**X**b");
 
+    // HTML that strips to nothing falls back to text/plain on replay, and pasting HTML into a warm empty box binds at once.
+    await preloadRichEditor();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const fbSeen: string[] = [];
+    const fbHost = draw({ onValueChange: (value) => void fbSeen.push(value) });
+    const fbBox = boxOf(fbHost);
+    fbBox.focus();
+    const stripped = new DataTransfer();
+    stripped.setData("text/plain", "fallback");
+    stripped.setData("text/html", "<script>bad</script>");
+    await act(async () => void fbBox.dispatchEvent(new ClipboardEvent("paste", { clipboardData: stripped, bubbles: true, cancelable: true })));
+    expect(bound(fbBox)).toBe(true);
+    vi.useRealTimers();
+    await expect.poll(() => fbSeen.at(-1)).toBe("fallback");
+
     // Unfocused cold HTML paste replays at the end once bound.
     forgetRichEditor();
     const unfocusedSeen: string[] = [];
@@ -569,19 +647,26 @@ describe("Composer rich mode, its box before the editor binds", () => {
     await expect.poll(() => bound(unfocusedBox)).toBe(true);
     await expect.poll(() => unfocusedSeen.at(-1)).toBe("ab_Y_");
 
-    // Alt held with Mod+Shift+V is not a plain paste, so HTML still replays formatted.
-    forgetRichEditor();
-    const altSeen: string[] = [];
-    const altHost = draw({ onValueChange: (value) => void altSeen.push(value) });
-    const altBox = boxOf(altHost);
-    altBox.focus();
-    flushSync(() => altBox.dispatchEvent(new KeyboardEvent("keydown", { key: "v", metaKey: true, shiftKey: true, altKey: true, bubbles: true, cancelable: true })));
-    const altData = new DataTransfer();
-    altData.setData("text/plain", "x");
-    altData.setData("text/html", "<b>x</b>");
-    flushSync(() => altBox.dispatchEvent(new ClipboardEvent("paste", { clipboardData: altData, bubbles: true, cancelable: true })));
-    await expect.poll(() => bound(altBox)).toBe(true);
-    await expect.poll(() => altSeen.at(-1)).toBe("**x**");
+    // Keys other than Mod+Shift+V (without Alt) do not arm plain paste before bind, so HTML still replays formatted.
+    for (const init of [
+      { key: "v", metaKey: true, shiftKey: true, altKey: true },
+      { key: "V", shiftKey: true },
+      { key: "v", metaKey: true },
+      { key: "x", metaKey: true, shiftKey: true },
+    ]) {
+      forgetRichEditor();
+      const nonPlainSeen: string[] = [];
+      const nonPlainHost = draw({ onValueChange: (value) => void nonPlainSeen.push(value) });
+      const nonPlainBox = boxOf(nonPlainHost);
+      nonPlainBox.focus();
+      flushSync(() => nonPlainBox.dispatchEvent(new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true })));
+      const data = new DataTransfer();
+      data.setData("text/plain", "x");
+      data.setData("text/html", "<b>x</b>");
+      flushSync(() => nonPlainBox.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
+      await expect.poll(() => bound(nonPlainBox)).toBe(true);
+      await expect.poll(() => nonPlainSeen.at(-1)).toBe("**x**");
+    }
 
     // Warm first-keystroke Mod+Shift+V: keydown triggers immediate Lexical bind before the paste event arrives;
     // the shared plainPasteRef ensures Lexical still pastes plain text and resets for the next paste.
