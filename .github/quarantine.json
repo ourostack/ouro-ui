@@ -83,7 +83,7 @@
     "project": "ouro-webkit",
     "file": "test/feel-layers.test.tsx",
     "title": "resting layers in every story > Command/Playground holds no compositing layer once it settles",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5881",
+    "issue": "https://github.com/ourostack/ouro-ui/issues/5924",
     "owner": "arimendelow",
     "expiry": "2026-12-12T09:00:00Z"
   }
