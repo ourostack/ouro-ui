@@ -27,11 +27,10 @@ function watchSquircleHosts(): () => void {
   const take = (element: Element) => sizes.observe(element);
   const drop = (element: Element) => sizes.unobserve(element);
   const read = (): void => {
-    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim();
+    const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts");
     if (!listed) return;
     selector = listed;
     document.querySelectorAll(selector).forEach(take);
-    added.disconnect();
     added.observe(document, { childList: true, subtree: true });
     document.removeEventListener("load", read, true);
   };

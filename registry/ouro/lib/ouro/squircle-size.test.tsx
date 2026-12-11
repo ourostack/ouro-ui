@@ -177,6 +177,43 @@ describe("watchSquircleHosts", () => {
     expect(node.style.getPropertyValue("--sq-m")).toBe("15px");
   });
 
+  describe("a stylesheet's load, which does not bubble", () => {
+    const root = document.documentElement;
+    const host = (name: string) => {
+      const node = document.createElement("div");
+      node.className = name;
+      node.style.cssText = "width:60px;height:30px";
+      document.body.append(node);
+      return node;
+    };
+    const load = () => document.head.dispatchEvent(new Event("load"));
+    afterEach(() => root.style.removeProperty("--sq-hosts"));
+
+    it("reads the host list again, until a list is read", async () => {
+      cleanups.push(watchSquircleHosts());
+      const first = host("sq-one");
+      root.style.setProperty("--sq-hosts", ".sq-one");
+      load();
+      await frame();
+      expect(first.style.getPropertyValue("--sq-m")).toBe("15px");
+      const second = host("sq-two");
+      root.style.setProperty("--sq-hosts", ".sq-two");
+      load();
+      await frame();
+      expect(second.style.getPropertyValue("--sq-m")).toBe("");
+    });
+
+    it("stops listening when its disposer runs", async () => {
+      const stop = watchSquircleHosts();
+      const node = host("sq-three");
+      root.style.setProperty("--sq-hosts", ".sq-three");
+      stop();
+      load();
+      await frame();
+      expect(node.style.getPropertyValue("--sq-m")).toBe("");
+    });
+  });
+
   it("stops observing a host that leaves the document", async () => {
     setup();
     const host = document.createElement("div");
