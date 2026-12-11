@@ -398,6 +398,20 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     let reached = false;
     const reach = () => (reached = true);
     element.addEventListener("pointerdown", reach, { capture: true });
+    // The press is sent once, yet WebKit's log has shown a second pointer sequence 60 ms after the first (#5654): it landed on the
+    // backdrop the first press had just opened and closed the overlay. Once the opener has been clicked, a press elsewhere is dropped.
+    let clicked = false;
+    const click = () => (clicked = true);
+    element.addEventListener("click", click, { capture: true });
+    const dropSecond = (event: Event) => {
+      if (clicked && !element.contains(event.target as Node)) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        pressNote?.(`clickExactly #${clickId} dropped a second ${event.type} on ${(event.target as Element).localName}`);
+      }
+    };
+    const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+    for (const kind of kinds) window.addEventListener(kind, dropSecond, { capture: true });
     let stop = () => {};
     const gone = new Promise<never>((_, reject) => {
       const observer = new MutationObserver(() => {
@@ -424,6 +438,8 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     } finally {
       stop();
       element.removeEventListener("pointerdown", reach, { capture: true });
+      element.removeEventListener("click", click, { capture: true });
+      for (const kind of kinds) window.removeEventListener(kind, dropSecond, { capture: true });
     }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
@@ -557,6 +573,14 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   const expanded = new MutationObserver((records) => {
     for (const record of records) log.push(`${(performance.now() - started).toFixed(0)}ms aria-expanded=${(record.target as Element).getAttribute("aria-expanded")} on ${(record.target as Element).getAttribute("aria-label") ?? (record.target as Element).tagName}`);
   });
+  // A rail's list (NavigationRail) the opener sits in: its size and its entries' heights when the press starts, and again whenever an entry leaves or joins it, since its fit decides what sits under More.
+  const rail = (opener.trigger ?? opener.element)?.closest("ul") ?? null;
+  const railState = () => (rail ? `list ${rail.clientWidth}x${rail.clientHeight} entries ${[...rail.children].map((child) => `${(child as HTMLElement).dataset.ouroNavigationRailEntry}:${(child as HTMLElement).offsetHeight}`).join(",")}` : "none");
+  if (rail) log.push(`0ms rail ${railState()}`);
+  const railChanges = new MutationObserver((records) => {
+    for (const record of records) if (record.removedNodes.length + record.addedNodes.length > 0) log.push(`${(performance.now() - started).toFixed(0)}ms rail entries -${record.removedNodes.length} +${record.addedNodes.length}; now ${railState()}`);
+  });
+  if (rail) railChanges.observe(rail, { childList: true });
   for (const kind of kinds) document.addEventListener(kind, note, true);
   pressNote = (text) => log.push(`${(performance.now() - started).toFixed(0)}ms ${text}`);
   expanded.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
@@ -583,6 +607,7 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
     pressNote = undefined;
     for (const kind of kinds) document.removeEventListener(kind, note, true);
     expanded.disconnect();
+    railChanges.disconnect();
   }
   const popup = openPopup()!;
   await settle();
@@ -594,6 +619,9 @@ export async function closeOverlay(): Promise<void> {
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => {
     if (openPopup()) throw new Error("Escape did not close the overlay");
+    // The popup can close before its backdrop and portal unmount, and a dialog or sheet still on the page takes the next opener's press
+    // (#5738, #5888): its closing title and close icon cover the opener.
+    if (document.querySelector('[data-slot="dialog-portal"] [data-open], [data-slot="dialog-portal"] [data-ending-style], [data-slot="sheet-portal"] [data-open], [data-slot="sheet-portal"] [data-ending-style]')) throw new Error("the overlay's portal still held an open or closing part after Escape");
   }, waitOptions);
   await settle();
 }
