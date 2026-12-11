@@ -398,6 +398,20 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     let reached = false;
     const reach = () => (reached = true);
     element.addEventListener("pointerdown", reach, { capture: true });
+    // The press is sent once, yet WebKit's log has shown a second pointer sequence 60 ms after the first (#5654): it landed on the
+    // backdrop the first press had just opened and closed the overlay. Once the opener has been clicked, a press elsewhere is dropped.
+    let clicked = false;
+    const click = () => (clicked = true);
+    element.addEventListener("click", click, { capture: true });
+    const dropSecond = (event: Event) => {
+      if (clicked && !element.contains(event.target as Node)) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        pressNote?.(`clickExactly #${clickId} dropped a second ${event.type} on ${(event.target as Element).localName}`);
+      }
+    };
+    const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+    for (const kind of kinds) window.addEventListener(kind, dropSecond, { capture: true });
     let stop = () => {};
     const gone = new Promise<never>((_, reject) => {
       const observer = new MutationObserver(() => {
@@ -424,6 +438,8 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     } finally {
       stop();
       element.removeEventListener("pointerdown", reach, { capture: true });
+      element.removeEventListener("click", click, { capture: true });
+      for (const kind of kinds) window.removeEventListener(kind, dropSecond, { capture: true });
     }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
@@ -594,8 +610,9 @@ export async function closeOverlay(): Promise<void> {
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => {
     if (openPopup()) throw new Error("Escape did not close the overlay");
-    // The popup can close before its backdrop unmounts, and a backdrop still open takes the next opener's press (#5738).
-    if (document.querySelector('[data-slot="dialog-viewport"][data-open], [data-slot="sheet-viewport"][data-open]')) throw new Error("the overlay's backdrop stayed open after Escape");
+    // The popup can close before its backdrop and portal unmount, and a dialog or sheet still on the page takes the next opener's press
+    // (#5738, #5888): its closing title and close icon cover the opener.
+    if (document.querySelector('[data-slot="dialog-portal"] [data-open], [data-slot="dialog-portal"] [data-ending-style], [data-slot="sheet-portal"] [data-open], [data-slot="sheet-portal"] [data-ending-style]')) throw new Error("the overlay's portal still held an open or closing part after Escape");
   }, waitOptions);
   await settle();
 }
