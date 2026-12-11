@@ -143,7 +143,8 @@ const calls = {
     try {
       await watch.ready();
       const controlled = target.getAttribute("aria-controls");
-      watch.phase(phase, controlled === null ? null : document.getElementById(controlled));
+      // A control that names no panel is answered by the component that owns it: that component's own reflow is the response to the input.
+      watch.phase(phase, controlled === null ? target.parentElement?.closest("[data-ouro]") ?? null : document.getElementById(controlled));
       if (split) {
         target.focus();
         const key = target.getAttribute("aria-orientation") === "horizontal" ? "ArrowUp" : "ArrowRight";

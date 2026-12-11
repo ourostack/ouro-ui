@@ -458,6 +458,35 @@ test("a panel that leaves the layout moves what follows it without that being a 
   }
 });
 
+test("a wrapper that widens with its panel is not a panel-toggle jump, while one that widens on its own still is", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #wrap { display:inline-block; background:#eee; vertical-align:top } #panel { width:100px; height:24px; background:#ccc } #lone { width:100px; height:24px; background:#999; margin-top:100px }</style><div id="wrap"><div id="panel"></div></div><div id="lone"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("panel"));
+      await step();
+      document.getElementById("panel").style.width = "160px";
+      await step();
+      await step();
+      document.getElementById("lone").style.width = "170px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(!jumps.some((e) => e.includes("#wrap")), "the wrapper follows its panel's width");
+    assert.ok(jumps.some((e) => e.includes("#lone")), "an unrelated element that widens still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel's wrapper counts as a jump when it shifts sideways as well as growing", async () => {
   const browser = await chromium.launch();
   try {
