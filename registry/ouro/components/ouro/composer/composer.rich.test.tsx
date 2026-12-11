@@ -1650,6 +1650,13 @@ describe("Composer rich mode highlights", () => {
     expect(code.textContent).toBe("npm test");
     expect(code.closest("a")).not.toBeNull();
   });
+
+  it("draws a link in the theme's accent with a soft underline, not the browser's bare blue", async () => {
+    const { editor } = await render(rich({ defaultValue: "see [the build](https://example.com/builds/4521)" }));
+    const link = editor.querySelector("a")!;
+    expect(link.textContent).toBe("the build");
+    expect(link.className).toBe("text-primary underline decoration-current/40 decoration-1 underline-offset-4");
+  });
 });
 
 describe("Composer rich mode Escape", () => {
