@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [A link in the rich composer is drawn as a link](registry/ouro/components/ouro/composer/composer.rich.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode highlights > draws a link in the theme's accent with a soft underline, not the browser's bare blue)"), in the theme's accent with a soft underline, where the editor left the browser's bare blue.
+- Fixed: [Date, relative-time and message-list text reuses the Intl formatters it built](registry/ouro/lib/ouro/intl-cache.test.ts "verify:testExists(registry/ouro/lib/ouro/intl-cache.test.ts::dateFormatter > builds one formatter for a locale and options, and another when either differs)"), so a long list builds a formatter once rather than once per date.
