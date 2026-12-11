@@ -12,16 +12,16 @@ const pillClass =
   "contrast-more:bg-(--ouro-glass-solid) contrast-more:border-current contrast-more:backdrop-blur-none";
 
 // The flush row sits on the pane's own surface with a transparent edge, and while `scrolled` turns to glass: the
-// page's surface, translucent and blurred, with the glass hairline under it. Ouro's glass tint is for controls: in dark
-// mode its light lens would drop a header's muted text under 4.5:1 and its solid fill is light. Only colours
-// transition, so the change reads the same with reduced motion; the blur arrives with them where motion is allowed.
+// page's surface, translucent and blurred, with a hairline under it, solid with reduced transparency or more contrast.
+// Ouro's glass tint is for controls: in dark mode its light lens would drop a header's muted text under 4.5:1, and its
+// solid fill is light. These are the classes StackedLayout's sticky bar and the floating pills already use, so they
+// add no rules to an app's stylesheet. Only colours transition, so the change reads the same with reduced motion.
 // Being part of the pane, not something arriving on it, the row draws at full opacity from its first frame.
 const flushClass =
-  "box-border flex min-h-13 min-w-0 items-center gap-2 border-b border-solid border-transparent bg-transparent px-4 py-2 " +
-  "transition-[background-color,border-color] motion-safe:transition-[background-color,border-color,backdrop-filter] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
-  "data-scrolled:border-(--ouro-glass-edge) data-scrolled:bg-[color-mix(in_oklab,var(--background)_80%,transparent)] data-scrolled:backdrop-blur-xl " +
-  "[@media(prefers-reduced-transparency:reduce)]:data-scrolled:bg-background [@media(prefers-reduced-transparency:reduce)]:data-scrolled:backdrop-blur-none " +
-  "contrast-more:data-scrolled:bg-background contrast-more:data-scrolled:border-current contrast-more:data-scrolled:backdrop-blur-none";
+  "box-border flex min-h-13 min-w-0 items-center gap-2 border-b border-solid border-transparent px-4 py-2 transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out)";
+const flushScrolledClass =
+  "border-border/60 bg-background/80 backdrop-blur-xl [@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
+  "contrast-more:bg-background contrast-more:border-current contrast-more:backdrop-blur-none";
 
 /** The props PaneHeader adds to the `<header>` attributes it passes through. */
 export interface PaneHeaderOwnProps {
@@ -131,7 +131,7 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
   }
   if (flush) {
     return (
-      <header data-slot="pane-header" {...rest} data-ouro="pane-header" data-flush="" data-scrolled={scrolled ? "" : undefined} className={cn(flushClass, className)}>
+      <header data-slot="pane-header" {...rest} data-ouro="pane-header" data-flush="" data-scrolled={scrolled ? "" : undefined} className={cn(flushClass, scrolled && flushScrolledClass, className)}>
         {title}
         {controls}
         {children}

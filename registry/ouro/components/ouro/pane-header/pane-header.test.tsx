@@ -154,16 +154,19 @@ describe("PaneHeader floating", () => {
   });
 });
 
-/** The theme's colour as the page computes it for a background. */
-function themeColor(variable: string, property: "backgroundColor" | "borderBottomColor" = "backgroundColor"): string {
+/** A colour, such as `var(--background)`, as the page computes it for a background or a border. */
+function themeColor(value: string, property: "backgroundColor" | "borderBottomColor" = "backgroundColor"): string {
   const probe = document.createElement("div");
   probe.style.border = "0 solid transparent";
-  probe.style[property] = `var(${variable})`;
+  probe.style[property] = value;
   document.body.append(probe);
-  const value = getComputedStyle(probe)[property];
+  const computed = getComputedStyle(probe)[property];
   probe.remove();
-  return value;
+  return computed;
 }
+
+/** Whether every property a transition runs on is a colour, as reduced motion allows. */
+const onlyColours = (properties: string) => properties.split(", ").every((property) => /color$|^fill$|^stroke$|^--tw-gradient-/.test(property));
 
 /** Resolves once the header's own transitions have finished, so its computed colours are their end values. */
 async function settled(header: HTMLElement) {
@@ -210,6 +213,7 @@ describe("PaneHeader flush", () => {
     const style = getComputedStyle(header);
     const properties = style.transitionProperty.split(", ");
     expect(properties).toEqual(expect.arrayContaining(["background-color", "border-color"]));
+    expect(onlyColours(style.transitionProperty)).toBe(true);
     const fast = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000;
     expect(new Set(style.transitionDuration.split(", ").map(parseFloat))).toEqual(new Set([fast]));
     await act(async () => root.render(<PaneHeader flush scrolled title="Inbox" />));
@@ -217,7 +221,8 @@ describe("PaneHeader flush", () => {
     await settled(header);
     expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     expect(style.backdropFilter).toContain("blur");
-    expect(style.borderBottomColor).toBe(themeColor("--ouro-glass-edge", "borderBottomColor"));
+    expect(style.backgroundColor).toBe(themeColor("color-mix(in oklab, var(--background) 80%, transparent)"));
+    expect(style.borderBottomColor).toBe(themeColor("color-mix(in oklab, var(--border) 60%, transparent)", "borderBottomColor"));
     expect(header.getBoundingClientRect().height).toBe(52);
     await act(async () => root.render(<PaneHeader flush scrolled={false} title="Inbox" />));
     expect(header.hasAttribute("data-scrolled")).toBe(false);
@@ -229,7 +234,8 @@ describe("PaneHeader flush", () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {
       const { header } = await render(<PaneHeader flush scrolled title="Inbox" />);
-      expect(getComputedStyle(header).transitionProperty).toBe("background-color, border-color");
+      expect(getComputedStyle(header).transitionProperty).toContain("background-color");
+      expect(onlyColours(getComputedStyle(header).transitionProperty)).toBe(true);
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
@@ -245,12 +251,12 @@ describe("PaneHeader flush", () => {
     expect(reduced.textContent).not.toBe(pageCss());
     document.head.append(reduced);
     mounted.push(reduced);
-    await expect.poll(() => style.backgroundColor).toBe(themeColor("--background"));
+    await expect.poll(() => style.backgroundColor).toBe(themeColor("var(--background)"));
     expect(style.backdropFilter).toBe("none");
     reduced.remove();
     await commands.emulateMedia({ contrast: "more" });
     try {
-      await expect.poll(() => style.backgroundColor).toBe(themeColor("--background"));
+      await expect.poll(() => style.backgroundColor).toBe(themeColor("var(--background)"));
       await expect.poll(() => style.borderBottomColor).toBe(style.color);
       expect(style.backdropFilter).toBe("none");
     } finally {

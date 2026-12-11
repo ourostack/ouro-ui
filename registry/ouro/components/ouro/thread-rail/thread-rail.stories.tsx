@@ -105,7 +105,7 @@ const longReplies = Array.from({ length: 14 }, (_, index) => ({
   text: index % 2 === 0 ? "Another pass on the engine notes, with the open questions at the end." : "Looks right to me; the settings page follows it.",
 }));
 
-/** A thread longer than the rail: once its replies scroll under the header, the header turns to glass with a hairline under it. */
+/** A thread longer than the rail: once its replies scroll under the header, the header draws a hairline under it. */
 export const LongThread: Story = {
   render: (args) => (
     <Page>

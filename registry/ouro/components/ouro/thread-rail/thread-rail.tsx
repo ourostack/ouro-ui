@@ -50,18 +50,12 @@ const TEXT_ENTRY = "input, textarea, select";
 // Stryker disable next-line ArrayDeclaration: equivalent; the effect runs once, on mount, with any list that never changes
 const MOUNT_ONLY: readonly never[] = [];
 
-// The header sits flush on the rail until the thread scrolls under it, then turns to glass: the rail's surface,
-// translucent and blurred, with the glass hairline under it, so the detail keeps its contrast. The hairline is a
-// pseudo-element's border, so the header's height never changes. Only colours transition, so the change reads the
-// same with reduced motion; the blur arrives with them where motion is allowed.
+// The header sits flush on the rail until the thread scrolls under it, then draws a hairline under it. The thread is
+// clipped at the header's edge rather than passing beneath it, so the header keeps the rail's solid surface: a
+// translucent one would show only the rail. The classes are ones PaneHeader and other components already use, so they
+// add no rules to an app's stylesheet. Only colours transition, so the change reads the same with reduced motion.
 const headerClass =
-  "relative flex min-w-0 shrink-0 items-start gap-2 bg-accent px-4 py-3 " +
-  "transition-[background-color] motion-safe:transition-[background-color,backdrop-filter] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
-  "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-0 after:border-b after:border-solid after:border-transparent " +
-  "after:transition-[border-color] after:duration-(--ouro-duration-fast) after:ease-(--ouro-ease-out) " +
-  "data-scrolled:bg-[color-mix(in_oklab,var(--accent)_80%,transparent)] data-scrolled:backdrop-blur-xl data-scrolled:after:border-(--ouro-glass-edge) " +
-  "[@media(prefers-reduced-transparency:reduce)]:data-scrolled:bg-accent [@media(prefers-reduced-transparency:reduce)]:data-scrolled:backdrop-blur-none " +
-  "contrast-more:data-scrolled:bg-accent contrast-more:data-scrolled:backdrop-blur-none contrast-more:data-scrolled:after:border-current";
+  "flex min-w-0 shrink-0 items-start gap-2 border-b border-solid border-transparent bg-accent px-4 py-3 transition-colors duration-(--ouro-duration-fast) ease-(--ouro-ease-out)";
 
 /** Whether `element` starts where the header ends: a list right under the header, not a field further down. */
 function underHeader(element: Element, header: Element): boolean {
@@ -89,7 +83,7 @@ function CloseIcon(): JSX.Element {
  * A thread beside its conversation: a labelled landmark with a header and a close button. Escape closes it,
  * unless a field, rich-text editor, menu, listbox or dialog takes the key first.
  * It takes focus when it opens and gives it back when it closes. Its header sits flush on the rail until the thread
- * scrolls under it, then turns to glass with a hairline under it.
+ * scrolls under it, then draws a hairline under it.
  *
  * Use Sheet instead when the thread should cover the page, as on a phone, and close on a tap outside it.
  *
@@ -102,7 +96,7 @@ function CloseIcon(): JSX.Element {
  * @claim "It takes focus when it opens" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail focus > takes focus on mount, on the rail itself or on initialFocus)
  * @claim "gives it back when it closes" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail focus > returns focus to the control that opened it when it closes)
  * @claim "Escape closes it" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail Escape > calls onClose on Escape with focus in the rail, and ignores other keys)
- * @claim "Its header sits flush on the rail" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail scrolled > turns its header to glass while the list under it is scrolled, and back at its top)
+ * @claim "Its header sits flush on the rail" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail scrolled > draws a hairline under its header while the list under it is scrolled, and takes it away at its top)
  * @claim "unless a field, rich-text editor" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail Escape > leaves Escape in a descendant of a %s editor to the editor)
  */
 export function ThreadRail(props: ThreadRailProps): JSX.Element {
@@ -129,7 +123,7 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
   const rail = useMergedRef<HTMLElement>(railRef, handoff);
   const headerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  // The list whose scroll last set the state: set before the header first turns to glass, and kept after.
+  // The list whose scroll last set the state: set before the header first draws its hairline, and kept after.
   const scrollerRef = useRef<Element | null>(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -223,7 +217,7 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
       onKeyDown={onKeyDown}
       className={cn("flex h-full min-h-0 flex-col bg-accent [--ouro-scroller-surface:var(--background)] [--ouro-message-list-bubble-default:var(--muted)] outline-none forced-colors:border-s forced-colors:border-solid forced-colors:border-[CanvasText]", className)}
     >
-      <div ref={headerRef} data-ouro-thread-rail-header="" data-scrolled={scrolled ? "" : undefined} className={headerClass}>
+      <div ref={headerRef} data-ouro-thread-rail-header="" data-scrolled={scrolled ? "" : undefined} className={cn(headerClass, scrolled && "border-border/60 contrast-more:border-current")}>
         <div className="min-w-0 flex-1">
           <h2 id={headingId} className="m-0 truncate text-base leading-6 font-semibold font-[family-name:var(--font-heading,inherit)]">
             {title ?? label}
