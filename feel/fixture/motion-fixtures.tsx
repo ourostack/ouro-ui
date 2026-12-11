@@ -223,17 +223,18 @@ function AlikeList({ count, jumpAt, opensAt }: { count: number; jumpAt?: number;
 
 /**
  * A button that opens six alike choices, drawn by another component as a picker's emoji are (each carries a component root
- * of its own), and each closes the choices on its press, as a picker's emoji close it.
+ * of its own), and each closes the choices on its press, as a picker's emoji close it. With `menu`, they are a menu's
+ * items, each a command of its own.
  */
-function ClosingChoices() {
+function ClosingChoices({ menu = false }: { menu?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div data-ouro="fixture-picker">
       <button type="button" onClick={() => setOpen(true)}>Open choices</button>
       {open && (
-        <div>
+        <div role={menu ? "menu" : undefined}>
           {Array.from({ length: 6 }, (_, n) => (
-            <span key={n}><button type="button" data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
+            <span key={n}><button type="button" role={menu ? "menuitem" : undefined} data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
           ))}
         </div>
       )}
@@ -737,7 +738,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
   "feel-reach-fixture/HoverBar": HoverBar,
-  "feel-reach-fixture/ClosingChoices": ClosingChoices,
+  "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
+  "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
