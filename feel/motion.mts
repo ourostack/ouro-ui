@@ -18,7 +18,7 @@ const measures = ["motionProperties", "motionDurations", "motionEasing", "motion
 type Measure = (typeof measures)[number];
 type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string };
 type Pressed = { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
  * A catalogue: more than `CATALOGUE` controls that are one Ouro part in one shape inside one instance of a component
@@ -447,6 +447,7 @@ for (const engine of engines) {
             async function locate(target: string, ancestors: string[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
               // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
@@ -457,8 +458,13 @@ for (const engine of engines) {
                 if (await call<boolean>(service, "unhidden", target)) {
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                   if (reached(found)) return found;
+                } else {
+                  stuck = true;
                 }
               }
+              // Still hidden once its close had ended: if nothing else reaches the control, it was never judged, which is
+              // not the same as having no keys.
+              const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) && await call<boolean>(service, "hiddenByModal", target) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
@@ -467,7 +473,7 @@ for (const engine of engines) {
               if (trigger !== undefined && ancestors.at(-1) === trigger) {
                 const way = await locate(trigger, ancestors.slice(0, -1), false);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                return found;
+                return settled(found);
               }
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
@@ -493,7 +499,7 @@ for (const engine of engines) {
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
-              return await reset(target, ancestors, focus, rest);
+              return settled(await reset(target, ancestors, focus, rest));
             }
             /**
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
@@ -685,6 +691,10 @@ for (const engine of engines) {
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
+                    if (located?.unjudged) {
+                      attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
+                      break;
+                    }
                     if (!located?.focused) {
                       // One that takes no focus at all (an option its listbox's input keeps focus for, a screen reader's
                       // Dismiss) takes none for the next key either.
@@ -694,6 +704,10 @@ for (const engine of engines) {
                       }
                       await paint(page);
                       located = await locate(target.target, ancestors, true);
+                      if (located?.unjudged) {
+                        attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
+                        break;
+                      }
                     }
                     // One that hands focus on (an OTP field's slot to the first empty one) has the key pressed where focus went.
                     if (!located?.focused && located?.focusedOn) {
