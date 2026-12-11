@@ -346,6 +346,22 @@ describe("Resizable layout", () => {
     await screen.unmount();
   });
 
+  it("lays a keepsRoom panel out of the row at once when it hides before it was ever measured, as no slide runs to end", async () => {
+    const tree = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden} keepsRoom>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false), { width: 400 });
+    await screen.rerender(tree(true));
+    await vi.waitFor(() => expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(400), { timeout: 1000 });
+    expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    await screen.unmount();
+  });
+
   it("slides a hidden panel out on transforms, gives its room to the rest, and slides it back", async () => {
     const tree = (hidden: boolean) => (
       <Resizable>
