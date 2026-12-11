@@ -915,6 +915,17 @@ describe("audit", () => {
       expect(await shotsDuring(async () => keepingScan())).toBeGreaterThan(0);
     });
 
+    it("is measured again once what changes lies under the frosted bar it is drawn on, beside the text, as the bar's blur draws it", async () => {
+      mountPage(
+        '<div style="position:relative;height:80px"><div id="under" aria-hidden="true" style="position:absolute;left:200px;top:0;width:40px;height:80px;background:#fff"></div>' +
+          '<div style="position:absolute;inset:0;backdrop-filter:blur(8px);background:linear-gradient(90deg,rgb(255 255 255 / 0.6),rgb(230 230 230 / 0.6))">' +
+          '<p id="kept" style="display:inline-block;margin:0;padding:8px;color:#111;font-size:16px;line-height:24px">Measured once</p></div></div>',
+      );
+      expect(await keepingScan()).toEqual([]);
+      document.querySelector<HTMLElement>("#under")!.style.backgroundColor = "#000";
+      expect(await shotsDuring(async () => keepingScan())).toBeGreaterThan(0);
+    });
+
     /** A box that scrolls, `box` its own style, with a sticky bar at its top and #kept far enough down to scroll. */
     const scrollingBox = (box: string, over = "") =>
       `<div style="position:relative">${over}<div tabindex="0" role="region" aria-label="List" id="list" style="height:160px;overflow:auto;${box}">` +

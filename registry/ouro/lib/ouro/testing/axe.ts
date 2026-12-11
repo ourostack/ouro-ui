@@ -240,6 +240,8 @@ interface Paint {
   reach: Reached[] | null;
   /** The boxes that clip what it holds, its own text among it: itself when it clips its overflow, and those around it. */
   inside: Clip[];
+  /** With a backdrop filter: how far past its box the filter reads what lies behind it. */
+  samples?: number | undefined;
   /** An SVG resource (a gradient, a clip path, a symbol), which paints nothing where it is, and wherever it is used. */
   usedElsewhere: boolean;
 }
@@ -413,10 +415,12 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
   }
   // A pseudo-element's box, a filter's, a reflection's, a border image's, an SVG marker's, a list marker's, and a dialog's
   // or a popover's backdrop in the top layer reach past the element by an amount the page does not give. A backdrop filter
-  // does not: it paints only inside the element's own border box.
+  // paints only inside the element's own border box, but from what lies behind it as far out as its blur samples, so a
+  // change there reaches the whole box (changedReach); one that reads an SVG filter samples by an amount the page does not give.
   const set = (property: string) => !["", "none"].includes(style.getPropertyValue(property));
+  const backdrop = ["backdrop-filter", "-webkit-backdrop-filter"].map((property) => style.getPropertyValue(property)).find((value) => !["", "none"].includes(value));
   const anywhere =
-    pseudo.length > 0 || pseudoMoving ||
+    pseudo.length > 0 || pseudoMoving || backdrop?.includes("url(") === true ||
     ["filter", "-webkit-box-reflect", "border-image-source", "marker-start", "marker-mid", "marker-end"].some(set) ||
     (style.display.includes("list-item") && set("list-style-type")) || element.matches("dialog, [popover]");
   const outline = style.outlineStyle === "none" ? 0 : Number.parseFloat(style.outlineWidth) + Math.abs(Number.parseFloat(style.outlineOffset) || 0);
@@ -453,7 +457,9 @@ function paintOf(element: Element, lineage: Set<Element>, targets: DOMRect[], mo
     if (element.matches("canvas, video, iframe, embed, object") || [values, ...pseudo].some((value) => value.includes("url("))) content.push(`unreadable ${++unreadable}`);
     full = { names, values, content: content.join("\u0001") };
   }
-  const paint = { boxed: true, place, cheap, pseudo: pseudo.join("\u0001"), full, box: placed, inside: clips.get(element) ?? [], usedElsewhere: false };
+  // A blur's length is its spread's standard deviation, and three of them hold all but a trace of its weight.
+  const samples = backdrop === undefined ? undefined : 3 * shadowReach(backdrop);
+  const paint = { boxed: true, place, cheap, pseudo: pseudo.join("\u0001"), full, box: placed, inside: clips.get(element) ?? [], samples, usedElsewhere: false };
   if (resource) return { ...paint, reach: [], usedElsewhere: true };
   return { ...paint, reach: anywhere ? null : reach };
 }
@@ -550,6 +556,21 @@ function changedReach(before: PaintSnapshot, after: PaintSnapshot): Reached[] | 
     } else if (changed.every((part) => part.startsWith("scrollbar-"))) {
       reach.push(...[...scrollbarStrips(was.box), ...scrollbarStrips(is.box)].map((rect) => ({ rect, clips: was.reach?.[0]?.clips ?? [] })));
     } else if (!add(was) || !add(is)) return null;
+  }
+  // A box with a backdrop filter draws what lies behind it, blurred: a change behind it, or as far past it as the filter
+  // samples, reaches its whole box, and so what is drawn on it.
+  const frosted = [after, before].flatMap((snapshot) => [...snapshot.elements.values()].filter((paint) => paint.boxed && paint.samples !== undefined));
+  for (let found = true; found; ) {
+    found = false;
+    for (const [index, paint] of frosted.entries()) {
+      const margin = paint.samples!;
+      const sampled = new DOMRect(paint.box.x - margin, paint.box.y - margin, paint.box.width + 2 * margin, paint.box.height + 2 * margin);
+      if (!reach.some(({ rect, clips }) => shareArea(cutBy(rect, clips, paint.inside), sampled))) continue;
+      if (!add(paint)) return null;
+      frosted.splice(index, 1);
+      found = true;
+      break;
+    }
   }
   return reach;
 }
