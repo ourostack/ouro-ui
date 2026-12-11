@@ -229,5 +229,5 @@ test("each engine keeps its own counts where they exceed the shared baseline, so
   // Lowering an engine's own count needs a reason.
   const lower = { ...engines, chromium: { [key]: { [controlKey("trigger")]: "0.1" } } };
   assert.throws(() => updated({ stories, engines }, stories, undefined, "2026-01-01", undefined, undefined, lower), /lowers 1 counts/);
-  assert.match(format(updated({ stories }, stories, undefined, "2026-01-01", undefined, undefined, engines)), /"engines": \{\n    "chromium": \{\n      "menu\/Items normal exercise"/);
+  assert.match(format(updated({ stories }, stories, undefined, "2026-01-01", undefined, undefined, engines)), /"engines": \{\n {4}"chromium": \{\n {6}"menu\/Items normal exercise"/);
 });
