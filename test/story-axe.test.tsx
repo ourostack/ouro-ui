@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { scanStoryViolations } from "./story-axe";
@@ -103,4 +105,31 @@ it("recovers a trigger that covers itself again while a slow hover waits on it, 
   } finally {
     hover.mockRestore();
   }
+});
+
+it("opens a menu again when a re-render replaces its trigger just before the scan presses it (NavigationRail/Overflow, #5654)", async () => {
+  await page.viewport(1280, 800);
+  // The rail re-partitions as fonts settle and mounts a new More. Here the trigger is replaced the moment the scan marks it for its press.
+  let replaced = 0;
+  const Replaced = () => {
+    const [generation, setGeneration] = useState(0);
+    useEffect(() => {
+      const watch = new MutationObserver(() => {
+        if (replaced === 0 && document.querySelector("[data-testid^=ouro-opener-]")) {
+          replaced += 1;
+          setGeneration(1);
+        }
+      });
+      watch.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["data-testid"] });
+      return () => watch.disconnect();
+    }, []);
+    return (
+      <Menu key={generation} trigger={<Button>Actions</Button>}>
+        <MenuItem onClick={() => {}}>Copy</MenuItem>
+      </Menu>
+    );
+  };
+  const { phases } = await scanStoryViolations("Menu/Replaced", Replaced);
+  expect(replaced).toBe(1);
+  expect(phases.some((phase) => phase.includes("Actions"))).toBe(true);
 });
