@@ -32,6 +32,16 @@ async function setup(state?: UpdateSurfaceProps["state"]) {
 
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const item = () => document.querySelector<HTMLElement>('[data-ouro="toast"]');
+// Records whether the toast ever gets its ending style: its exit runs on the real clock, so on a loaded runner it can be gone before a read.
+function watchEnding(node: HTMLElement) {
+  let ended = node.hasAttribute("data-ending-style");
+  const observer = new MutationObserver((records) => void (ended ||= records.some((record) => record.oldValue === null)));
+  observer.observe(node, { attributes: true, attributeFilter: ["data-ending-style"], attributeOldValue: true });
+  return {
+    ended: () => (ended ||= observer.takeRecords().some((record) => record.oldValue === null)),
+    stop: () => observer.disconnect(),
+  };
+}
 const finish = () => document.getAnimations().forEach((animation) => animation.finish());
 
 describe("announceUpdated", () => {
@@ -49,8 +59,10 @@ describe("announceUpdated", () => {
       expect(announcements.matching("Tandem updated to 1.4")[0]!.region.getAttribute("aria-live")).toBe("polite");
       await advance(4849);
       expect(item()!.hasAttribute("data-ending-style")).toBe(false);
+      const ending = watchEnding(item()!);
       await advance(1);
-      expect(item()!.hasAttribute("data-ending-style")).toBe(true);
+      expect(ending.ended()).toBe(true);
+      ending.stop();
       await expect.poll(() => { finish(); return item(); }).toBeNull();
       expect(document.activeElement).toBe(button);
       expect(announcements.count("Tandem updated to 1.4")).toBe(1);
@@ -88,8 +100,10 @@ describe("announceUpdated", () => {
     await act(async () => { announceUpdated({ appName: "Tandem", version: "1.4", onOpenRelease: open }); });
     await advance(4999);
     expect(item()!.hasAttribute("data-ending-style")).toBe(false);
+    const ending = watchEnding(item()!);
     await advance(1);
-    expect(item()!.hasAttribute("data-ending-style")).toBe(true);
+    expect(ending.ended()).toBe(true);
+    ending.stop();
     await expect.poll(() => { finish(); return item(); }).toBeNull();
     expect(open).toHaveBeenCalledOnce();
   });
