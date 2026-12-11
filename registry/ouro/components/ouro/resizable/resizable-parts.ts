@@ -110,18 +110,13 @@ const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => 
  *
  * @internal
  */
-export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming, instant: boolean, onLeft?: () => void): { leaving: boolean; style: CSSProperties | undefined } {
+export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolean, own: SlideTiming, instant: boolean): { leaving: boolean; style: CSSProperties | undefined } {
   const [seen, setSeen] = useState(hidden);
   const [leaving, setLeaving] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const boxRef = useRef<Box | null>(null);
   const wasHidden = useRef(hidden);
   const lefts = useRef<Map<Element, number>>(new Map());
-  const left = useRef(onLeft);
-  // Stryker disable next-line BlockStatement,CallExpression: the ref already holds the first onLeft; only an app that swaps its callback between renders reads the update.
-  useLayoutEffect(() => {
-    left.current = onLeft;
-  });
   if (seen !== hidden) {
     setSeen(hidden);
     setLeaving(hidden && box !== null && !instant && !!panel.current!.getClientRects().length);
@@ -150,8 +145,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
         void fade.finished.then(
           () => {
             setLeaving(false);
-            // Stryker disable next-line OptionalChaining: the group always passes onLeft; the guard serves a caller that has none.
-            left.current?.();
           },
           () => undefined,
         );
@@ -167,8 +160,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (leaving) return slide(element, row, at, lefts.current, true, timing, () => {
         // The group lays the others out in the same commit that drops the slide, so no frame shows the panel back in place.
         setLeaving(false);
-        // Stryker disable next-line OptionalChaining: the group always passes onLeft; the guard serves a caller that has none.
-        left.current?.();
       });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, timing);
   }, [hidden, leaving, panel, duration, ease, instant]);
@@ -211,6 +202,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
 
   return {
     leaving,
-    style: leaving ? { zIndex: 1 } : undefined,
+    style: leaving ? { zIndex: 1, ...(box && !reduced() ? { position: "absolute" as const, left: box.left, top: box.top, width: box.width, height: box.height } : null) } : undefined,
   };
 }

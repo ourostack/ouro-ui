@@ -339,9 +339,10 @@ describe("Resizable layout", () => {
     const stage = screen.panels[1]!;
     const shown = widths(screen.panels);
     await screen.rerender(tree(true));
-    // The panel slides out where it is, and the stage has its new room once, after it has left.
-    expect(Math.round(stage.getBoundingClientRect().width)).toBe(shown[1]);
-    expect(screen.handles).toHaveLength(1);
+    // The panel leaves the row at once and slides out where it was, so the stage has its final room in the first frame.
+    expect(Math.round(stage.getBoundingClientRect().width)).toBe(400);
+    expect(screen.panels[0]!.style.position).toBe("absolute");
+    expect(screen.handles).toHaveLength(0);
     expect(screen.panels[0]!.getAnimations().length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
     expect(Math.round(stage.getBoundingClientRect().width)).toBe(400);
@@ -1733,12 +1734,13 @@ describe("Resizable slide", () => {
     const was = middle.getBoundingClientRect();
     const before = lefts([left, right]);
     await screen.rerender(tree(true));
-    // The row clips while the panel leaves in place: it is not pinned, and the others stay where they are.
+    // The row clips while the panel slides out pinned where it was; the others are laid out at once, at their final places.
     expect(row.style.position).toBe("relative");
     expect(row.style.overflow).toBe("clip");
-    expect(middle.style.position).toBe("");
+    expect(middle.style.position).toBe("absolute");
     expect(middle.style.zIndex).toBe("1");
-    expect(lefts([left, right])).toEqual(before);
+    expect(lefts([left])).toEqual([before[0]]);
+    expect(right.offsetLeft).toBeLessThan(before[1]! - rowBox.left);
     // The panel goes from where it is to past the row's start; the one before it stays put.
     const [none, away] = slideOf(middle);
     expect(none).toBe("none");
@@ -1746,8 +1748,8 @@ describe("Resizable slide", () => {
     const animation = middle.getAnimations()[0]!;
     expect(animation.effect!.getTiming()).toMatchObject(timing);
     expect(keyframes(left)).toEqual([]);
-    // The one after it has not moved yet, so it has no slide until the group lays out.
-    expect(keyframes(right)).toEqual([]);
+    // The one after it is laid out at its final place already, and follows the panel from where it was.
+    expect(keyframes(right)).not.toEqual([]);
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     // Back as it was, with the motion gone.
     expect(row.style.position).toBe("static");
@@ -1918,8 +1920,7 @@ describe("Resizable slide", () => {
     await screen.rerender(swap(true));
     const [from, to] = slideOf(stage);
     expect(from).toBeCloseTo(screen.group.clientWidth, 2);
-    // It ends where the row puts it when the list has gone: back by the room the list still holds.
-    expect(stage.offsetLeft).toBeGreaterThan(100);
+    // It ends where the row puts it when the list has gone, which the list no longer holds room for.
     expect(to).toBeCloseTo(-stage.offsetLeft, 0);
     expect(list.getAnimations()).toHaveLength(1);
     await vi.waitFor(() => expect(stage.getAnimations()).toHaveLength(0), { timeout: 10_000 });
