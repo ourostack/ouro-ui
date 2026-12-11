@@ -19,13 +19,13 @@ const popoverCloseClass =
 
 /**
  * The glass look of `<Popover glass>`: the theme's glass tint over what is behind, blurred, with its rim as the edge and the
- * float shadow. Solid, with a defined edge, under reduced transparency or more contrast.
+ * theme's large shadow. Solid, with a defined edge, under reduced transparency or more contrast.
  *
  * @internal
  */
 const popoverGlassClass =
   "rounded-ouro-xl bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] [--ouro-scroller-surface:transparent] " +
-  "ring-(--ouro-glass-rim) shadow-(--ouro-shadow-float) backdrop-blur-xl " +
+  "ring-(--ouro-glass-rim) shadow-(--shadow-lg) backdrop-blur-xl " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:ring-(--ouro-glass-edge) [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "contrast-more:bg-(--ouro-glass-solid) contrast-more:ring-current contrast-more:backdrop-blur-none";

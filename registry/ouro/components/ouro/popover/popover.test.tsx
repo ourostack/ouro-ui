@@ -1575,7 +1575,7 @@ describe("Popover under forced colours", () => {
 describe("Popover glass", () => {
   const open = async (props: { glass?: boolean; presentation?: "popover" | "sheet" } = {}) => {
     await render(
-      <Popover title="Profile" trigger={<Button>Open</Button>} glass={props.glass ?? false} presentation={props.presentation ?? "popover"}>
+      <Popover title="Profile" trigger={<Button>Open</Button>} {...(props.glass === undefined ? {} : { glass: props.glass })} {...(props.presentation === undefined ? {} : { presentation: props.presentation })}>
         <p>Details</p>
       </Popover>,
     );
@@ -1583,11 +1583,11 @@ describe("Popover glass", () => {
     await settled();
   };
 
-  it("draws a blurred, tinted surface with the float shadow and is marked as glass", async () => {
+  it("draws a blurred, tinted surface with a shadow and is marked as glass", async () => {
     await open({ glass: true });
     const panel = popoverPopup()!;
     const style = getComputedStyle(panel);
-    expect(panel.hasAttribute("data-ouro-glass")).toBe(true);
+    expect(panel.getAttribute("data-ouro-glass")).toBe("");
     expect(style.backdropFilter).toMatch(/^blur\(/);
     expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     expect(style.boxShadow).not.toBe("none");
