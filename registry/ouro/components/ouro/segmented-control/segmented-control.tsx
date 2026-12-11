@@ -356,7 +356,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
       thumb.style.setProperty("--ouro-thumb-end", `${rtl ? left : end}px`);
       const from = placed.current;
       placed.current = { left, width };
-      if (!slide || !from) return;
+      if (!slide || !from || /* istanbul ignore next @preserve -- a collapsed group has no width to scale from */ width <= 0) return;
       thumb.style.transition = "none";
       thumb.style.transform = `translateX(${from.left - left}px) scaleX(${from.width / width})`;
       void thumb.offsetWidth;
