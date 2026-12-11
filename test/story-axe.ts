@@ -176,7 +176,9 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             const bringBack = async () => {
               if (element.isConnected) return;
               const owner = owners.find((candidate) => candidate.isConnected);
-              if (owner) await userEvent.hover(owner, { force: true, position: { x: 1, y: 1 } });
+              if (!owner) return;
+              owner.scrollIntoView({ block: "nearest", inline: "nearest" });
+              await userEvent.hover(owner, { force: true, position: { x: 1, y: 1 } });
             };
             const nudgeIfCovered = async () => {
               await bringBack();
