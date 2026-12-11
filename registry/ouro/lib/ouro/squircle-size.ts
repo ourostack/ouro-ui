@@ -12,7 +12,6 @@ export { watchSquircleHosts };
  */
 function watchSquircleHosts(): () => void {
   let selector = "";
-  let watchingDocument = false;
   const sizes = new ResizeObserver((entries) => {
     for (const { target, borderBoxSize } of entries) {
       const value = `${Math.round(Math.min(borderBoxSize[0]!.inlineSize, borderBoxSize[0]!.blockSize) * 50) / 100}px`;
@@ -20,55 +19,37 @@ function watchSquircleHosts(): () => void {
       if (style.getPropertyValue("--sq-m") !== value) style.setProperty("--sq-m", value);
     }
   });
-  const take = (element: Element) => sizes.observe(element);
-  const drop = (element: Element) => sizes.unobserve(element);
   const visit = (node: Node, fn: (element: Element) => void): void => {
     if (!(node instanceof Element)) return;
     if (node.matches(selector)) fn(node);
     node.querySelectorAll(selector).forEach(fn);
   };
-  const onLoad = (event: Event): void => {
-    const target = event.target as HTMLElement | null;
-    if (target?.localName === "link") read();
-  };
+  const take = (element: Element) => sizes.observe(element);
+  const drop = (element: Element) => sizes.unobserve(element);
   const read = (): void => {
     const listed = getComputedStyle(document.documentElement).getPropertyValue("--sq-hosts").trim();
-    if (!listed || listed === selector) return;
+    if (!listed) return;
     selector = listed;
     document.querySelectorAll(selector).forEach(take);
-    if (!watchingDocument) {
-      watchingDocument = true;
-      added.disconnect();
-      added.observe(document, { childList: true, subtree: true });
-      document.removeEventListener("load", onLoad, true);
-    }
+    added.disconnect();
+    added.observe(document, { childList: true, subtree: true });
+    document.removeEventListener("load", read, true);
   };
   const added = new MutationObserver((records) => {
-    if (!selector) {
-      for (const record of records) {
-        for (const node of Array.from(record.addedNodes)) {
-          if (node instanceof Element && (node.localName === "style" || node.localName === "link")) {
-            read();
-            return;
-          }
-        }
-      }
-      return;
-    }
-    for (const record of records) {
-      for (const node of Array.from(record.removedNodes)) visit(node, drop);
-      for (const node of Array.from(record.addedNodes)) visit(node, take);
+    if (!selector) return read();
+    for (const { addedNodes, removedNodes } of records) {
+      removedNodes.forEach((node) => visit(node, drop));
+      addedNodes.forEach((node) => visit(node, take));
     }
   });
   read();
-  if (!watchingDocument) {
-    const target = document.head ?? document.documentElement;
-    if (target) added.observe(target, { childList: true });
-    document.addEventListener("load", onLoad, true);
+  if (!selector) {
+    added.observe(document.head, { childList: true });
+    document.addEventListener("load", read, true);
   }
   return () => {
     added.disconnect();
     sizes.disconnect();
-    document.removeEventListener("load", onLoad, true);
+    document.removeEventListener("load", read, true);
   };
 }
