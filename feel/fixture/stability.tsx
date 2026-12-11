@@ -109,6 +109,7 @@ const calls = {
       await delay(800);
       // Keep the arrival window, then allow finite animations to finish and sample quiet painted frames.
       await settle(() => window.ouroFeel!.painted());
+      watch.endBoot();
       // A scroll thumb may take up to two seconds to show: the scroll measure judges only frames after that.
       await delay(Math.max(0, 2600 - (performance.now() - bootStart)));
     } finally {

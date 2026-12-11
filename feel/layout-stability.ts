@@ -25,6 +25,7 @@ interface LayoutResult {
 interface LayoutWatch {
   ready(): Promise<void>;
   phase(name: LayoutPhase, scope?: Element | null): void;
+  endBoot(): void;
   stop(): LayoutResult;
 }
 
@@ -724,6 +725,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const elementIds = new Map<Element, number>();
   const foundElements = new Map<Finding["measure"], Set<Element>>();
   let phase: LayoutPhase = "boot";
+  // Boot geometry and scroll jumps are judged only until endBoot(), so a later wait for a scroll thumb widens nothing they judge.
+  let bootJudged = true;
   seenPhases.add(phase);
   let previous: Snapshot | undefined;
   let active = true;
@@ -974,8 +977,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
-      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
-      if (previous && !prompted) recordScrollJumps(previous, sample, atMs);
+      if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
+      if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
       if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
@@ -1023,6 +1026,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
       intended = scope ?? undefined;
       seenPhases.add(name);
       if (previous !== undefined) previous = hooks.quietly(snapshot);
+    },
+    endBoot() {
+      bootJudged = false;
     },
     stop() {
       active = false;

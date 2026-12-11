@@ -98,6 +98,8 @@ export interface LayoutStabilityWatch {
   ready(): Promise<void>;
   /** Starts a new measurement phase, taking its baseline immediately. `scope` is the panel the input toggles: its own subtree is the intended transition, so `panelToggleGeometryJumps` skips it. */
   phase(name: LayoutPhase, scope?: Element | null): void;
+  /** Ends the boot judgment of geometry and scroll jumps; later frames still judge the resting measures. */
+  endBoot(): void;
   /** Stops sampling and returns counts and element-level evidence. */
   stop(): LayoutStabilityResult;
 }

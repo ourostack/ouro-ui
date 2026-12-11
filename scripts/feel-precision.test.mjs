@@ -807,6 +807,33 @@ test("scroll affordance: an Ouro element that scrolls with no scrollbar taking r
   }
 });
 
+test("boot jumps are judged only until the boot ends: a block that moves after endBoot is no boot jump, while one that moves before it is", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      for (const [label, endFirst, expected] of [["before the end", false, 1], ["after the end", true, 0]]) {
+        await page.setContent('<div data-ouro="card"><p>Heading</p><div id="late" style="height:0"></div><p>Following content</p></div>');
+        await page.addScriptTag({ content: feelProbeScript(root) });
+        const result = await page.evaluate(async (endFirst) => {
+          const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const watch = window.ouroFeel.layoutStability();
+          await watch.ready();
+          for (let i = 0; i < 3; i++) await frame();
+          if (endFirst) watch.endBoot();
+          document.getElementById("late").style.height = "40px";
+          for (let i = 0; i < 4; i++) await frame();
+          return watch.stop();
+        }, endFirst);
+        assert.equal(result.measures.bootGeometryJumps, expected, `${engine.name()} ${label}`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("scroll affordance: content clipped without scrolling, a scroller outside Ouro's components, or one that only overflows mid-animation is unmeasured", async () => {
   const browser = await chromium.launch();
   try {
