@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [A Menu the app opens at an anchor takes focus as it opens](registry/ouro/components/ouro/menu/menu.test.tsx "verify:testExists(registry/ouro/components/ouro/menu/menu.test.tsx::Menu anchor > takes focus in the task that opens it, so keys pressed before the page's next frame reach its items)"), not a frame later, so arrow keys and Enter pressed on a slow machine before that frame choose an item instead of reaching the trigger and reopening the menu.
+- Fixed: [The time grid draws its hour and half-hour lines once across the days](registry/ouro/components/ouro/time-grid/time-grid.test.tsx "verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > draws the hour lines once across the days, from the gutter's edge to the end, not once per day)"), where it drew a set in each day, so a week view has far fewer nodes to style.
