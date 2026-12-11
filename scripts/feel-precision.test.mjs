@@ -1354,7 +1354,7 @@ test("resting off-pixel: a finished transition still listed is animating only wh
         const wrap = document.getElementById("wrap");
         const watch = window.ouroFeel.layoutStability();
         await watch.ready();
-        wrap.style.transform = mode === "mid" ? "translateY(100px)" : "translateY(.5px)";
+        wrap.style.transform = mode === "mid" ? "translateY(101px)" : "translateY(.5px)";
         await new Promise((resolve) => requestAnimationFrame(resolve));
         const transition = wrap.getAnimations()[0];
         if (mode === "mid") {
