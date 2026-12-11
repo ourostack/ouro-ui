@@ -29,7 +29,7 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
         <div style="width:110px;height:10px"></div>
       </div>`);
     await page.locator("#capsule").evaluate((capsule) => {
-      capsule.insertAdjacentHTML("afterend", `<span id="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">A visually hidden label that is wider than one pixel</span>`);
+      capsule.insertAdjacentHTML("afterend", `<a id="sr-only-flow" style="display:inline-block;width:1px;height:1px;border-radius:9999px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)">A visually hidden link wider than one pixel</a><span id="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">A visually hidden label that is wider than one pixel</span>`);
     });
 
     await page.addScriptTag({ content: feelProbeScript(root) });
@@ -77,6 +77,7 @@ test("Ouro Feel's layout sampler measures boot, toggle, split and capsule change
     assert.equal(result.result.measures.capsuleOverflows, 1);
     assert.ok(result.result.details.some((detail) => detail.measure === "capsuleOverflows" && detail.element.includes("#capsule") && detail.measurement === "horizontal-overflow" && detail.valuePx >= 1));
     assert.ok(!result.result.details.some((detail) => detail.element.includes("#sr-only")), "clipped screen-reader text is not a visible capsule");
+    assert.ok(!result.result.details.some((detail) => detail.element.includes("#sr-only-flow")), "a clip-path hidden capsule in the flow, as a resting skip link is, is not a visible capsule");
     assert.ok(result.result.details.every((detail) => detail.before || detail.after), "every finding has measured box evidence");
     assert.ok(!result.result.details.some((detail) => detail.element.includes("#animated:") && detail.atMs >= result.animationStartedAt), "geometry changes on an active expected animation are ignored");
     assert.ok(!result.result.details.some((detail) => detail.element.includes("#animated-sibling") && detail.atMs >= result.animationStartedAt), "layout shifts in the animated Ouro component are expected too");
