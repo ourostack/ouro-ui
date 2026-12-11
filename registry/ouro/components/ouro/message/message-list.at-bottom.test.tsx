@@ -1,9 +1,10 @@
+import { createRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -264,9 +265,10 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
+  const actions = createRef<MessageListActions>();
   await act(async () =>
     root.render(
-      <MessageList label="Conversation" style={{ height: 200, width: 360 }}>
+      <MessageList label="Conversation" actionsRef={actions} style={{ height: 200, width: 360 }}>
         <Message key="long" id="long" role="assistant" name="Ouro" style={{ height: 300.25, boxSizing: "border-box" }}>
           Long message
         </Message>
@@ -282,7 +284,7 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   const short = host.querySelector<HTMLElement>("#short")!;
   await expect.poll(() => parseFloat(content.style.paddingTop)).toBeGreaterThan(16);
   // Refresh anchors while keepWhole padding is applied so unpinning verifies anchor origins exclude that padding.
-  scroller.dispatchEvent(new Event("scroll"));
+  actions.current!.holdPlace();
   await frames();
   short.focus();
   // Revealing the newest message at the end keeps keepWhole padding and stays flush with the bottom.
