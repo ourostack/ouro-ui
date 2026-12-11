@@ -272,14 +272,14 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   // A surface part way through a finite animation or transition, or inside one that is, is drawn where it is on its way,
   // not where it ends: a menu's open transition passes within the minimum gap of its trigger. Its gaps are the settled
   // frame's to judge.
-  const moving = (el: Element) => {
-    for (let n: Element | null = el; n; n = n.parentElement) {
-      for (const animation of n.getAnimations()) {
-        if (animation.playState !== "running" && animation.playState !== "pending") continue;
-        if (Number.isFinite(animation.effect?.getComputedTiming().endTime as number)) return true;
-      }
-    }
-    return false;
+  const movingMemo = new Map<Element, boolean>();
+  const moving = (el: Element): boolean => {
+    const known = movingMemo.get(el);
+    if (known != null) return known;
+    const own = el.getAnimations().some((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime as number));
+    const result = own || (el.parentElement ? moving(el.parentElement) : false);
+    movingMemo.set(el, result);
+    return result;
   };
   const axes = [
     { axis: "x", start: "left", end: "right", sideStart: "top", sideEnd: "bottom" },
