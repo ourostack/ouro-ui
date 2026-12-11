@@ -377,4 +377,49 @@ describe("Composer rich paste", () => {
     await key(locked, { key: "k", metaKey: true });
     expect(linkForm()).toBeNull();
   });
+
+  it("keeps multiline breaks when pasting unformatted or white-space pre HTML, CR/U+2028 text, and skips pasteText on ⌘⇧V", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ onValueChange: (value: string) => void seen.push(value) }));
+    editor.focus();
+    // Unformatted pre-wrap HTML + text/plain keeps exact line breaks and blank lines.
+    await paste(editor, { "text/plain": "line 1\nline 2\n\nline 3", "text/html": '<span style="white-space: pre-wrap">line 1\nline 2\n\nline 3</span>' });
+    await expect.poll(() => seen.at(-1)).toBe("line 1\nline 2\n\nline 3");
+    // HTML-only CSS white-space modes: pre-wrap, pre, pre-line, break-spaces, and reset to normal.
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre-wrap"><b>bold</b>\n<span style="white-space: normal">c\nd</span></div>' });
+    await expect.poll(() => seen.at(-1)).toBe("**bold**\nc d");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre-line">a   b\n  c</div>' });
+    await expect.poll(() => seen.at(-1)).toBe("a b\n c");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: break-spaces">x\ry</div>' });
+    await expect.poll(() => seen.at(-1)).toBe("x\ny");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre">p\nq</div>' });
+    await expect.poll(() => seen.at(-1)).toBe("p\nq");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre-wrap"><span style="white-space: inherit">e\nf</span> <span style="white-space: nowrap">g\nh</span> <span style="white-space: collapse">i\nj</span></div>' });
+    await expect.poll(() => seen.at(-1)).toBe("e\nf g h i j");
+    // Unformatted HTML with script/bare anchor/unsafe anchor yields to text/plain, while a valid link or list stays rich.
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "r1\nr2", "text/html": '<script>x</script><a>bare</a><a href="javascript:alert(1)">r1</a><span>r2</span>' });
+    await expect.poll(() => seen.at(-1)).toBe("r1\nr2");
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "site", "text/html": '<a href="https://x.test/">site</a>' });
+    await expect.poll(() => seen.at(-1)).toBe("[site](https://x.test/)");
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "item", "text/html": "<ul><li>item</li></ul>" });
+    await expect.poll(() => seen.at(-1)).toBe("- item");
+    // Bare CR and Unicode line/paragraph separators normalize to \n.
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "u1\ru2\u2028u3\u2029u4" });
+    await expect.poll(() => seen.at(-1)).toBe("u1\nu2\nu3\nu4");
+    // ⌘⇧V skips pasteText too, pasting plain text alone.
+    const withPasteText = await render(rich({ pasteText: () => "**from-pasteText**", onValueChange: (value: string) => void seen.push(value) }));
+    withPasteText.focus();
+    await key(withPasteText, { key: "v", metaKey: true, shiftKey: true });
+    await paste(withPasteText, { "text/plain": "plain 1\nplain 2", "text/html": "<b>plain</b>" });
+    await expect.poll(() => seen.at(-1)).toBe("plain 1\nplain 2");
+  });
 });

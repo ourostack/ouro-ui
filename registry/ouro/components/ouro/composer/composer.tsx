@@ -1056,7 +1056,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
   const insertPlain = (text: string) => {
     if (document.activeElement !== rootRef.current) focusEnd();
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
-    document.execCommand("insertText", false, text);
+    document.execCommand("insertText", false, text.replace(/\r\n?|\u2028|\u2029/g, "\n"));
   };
   useImperativeHandle(handleRef, () => ({
     format: (kind) => editorRef.current?.format(kind),
