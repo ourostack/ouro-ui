@@ -28,8 +28,10 @@ afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
   mounted = [];
+  for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
   for (const key of ["ouro-theme-preset", "app-look", "private-look"]) localStorage.removeItem(key);
   html.removeAttribute("data-theme");
+  html.classList.remove("dark");
 });
 
 describe("useThemePreset", () => {
@@ -152,5 +154,31 @@ describe("useThemePreset", () => {
     await act(async () => {});
     expect(seen.at(-1)!.preset).toBe("pearl");
     localStorage.removeItem("quota-look");
+  });
+
+  it("syncs meta[name=theme-color] when switching theme presets", async () => {
+    const style = document.createElement("style");
+    style.textContent = `
+      [data-theme="pearl"] { --background: #ffffff; }
+      [data-theme="abyss"] { --background: rgb(230, 246, 244); }
+      [data-theme="brass"] { --background: #f6efe0; }
+      .dark[data-theme="abyss"] { --background: #031a18; }
+    `;
+    document.head.append(style);
+    mounted.push(style);
+    const seen: ThemePresetValue[] = [];
+    await render(<Probe seen={seen} />);
+    const managed = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]');
+    expect(managed()?.content).toBe("#ffffff");
+
+    await act(async () => seen.at(-1)!.setPreset("abyss"));
+    expect(managed()?.content).toBe("#e6f6f4");
+
+    await act(async () => seen.at(-1)!.setPreset("brass"));
+    expect(managed()?.content).toBe("#f6efe0");
+
+    html.classList.add("dark");
+    await act(async () => seen.at(-1)!.setPreset("abyss"));
+    expect(managed()?.content).toBe("#031a18");
   });
 });

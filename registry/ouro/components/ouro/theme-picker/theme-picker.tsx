@@ -4,6 +4,7 @@ import { useEffect, useRef, type FocusEvent, type JSX, type KeyboardEvent, type 
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { useThemePreset, type ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset";
 import { rovingRow } from "@/registry/ouro/lib/ouro/roving-row";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
@@ -335,6 +336,7 @@ function usePagePreview(chosen: string, onPreviewChange: ThemePickerProps["onPre
   }, [chosen]);
   return useEndingPreview((name) => {
     document.documentElement.setAttribute("data-theme", name ?? kept.current);
+    syncThemeColor();
     onPreviewChange?.(name);
   });
 }

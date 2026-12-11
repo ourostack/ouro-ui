@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { THEME_PRESET_DEFAULTS, type ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset-script";
 
 export type { ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset-script";
@@ -44,16 +45,17 @@ function subscribe(listener: () => void): () => void {
  * The page's look, among the presets an app ships, and the setter that changes it, for a
  * control of your own. `ThemePicker` is that control, ready made.
  *
- * A change is kept in `localStorage` and set as `data-theme` on `<html>` at once, which is the
- * attribute a preset's CSS keys on; `themePresetScript()` sets it before first paint. Before
- * hydration the hook reports the default, as the server did.
+ * A change is kept in `localStorage`, set as `data-theme` on `<html>` at once (the attribute
+ * a preset's CSS keys on), and synced to `<meta name="theme-color" data-ouro-theme-color>`;
+ * `themePresetScript()` sets both before first paint. Before hydration the hook reports the
+ * default, as the server did.
  *
  * @group App setup
  * @see https://ui.ouroboros.bot/docs/theme-picker
  * @example
  * const { preset, setPreset } = useThemePreset(["pearl", "abyss"]);
  * <Button onClick={() => setPreset("abyss")} aria-pressed={preset === "abyss"}>Abyss</Button>
- * @claim "A change is kept in `localStorage` and" registry/ouro/lib/ouro/theme-preset.test.tsx verify:testExists(registry/ouro/lib/ouro/theme-preset.test.tsx::useThemePreset > keeps a choice, sets data-theme and tells every reader)
+ * @claim "A change is kept in `localStorage`" registry/ouro/lib/ouro/theme-preset.test.tsx verify:testExists(registry/ouro/lib/ouro/theme-preset.test.tsx::useThemePreset > keeps a choice, sets data-theme and tells every reader)
  */
 export function useThemePreset(presets: readonly string[], options: ThemePresetOptions = {}): ThemePresetValue {
   const key = options.storageKey ?? THEME_PRESET_DEFAULTS.storageKey;
@@ -81,6 +83,7 @@ export function useThemePreset(presets: readonly string[], options: ThemePresetO
   // Runs for a change from another tab too, so the page follows the picker.
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", preset);
+    syncThemeColor();
   }, [preset]);
   return { preset, setPreset };
 }

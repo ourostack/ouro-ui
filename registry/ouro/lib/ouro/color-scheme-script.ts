@@ -1,3 +1,5 @@
+import { THEME_COLOR_SCRIPT } from "@/registry/ouro/lib/ouro/theme-color";
+
 export { colorSchemeScript, COLOR_SCHEME_DEFAULTS };
 export type { ColorScheme, ColorSchemeOptions, ResolvedColorScheme };
 
@@ -24,8 +26,9 @@ const COLOR_SCHEME_DEFAULTS: { readonly storageKey: string; readonly defaultSche
 /**
  * The script that sets the page's color scheme before it paints, so a reload in dark mode
  * never flashes light. It reads the choice `ColorSchemeProvider` keeps in `localStorage`,
- * resolves `system` through `prefers-color-scheme`, and sets the `.dark` class and the
- * `color-scheme` property on `<html>`. Put it in `<head>` as an inline script, with the
+ * resolves `system` through `prefers-color-scheme`, sets the `.dark` class and the
+ * `color-scheme` property on `<html>`, and syncs `<meta name="theme-color" data-ouro-theme-color>`
+ * to `--background` once styles resolve. Put it in `<head>` as an inline script, with the
  * same options as the provider, and add `suppressHydrationWarning` to `<html>`, whose class
  * the script changes before React hydrates. It is plain text, so a Server Component can call it.
  *
@@ -49,6 +52,7 @@ function colorSchemeScript(options: ColorSchemeOptions = {}): string {
     `(function(){var s;try{s=localStorage.getItem(${key})}catch(e){}` +
     `if(s!=="light"&&s!=="dark"&&s!=="system")s=${fallback};` +
     `var d=s==="dark"||(s==="system"&&matchMedia("(prefers-color-scheme: dark)").matches),r=document.documentElement;` +
-    `r.classList.toggle("dark",d);r.style.colorScheme=d?"dark":"light"})()`
+    `r.classList.toggle("dark",d);r.style.colorScheme=d?"dark":"light"})()` +
+    THEME_COLOR_SCRIPT
   );
 }

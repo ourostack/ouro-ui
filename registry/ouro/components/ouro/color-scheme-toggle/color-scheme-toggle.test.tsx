@@ -44,6 +44,7 @@ afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
   mounted = [];
+  for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
   localStorage.removeItem("ouro-color-scheme");
   html.classList.remove("dark");
   html.style.colorScheme = "";
