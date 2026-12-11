@@ -1628,7 +1628,8 @@ describe("Menu anchor", () => {
     expect(menu()!.contains(document.activeElement)).toBe(true);
     await userEvent.keyboard("{ArrowDown}{Enter}");
     frames.release();
-    await expect.poll(menu).toBeNull();
+    // Closed at once, unmounted when its exit finishes, which waits for frames a loaded WebKit runner is slow to draw.
+    await expect.poll(menu, { timeout: 10_000 }).toBeNull();
     expect(onCopy).toHaveBeenCalledTimes(1);
   });
 
