@@ -451,7 +451,9 @@ describe("MessageList springs", () => {
     scroller.dispatchEvent(new Event("scroll"));
     frames.step(16);
     const paged = document.activeElement as HTMLElement;
-    expect(expectFirstFrame(messages().filter((message) => near(scroller, message)), laidOut(paged), scroller.scrollTop - top)).toBeGreaterThan(2);
+    const nearby = messages().filter((message) => near(scroller, message));
+    const info = JSON.stringify({ top, now: scroller.scrollTop, h: scroller.clientHeight, sh: scroller.scrollHeight, nearby: nearby.length, all: messages().length, paged: laidOut(paged), box: laidOut(messages()[0]!), shifts: nearby.map(shiftOf) });
+    expect(expectFirstFrame(nearby, laidOut(paged), scroller.scrollTop - top), info).toBeGreaterThan(2);
     expect(paged).not.toBe(newest);
     expect(paged.style.transform).toBe("");
     // Within a pixel: scrolling lands on whole pixels, layout on fractions.
