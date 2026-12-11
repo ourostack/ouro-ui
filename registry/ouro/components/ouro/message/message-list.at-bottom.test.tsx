@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -130,10 +131,10 @@ it("takes the fraction off a row that stops being the list's first, when older-r
   }).toBe("");
 });
 
-const wholeList = (count: number, hasOlder = false) => (
+const wholeList = (count: number, hasOlder = false, rowHeight = 40.37) => (
   <MessageList label="Conversation" estimatedItemHeight={40} hasOlder={hasOlder} style={{ height: 200, width: 360 }}>
     {Array.from({ length: count }, (_, id) => (
-      <Message key={id} id={`m${id}`} role="assistant" name="Ouro" style={{ height: 40.37, boxSizing: "border-box" }}>
+      <Message key={id} id={`m${id}`} role="assistant" name="Ouro" style={{ height: rowHeight, boxSizing: "border-box" }}>
         {`Message ${id}`}
       </Message>
     ))}
@@ -168,7 +169,8 @@ it("rounds via content paddingTop when the first child is a display:contents slo
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  flushSync(() => root.render(wholeList(11)));
+  // 9 * 40.25 + 8 * 16 + 32 = 522.25px so rounding up to 523px grows scrollHeight by 1px and needs followEnd immediately.
+  flushSync(() => root.render(wholeList(9, false, 40.25)));
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
   const first = content.firstElementChild as HTMLElement;
@@ -181,7 +183,7 @@ it("rounds via content paddingTop when the first child is a display:contents slo
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0);
 
   // Updating a row's height with no render recalculates paddingTop from the base padding, keeping content whole.
-  const row = host.querySelector<HTMLElement>("#m10")!;
+  const row = host.querySelector<HTMLElement>("#m8")!;
   row.style.height = "40.75px";
   await expect.poll(async () => {
     await frames();
@@ -203,7 +205,7 @@ it("rounds via content paddingTop when the first child is a display:contents slo
     await frames();
     return whole() && content.style.paddingTop !== "";
   }).toBe(true);
-  await act(async () => root.render(wholeList(3)));
+  await act(async () => root.render(wholeList(3, false, 40.25)));
   await expect.poll(async () => {
     await frames();
     return content.childElementCount;
@@ -221,29 +223,62 @@ it("switches rounding cleanly between a real first box and a display:contents sl
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(wholeList(11, true)));
+  flushSync(() => root.render(wholeList(9, true, 40.25)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
   const height = () => parseFloat(getComputedStyle(content).height);
   const whole = () => Math.abs(height() - Math.round(height())) < 0.01;
   const older = content.firstElementChild as HTMLElement;
   expect(older.hasAttribute("data-ouro-message-list-older-room")).toBe(true);
-  await expect.poll(async () => {
-    await frames();
-    return whole() && older.style.marginTop !== "" && content.style.paddingTop === "";
-  }).toBe(true);
+  expect(whole()).toBe(true);
+  expect(older.style.marginTop).not.toBe("");
+  expect(content.style.paddingTop).toBe("");
+  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0);
 
   // Removing hasOlder unmounts the real first box and moves rounding to content paddingTop.
-  await act(async () => root.render(wholeList(11, false)));
+  await act(async () => root.render(wholeList(9, false, 40.25)));
   await expect.poll(async () => {
     await frames();
     return whole() && content.style.paddingTop !== "" && older.style.marginTop === "";
   }).toBe(true);
 
   // Restoring hasOlder moves rounding back to the real first box and clears paddingTop.
-  await act(async () => root.render(wholeList(11, true)));
+  await act(async () => root.render(wholeList(9, true, 40.25)));
   await expect.poll(async () => {
     await frames();
     const room = content.firstElementChild as HTMLElement;
     return whole() && room.hasAttribute("data-ouro-message-list-older-room") && room.style.marginTop !== "" && content.style.paddingTop === "";
   }).toBe(true);
+});
+
+it("releases keepWhole padding before keyboard reveal scrolls away from the end without an anchor jump", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () =>
+    root.render(
+      <MessageList label="Conversation" style={{ height: 200, width: 360 }}>
+        <Message key="long" id="long" role="assistant" name="Ouro" style={{ height: 300.25, boxSizing: "border-box" }}>
+          Long message
+        </Message>
+        <Message key="short" id="short" role="user" name="Ana" style={{ height: 40, boxSizing: "border-box" }}>
+          Short message
+        </Message>
+      </MessageList>,
+    ),
+  );
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+  const long = host.querySelector<HTMLElement>("#long")!;
+  const short = host.querySelector<HTMLElement>("#short")!;
+  await expect.poll(() => parseFloat(content.style.paddingTop)).toBeGreaterThan(16);
+  short.focus();
+  await userEvent.keyboard("{ArrowUp}");
+  await frames();
+  await frames();
+  expect(document.activeElement).toBe(long);
+  expect(content.style.paddingTop).toBe("");
+  expect(Math.abs(long.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8)).toBeLessThan(0.5);
 });
