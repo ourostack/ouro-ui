@@ -593,6 +593,30 @@ test("focus ring drops: a clip that cuts the focused field's ring or field cue i
   }
 });
 
+test("focus ring drops: a frame whose box moves between the reads of one frame is not judged cut, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+      await page.setContent(focusField);
+      const result = await focusWatch(page, `
+        const target = document.getElementById("frame");
+        const read = target.getBoundingClientRect.bind(target);
+        let calls = 0;
+        target.getBoundingClientRect = () => {
+          const rect = read();
+          calls += 1;
+          return new DOMRect(rect.x, rect.y, rect.width - calls, rect.height);
+        };
+        ` + moveClip, { mode: "keyboard", shape: "inset", ring: false });
+      assert.equal(result.measures.focusRingDrops, 0, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("focus ring drops: a ring drawn along the clip's edge, outside it, keeps the indicator whole, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();

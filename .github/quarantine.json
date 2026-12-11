@@ -190,13 +190,5 @@
     "issue": "https://github.com/ourostack/ouro-ui/issues/5881",
     "owner": "arimendelow",
     "expiry": "2026-12-12T09:00:00Z"
-  },
-  {
-    "project": "ouro-webkit",
-    "file": "test/stories.test.tsx",
-    "title": "at 1280 px > dark > Message/ChatRaised has no axe violations, closed and with each overlay open",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5882",
-    "owner": "arimendelow",
-    "expiry": "2026-12-12T08:55:00Z"
   }
 ]
