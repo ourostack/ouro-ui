@@ -107,6 +107,39 @@ const TEXT_NUDGE_MAX_PX = 4;
 const PINNED_DRIFT_THRESHOLD_PX = 0.5;
 const RADIUS_SNAP_THRESHOLD_PX = 4;
 const CONTROL = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"], [data-ouro-control]';
+const numbersOf = (value: string): number[] | null => {
+  const text = value.trim();
+  if (text === "none") return [1, 0, 0, 1, 0, 0];
+  const found = text.match(/-?\d*\.?\d+(?:e-?\d+)?/g);
+  return found ? found.map(Number) : null;
+};
+
+/** WebKit can list a transition as finished while the element's computed value still sits mid-transition for a frame or more. It counts as animating only while that computed value differs from the transition's end value; once they match the element is at rest and is judged. */
+function staleFinishedTransition(animation: Animation): boolean {
+  if (!(animation instanceof CSSTransition) || animation.playState !== "finished" || !(animation.effect instanceof KeyframeEffect)) return false;
+  const target = animation.effect.target;
+  if (!(target instanceof Element)) return false;
+  try {
+    const property = animation.transitionProperty;
+    const keyframes = animation.effect.getKeyframes();
+    const end = (keyframes[keyframes.length - 1] as Record<string, unknown> | undefined)?.[property.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())];
+    if (typeof end !== "string") return false;
+    // Resolve the end keyframe the way the browser resolves the computed value (a transform's `translateY(101px)` computes to a matrix).
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+    (probe.style as unknown as Record<string, string>)[property.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())] = end;
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).getPropertyValue(property);
+    probe.remove();
+    const want = numbersOf(resolved);
+    const have = numbersOf(getComputedStyle(target).getPropertyValue(property));
+    if (!want || !have || want.length !== have.length) return false;
+    return want.some((number, index) => Math.abs(number - (have[index] ?? 0)) > 1e-3);
+  } catch {
+    return false;
+  }
+}
+
 const GEOMETRY_PROPERTIES = new Set([
   "blockSize",
   "bottom",
@@ -673,7 +706,7 @@ function snapshot(): Snapshot {
     for (const editor of composer.querySelectorAll('textarea, [data-ouro-part="editor"]')) resizableEditors.add(editor);
   }
   const active = document.getAnimations().filter((animation) => {
-    if (animation.playState !== "running" && !animation.pending) return false;
+    if (animation.playState !== "running" && !animation.pending && !staleFinishedTransition(animation)) return false;
     if (!(animation.effect instanceof KeyframeEffect)) return false;
     try {
       return animation.effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => GEOMETRY_PROPERTIES.has(property)));
