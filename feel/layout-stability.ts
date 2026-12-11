@@ -52,6 +52,8 @@ interface Snapshot {
   animated: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
+  /** Elements mid-transform animation or still carrying data-starting-style: their box moves by design, and a rect may read the old scale until the animation ends. */
+  transforming: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
   borderAnimated: Set<Element>;
   scroll: Map<Element | Window, [number, number]>;
@@ -1075,6 +1077,7 @@ function snapshot(): Snapshot {
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
   const finiteAnimated = new Set<Element>();
+  const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
   const borderAnimated = new Set<Element>();
   const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
   const scrollers = new Map<Element, Scroller>();
@@ -1141,6 +1144,7 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
+    if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
@@ -1352,7 +1356,7 @@ function snapshot(): Snapshot {
   }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, finiteAnimated, borderAnimated, scroll, focus: focusSample(), scrollers,
+    animated, finiteAnimated, transforming, borderAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips,
   };
@@ -1908,7 +1912,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (hasAnimatedAncestor(target, after.finiteAnimated)) continue;
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
-      const alreadyStable = Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
+      const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
+      const alreadyStable = !inTransform && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const wasBox = before.visibleBoxes.get(member);
