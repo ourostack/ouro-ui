@@ -102,7 +102,7 @@ const variants = {
 } as const;
 
 const gridDividerBaseClass =
-  "[&>li]:border-border [&>li:nth-child(2)]:border-t-(length:--ouro-ig-r2) [&>li:nth-child(3)]:border-t-(length:--ouro-ig-r3) [&>li:nth-child(n+4)]:border-t ";
+  "[&>li]:border-border [&>li:nth-child(2)]:border-t-[length:clamp(0px,calc((2-var(--ouro-ig-c))*1px),1px)] [&>li:nth-child(3)]:border-t-[length:clamp(0px,calc((3-var(--ouro-ig-c))*1px),1px)] [&>li:nth-child(n+4)]:border-t ";
 
 const gridVariantClasses = {
   divided: gridDividerBaseClass + plain,
@@ -116,36 +116,13 @@ const gridVariantClasses = {
 const columnBreakpoints = ["base", "sm", "md", "lg"] as const;
 type ColumnBreakpoint = (typeof columnBreakpoints)[number];
 
-const columnGridClasses: Record<ColumnBreakpoint, Record<ItemGroupColumnCount, string>> = {
-  base: { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3" },
-  sm: { 1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3" },
-  md: { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3" },
-  lg: { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" },
-};
-
-// In a multi-column grid (up to 3 columns), items 4+ are always below the first row, while
-// items 2 and 3 draw a top hairline only when the active breakpoint's column count puts them on row 2+.
-const columnDividerClasses: Record<ColumnBreakpoint, Record<ItemGroupColumnCount, string>> = {
-  base: {
-    1: "[--ouro-ig-r2:1px] [--ouro-ig-r3:1px]",
-    2: "[--ouro-ig-r2:0px] [--ouro-ig-r3:1px]",
-    3: "[--ouro-ig-r2:0px] [--ouro-ig-r3:0px]",
-  },
-  sm: {
-    1: "sm:[--ouro-ig-r2:1px] sm:[--ouro-ig-r3:1px]",
-    2: "sm:[--ouro-ig-r2:0px] sm:[--ouro-ig-r3:1px]",
-    3: "sm:[--ouro-ig-r2:0px] sm:[--ouro-ig-r3:0px]",
-  },
-  md: {
-    1: "md:[--ouro-ig-r2:1px] md:[--ouro-ig-r3:1px]",
-    2: "md:[--ouro-ig-r2:0px] md:[--ouro-ig-r3:1px]",
-    3: "md:[--ouro-ig-r2:0px] md:[--ouro-ig-r3:0px]",
-  },
-  lg: {
-    1: "lg:[--ouro-ig-r2:1px] lg:[--ouro-ig-r3:1px]",
-    2: "lg:[--ouro-ig-r2:0px] lg:[--ouro-ig-r3:1px]",
-    3: "lg:[--ouro-ig-r2:0px] lg:[--ouro-ig-r3:0px]",
-  },
+// One custom property (--ouro-ig-c) per breakpoint drives both the grid track count and the
+// row-2+ hairline widths for items 2 and 3, keeping the generated CSS compact.
+const columnClasses: Record<ColumnBreakpoint, Record<ItemGroupColumnCount, string>> = {
+  base: { 1: "[--ouro-ig-c:1]", 2: "[--ouro-ig-c:2]", 3: "[--ouro-ig-c:3]" },
+  sm: { 1: "sm:[--ouro-ig-c:1]", 2: "sm:[--ouro-ig-c:2]", 3: "sm:[--ouro-ig-c:3]" },
+  md: { 1: "md:[--ouro-ig-c:1]", 2: "md:[--ouro-ig-c:2]", 3: "md:[--ouro-ig-c:3]" },
+  lg: { 1: "lg:[--ouro-ig-c:1]", 2: "lg:[--ouro-ig-c:2]", 3: "lg:[--ouro-ig-c:3]" },
 };
 
 function isColumnCount(value: unknown): value is ItemGroupColumnCount {
@@ -272,11 +249,11 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
             "m-0 list-none p-0",
             multiColumn
               ? [
-                  "grid gap-x-6",
+                  "grid gap-x-6 grid-cols-[repeat(var(--ouro-ig-c),minmax(0,1fr))]",
                   gridVariantClasses[variant],
                   columnBreakpoints.flatMap((bp) => {
                     const count = counts[bp];
-                    return count ? [columnGridClasses[bp][count], columnDividerClasses[bp][count]] : [];
+                    return count ? [columnClasses[bp][count]] : [];
                   }),
                 ]
               : ["flex flex-col", variants[variant]],
