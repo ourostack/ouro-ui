@@ -490,8 +490,8 @@ function MenuSurface({
   const anchored = anchor !== undefined;
   const takeFocus = useCallback(
     (popup: HTMLDivElement | null) => {
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: a null popup is the ref's unmount call, and a popup that already holds focus makes the call a no-op; an unanchored menu is focused by Base UI itself, so the extra call changes nothing a test can see.
-      if (anchored && popup && !popup.contains(popup.ownerDocument.activeElement)) popup.focus({ preventScroll: true });
+      if (!popup) return;
+      if (anchored) popup.focus({ preventScroll: true });
     },
     [anchored],
   );

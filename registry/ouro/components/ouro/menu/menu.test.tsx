@@ -1633,6 +1633,18 @@ describe("Menu anchor", () => {
     expect(onCopy).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a dropdown's focus to Base UI's frame: held, focus stays on its trigger", async () => {
+    await render(<Menu trigger={<Button>Account</Button>}><MenuItem onClick={() => {}}>Edit</MenuItem></Menu>);
+    const trigger = page.getByRole("button", { name: "Account" }).element() as HTMLElement;
+    trigger.focus();
+    const frames = holdFrames();
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(false);
+    frames.release();
+  });
+
   it("leaves focus where a chosen item moved it once the menu had gone, as a dialog it opens does", async () => {
     const field = () => page.getByRole("textbox", { name: "Elsewhere" }).element() as HTMLElement;
     await render(<Shared at={(target) => target} onChoose={() => setTimeout(() => field().focus())} />);
