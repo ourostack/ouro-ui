@@ -652,7 +652,11 @@ function focusSample(): FocusSample {
     const kind = outline ? "outline" : "field-cue";
     const box = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
     const clippers: string[] = [];
-    const visible = shown(box, clipsOf(owner, clippers));
+    const clips = clipsOf(owner, clippers);
+    // A transition that advances between the reads leaves the owner's box and its clips in two moments: the owner moved, so judge no cut from this frame.
+    const moved = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
+    const steady = [box.x - moved.x, box.y - moved.y, box.width - moved.width, box.height - moved.height].every((px) => Math.abs(px) <= FOCUS_CUT_THRESHOLD_PX);
+    const visible = shown(box, steady ? clips : []);
     const stroke = outline ? Number.parseFloat(style.outlineWidth) : Math.max(...(["Top", "Right", "Bottom", "Left"] as const).map((side) => Number.parseFloat(style[`border${side}Width`]) || 0));
     const indicator: FocusIndicator = { owner, kind, box, visible, stroke, clippers };
     for (const [side, px] of cuts(box, visible).sort((a, b) => b[1] - a[1])) {
@@ -1174,7 +1178,7 @@ function snapshot(): Snapshot {
     const { width, height } = box;
     if (
       (element.parentElement && hiddenClips.has(element.parentElement)) ||
-      (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none"))
+      (width <= 1 && height <= 1 && style.overflowX === "hidden" && style.overflowY === "hidden" && ((style.position === "absolute" && style.clip !== "auto") || style.clipPath !== "none"))
     ) {
       hiddenClips.add(element);
       continue;
@@ -1284,11 +1288,31 @@ function snapshot(): Snapshot {
       seen: style.visibility === "visible" && !ownContext.transparent,
     });
     if (radius > 0 && radius >= shortest / 2 - BOX_THRESHOLD_PX) {
-      capsules.set(element, {
-        box,
-        overflowX: style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
-        overflowY: style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
-      });
+      const clips = (value: string) => value === "hidden" || value === "clip";
+      let [overflowX, overflowY] = [
+        style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
+        style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
+      ];
+      // A clipping capsule whose child slides endlessly (an indeterminate bar) clips that child by design: judge the rest of its content.
+      if (overflowX + overflowY > 0 && clips(style.overflowX) && clips(style.overflowY) && [...sliding].some((mover) => element.contains(mover) && mover !== element)) {
+        [overflowX, overflowY] = [0, 0];
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if ([...sliding].some((mover) => mover.contains(node))) continue;
+          let rect: DOMRect;
+          if (node.nodeType === Node.TEXT_NODE) {
+            if ((node.textContent ?? "").trim() === "") continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rect = range.getBoundingClientRect();
+          } else rect = (node as Element).getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue;
+          overflowX = Math.max(overflowX, rect.right - box.x - box.width, box.x - rect.left);
+          overflowY = Math.max(overflowY, rect.bottom - box.y - box.height, box.y - rect.top);
+        }
+        [overflowX, overflowY] = [Math.max(0, overflowX), Math.max(0, overflowY)];
+      }
+      capsules.set(element, { box, overflowX, overflowY });
     }
   }
   const scrollClips: ScrollClipSample[] = [];
