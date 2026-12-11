@@ -10,6 +10,8 @@ const perRunSeconds = Number(perRunArgument);
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
   // #5872: the find-open test draws the newest message before the match when the hold's cap passes first.
+  // #5872 in a crowd: the same test, with every MessageList test file collected beside it in both browsers, as a CI shard loads them.
+  "5872-crowd": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--project", "ouro-webkit", "--retry=0", "-t", "holds its messages hidden from mount until its find", "registry/ouro/components/ouro/message/"] },
   "5872": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/message/message-list.find-open.test.tsx"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
