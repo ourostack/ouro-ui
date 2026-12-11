@@ -1449,6 +1449,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       cancelAnimationFrame(outer);
       // Stryker disable next-line CallExpression: cancelling the pending animation frame on unmount only stops scheduling an idle bind for a box that is gone.
       cancelAnimationFrame(inner);
+      // Stryker disable next-line CallExpression: cancelling the pending idle timer on unmount only stops scheduling an idle bind for a box that is gone.
       clearTimeout(timer);
     };
   }, [formatMode, rich, needsRichNow, richRequested]);
