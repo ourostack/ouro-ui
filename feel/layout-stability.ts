@@ -1174,7 +1174,7 @@ function snapshot(): Snapshot {
     const { width, height } = box;
     if (
       (element.parentElement && hiddenClips.has(element.parentElement)) ||
-      (width <= 1 && height <= 1 && style.position === "absolute" && style.overflowX === "hidden" && style.overflowY === "hidden" && (style.clip !== "auto" || style.clipPath !== "none"))
+      (width <= 1 && height <= 1 && style.overflowX === "hidden" && style.overflowY === "hidden" && ((style.position === "absolute" && style.clip !== "auto") || style.clipPath !== "none"))
     ) {
       hiddenClips.add(element);
       continue;
