@@ -56,6 +56,8 @@ function sample(targets: Target[]): boolean[] {
 const catalogueReason = (target: string) => `${target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: pressed once, not hovered or keyed`;
 /** Why a control alike to `ALIKE` that an earlier step exercised in full (a reaction an emoji added) is pressed once. */
 const alikeReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind already exercised in full: pressed once, not hovered or keyed`;
+/** Why a control that moved after the sweep found it at rest is not pressed. */
+const outOfReach = "it moved after the sweep found it at rest, and nothing reached it where it went within 1.5 s";
 /** Why a control a sweep looked for could not be reached. */
 const why = (found: Located | undefined) => found?.absent ?? found?.blocked ?? "absent from the page";
 interface Attempt {
@@ -514,9 +516,23 @@ for (const engine of engines) {
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
              * it (its own popup's backdrop, which a person presses to close it). A press that took the control away (a
              * choice that closed its list, a chip's remove button) leaves alone whatever moved into its place, and
-             * `skipped` says so. Returns how many presses it made, and the control's state after them.
+             * `skipped` says so. One that moved since the sweep found it at rest is pressed where it went, and one nothing
+             * reaches there is not pressed, and `incomplete` says so. Returns how many presses it made, and the control's
+             * state after them.
              */
-            async function press(target: string, at: { x: number; y: number }, record: Attempt | undefined): Promise<{ presses: number; after: Pressed; between: Target[] }> {
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined): Promise<{ presses: number; after: Pressed; between: Target[] }> {
+              const at = await call<{ x: number; y: number } | null>(service, "aim", target, from.x, from.y);
+              if (!at) {
+                if (record) record.incomplete.push(`${target}: not reachable by pointer: ${outOfReach}`);
+                return { presses: 0, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [] };
+              }
+              // The pointer rests where the last press left it. A move to that same point tells the page what is under it
+              // now (a button the press put in place of the one pressed), as Chromium does on its own when the page
+              // changes under a still pointer and WebKit only sometimes does; a tooltip that shows there is waited for.
+              const resting = async (point: { x: number; y: number }) => {
+                await page.mouse.move(point.x, point.y);
+                await call(service, "restingTip", target, point.x, point.y, restingTiming.open);
+              };
               await page.mouse.click(at.x, at.y);
               await paint(page);
               // Read at once, so the reversal follows the press as closely as a person's double press would.
@@ -524,6 +540,7 @@ for (const engine of engines) {
               if (!first.present) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
+                await resting(at);
                 return { presses: 1, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets };
               }
               // Each press follows a control the one before moved from under the pointer.
@@ -533,6 +550,7 @@ for (const engine of engines) {
               const third = moved.present && moved.movedTo ? moved.movedTo : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
+              await resting(third);
               return { presses: 3, after: await call<Pressed>(service, "pressed", target, third.x, third.y, true), between: [...first.targets, ...moved.targets] };
             }
             /**
@@ -660,15 +678,21 @@ for (const engine of engines) {
                     await page.mouse.move(0, 0);
                     await paint(page);
                     const shown = await call<Target[]>(service, "targets");
+                    // Hovered and pressed where it is now, in case it moved since the sweep found it at rest.
+                    const at = await call<{ x: number; y: number } | null>(service, "aim", target.target, position.x, position.y);
+                    if (!at) {
+                      attempt.incomplete.push(`${target.target}: not reachable by pointer: ${outOfReach}`);
+                      continue;
+                    }
                     for (let i = 0; i < 2; i++) {
                       await page.mouse.move(0, 0);
-                      await page.mouse.move(position.x, position.y);
+                      await page.mouse.move(at.x, at.y);
                       await paint(page);
                       count("hover", target.target);
                     }
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
-                    const { presses, after: state, between } = await press(target.target, position, attempt);
+                    const { presses, after: state, between } = await press(target.target, at, attempt);
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     for (let i = 0; i < presses; i++) count("click", target.target);
                     if (presses > 1) count("reversal", target.target);

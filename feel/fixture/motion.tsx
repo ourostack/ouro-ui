@@ -239,6 +239,12 @@ function operable(control: Element): control is Control {
     !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none";
 }
 
+/** Whether a press at (x, y) lands on a control: on it, on what it holds, or on its label. */
+function lands(element: Element, x: number, y: number): boolean {
+  const hit = document.elementFromPoint(x, y);
+  return !!hit && (element.contains(hit) || hit.contains(element) || !!element.closest("label")?.contains(hit));
+}
+
 function reachablePoint(element: Control, drawn = false): { x: number; y: number } | undefined {
   // For its keys, a control the page does not draw (in a panel hidden until found) is not reached by a hit on what holds
   // it: focus cannot reach it there.
@@ -521,6 +527,32 @@ const calls = {
     while (!find(target)?.hasAttribute("data-popup-open") && performance.now() - start < REST_MS) await frame();
     await settleRunning();
   },
+  /**
+   * Where to point at a control now: (x, y) while that still lands on it. One that moved after the sweep found it at rest
+   * (a lightbox's buttons, which follow the next picture's corner once its carousel settles) is pointed at where it went,
+   * once it has come to rest, up to `REST_MS`; `null` when nothing reaches it there. One gone from the page keeps (x, y).
+   */
+  async aim(target: string, x: number, y: number) {
+    let element = find(target);
+    if (!element || lands(element, x, y)) return { x, y };
+    await rests(element);
+    element = find(target);
+    return element ? reachablePoint(element) ?? null : { x, y };
+  },
+  /**
+   * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
+   * pressed (a composer's Send, off once its message has gone, saying why): up to `delay`, its open delay, and `REST_MS`
+   * more, for it to say its tooltip is open, then for that to settle. A trigger the press left in place opens its tooltip
+   * only on a fresh hover, which the sweep's rest gives it.
+   */
+  async restingTip(target: string, x: number, y: number, delay: number) {
+    const trigger = document.elementFromPoint(x, y)?.closest("[data-base-ui-tooltip-trigger]");
+    const pressed = find(target);
+    if (!trigger || trigger.hasAttribute("data-popup-open") || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return;
+    const start = performance.now();
+    while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
+    await settleRunning();
+  },
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
@@ -573,8 +605,7 @@ const calls = {
       const hidden = hiddenByModal(target);
       return { present: false, under: false, ...(hidden && hit && !hidden.contains(hit) ? { hiddenBy: describe(hit) } : {}), expanded: null, targets: now };
     }
-    const label = element.closest("label");
-    const under = !!hit && (element.contains(hit) || hit.contains(element) || !!label?.contains(hit));
+    const under = lands(element, x, y);
     // A control the press moved away from the pointer (a list that grew above it) is pressed where it went, so how far the
     // page moved by the time of the next press does not decide what that press lands on.
     const box = element.getBoundingClientRect();
