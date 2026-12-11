@@ -17,7 +17,7 @@ function cached<T>(map: Map<string, T>, key: string, make: () => T): T {
 
 /**
  * An `Intl.DateTimeFormat` for `locale` and `options`, the same one for the same pair: building one is far dearer than
- * formatting with it, and a list writes many dates. It keeps up to 64 and starts again past that.
+ * formatting with it, and a list writes many dates. It keeps a bounded set and starts again past it.
  *
  * Internal: Ouro UI components use it; apps don't need to.
  *
