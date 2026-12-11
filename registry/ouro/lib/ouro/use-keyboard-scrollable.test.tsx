@@ -98,6 +98,25 @@ it("follows the content as it grows and shrinks", async () => {
   expect(scroller(host).hasAttribute("tabindex")).toBe(false);
 });
 
+it("follows content whose padding alone grows until it scrolls, and shrinks back (#5845)", async () => {
+  // As MessageList makes room under its last message for a floating composer: the content's own box keeps its size.
+  const Padded = ({ padding }: { padding: number }) => {
+    const ref = useKeyboardScrollable<HTMLDivElement>(true);
+    return (
+      <div ref={ref} data-scroller="" style={{ height: 100, overflowY: "auto" }}>
+        <div style={{ boxSizing: "content-box", height: 60, paddingBottom: padding }} />
+      </div>
+    );
+  };
+  const { host, rerender } = await render(<Padded padding={0} />);
+  await frames();
+  expect(scroller(host).hasAttribute("tabindex")).toBe(false);
+  await rerender(<Padded padding={120} />);
+  await expect.poll(() => scroller(host).getAttribute("tabindex")).toBe("0");
+  await rerender(<Padded padding={0} />);
+  await expect.poll(() => scroller(host).hasAttribute("tabindex")).toBe(false);
+});
+
 it("follows a lone text child as its text grows (React sets nodeValue)", async () => {
   function TextScroller({ words }: { words: number }) {
     const ref = useKeyboardScrollable<HTMLDivElement>(true);
