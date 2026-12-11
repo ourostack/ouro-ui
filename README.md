@@ -755,6 +755,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-theme-preset-script`,
 `lib-toast`,
 `lib-tones`,
+`lib-tooltip-context`,
 `lib-touch-target`,
 `lib-update-placement`,
 `lib-use-backdrop-anchor`,
