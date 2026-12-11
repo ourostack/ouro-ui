@@ -112,7 +112,8 @@ function startsTable(lines: readonly string[], i: number): boolean {
  * nested lists, quotes, fenced code, rules) with GitHub's tables, and inline bold, italic, strikethrough, code, links
  * and line breaks. Raw HTML stays text. A fence still open at the end is code so far, and an emphasis or code mark with
  * no closing mark yet stays text. With `streaming`, a link still arriving at the end, and a mark still open in the last
- * block, shows its words alone until it closes (`holdArriving`), so the words don't move when it does. Its time grows with
+ * block, shows its words alone until it closes (`holdArriving`), so the words don't move when it does, and a table's
+ * header waits for its delimiter row. Its time grows with
  * the reply's length, not faster, and nesting past 32 levels stays text.
  *
  * Internal: Ouro UI components use it; apps don't need to.
@@ -121,6 +122,7 @@ function startsTable(lines: readonly string[], i: number): boolean {
  * parseMarkdown("**Three** dinners"); // [{ type: "paragraph", children: [{ type: "strong", ... }, { type: "text", text: " dinners" }] }]
  * @claim "Reads an agent's Markdown into blocks" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads headings, paragraphs, quotes, rules and fenced code)
  * @claim "A fence still open at the end is code so far" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a reply steady while it streams: an open fence is code, an open mark is text)
+ * @claim "a table's header waits for its delimiter row" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > holds a streaming table's header until its delimiter row ends, then shows each row as it arrives, its header and alignment never changing)
  * @claim "Its time grows with the reply's length" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads hostile input in time that grows with its length, and nesting past its limit as text)
  */
 function parseMarkdown(source: string, options: { streaming?: boolean | undefined } = {}): MarkdownBlock[] {
@@ -141,7 +143,7 @@ function parseMarkdown(source: string, options: { streaming?: boolean | undefine
  * @claim "So when the link closes, its words stay where they are, and no link icon rides the end of a growing address" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > keeps a link's words where they are while its address arrives) verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a link that is still arriving at the end as its words, so nothing on screen moves when it closes)
  */
 function holdArriving(source: string): string {
-  let text = source;
+  let text = withoutArrivingHeader(source);
   // `[words`, `[words]` or `[words](address` at the very end, with no other bracket inside and words not starting with a space.
   const open = /!?\[(?!\s)([^[\]\n]*)(?:\](?:\([^)\n]*)?)?$/.exec(text);
   if (open !== null && !escaped(text, open.index)) text = text.slice(0, open.index) + open[1]!;
@@ -151,6 +153,31 @@ function holdArriving(source: string): string {
   const bare = /(^|[\s*_~(])(https?)(:\/\/[^\s<>"'`]*)$/i.exec(text);
   if (bare !== null && !(bare[1] === "(" && text[bare.index - 1] === "]")) text = `${text.slice(0, text.length - bare[3]!.length)}\\${bare[3]!}`;
   return text;
+}
+
+/**
+ * `text` without a table's header still arriving at its end: a header line shows first as a line of words, and its
+ * delimiter row, until its line ends, can still change a column's alignment. So the header line and the delimiter row
+ * wait until the delimiter row's line has ended, and the table then shows with its rows arriving after it. A line with a
+ * pipe at the very end waits for the next line, which tells whether it starts a table.
+ *
+ * @claim "`text` without a table's header still arriving at its end" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > holds a streaming table's header until its delimiter row ends, then shows each row as it arrives, its header and alignment never changing)
+ */
+function withoutArrivingHeader(text: string): string {
+  const lines = text.split("\n");
+  // Every line but the last has ended; the last has ended too when the text ends with a line break.
+  const ended = text.endsWith("\n");
+  if (ended) lines.pop();
+  const delimiterSoFar = (line: string) => /^[\s:|-]+$/.test(line);
+  const end = lines.length;
+  let first = end;
+  while (first > 0 && (lines[first - 1]!.includes("|") || (first === end && first > 1 && delimiterSoFar(lines[first - 1]!) && lines[first - 2]!.includes("|")))) first--;
+  const run = end - first;
+  // A lone line with a pipe after a one-column table's header and delimiter, which has none, is that table's row.
+  const row = first >= 2 && startsTable(lines, first - 2);
+  const header = !row && (run === 1 || (run === 2 && delimiterSoFar(lines[first + 1]!) && !(ended && startsTable(lines, first))));
+  if (!header) return text;
+  return lines.slice(0, first).join("\n");
 }
 
 /**

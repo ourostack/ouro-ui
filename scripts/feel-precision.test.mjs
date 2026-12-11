@@ -80,13 +80,7 @@ test("layout precision detects a single-frame prepend drift and resting physical
       assert.equal(shift.after.y, 660.609375);
       assert.equal(shift.after.width - shift.before.width, 2, "a larger width change does not hide the vertical drift");
       const edge = result.result.details.find((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target"));
-      if (dpr === 2) assert.equal(edge, undefined, "a half CSS pixel is a whole physical pixel at DPR 2");
-      else {
-        assert.ok(edge, `resting fractional edge DPR ${dpr}`);
-        assert.equal(edge.devicePixelRatio, dpr);
-        assert.equal(edge.physicalPosition, 660.5 * dpr);
-        assert.deepEqual(result.result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort(), ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"]);
-      }
+      assert.equal(edge, undefined, `a fraction from layout alone snaps to a whole pixel, so it is no finding at DPR ${dpr}`);
       await page.close();
     }
   } finally {
@@ -140,7 +134,7 @@ test("layout precision suppresses input, real scroll and active animation, then 
   }
 });
 
-test("layout precision excludes transparent and ancestor-transformed edges without excluding visible overrides or target transforms", async () => {
+test("layout precision counts an edge under a transformed ancestor, and excludes transparent ones, without excluding visible overrides or target transforms", async () => {
   const browser = await chromium.launch();
   try {
     for (const dpr of [1, 2, 1.25]) {
@@ -152,21 +146,21 @@ test("layout precision excludes transparent and ancestor-transformed edges witho
         ["partial opacity", "opacity:.5", "", "", true],
         ["body opacity zero", "", "", "body { opacity:0 }", false],
         ["html opacity zero", "", "", "html { opacity:0 }", false],
-        ["ancestor translate", "transform:translateY(.25px)", "", "", false],
-        ["ancestor scale", "transform:scale(1.25)", "", "", false],
-        ["ancestor rotation", "transform:rotate(5deg)", "", "", false],
-        ["individual translate", "translate:0 .25px", "", "", false],
-        ["individual rotate", "rotate:5deg", "", "", false],
-        ["individual scale", "scale:1.25", "", "", false],
-        ["ancestor perspective", "perspective:500px", "", "", false],
-        ["identity transform", "transform:translateY(0)", "", "", false],
-        ["body transform", "", "", "body { transform:translateY(.25px) }", false],
-        ["html transform", "", "", "html { transform:translateY(.25px) }", false],
+        ["ancestor translate", "transform:translateY(.25px)", "transform:none", "", true],
+        ["ancestor scale", "transform:scale(1.25)", "transform:none", "", true],
+        ["ancestor rotation", "transform:rotate(5deg)", "transform:none", "", true],
+        ["individual translate", "translate:0 .25px", "transform:none", "", true],
+        ["individual rotate", "rotate:5deg", "transform:none", "", true],
+        ["individual scale", "scale:1.25", "transform:none", "", true],
+        ["ancestor perspective", "perspective:500px", "transform:none", "", true],
+        ["identity transform", "transform:translateY(0)", "transform:none", "", false],
+        ["body transform", "", "transform:none", "body { transform:translateY(.25px) }", true],
+        ["html transform", "", "transform:none", "html { transform:translateY(.25px) }", true],
         ["own transform", "", "transform:translateY(.125px) scale(1.25);transform-origin:top left", "", true],
         ["inherited visibility", "visibility:hidden", "", "", false],
         ["visible override", "visibility:hidden", "visibility:visible", "", true],
       ]) {
-        await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box } ${rootStyle}</style><div style="${ancestor}"><div><div id="target" style="${target}"></div></div></div>`);
+        await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) } ${rootStyle}</style><div style="${ancestor}"><div><div id="target" style="${target}"></div></div></div>`);
         await page.addScriptTag({ content: feelProbeScript(root) });
         const result = await page.evaluate(async () => {
           const watch = window.ouroFeel.layoutStability();
@@ -188,7 +182,7 @@ test("layout precision keeps edges eligible when computed transform properties a
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    await page.setContent('<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor"><div id="target"></div></div>');
+    await page.setContent('<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) }</style><div id="ancestor"><div id="target"></div></div>');
     await page.addScriptTag({ content: feelProbeScript(root) });
     for (const property of ["transform", "translate", "rotate", "scale", "perspective"]) {
       for (const missing of ["", undefined]) {
@@ -216,7 +210,8 @@ test("layout precision keeps edges eligible when computed transform properties a
           return result;
         }, { property, missing });
         const edges = result.details.filter((detail) => detail.measure === "restingOffPixelElements" && detail.element.includes("#target"));
-        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"], `${property}: ${String(missing)}`);
+        // With the target's own transform unreadable there is no fraction to blame, so nothing counts.
+        assert.deepEqual(edges.map((detail) => detail.measurement).sort(), property === "transform" ? [] : ["bottom-border-off-physical-pixel", "top-border-off-physical-pixel"], `${property}: ${String(missing)}`);
       }
     }
     await page.close();
@@ -229,8 +224,8 @@ test("layout precision keeps excluded edges in drift comparisons and requires tw
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    for (const ancestor of ["opacity:0", "transform:translateY(.25px)"]) {
-      await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box }</style><div id="ancestor" style="${ancestor}"><div id="target"></div></div>`);
+    for (const ancestor of ["opacity:0"]) {
+      await page.setContent(`<style>body { margin:0 } #target { position:absolute; top:100.25px; width:100px; height:20px; border:1px solid; box-sizing:border-box; transform:translateY(.25px) }</style><div id="ancestor" style="${ancestor}"><div id="target"></div></div>`);
       await page.addScriptTag({ content: feelProbeScript(root) });
       const result = await page.evaluate(async () => {
         const run = async (reveal, settle) => {
@@ -312,7 +307,7 @@ test("layout precision reports unavailable comparisons instead of a clean result
   }
 });
 
-test("resting off-pixel counts only a visible edge off the grid: a border, ring, outline or text line, never a bare box", async () => {
+test("resting off-pixel counts only a visible edge off the grid: a border, ring or outline when a transform puts its fraction there, and text only when it snaps apart from its row, never a bare box", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
@@ -333,11 +328,11 @@ test("resting off-pixel counts only a visible edge off the grid: a border, ring,
     assert.deepEqual(await edges({ style: "box-shadow:0 8px 16px #0006" }), [], "a blurred shadow is not a hairline");
     const screenReaderOnly = "width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap";
     assert.deepEqual(await edges({ style: screenReaderOnly, text: "<span>Hello</span>" }), [], "text inside a screen-reader-only clip is not seen");
-    assert.ok((await edges({ style: "", text: "<span>Hello</span>" })).some((m) => m.startsWith("text-baseline")), "the same text, shown, is");
-    assert.ok((await edges({ style: "border:1px solid #000" })).includes("top-border-off-physical-pixel"));
-    assert.ok((await edges({ style: "box-shadow:0 0 0 1px #000" })).includes("top-ring-off-physical-pixel"));
-    assert.ok((await edges({ style: "outline:2px solid #00f" })).includes("top-outline-off-physical-pixel"));
-    assert.ok((await edges({ style: "", text: "Hello" })).some((m) => m.startsWith("text-baseline")), "a line of text");
+    assert.ok((await edges({ style: "border:1px solid #000; transform:translateY(.25px)" })).includes("top-border-off-physical-pixel"));
+    assert.ok((await edges({ style: "box-shadow:0 0 0 1px #000; transform:translateY(.25px)" })).includes("top-ring-off-physical-pixel"));
+    assert.ok((await edges({ style: "outline:2px solid #00f; transform:translateY(.25px)" })).includes("top-outline-off-physical-pixel"));
+    assert.deepEqual(await edges({ style: "border:1px solid #000" }), [], "a border at a fraction layout gave it snaps to the pixel");
+    assert.deepEqual(await edges({ style: "", text: "Hello" }), [], "a line of text is drawn on the nearest pixel, so its box's fraction is not a finding");
     await page.close();
   } finally {
     await browser.close();
@@ -1263,5 +1258,60 @@ test("settle jumps: a row a key moves focus to lands at once with no finding, wh
     } finally {
       await browser.close();
     }
+  }
+});
+
+test("resting off-pixel judges text at its snapped position: a fractional text box is fine, two lines for one row snapping apart are not", async () => {
+  const browser = await chromium.launch();
+  try {
+    const found = async (dpr, tops) => {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: dpr });
+      await page.setContent(`<style>body { margin:0; font:16px/20px sans-serif } #row { position:absolute; top:0; left:0 } span { position:absolute; height:20px }</style><div id="row">${tops.map((top, i) => `<span id="t${i}" style="top:${top}px;left:${i * 60}px">Hi</span>`).join("")}</div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async () => {
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      });
+      await page.close();
+      return result.details.filter((d) => d.measure === "restingOffPixelElements").map((d) => d.measurement);
+    };
+    assert.deepEqual(await found(1, [100.25]), [], "a lone text box at a fraction draws on the nearest pixel");
+    assert.deepEqual(await found(1, [100.25, 100.3]), [], "two lines that snap to the same row agree");
+    assert.ok((await found(1, [100.4, 100.6])).includes("text-baseline-snaps-apart"), "two lines that straddle a pixel boundary draw on different rows");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("resting off-pixel counts an edge only when a transform puts its fraction there, not layout", async () => {
+  const run = async (body) => {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
+    await page.setContent(`<body style="margin:0">${body}</body>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      return watch.stop();
+    });
+    await page.close();
+    return result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort();
+  };
+  const browser = await chromium.launch();
+  try {
+    const ring = '<div id="target" style="width:30px;height:20px;box-shadow:0 0 0 1px #000"></div>';
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a ring under a fractional ancestor translate");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;translate:0 .5px">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "the translate property counts the same");
+    assert.deepEqual(await run(`<div style="height:51px;display:flex;align-items:center">${ring}</div>`), [], "a ring centred at a half pixel by layout");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;background:#fff;z-index:1"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), [], "an edge another element covers is not seen");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;z-index:1;background:rgb(255 255 255 / .8)"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a translucent cover still shows the edge");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;z-index:1;background:#fff;opacity:.9"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a cover at partial opacity still shows the edge");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;z-index:1;background:#fff;backdrop-filter:blur(4px)"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a frosted cover still shows the edge");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;left:0;width:30px;height:60px;z-index:1;background:#fff;mix-blend-mode:multiply"></div><div style="position:absolute;top:10px;left:0;transform:translateY(.5px)">${ring}</div>`), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], "a blended cover still shows the edge");
+    assert.deepEqual(await run(`<div style="position:absolute;top:10px;transform:translateY(1px)">${ring}</div>`), [], "a whole-pixel translate");
+  } finally {
+    await browser.close();
   }
 });
