@@ -2265,7 +2265,82 @@ describe("Menu and the page's scroll", () => {
     }
   }
 
-  it("leaves the page where it is as an anchored menu opens above the viewport and takes focus", async () => {
+  it("takes focus without scrolling the page as an anchored menu opens", async () => {
+    let show: (open: boolean) => void = () => {};
+    function Opens() {
+      const [open, setOpen] = useState(false);
+      show = setOpen;
+      return (
+        <div style={{ height: 5000, position: "relative" }}>
+          <div data-testid="spot" style={{ position: "absolute", top: 0, left: 20, width: 10, height: 10 }} />
+          <Menu anchor={document.querySelector("[data-testid=spot]") ?? { getBoundingClientRect: () => new DOMRect(20, 0, 10, 10) }} open={open} onOpenChange={setOpen} aria-label="Actions">
+            {basicItems}
+          </Menu>
+        </div>
+      );
+    }
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      await render(<Opens />);
+      await act(async () => show(true));
+      await expect.poll(() => menu()?.contains(document.activeElement) ?? false).toBe(true);
+      const popupCalls = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === menu());
+      expect(popupCalls.length).toBeGreaterThan(0);
+      for (const call of popupCalls) expect(call[0]).toEqual({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  for (const reduced of [false, true]) {
+    for (const input of ["pointer", "keyboard"] as const) {
+      it(`leaves the page where it is as it opens and closes, by ${input}${reduced ? ", with reduced motion" : ""}`, async () => {
+        if (reduced) await commands.emulateMedia({ reducedMotion: "reduce" });
+        await render(
+          <div style={{ height: 5000 }}>
+            <header style={{ position: "sticky", top: 0, height: 100 }}>
+              <Menu trigger={<Button>Actions</Button>}>{basicItems}</Menu>
+            </header>
+          </div>,
+        );
+        window.scrollTo({ top: 2000, behavior: "instant" });
+        Object.assign(document.documentElement.style, { scrollBehavior: "smooth", scrollPaddingTop: "120px" });
+        const painted: number[] = [];
+        let reading = true;
+        const read = () => {
+          painted.push(window.scrollY);
+          if (reading) requestAnimationFrame(read);
+        };
+        requestAnimationFrame(read);
+        const opener = document.querySelector<HTMLElement>('[data-ouro="button"]')!;
+        if (input === "pointer") {
+          await commands.pointerPress({ selector: '[data-ouro="button"]', action: "down" });
+          await commands.pointerPress({ action: "up" });
+        } else {
+          opener.focus({ preventScroll: true });
+          await userEvent.keyboard("{Enter}");
+        }
+        await expect.poll(() => {
+          const open = menu();
+          return Boolean(open?.hasAttribute("data-open") && !open.hasAttribute("data-starting-style") && open.getAnimations().length === 0);
+        }).toBe(true);
+        await frame();
+        await frame();
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => {
+          const open = menu();
+          return !open || (open.hasAttribute("data-closed") && open.getAnimations().length === 0);
+        }).toBe(true);
+        await frame();
+        await frame();
+        reading = false;
+        expect(painted.length).toBeGreaterThan(2);
+        expect(new Set(painted)).toEqual(new Set([2000]));
+      });
+    }
+  }
+
+  it("takes focus without scrolling the page as an anchored menu opens", async () => {
     let show: (open: boolean) => void = () => {};
     function Opens() {
       const [open, setOpen] = useState(false);
