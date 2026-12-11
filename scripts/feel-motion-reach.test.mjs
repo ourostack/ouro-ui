@@ -208,3 +208,31 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep waits out a modal's slow close before pressing keys, and calls a control a modal never uncovers unjudged, never gone", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-unjudged-");
+  const work = scratchDir("feel-motion-unjudged-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/SlowModalEscape", "--story", "feel-reach-fixture/StuckModal", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = (story) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === "exercise" && a.motion === "normal");
+    // A close longer than the old fixed cap is waited out: the trigger gets all three keys.
+    const slow = attempt("SlowModalEscape");
+    assert.deepEqual(slow.incomplete, [], run.output);
+    assert.deepEqual(Object.values(slow.controls).map((counts) => [counts.Tab, counts.Enter, counts.Space]), [[1, 1, 1]], JSON.stringify(slow.controls));
+    // A modal that stays up is unjudged for the trigger, not a control that was gone.
+    const stuck = attempt("StuckModal");
+    assert.ok(stuck.incomplete.some((reason) => /: unjudged for .*still hidden by a modal/.test(reason)), JSON.stringify(stuck.incomplete));
+    assert.ok(!stuck.incomplete.some((reason) => reason.includes("gone before")), JSON.stringify(stuck.incomplete));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
