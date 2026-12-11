@@ -239,6 +239,12 @@ function operable(control: Element): control is Control {
     !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none";
 }
 
+/** Whether a control's box holds the point (x, y). */
+function holds(element: Element, x: number, y: number): boolean {
+  const box = element.getBoundingClientRect();
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+}
+
 /** Whether a press at (x, y) lands on a control: on it, on what it holds, or on its label. */
 function lands(element: Element, x: number, y: number): boolean {
   const hit = document.elementFromPoint(x, y);
@@ -528,16 +534,19 @@ const calls = {
     await settleRunning();
   },
   /**
-   * Where to point at a control now: (x, y) while that still lands on it. One that moved after the sweep found it at rest
-   * (a lightbox's buttons, which follow the next picture's corner once its carousel settles) is pointed at where it went,
-   * once it has come to rest, up to `REST_MS`; `null` when nothing reaches it there. One gone from the page keeps (x, y).
+   * Where to point at a control now: (x, y) while its box still holds that point, even when something covers it there (a
+   * modal's backdrop, which a press goes through as a person's would). One whose box moved off the point after the sweep
+   * found it at rest (a lightbox's buttons, which follow the next picture's corner once its carousel settles) is pointed
+   * at where it went, once it has come to rest, up to `REST_MS`; `null` when nothing reaches it there. One gone from the
+   * page keeps (x, y).
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    if (!element || lands(element, x, y)) return { x, y };
+    if (!element || holds(element, x, y)) return { x, y };
     await rests(element);
     element = find(target);
-    return element ? reachablePoint(element) ?? null : { x, y };
+    if (!element || holds(element, x, y)) return { x, y };
+    return reachablePoint(element) ?? null;
   },
   /**
    * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
@@ -608,8 +617,7 @@ const calls = {
     const under = lands(element, x, y);
     // A control the press moved away from the pointer (a list that grew above it) is pressed where it went, so how far the
     // page moved by the time of the next press does not decide what that press lands on.
-    const box = element.getBoundingClientRect();
-    const away = !under && (x < box.left || x > box.right || y < box.top || y > box.bottom) ? reachablePoint(element) : undefined;
+    const away = !under && !holds(element, x, y) ? reachablePoint(element) : undefined;
     return { present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), targets: now };
   },
   /** A control's aria-expanded, before a press. */
