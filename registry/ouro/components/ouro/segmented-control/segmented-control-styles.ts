@@ -47,10 +47,11 @@ const groupClass =
   "rounded-ouro-control bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
- * The raised thumb behind the pressed segment, whose edges it takes by CSS anchor positioning
- * (the pressed segment is the anchor, Baseline since January 2026): no measuring, and server
- * HTML already has it right.
- * It slides on the ease-in-out token; with reduced motion, or on an arrow key, it moves at once.
+ * The raised thumb behind the pressed segment. Server HTML places it by CSS anchor positioning
+ * (the pressed segment is the anchor, Baseline since January 2026), so it is right before any
+ * script runs; once the component mounts it takes the segment's layout box instead, which a
+ * press's shrink does not move. It slides as a transform on the ease-out token, so no layout
+ * property animates; with reduced motion, or on an arrow key, it moves at once.
  *
  * @internal
  * @claim "no measuring, and server HTML already has it right" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > slides the thumb under the pressed segment with a transition)
@@ -58,13 +59,13 @@ const groupClass =
  */
 const thumbClass =
   "pointer-events-none absolute top-0.5 bottom-0.5 -z-1 rounded-ouro-control-md " +
-  "[position-anchor:--ouro-segment] start-[anchor(start)] end-[anchor(end)] " +
+  "[position-anchor:--ouro-segment] [inset-inline-start:var(--ouro-thumb-start,anchor(start))] [inset-inline-end:var(--ouro-thumb-end,anchor(end))] origin-left " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.
   "forced-colors:bg-[Highlight] forced-colors:dark:bg-[Highlight] " +
   "shadow-(--shadow-sm) " +
-  "[transition:inset-inline-start_var(--ouro-duration-base)_var(--ouro-ease-in-out),inset-inline-end_var(--ouro-duration-base)_var(--ouro-ease-in-out),opacity_var(--ouro-duration-fast)_ease] " +
+  "[transition:transform_var(--ouro-duration-base)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_ease] " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
 
 /**

@@ -583,10 +583,10 @@ describe("SegmentedControl", () => {
     const offset = (segment: HTMLElement) => Math.round(thumb.getBoundingClientRect().left - segment.getBoundingClientRect().left) + 0;
     // Within a pixel: the thumb's width is a fraction of the track, and WebKit rounds it.
     expect(Math.abs(offset(r.segments[0]!))).toBeLessThanOrEqual(1);
-    // The thumb's edges follow the pressed segment (CSS anchor positioning), so its sides slide.
+    // The thumb slides as a transform, which the GPU draws, never as layout.
     let slideStarted = false;
     const record = (event: TransitionEvent) => {
-      if (event.target === thumb && /^(left|right)$/.test(event.propertyName)) slideStarted = true;
+      if (event.target === thumb && event.propertyName === "transform") slideStarted = true;
     };
     thumb.addEventListener("transitionrun", record);
     try {
