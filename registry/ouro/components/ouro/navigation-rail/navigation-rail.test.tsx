@@ -545,7 +545,18 @@ describe("NavigationRail overflow", () => {
     // Closed, the rail takes the fit the rail has grown to, and focus is on one of its items, never the page.
     await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement!.closest("nav")).not.toBeNull();
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("0");
+  });
+
+  it("hands focus from a closed More to the current item when the rail has grown", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.height = "1000px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
   });
 
   it("brings items back from More as the rail grows, and moves them again as it shrinks", async () => {

@@ -816,23 +816,6 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const stops = [...items.flatMap((entry, index) => (entry.type === "separator" || hidden.has(index) ? [] : [String(index)])), ...(moved.length > 0 ? ["more"] : [])];
   const stop = stops.find((key) => key === focused) ?? (current === -1 ? stops[0] : String(current));
 
-  // A re-measure that finds every item fits again must not remove the More button under its open menu: the menu goes with it, and focus falls to the page.
-  const [lastMoved, setLastMoved] = useState(moved);
-  const movedKey = moved.map((entry) => entry.index).join(",");
-  const [lastKey, setLastKey] = useState(movedKey);
-  if (moved.length > 0 && movedKey !== lastKey) {
-    setLastKey(movedKey);
-    setLastMoved(moved);
-  }
-
-  // With nothing left under More the menu has nothing to list: close it, and give focus to the rail's tab stop before More goes, so it never falls to the page.
-  useLayoutEffect(() => {
-    if (!moreOpen || moved.length > 0) return;
-    nav.current?.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${stop}"]`)?.focus();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the menu must close in the commit that finds nothing under More, after focus has left it
-    setMoreOpen(false);
-  }, [moreOpen, moved.length, stop]);
-
   const look: Look = hideLabels ? "icons" : "labels";
   const shownSeparatorSet = shownSeparators(items, (index) => !hidden.has(index));
 
@@ -857,8 +840,8 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
             onFocus={setFocused}
           />
         ))}
-        {(moved.length > 0 || moreOpen) && (
-          <MoreEntry open={moreOpen} onOpenChange={setMoreOpen} items={items} moved={moved.length > 0 ? moved : lastMoved} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
+        {moved.length > 0 && (
+          <MoreEntry open={moreOpen} onOpenChange={setMoreOpen} items={items} moved={moved} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
         )}
       </ul>
       {footer !== undefined && <div className={footerClass}>{footer}</div>}
