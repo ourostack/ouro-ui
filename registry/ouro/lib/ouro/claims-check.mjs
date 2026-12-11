@@ -1248,9 +1248,24 @@ function generatorClaims(root, config) {
 /** The addresses the claims cite with urlOk. */
 const citedUrls = (claims) => new Set(claims.flatMap((claim) => claim.checks.filter((check) => "urlOk" in check).map((check) => check.urlOk)));
 
+/** Explicit urlOk checks in input surfaces are evidence, not prose to lint. */
+function inputUrlChecks(root, inputs) {
+  const checks = [];
+  const seen = new Set();
+  for (const { file } of inputs) {
+    const text = readFileSync(join(root, file), "utf8");
+    for (const match of text.matchAll(/\bverify:urlOk\((https?:\/\/[^)\s]+)\)/g)) {
+      if (seen.has(match[1])) continue;
+      seen.add(match[1]);
+      checks.push({ file, line: text.slice(0, match.index).split("\n").length, url: match[1] });
+    }
+  }
+  return checks;
+}
+
 /**
  * The URL cache against its base: the entries a pull request adds or changes, which CI fetches
- * again (`--network=changed`), and the entries no claim cites, which fail.
+ * again (`--network=changed`), and the entries no claim or input evidence cites, which fail.
  *
  * @claim "The URL cache against its base" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::the URL cache: new or changed entries are fetched again, and an entry no claim cites fails)
  */
@@ -1269,7 +1284,9 @@ export async function checkClaims({ root = process.cwd(), network = false, files
     const base = ref ? JSON.parse(gitShow(root, ref, config.urlCache) ?? "{}") : {};
     context.refresh = new Set(urlCacheReview(base, readJson(root, config.urlCache) ?? {}, new Set()).refresh);
   }
-  const all = surfaces(root, config).filter((entry) => entry.mode === "lint");
+  const allSurfaces = surfaces(root, config);
+  const all = allSurfaces.filter((entry) => entry.mode === "lint");
+  const inputChecks = files ? [] : inputUrlChecks(root, allSurfaces.filter((entry) => entry.mode === "input"));
   const generated = config.generated.map((pattern) => new RegExp(pattern));
   // A generated file needs its sources' claims, so they are read even when only it is linted.
   const needsAll = !files || files.some((file) => generated.some((pattern) => pattern.test(file)));
@@ -1290,8 +1307,13 @@ export async function checkClaims({ root = process.cwd(), network = false, files
   const failures = [...fromGenerators.findings, ...allowed.findings, ...allowed.unused];
   failures.push(...(await verifyClaims(claims.filter((claim) => inScope(claim.file) || !files), context)));
   if (!files) {
+    for (const { file, line, url } of inputChecks) {
+      for (const failure of await verify([{ urlOk: url }], context)) failures.push({ message: `${file}:${line}: ${failure.message}` });
+    }
     const cache = readJson(root, config.urlCache) ?? {};
-    for (const url of urlCacheReview(cache, cache, citedUrls(claims)).uncited) failures.push({ message: `${config.urlCache}: ${url} is cited by no claim. Remove it.` });
+    const cited = citedUrls(claims);
+    for (const { url } of inputChecks) cited.add(url);
+    for (const url of urlCacheReview(cache, cache, cited).uncited) failures.push({ message: `${config.urlCache}: ${url} is cited by no claim or input evidence. Remove it.` });
     if (hooks.extraFailures) failures.push(...(await hooks.extraFailures(root)));
   }
   saveUrlCache(context);

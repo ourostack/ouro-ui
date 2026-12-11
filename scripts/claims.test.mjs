@@ -992,6 +992,31 @@ test("the URL cache: new or changed entries are fetched again, and an entry no c
   assert.deepEqual(review.uncited, ["https://old.example/"]);
 });
 
+test("input evidence URLs are checked and count as citations in the URL cache", async () => {
+  const cited = "https://github.com/acme/app/actions/runs/123";
+  const invalid = "https://github.com/acme/app/actions/runs/456";
+  const uncited = "https://github.com/acme/app/actions/runs/789";
+  const root = fixture({
+    "claims.config.json": JSON.stringify({
+      surfaces: [{ match: "\\.md$", mode: "markdown" }],
+      notLinted: [{ match: "^input/", mode: "input", reason: "machine-readable evidence" }],
+      urlCache: "scripts/claims-urls.json",
+    }),
+    "README.md": "# Claims test\n",
+    "input/raise.md": `ceiling-raise: sample +1 bytes.\n\n[^run]: ${cited} verify:urlOk(${cited})\n[^bad]: ${invalid} verify:urlOk(${invalid})\n[^bad-again]: ${invalid} verify:urlOk(${invalid})\n\n${uncited}\n`,
+    "scripts/claims-urls.json": JSON.stringify({
+      [cited]: { status: 200, checked: "2026-10-01" },
+      [invalid]: { status: 404, checked: "2026-10-01" },
+      [uncited]: { status: 200, checked: "2026-10-01" },
+    }),
+  });
+
+  const { failures } = await checkClaims({ root });
+  assert.equal(failures.length, 2);
+  assert.match(failures[0].message, new RegExp(`${invalid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} answered 404`));
+  assert.equal(failures[1].message, `scripts/claims-urls.json: ${uncited} is cited by no claim or input evidence. Remove it.`);
+});
+
 test("verify --network fails when an address no longer answers as the cache says", async () => {
   const server = createServer((request, response) => {
     response.statusCode = 404;
