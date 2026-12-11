@@ -137,8 +137,9 @@ function Row({ item, Heading, open }: { item: AccordionItem; Heading: `h${Accord
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const reason = useDisabledReason(item, undefined);
-  const triggerFor = (shown: boolean) => (
-    <BaseAccordion.Trigger
+  const headerFor = (shown: boolean) => {
+    const trigger = (
+      <BaseAccordion.Trigger
       ref={triggerRef}
       id={triggerId}
       aria-controls={shown ? panelId : undefined}
@@ -152,9 +153,7 @@ function Row({ item, Heading, open }: { item: AccordionItem; Heading: `h${Accord
       <Chevron />
       {reason.note}
     </BaseAccordion.Trigger>
-  );
-  const headerFor = (shown: boolean) => {
-    const trigger = triggerFor(shown);
+    );
     return (
       <BaseAccordion.Header key={2} render={<Heading />} className={headerClass}>
         {reason.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
