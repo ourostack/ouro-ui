@@ -166,10 +166,12 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
   const frame = useRef(0);
   const revealToken = useRef(0);
   const cap = useRef(0);
+  const measured = useRef("");
   useSheetShown(list, (on) => {
     cancelAnimationFrame(frame.current);
     clearTimeout(cap.current);
     revealToken.current += 1;
+    measured.current = "";
     const show = (): void => {
       if (list.current) list.current.style.visibility = "";
     };
@@ -206,12 +208,19 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
       const box = scroller.getBoundingClientRect();
       const spot = link.getBoundingClientRect();
       const top = box.top + (scroller.querySelector<HTMLElement>("[data-site-menu-pinned]")?.offsetHeight ?? 0);
+      let by = 0;
       if (spot.bottom > box.bottom - 16) {
         const third = spot.top - top - (box.bottom - top) / 3;
         const heading = (link.closest("[data-site-menu-group]")?.getBoundingClientRect().top ?? -Infinity) - top - 8;
-        scroller.scrollTop += Math.round(heading >= spot.top - top - (box.bottom - top) * 0.6 ? heading : third);
+        by = Math.round(heading >= spot.top - top - (box.bottom - top) * 0.6 ? heading : third);
+        scroller.scrollTop += by;
       }
-      return true;
+      // Rows above the page's row can still be settling (a fold's height, a font); a place measured while they move is a
+      // few pixels off, so it commits only once two frames in a row measure the same place.
+      const place = `${by}:${scroller.scrollHeight}`;
+      const settled = place === measured.current;
+      measured.current = place;
+      return settled;
     };
     // The panels above the page's list load on demand, so the scroll waits for them, and a frame for them to draw.
     void loadNavPanels().catch(() => {}).then(() => {
