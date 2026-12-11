@@ -620,7 +620,7 @@
 }
 /* A trigger whose sheet is still loading (aria-busy) is drawn pressed: one rule on the attribute, so no utility gains a twin. */
 @layer base {
-  .state-layer[aria-busy]:not([data-disabled]) {
+  .state-layer[aria-haspopup][aria-busy="true"]:not([data-disabled]) {
     --ouro-state: var(--ouro-state-pressed, 14%);
     /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
     background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
