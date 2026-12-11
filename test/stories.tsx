@@ -421,6 +421,11 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       stop = () => observer.disconnect();
     });
     pressNote?.(`clickExactly #${clickId} sends its press at ${position === undefined ? "the center" : `${Math.round(position.x)},${Math.round(position.y)}`}`);
+    if (target !== undefined) {
+      const box = element.getBoundingClientRect();
+      const at = element.ownerDocument.elementFromPoint(box.left + target.x, box.top + target.y);
+      pressNote?.(`clickExactly #${clickId} finds at that point ${at === null ? "nothing" : element.contains(at) ? "the opener" : `<${at.localName}${at.getAttribute("data-ouro") ? ` data-ouro="${at.getAttribute("data-ouro")}"` : ""}>`}`);
+    }
     const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
     // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
     press.catch(() => {});
@@ -573,6 +578,17 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   const expanded = new MutationObserver((records) => {
     for (const record of records) log.push(`${(performance.now() - started).toFixed(0)}ms aria-expanded=${(record.target as Element).getAttribute("aria-expanded")} on ${(record.target as Element).getAttribute("aria-label") ?? (record.target as Element).tagName}`);
   });
+  // A popup already open when the press starts, and each one that opens or comes into the page while it runs: a press Playwright
+  // finds covered before it sends anything was met by a dialog no step of this press opened (#5924).
+  const popupName = (node: Element) => `${node.getAttribute("data-ouro") ?? node.getAttribute("role") ?? node.localName}${node.getAttribute("aria-label") ? `[${node.getAttribute("aria-label")}]` : ""}`;
+  const shown = [...document.querySelectorAll(openPopupSelector)];
+  if (shown.length > 0) log.push(`0ms already open: ${shown.map(popupName).join(", ")}`);
+  const popups = new MutationObserver((records) => {
+    for (const record of records) {
+      const opened = record.type === "attributes" ? [record.target as Element].filter((node) => node.hasAttribute("data-open")) : [...record.addedNodes].filter((node): node is Element => node instanceof Element && node.matches(`${openPopupSelector}, [data-base-ui-portal]`));
+      for (const node of opened) log.push(`${(performance.now() - started).toFixed(0)}ms ${record.type === "attributes" ? "opens" : "joins the page"}: ${popupName(node)}`);
+    }
+  });
   // A rail's list (NavigationRail) the opener sits in: its size and its entries' heights when the press starts, and again whenever an entry leaves or joins it, since its fit decides what sits under More.
   const rail = (opener.trigger ?? opener.element)?.closest("ul") ?? null;
   const railState = () => (rail ? `list ${rail.clientWidth}x${rail.clientHeight} entries ${[...rail.children].map((child) => `${(child as HTMLElement).dataset.ouroNavigationRailEntry}:${(child as HTMLElement).offsetHeight}`).join(",")}` : "none");
@@ -584,6 +600,7 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   for (const kind of kinds) document.addEventListener(kind, note, true);
   pressNote = (text) => log.push(`${(performance.now() - started).toFixed(0)}ms ${text}`);
   expanded.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
+  popups.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-open"] });
   const dump = () => {
     const trigger = opener.trigger ?? opener.element;
     const box = trigger?.getBoundingClientRect();
@@ -601,12 +618,14 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
       if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
     }, waitOptions);
   } catch (error) {
-    if (error instanceof Error && error.message.endsWith("opened no overlay")) error.message += `\n${dump()}`;
+    // Any failure of the press carries what it did: Playwright's own timeout too, which its call log alone does not explain.
+    if (error instanceof Error) error.message += `\n${dump()}`;
     throw error;
   } finally {
     pressNote = undefined;
     for (const kind of kinds) document.removeEventListener(kind, note, true);
     expanded.disconnect();
+    popups.disconnect();
     railChanges.disconnect();
   }
   const popup = openPopup()!;
