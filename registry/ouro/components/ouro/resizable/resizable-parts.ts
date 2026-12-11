@@ -65,7 +65,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const timing = timingOf(element, own);
   const was = { position: row.style.position, overflow: row.style.overflow };
   if (out) {
-    if (getComputedStyle(row).position === "static") row.style.position = "relative";
+    if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
     row.style.overflow = "clip";
   }
   // A panel in the row's second half leaves toward the row's end, so it never crosses the panels beside it.
@@ -142,7 +142,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
       if (leaving) {
         // The panel fades pinned where it was, so the row positions it while the others are already laid out.
         const placed = row.style.position;
-        if (getComputedStyle(row).position === "static") row.style.position = "relative";
+        if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
         const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], { ...reducedFade(element), fill: "forwards" });
         // A fade cancelled before it ends rejects its finished promise, so only a fade that ran to its end lays the others out.
         void fade.finished.then(
@@ -152,7 +152,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
           () => undefined,
         );
         return () => {
-          row.style.position = placed;
+          row.style.setProperty("position", placed);
           fade.cancel();
         };
       }

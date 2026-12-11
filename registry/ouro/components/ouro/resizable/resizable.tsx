@@ -158,7 +158,7 @@ export function ResizableGroupFrame({
   const panelElements = items.filter(isPanel);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
-  const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
+  const panels: PanelLimits[] = panelElements.map(({ props }) => {
     const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
     return {
       defaultSize: props.defaultSize,
