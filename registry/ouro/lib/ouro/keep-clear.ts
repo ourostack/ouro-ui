@@ -25,6 +25,8 @@ function keepClear(element: HTMLElement, selector: string): () => void {
     return lift;
   };
   const place = () => {
+    // Nothing lifted and nothing to lift for: a page change reads no layout.
+    if (!element.style.bottom && !document.querySelector(selector)) return;
     const height = document.documentElement.clientHeight;
     // Measuring the column unlifted writes `bottom` away and back, and every such write is a change to the page that X-ray
     // (and any other observer) measures again on, which writes again: a lift that holds is left alone.

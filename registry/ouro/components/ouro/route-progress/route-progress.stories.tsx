@@ -37,6 +37,7 @@ export const Playground: Story = {
 
 /** A navigation that starts and ends: turn the switch on, as a router would while it loads the next page. */
 export const InContext: Story = {
+  parameters: { ouroCheck: { holdIntervals: true } },
   render: function InContextStory() {
     const [active, setActive] = useState(false);
     return (

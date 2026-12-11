@@ -616,6 +616,16 @@
   background-clip: padding-box, border-box;
   --sq-bc: var(--sq-w, var(--ouro-bd));
 }
+/* A trigger whose sheet is still loading is drawn pressed: one rule on the attribute, so no utility gains a twin. */
+@layer base {
+  .state-layer[data-ouro-waiting]:not([data-disabled]) {
+    --ouro-state: var(--ouro-state-pressed, 14%);
+    /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
+    background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
+    background-clip: padding-box, border-box;
+    --sq-bc: var(--sq-w, var(--ouro-bd));
+  }
+}
 /* Composer's expand and collapse: a clip over the frame (set inline while it moves) opens or closes by --ouro-composer-gap, a ring layer
    draws the frame's border and focus ring along the clip's edge on the same keyframes, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;

@@ -27,7 +27,7 @@ function Harness({ second = false, query, current, reduced = false, tall = false
   const content = useRef<HTMLDivElement>(null);
   const find = { query, ...(fold ? { fold } : {}), ...(locale ? { locale } : {}) };
   const result = findInMessages(rows, find);
-  useFindHighlights({ scroller, content, slot: "data-key", find: none ? undefined : find, result, current, reduced, reserveJumpRoom });
+  useFindHighlights({ scroller, content, slot: "data-key", find: none ? undefined : find, result, current, reduced, reserveJumpRoom, onSettled: () => {} });
   return (
     <div key={second ? "other" : "first"} ref={scroller} data-testid="scroller" style={{ height: roomy ? 300 : 80, overflow: "auto" }}>
       <div ref={content}>

@@ -1,3 +1,4 @@
+import axe from "axe-core";
 import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
@@ -82,6 +83,37 @@ describe("ConversationList", () => {
     const ink = document.createRange();
     ink.selectNodeContents(preview);
     expect(ink.getBoundingClientRect().top - picture.bottom).toBeGreaterThanOrEqual(4);
+  });
+
+  it("carries a text preview's whole text, and a text draft's with its label, in a title", async () => {
+    const { host } = await render(
+      <ConversationList
+        label="Conversations"
+        items={[
+          { id: "a", title: "Ana", preview: "The notes are ready" },
+          { id: "b", title: "Ben", draft: "On my way", preview: "Old" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const titles = [...host.querySelectorAll<HTMLElement>("[data-ouro-conversation-preview]")].map((el) => el.title);
+    expect(titles).toEqual(["The notes are ready", "Draft: On my way"]);
+  });
+
+  it("gives a preview or draft that is an element no title", async () => {
+    const { host } = await render(
+      <ConversationList
+        label="Conversations"
+        items={[
+          { id: "a", title: "Ana", preview: <em>The notes are ready</em> },
+          { id: "b", title: "Ben", draft: <em>On my way</em>, preview: "Old" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const previews = [...host.querySelectorAll<HTMLElement>("[data-ouro-conversation-preview]")];
+    expect(previews).toHaveLength(2);
+    expect(previews.map((el) => el.hasAttribute("title"))).toEqual([false, false]);
   });
 
   it("calls onSelect with the row's id on a click, Enter and Space", async () => {
@@ -579,12 +611,20 @@ describe("ConversationList", () => {
     );
     const title = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-title]")!;
     const where = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-where]")!;
-    expect(where.textContent).toBe("· Launch team");
-    expect(where.querySelector('[aria-hidden="true"]')!.textContent).toBe("· ");
+    expect(where.textContent?.trim()).toBe("Launch team");
+    // The dot is drawn, so a screen reader's pause between the title and the where is the spacer's one space.
+    expect(where.querySelector("[data-slot='conversation-list-where-space']")!.textContent).toBe(" ");
+    // And drawn, a small filled circle, so it still shows between the title and the where.
+    const dot = getComputedStyle(where.querySelector("[data-slot='conversation-list-where-dot']")!);
+    expect(dot.display).toBe("inline-block");
+    expect(parseFloat(dot.width)).toBeGreaterThan(0);
+    expect(dot.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     expect(Math.round(where.getBoundingClientRect().top)).toBeLessThan(Math.round(title.getBoundingClientRect().bottom));
     expect(where.getBoundingClientRect().left).toBeGreaterThanOrEqual(title.getBoundingClientRect().right);
     expect(getComputedStyle(where).color).not.toBe(getComputedStyle(title).color);
     await expect.element(page.getByRole("button", { name: /^Design reviews Launch team 9:12/ })).toBeVisible();
+    const result = await axe.run(rows[0]!, { runOnly: ["label-content-name-mismatch"] });
+    expect(result.violations).toEqual([]);
   });
 
   it("shows a quiet name tag after the title, read after it, and shortens the title first", async () => {
@@ -844,12 +884,68 @@ describe("ConversationList sections", () => {
     await expect.element(page.getByRole("list", { name: "Pinned" })).toBeVisible();
     await userEvent.click(recent);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
-    expect(recent.hasAttribute("aria-controls")).toBe(false);
     await expect.poll(() => [...host.querySelectorAll('[data-ouro-part="row"]')].filter((row) => !row.closest("[hidden]")).length).toBe(2);
+    expect(recent.hasAttribute("aria-controls")).toBe(false);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", false);
     await userEvent.click(recent);
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(4);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
+  });
+
+  it("names a closing section's list from its header until the list leaves the page, and again from the frame it returns", async () => {
+    const { host } = await render(<ConversationList label="Chats" items={grouped} sections={sections} onSelect={() => {}} />);
+    const recent = headers(host)[1]!;
+    const list = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;
+    const panel = list.parentElement!.parentElement!.parentElement!;
+    // After each change the header and the list agree: the header names the list exactly while the list is shown.
+    const disagreements: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (panel.hasAttribute("hidden") === recent.hasAttribute("aria-controls")) disagreements.push(`hidden=${panel.getAttribute("hidden")} aria-controls=${recent.getAttribute("aria-controls")}`);
+    });
+    observer.observe(host, { attributes: true, subtree: true, attributeFilter: ["aria-controls", "hidden"] });
+    onTestFinished(() => observer.disconnect());
+    // The list's exit is drawn out, so the header is read while the list is still easing out, however slow the runner.
+    panel.style.transitionDuration = "60s";
+    await userEvent.click(recent);
+    await expect.poll(() => panel.getAnimations().length).toBeGreaterThan(0);
+    expect(recent.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
+    for (const animation of panel.getAnimations()) animation.finish();
+    await expect.poll(() => panel.hasAttribute("hidden")).toBe(true);
+    expect(recent.hasAttribute("aria-controls")).toBe(false);
+    panel.style.transitionDuration = "";
+    await userEvent.click(recent);
+    expect(recent.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
+    await expect.poll(() => panel.getAnimations().length).toBe(0);
+    expect(disagreements).toEqual([]);
+  });
+
+  it("reaches each row of the last section from the Tab stop with the arrows, and chooses it with Enter or Space", async () => {
+    const onSelect = vi.fn();
+    const chats = [
+      { id: "trail", title: "Trail crew", section: "pinned" },
+      { id: "ana", title: "Ana Lind", section: "favorites" },
+      { id: "design", title: "Design review", section: "projects" },
+      { id: "garden", title: "Garden club", section: "recent" },
+      { id: "grace", title: "Grace Hopper", section: "recent" },
+    ];
+    const four = [{ id: "pinned", title: "Pinned" }, { id: "favorites", title: "Favorites" }, { id: "projects", title: "Projects" }, { id: "recent", title: "Recent" }];
+    await render(<ConversationList label="Chats" items={chats} sections={four} selectedId="ana" onSelect={onSelect} />);
+    const focused = () => document.activeElement!.textContent;
+    await pressTab();
+    expect(focused()).toContain("Ana Lind");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(focused()).toContain("Garden club");
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith("garden");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused()).toContain("Grace Hopper");
+    await userEvent.keyboard(" ");
+    expect(onSelect).toHaveBeenLastCalledWith("grace");
+    expect(document.activeElement!.closest('[data-slot="conversation-list-section-rows"]')!.getAttribute("aria-label")).toBe("Recent");
   });
 
   it("keeps a closed section's rows mounted and hidden, so its height can ease and find-in-page can reach them", async () => {

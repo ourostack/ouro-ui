@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -14,6 +14,25 @@ import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } fro
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("dealUnits gives each unit exactly one shard, heaviest first to the lightest, so no shard is more than one page over the mean", () => {
+    const weights: Record<string, number> = { "/a": 471, "/b": 382, "/c": 379, "/d": 120, "/e": 100, "/f": 60, "/g": 30, "/h": 10, "/i": 5 };
+    const units = Object.keys(weights).flatMap((page) => [1, 2, 3, 4].map(() => ({ page })));
+    const dealt = dealUnits(units, weights, 5);
+    assert.equal(dealt.length, units.length);
+    assert.ok(dealt.every((shard) => Number.isInteger(shard) && shard >= 0 && shard < 5));
+    const load = [0, 0, 0, 0, 0];
+    units.forEach((unit, i) => (load[dealt[i]!]! += weights[unit.page]!));
+    const mean = load.reduce((a, b) => a + b) / 5;
+    assert.ok(Math.max(...load) - mean <= Math.max(...Object.values(weights)), `shard loads ${load}`);
+    assert.deepEqual(dealUnits(units, weights, 5), dealt);
+  });
+
+  test("dealUnits weighs a page it has no time for at the median of those it has, and with no times at all deals by count", () => {
+    const known = dealUnits([{ page: "/x" }, { page: "/new" }, { page: "/y" }], { "/x": 10, "/y": 30 }, 2);
+    assert.deepEqual(known, [0, 0, 1]);
+    const unknown = dealUnits([1, 2, 3, 4].map(() => ({ page: "/p" })), {}, 2);
+    assert.deepEqual(unknown, [0, 1, 0, 1]);
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {

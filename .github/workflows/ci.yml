@@ -7,6 +7,11 @@ on:
   # release.yml runs CI on its release branch this way: pushes made with GITHUB_TOKEN
   # trigger no workflows.
   workflow_dispatch:
+    inputs:
+      fail_prepared_app_download:
+        description: Make every download of the prepared install app fail, to run the shards' and checks job's in-place build (#5542).
+        type: boolean
+        default: false
 permissions:
   contents: read
   packages: read # pull the Playwright image's mirror from ghcr.io (#3923)
@@ -49,7 +54,9 @@ env:
 # mirror-playwright-image.yml copies from mcr.microsoft.com, with the job's own token.
 jobs:
   yield:
-    # Before the browser shards (18 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before its fan-out takes runners (the browser shards, the subsets, the design shards, the e2e, sweep, latency,
+    # themes and conformance shards, and the installs through install-prep: about 230 of a full run's 250 jobs), a
+    # pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
     # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting at its hard
     # cap (YIELD_HARD_CAP_MINUTES below; the job's timeout is above it, so the wait is never cut off), and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
@@ -1725,7 +1732,7 @@ jobs:
     # finding fails it, and it is part of the ci check. Screens runs the same check at every size, on
     # main daily, and only reports. A pull request that changes nothing the site build or the check reads starts none
     # of its runners (the plan's `design`, scripts/ci-relevance.mjs screens), and the ci check passes that skip.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2115,7 +2122,7 @@ jobs:
     # shipped contrast and looks-off tests run under cookbook (project themes-contrast), whose dark text
     # is brighter than Ouro's and whose disabled button is drawn in its own colours at full opacity, so a
     # test that holds only in Ouro's palette or Ouro's dimming fails here before an app vendors it.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2236,7 +2243,7 @@ jobs:
     # `conformance` job below is the one check the rules require. On a reduced pull request, only
     # the selected components' stories; with none selected, only the checks' proofs that they can
     # fail (the broken stories, on the first shard), which every run checks.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -2901,7 +2908,7 @@ jobs:
     # 41433695050). A shard the split leaves no spec passes. Part of the e2e check. A shard takes
     # 7 to 10 minutes on main; its limit is about twice that, so a spec that hangs fails its shard
     # by its own test timeout or this one, not after the run has waited 25 minutes on it.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -3060,7 +3067,7 @@ jobs:
     # in shards of their own beside the e2e ones so none passes the longest of those: each takes the
     # spec files whose measured times add up to its share (`node scripts/shard.mjs sweeps`). Part of
     # the e2e check.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -3361,7 +3368,7 @@ jobs:
     # (site/e2e/patterns.latency.spec.ts). Six shards on runners of their own, each
     # the spec files whose measured times add up to its share (scripts/latency-shards.mjs), every
     # sample, budget, baseline and throttle unchanged; the latency check passes when all did.
-    needs: [plan]
+    needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -3525,7 +3532,7 @@ jobs:
     # type check, build and every later add. Its shards restore that tree at the same path, in the
     # same image as the same user, and run their share of the shipped tests against it, instead of
     # each repeating the setup.
-    needs: [plan]
+    needs: [plan, yield]
     # It runs on a push to main whose tree already passed as well, because only main saves the prepared app and
     # the merge queue's runs restore it: without that save the newest app stays the one before the last change to
     # the theme, and every merge group adds everything from the base. With the app cached it ends after the restore.
@@ -3759,6 +3766,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      packages: read # pull the Playwright image from ghcr.io
+      contents: read
+      issues: read # read a quarantined test's issue state (open, not expired), as the browser shards do (scripts/quarantine.mjs shard)
     # In Playwright's image (see the note above jobs:).
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -3844,25 +3855,35 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app.outcome == 'failure'
+      - id: app2
+        if: steps.app.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
+        continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: |
+          echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Install test
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
         # run 46159236126, was cut off after 35 with nothing named).
-        timeout-minutes: 12
+        timeout-minutes: ${{ steps.app2.outcome == 'failure' && 20 || 12 }}
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
-          OURO_REUSE_APP: "1"
+          # Unset when the download failed: the script then installs and builds the app here.
+          OURO_REUSE_APP: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
+          OURO_SKIP_CHECKS: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
+          WATCHDOG_SECONDS: ${{ steps.app2.outcome == 'failure' && 1140 || 660 }}
           # install-test.sh reads the job's own
           # timeout-minutes above and scales its stall reporter's and globalTimeout's thresholds down
           # to what is actually left of it, rather than the whole 30 minutes again, so a stall that
@@ -3871,9 +3892,10 @@ jobs:
           OURO_CI_JOB_BUDGET_MS: "1800000"
           # How long each shipped file and spec took in this app (`node scripts/shard.mjs refresh`'s install times).
           OURO_TIMINGS_DIR: ${{ runner.temp }}/timings
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
-          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+          scripts/watchdog.sh "$WATCHDOG_SECONDS" "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
           mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" > "$RUNNER_TEMP/passed/$PASSED"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -3991,21 +4013,30 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
-      - if: steps.app.outcome == 'failure'
+      - id: app2
+        if: steps.app.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
+        continue-on-error: true
         with:
-          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{ inputs.fail_prepared_app_download && '-forced-missing' || '' }}
           path: ${{ runner.temp }}/prepared
       - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: |
+          echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
       - name: Check the app
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
-          OURO_CHECK_ONLY: "1"
+          # Prepare-only when the download failed: it installs, type checks, builds and checks the app here.
+          OURO_CHECK_ONLY: ${{ steps.app2.outcome != 'failure' && '1' || '' }}
+          OURO_PREPARE_ONLY: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
           OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
   install-gate:
@@ -4041,7 +4072,16 @@ jobs:
           pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
           path: ${{ runner.temp }}/passed
           merge-multiple: true
-      - if: steps.passed.outcome == 'failure'
+      - id: passed2
+        if: steps.passed.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
+          path: ${{ runner.temp }}/passed
+          merge-multiple: true
+      - if: steps.passed2.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
         with:

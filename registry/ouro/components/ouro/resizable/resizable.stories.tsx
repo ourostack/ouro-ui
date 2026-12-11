@@ -157,6 +157,22 @@ export const YieldBelow: Story = {
   ),
 };
 
+/** A list that keeps at least `minPx` of room, however the saved layout or the window squeezes it. */
+export const MinPx: Story = {
+  render: () => (
+    <Frame>
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={5} minSize={1} minPx={200}>
+          <Pane title="List">Three messages.</Pane>
+        </ResizablePanel>
+        <ResizablePanel label="Message">
+          <Pane title="Message">Soften the peppers, add the tomatoes, then crack in the eggs.</Pane>
+        </ResizablePanel>
+      </Resizable>
+    </Frame>
+  ),
+};
+
 function HideableSidebar() {
   const [hidden, setHidden] = useState(false);
   return (

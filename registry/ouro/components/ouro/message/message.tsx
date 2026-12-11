@@ -936,8 +936,10 @@ export function Message(props: MessageProps): JSX.Element {
       beside={beside}
     />
   ) : null;
-  // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message.
-  const room = layered || bar !== null;
+  // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message. The
+  // message's own is kept from the first frame, before its code arrives, so the bar coming moves nothing. A layered message
+  // has a bar too, so a message with a bar has room.
+  const room = hasBar;
   // What the list's bar and menu show for this message, given again on every render, so they show what it shows now.
   // The element the list knows this message by, so the cleanup below takes out the one it set. A mounted message keeps
   // one element: both of its branches draw an article in the same place, so React keeps the node when it switches.

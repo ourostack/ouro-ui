@@ -125,6 +125,31 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
   } finally { await page.close(); }
 });
 
+test("Feel motion lets a frequent press scale last the press token, and holds opacity to the fast token", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      document.documentElement.style.setProperty("--ouro-duration-press", "250ms");
+      const run = async (property, from, to, duration) => {
+        el.style.transition = "none";
+        el.style[property] = from;
+        el.getBoundingClientRect();
+        ouroFeel.watchMotion({ case: property, frequent: true });
+        el.style.transition = `${property} ${duration}ms cubic-bezier(0.23, 1, 0.32, 1)`;
+        el.style[property] = to;
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        el.style.transition = "none";
+        return result;
+      };
+      return [await run("scale", "1", "0.97", 250), await run("opacity", "1", "0.5", 250)];
+    });
+    assert.equal(results[0].measures.motionFrequent, 0);
+    assert.equal(results[1].measures.motionFrequent, 1);
+  } finally { await page.close(); }
+});
+
 test("Feel motion does not count a modal's entrance as frequent, but counts a menu's", async () => {
   const page = await pageWithProbe();
   try {

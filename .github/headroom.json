@@ -30,11 +30,6 @@
     "owner": "drain-3"
   },
   {
-    "test": "* test/stories.test.tsx > at * px > * > TimeGrid/BackgroundEvents has no axe violations, closed and with each overlay open",
-    "reason": "Ran past half its timeout in main CI. Make it faster or give it a larger timeout, then remove this entry.",
-    "owner": "drain-3"
-  },
-  {
     "test": "* site/src/gallery.test.tsx > an open Sheet demo at 1280 px > has no overflow or axe violations in dark",
     "reason": "Ran past half its timeout in main CI. Make it faster or give it a larger timeout, then remove this entry.",
     "owner": "drain-3"

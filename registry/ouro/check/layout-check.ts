@@ -40,6 +40,7 @@ import type { PageIssue } from "./size-check.ts";
 //                      below their shared ancestor, such as a "Jump to latest" button) paired with one that scrolls under it, on the axis their shared scrolling ancestor
 //                      scrolls, since that gap is the scroll position's, not the design's. Two that both scroll, or
 //                      both float, are still judged: only a floating-over-scrolling pair is skipped.
+//                      A surface whose centre another element covers is out of reach and isn't judged.
 //                      Modal contents and the page behind their backdrop are separate visual planes, not neighbors;
 //                      gaps within each plane are still judged.
 //
@@ -225,10 +226,22 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     }
     return boxes;
   };
+  // A surface whose centre another element covers (a sheet over the page behind it) is out of reach: a person judges what
+  // they can see and press. A modal's backdrop doesn't count: the page behind it is still judged as its own plane.
+  const covered = (el: Element, r: DOMRect) => {
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false;
+    if (clippingBoxes(el).some(({ rect: c, x: cx, y: cy }) => (cx && (x < c.left || x >= c.right)) || (cy && (y < c.top || y >= c.bottom)))) return false;
+    const top = document.elementFromPoint(x, y);
+    if (!top || el.contains(top) || top.contains(el)) return false;
+    const modal = '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal';
+    return !el.closest(modal) && !top.closest(modal) && !top.matches("[data-ouro-backdrop], [data-ouro='backdrop']") && getComputedStyle(top).backgroundColor !== "rgba(0, 0, 0, 0)";
+  };
   const surfaces = [...document.body.querySelectorAll("*")].filter((el) => {
     if (el instanceof SVGElement || getComputedStyle(el).display === "inline" || optedOut(el, "near-miss") || !drawn(el)) return false;
     const r = el.getBoundingClientRect();
-    return r.width >= 16 && r.height >= 16 && isSurface(el);
+    return r.width >= 16 && r.height >= 16 && isSurface(el) && !covered(el, r);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
   const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal')]));

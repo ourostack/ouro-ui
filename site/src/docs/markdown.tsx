@@ -90,6 +90,11 @@ export function sourceHref(source: string): string {
   return `${GITHUB}/blob/${commit ?? "main"}/${file}${line ? `#L${line}` : ""}`;
 }
 
+/** A source's hover title: a repository address without its commit; none for an address, which is the link itself. */
+export function sourceTitle(source: string): string | undefined {
+  return /^https?:\/\//.test(source) ? undefined : source.replace(/@\w+$/, "");
+}
+
 /** A source as words: what the link opens, named by its kind and what it checks, never the raw path. */
 export function sourceLabel(source: string): string {
   if (/^https?:\/\//.test(source)) return `The page at ${new URL(source).hostname}`;
@@ -121,7 +126,7 @@ function sourceBody(text: string): ReactNode[] {
   sources.forEach((source, index) => {
     if (index > 0) out.push("; ");
     out.push(
-      <a key={`source-${index}`} data-test-harness="" href={sourceHref(source)} title={source} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a source names its test or file as written" className="font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]">
+      <a key={`source-${index}`} data-test-harness="" href={sourceHref(source)} title={sourceTitle(source)} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a source names its test or file as written" className="font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]">
         {sourceLabel(source)}
       </a>,
     );
@@ -134,7 +139,7 @@ function sourceBody(text: string): ReactNode[] {
         <ul className="mt-1 space-y-1">
           {checks.map((check, index) => (
             <li key={index}>
-              <span title={`verify:${check}`} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a check names its test, file or pattern as written" className="[overflow-wrap:anywhere]">{checkLabel(check)}</span>
+              <span title={/https?:/.test(check) ? undefined : `verify:${check}`} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a check names its test, file or pattern as written" className="[overflow-wrap:anywhere]">{checkLabel(check)}</span>
             </li>
           ))}
         </ul>

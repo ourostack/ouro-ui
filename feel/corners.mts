@@ -45,6 +45,8 @@ const { values } = parseArgs({
     shard: { type: "string", default: "1/1" },
     // Pictures the engine's own corners twice instead of against the fallback: the two must match, so the measure sees no noise.
     "noise-check": { type: "boolean", default: false },
+    // Opens the page with the measure's own test fixtures, which no real run pictures.
+    fixtures: { type: "boolean", default: false },
     width: { type: "string", default: "900" },
     height: { type: "string", default: "700" },
     known: { type: "string", default: "feel/corners-known.json" },
@@ -179,7 +181,7 @@ interface Shot {
  */
 async function sweep(name: EngineName, requested: number, modes: CornerMode[], only?: Set<string>) {
   const hello = service.hello();
-  const opened: Opened = await open({ engine: name, url: `${service.url}corners.html`, service, size, ...(requested ? { scale: requested } : {}) });
+  const opened: Opened = await open({ engine: name, url: `${service.url}corners.html${values.fixtures ? "?fixtures" : ""}`, service, size, ...(requested ? { scale: requested } : {}) });
   const shots = new Map<string, Shot>();
   try {
     await hello;

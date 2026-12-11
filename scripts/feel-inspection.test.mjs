@@ -129,6 +129,10 @@ for (const fixture of [
   { title: "revealable partial line at a vertical scroll edge", html: '<div style="height:30px;overflow:auto;line-height:20px"><div style="height:25px"></div>secret<div style="height:50px"></div></div>', candidates: 0 },
   { title: "non-revealable partial line in a scroll container", html: '<div style="position:relative;height:30px;overflow:auto;line-height:20px"><div style="position:absolute;top:-8px">secret</div><div style="height:100px"></div></div>', candidates: 1 },
   { title: "plain text without clipping", html: '<div>secret</div>', candidates: 0 },
+  { title: "text an inner scroller reveals under a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="position:fixed;inset:0;display:flex"><div style="flex:1;overflow-y:auto;line-height:20px"><div style="height:290px"></div>secret<div style="height:200px"></div></div></div>', candidates: 0 },
+  { title: "text an inner scroller reveals inside an outer clip that holds the scroller", html: '<div style="width:100px;height:60px;overflow:hidden"><div style="height:40px;overflow-y:auto;line-height:20px"><div style="height:30px"></div>secret<div style="height:80px"></div></div></div>', candidates: 0 },
+  { title: "text a scroll-locked root clips with no inner scroller", html: '<style>html{overflow:hidden}</style><div style="position:fixed;top:290px;left:0;line-height:20px">secret</div>', candidates: 1 },
+  { title: "text a plain clip loses beside a scroll-locked root", html: '<style>html{overflow:hidden}</style><div style="width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 1 },
   { title: "a page with no text", html: '<div style="width:20px;height:20px"></div>', candidates: 0 },
   { title: "a cut line whose clip box is offscreen", html: '<div style="position:fixed;left:-100px;top:0;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div>', candidates: 0 },
   { title: "a line cut by an inner clip and left unseen by an outer one", html: '<div style="width:10px;height:30px;overflow:hidden"><div style="margin-left:40px;width:24px;height:30px;overflow:hidden;white-space:nowrap">long secret text</div></div>', candidates: 0 },
@@ -290,6 +294,35 @@ test(`Ouro Feel does not mistake a replaced primary control for a disappearance 
     assert.match(result.replaced.unmeasured.disappearedPrimaryControls, /replaced/);
     assert.match(result.next.unmeasured.disappearedPrimaryControls, /earlier/);
     assert.match(result.next.unmeasured.stuckSeparatorHover, /drag/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test(`Ouro Feel counts a control a scroller can reveal as reachable, and one a plain clip hides as disappeared in ${name}`, async () => {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+    await page.setContent(`
+      <div id="scroller" style="height:40px; overflow:auto"><div style="height:30px"></div><button id="reach" data-ouro-feel-primary>Reach</button></div>
+      <div id="clip" style="height:40px; overflow:hidden"><div style="height:30px"></div><button id="lost" data-ouro-feel-primary>Lost</button></div>
+      <div id="list"><div class="row">row</div></div>`);
+    await page.evaluate(() => {
+      globalThis.document.querySelector("#scroller").style.height = "100px";
+      globalThis.document.querySelector("#clip").style.height = "100px";
+    });
+    await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
+    const result = await page.evaluate(async () => {
+      const feel = globalThis.ouroFeel;
+      const before = feel.inspect();
+      globalThis.document.querySelector("#scroller").style.height = "20px";
+      const scrolled = feel.inspect({ previous: before });
+      globalThis.document.querySelector("#clip").style.height = "20px";
+      const clipped = feel.inspect({ previous: before });
+      return { scrolled, clipped };
+    });
+    assert.equal(result.scrolled.measures.disappearedPrimaryControls, 0);
+    assert.equal(result.clipped.measures.disappearedPrimaryControls, 1);
   } finally {
     await browser.close();
   }
