@@ -191,14 +191,16 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   // so the thumbs are measured from a layout already done, in the frame that shows the change. Content that streams into
   // a child reports through that child's size, so nothing below the scroller's own children is watched. A child can
   // come from another observer's callback, mid-delivery, where a box observed afresh at or above the depth being
-  // delivered is skipped with a loop error, so new children are observed a frame later, once for a burst.
+  // delivered is skipped with a loop error, so new children are observed a frame later, once for a burst. The scroller's
+  // own padding changes its content box, and a child's padding only its border box (MessageList's room for a floating
+  // foot), so the scroller is watched by its content box and the rest by their border boxes (#5815).
   const resize = new ResizeObserver(measure);
   let frame = 0;
   const observe = () => {
     frame = 0;
     // Stryker disable next-line CallExpression: observing the same boxes again only adds the new children; a child taken away and left observed reports for a box no thumb reads.
     resize.disconnect();
-    for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box);
+    for (const box of [scroller, scroller.parentElement!, ...scroller.children]) resize.observe(box, box === scroller ? {} : { box: "border-box" });
   };
   const children = new MutationObserver(() => {
     stir();
