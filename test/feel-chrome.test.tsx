@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { Badge } from "../registry/ouro/components/ouro/badge/badge";
 import { TextField } from "../registry/ouro/components/ouro/text-field/text-field";
-import { tokenPx } from "../feel/probe/chrome/common";
+import { prepareChromeTokens, tokenPx } from "../feel/probe/chrome/common";
 import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
 import { chromeChecks, measureChrome } from "../feel/probe/chrome/index.ts";
 import { trimTakesEffect } from "../feel/probe/chrome/text-off-center.ts";
@@ -526,6 +526,20 @@ describe("chrome check fixtures", () => {
     } finally {
       host.remove();
     }
+  });
+});
+
+describe("chrome tokens before the document has its root element", () => {
+  it("adds no probes then, and the first token read adds them once the element exists", () => {
+    const root = vi.spyOn(document, "documentElement", "get").mockReturnValue(null as unknown as HTMLElement);
+    try {
+      expect(() => prepareChromeTokens()).not.toThrow();
+    } finally {
+      root.mockRestore();
+    }
+    expect(document.querySelector("[data-ouro-feel-internal]")).toBeNull();
+    expect(tokenPx("--ouro-size-2")).toBeGreaterThanOrEqual(0);
+    expect(document.querySelector("[data-ouro-feel-internal]")).not.toBeNull();
   });
 });
 
