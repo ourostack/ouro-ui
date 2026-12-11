@@ -825,7 +825,7 @@ test("boot jumps are judged only until the boot ends: a block that moves after e
           for (let i = 0; i < 4; i++) await frame();
           return watch.stop();
         }, endFirst);
-        assert.equal(result.measures.bootGeometryJumps, expected, `${engine.name()} ${label}`);
+        assert.equal(result.measures.bootGeometryJumps, expected, `${engine.name()} ${label} ${JSON.stringify(result.details)}`);
       }
       await page.close();
     } finally {
