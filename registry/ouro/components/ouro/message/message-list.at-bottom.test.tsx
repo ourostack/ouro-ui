@@ -249,6 +249,13 @@ it("switches rounding cleanly between a real first box and a display:contents sl
     const room = content.firstElementChild as HTMLElement;
     return whole() && room.hasAttribute("data-ouro-message-list-older-room") && room.style.marginTop !== "" && content.style.paddingTop === "";
   }).toBe(true);
+
+  // Shrinking below overflow with a real first box clears marginTop to "" rather than leaving "0px".
+  await act(async () => root.render(wholeList(3, true, 40.25)));
+  await expect.poll(async () => {
+    await frames();
+    return (content.firstElementChild as HTMLElement).style.marginTop;
+  }).toBe("");
 });
 
 it("releases keepWhole padding before keyboard reveal scrolls away from the end without an anchor jump", async () => {
@@ -274,7 +281,17 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   const long = host.querySelector<HTMLElement>("#long")!;
   const short = host.querySelector<HTMLElement>("#short")!;
   await expect.poll(() => parseFloat(content.style.paddingTop)).toBeGreaterThan(16);
+  // Refresh anchors while keepWhole padding is applied so unpinning verifies anchor origins exclude that padding.
+  scroller.dispatchEvent(new Event("scroll"));
+  await frames();
   short.focus();
+  // Revealing the newest message at the end keeps keepWhole padding and stays flush with the bottom.
+  await userEvent.keyboard("{End}");
+  await frames();
+  await frames();
+  expect(parseFloat(content.style.paddingTop)).toBeGreaterThan(16);
+  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0);
+
   await userEvent.keyboard("{ArrowUp}");
   await frames();
   await frames();
