@@ -1547,8 +1547,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
     if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
-    // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
-    if (height.current.expanded !== expanded) growthRef.current!.stop();
+    // A render that changes nothing about the box reads no layout in its commit: the height it would read
+    // is taken in the next frame, where the browser has laid out anyway.
+    if (!running && height.current.expanded === expanded) {
+      const settled = height.current;
+      requestAnimationFrame(() => {
+        if (height.current === settled) settled.px = frame.offsetHeight;
+      });
+      return;
+    }
+    // Only an expand or collapse gets here, which measures the box at its natural height, so a line's easing still running stops first.
+    growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
@@ -1559,7 +1568,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (toolbarElement) toolbarElement.style.display = "";
     const before = height.current;
     height.current = { expanded, px };
-    if (before.expanded === expanded || Number.isNaN(before.px)) return;
+    if (Number.isNaN(before.px)) return;
     const reduced = matchMedia(reducedQuery).matches;
     if (reduced && !expanded) return;
     const from = running ? shown : before.px;

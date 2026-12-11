@@ -1286,6 +1286,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   }, [rangesKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A value the app sets, such as the empty one after a send, replaces what the editor holds.
+  // No dependency array: a controlled parent can re-render with the same value after an editor mutation
+  // (e.g. rejecting an edit or batching "" -> text -> "" on send), where [value] skips syncing Lexical back.
   useLayoutEffect(() => {
     const editor = editorRef.current;
     // Under React <Activity>, revealing a hidden composer runs layout effects before the passive mount effect re-binds Lexical.
@@ -1305,7 +1307,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       // Stryker disable next-line ObjectLiteral,ArrayDeclaration,StringLiteral,BooleanLiteral: the held-Markdown guard in the update listener already keeps an app-set value from being reported or undone.
       { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
     );
-  }, [value]);
+  });
 
   useEffect(() => {
     editorRef.current!.setEditable(!disabled && !readOnly);

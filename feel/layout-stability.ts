@@ -3,7 +3,7 @@ import { moves, type Box } from "./transition-check.ts";
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -38,6 +38,8 @@ interface Snapshot {
   /** Each boxed element's text, so a box that grew because words arrived at its end can be told from one that moved. */
   texts: Map<Element, string>;
   edges: Map<Element, Map<string, number>>;
+  /** For each element with edges: the vertical translation its own and its ancestors' transforms add, and whether any of them is more than a translation. */
+  shifts: Map<Element, { y: number; reshaped: boolean }>;
   inked: Set<Element>;
   splitContainers: Map<Element, Box>;
   splitContent: Map<Element, Box>;
@@ -123,6 +125,7 @@ const GEOMETRY_PROPERTIES = new Set([
 ]);
 const MEASURES: LayoutResult["measures"] = {
   bootGeometryJumps: 0,
+  bootScrollJumps: 0,
   panelToggleGeometryJumps: 0,
   splitContainerMotion: 0,
   splitContentMotion: 0,
@@ -552,6 +555,21 @@ function scrollerOf(element: Element, style: CSSStyleDeclaration, box: Box): Scr
   return { box, hidden, missing: axes.filter((axis) => !gutter[axis] && !drawn) };
 }
 
+function paintsOpaque(element: Element): boolean {
+  const own = getComputedStyle(element);
+  const color = own.backgroundColor.trim();
+  const alpha = /\/\s*([\d.]+%?)\s*\)$/.exec(color) ?? /^rgba\(\s*[^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/.exec(color);
+  const colorAlpha = alpha ? (() => { const value = alpha[1] ?? "1"; return value.endsWith("%") ? parseFloat(value) / 100 : parseFloat(value); })() : color === "" || color === "transparent" ? 0 : 1;
+  if (colorAlpha !== 1) return false;
+  for (let current: Element | null = element; current; current = current.parentElement) {
+    const style = getComputedStyle(current);
+    if (parseFloat(style.opacity) !== 1) return false;
+    if (style.mixBlendMode !== "normal") return false;
+    const backdrop = style.backdropFilter || (style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter;
+    if (backdrop && backdrop !== "none") return false;
+  }
+  return true;
+}
 function snapshot(): Snapshot {
   const boxes = new Map<Element, Box>();
   const texts = new Map<Element, string>();
@@ -568,6 +586,28 @@ function snapshot(): Snapshot {
       transformed: [style.transform, style.translate, style.rotate, style.scale, style.perspective].some((value) => Boolean(value) && value !== "none") || parent?.transformed === true,
     };
     contexts.set(element, result);
+    return result;
+  }
+  const shifts = new Map<Element, { y: number; reshaped: boolean }>();
+  const shiftMemo = new Map<Element, { y: number; reshaped: boolean }>();
+  function shiftOf(element: Element, suppliedStyle?: CSSStyleDeclaration): { y: number; reshaped: boolean } {
+    const cached = shiftMemo.get(element);
+    if (cached) return cached;
+    const style = suppliedStyle ?? getComputedStyle(element);
+    const parent = element.parentElement ? shiftOf(element.parentElement) : { y: 0, reshaped: false };
+    let { y, reshaped } = parent;
+    if (style.transform && style.transform !== "none") {
+      const matrix = new DOMMatrix(style.transform);
+      if (matrix.a !== 1 || matrix.b !== 0 || matrix.c !== 0 || matrix.d !== 1 || !matrix.is2D) reshaped = true;
+      else y += matrix.f;
+    }
+    if ((style.rotate && style.rotate !== "none") || (style.scale && style.scale !== "none") || (style.perspective && style.perspective !== "none")) reshaped = true;
+    if (style.translate && style.translate !== "none") {
+      const second = style.translate.trim().split(/\s+/)[1];
+      if (second !== undefined) y += second.endsWith("%") ? (parseFloat(second) / 100) * (element as HTMLElement).offsetHeight : parseFloat(second) || 0;
+    }
+    const result = { y, reshaped };
+    shiftMemo.set(element, result);
     return result;
   }
   const splitContainers = new Map<Element, Box>();
@@ -630,7 +670,12 @@ function snapshot(): Snapshot {
     if (style.visibility === "visible" && !ownContext.transparent) {
       const own = visibleEdges(element, style, box);
       if (hasInk(element, style, own)) inked.add(element);
-      if (!parentContext?.transformed && own.size > 0) edges.set(element, own);
+      // Under a transformed ancestor a line of text is left out: only a transform's fraction blurs an edge, and the text is judged by its snap.
+      if (parentContext?.transformed) for (const edge of [...own.keys()]) if (edge.startsWith("text-baseline-")) own.delete(edge);
+      if (own.size > 0) {
+        edges.set(element, own);
+        shifts.set(element, shiftOf(element, style));
+      }
     }
     if (element.matches('[data-ouro="resizable"]') || resizableComposers.has(element)) splitContainers.set(element, box);
     if (element.matches('[data-ouro="resizable-panel"]') || resizableEditors.has(element)) splitContent.set(element, box);
@@ -646,7 +691,7 @@ function snapshot(): Snapshot {
       });
     }
   }
-  return { boxes, texts, edges, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers };
+  return { boxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -689,6 +734,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const inputEvents = ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "mousemove", "click", "keydown", "keyup", "wheel", "touchstart", "touchmove", "touchend", "input", "scroll"];
   const onInput = () => { inputSinceSample = true; };
   for (const event of inputEvents) window.addEventListener(event, onInput, true);
+  // Whether a person has done anything yet: a press, a key, a wheel or a touch. A scroll event is not one, since the page
+  // fires it for its own scrolls too.
+  let prompted = false;
+  const promptEvents = inputEvents.filter((event) => event !== "scroll");
+  const onPrompt = () => { prompted = true; };
+  for (const event of promptEvents) window.addEventListener(event, onPrompt, true);
   // A press takes a keyboard-only ring away on purpose (ouro-base's keyboard-only focus rings).
   let pressSinceSample = false;
   const pressEvents = ["pointerdown", "mousedown", "touchstart"];
@@ -721,6 +772,21 @@ function createWatch(hooks: Hooks): LayoutWatch {
     // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
     // view does when its estimate is measured and the scroll pays for it in the same frame.
     const seen = (box: Box) => box.x <= innerWidth && box.x + box.width >= 0 && box.y <= innerHeight && box.y + box.height >= 0;
+    // A box that kept its start and changed only at its far end, past what shows of it before and after, as a long list's
+    // content does when the windowing measures a row below the view: the change is where no one sees it. What shows is the
+    // viewport cut by each box around it that clips its overflow.
+    const endUnseen = (element: Element, before: Box, after: Box) => {
+      if (Math.abs(after.x - before.x) >= 1 || Math.abs(after.y - before.y) >= 1) return false;
+      let [left, top, right, bottom] = [0, 0, innerWidth, innerHeight];
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+        const box = node.getBoundingClientRect();
+        [left, top, right, bottom] = [Math.max(left, box.left), Math.max(top, box.top), Math.min(right, box.right), Math.min(bottom, box.bottom)];
+      }
+      const past = (was: number, is: number, low: number, high: number) => Math.abs(is - was) < 1 || (Math.min(was, is) >= high) || (Math.max(was, is) <= low);
+      return past(before.x + before.width, after.x + after.width, left, right) && past(before.y + before.height, after.y + after.height, top, bottom);
+    };
     // Words arriving at the end of an element grow it at its end: the page filling in, not a jump. Its text only gained words
     // after what it said, its start edges stayed, and it grew rather than shrank. Anything already drawn that moves for them,
     // a line after them pushed down, text before them reflowing or a column lifting its lines, still counts.
@@ -747,7 +813,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
-      if (arrived(element, beforeBox, afterBox) || (seenOnly && !seen(beforeBox) && !seen(afterBox))) continue;
+      if (arrived(element, beforeBox, afterBox) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
     }
@@ -804,6 +870,41 @@ function createWatch(hooks: Hooks): LayoutWatch {
     }
   }
 
+  /**
+   * A scroller that moves its own content after it was painted, before a person did anything: a list drawn at one place that
+   * then scrolls itself to another. A scroll set before the scroller's first painted frame is where it opens, and a scroll
+   * that pays for content changing above the view (the content stays where it was on screen) moves nothing a person sees, so
+   * neither counts: what counts is the content the scroller shows moving on screen, read as the median move of the
+   * elements in its view.
+   */
+  function recordScrollJumps(before: Snapshot, after: Snapshot, atMs: number): void {
+    for (const element of new Set([...before.scroll.keys(), ...after.scroll.keys()])) {
+      if (!(element instanceof Element)) continue;
+      // Painted in the frame before: a scroller that first paints in this one opens where it is.
+      const was = before.boxes.get(element);
+      const box = after.boxes.get(element);
+      if (!was || !box) continue;
+      const [x0, y0] = before.scroll.get(element) ?? [0, 0];
+      const [x1, y1] = after.scroll.get(element) ?? [0, 0];
+      if (x0 === x1 && y0 === y1) continue;
+      const moved: number[] = [];
+      for (const [inner, now] of after.boxes) {
+        const then = before.boxes.get(inner);
+        if (!then || inner === element || !element.contains(inner)) continue;
+        if (now.x >= box.x + box.width || now.x + now.width <= box.x || now.y >= box.y + box.height || now.y + now.height <= box.y) continue;
+        moved.push(Math.max(Math.abs(now.x - then.x), Math.abs(now.y - then.y)));
+      }
+      if (moved.length === 0) continue;
+      moved.sort((a, b) => a - b);
+      const valuePx = moved[Math.floor(moved.length / 2)]!;
+      if (valuePx < 1) continue;
+      record({ measure: "bootScrollJumps", phase, element: describe(element), measurement: Math.abs(y1 - y0) >= Math.abs(x1 - x0) ? "scroll-top" : "scroll-left", frame, atMs: Math.round(atMs), valuePx, before: was, after: box }, element);
+    }
+  }
+
+  const rowParents = new Map<Element, number>();
+  const snappedRows = new Map<string, { element: Element; physicalPosition: number; after: Box }[]>();
+
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
@@ -829,12 +930,41 @@ function createWatch(hooks: Hooks): LayoutWatch {
           restingEdges[phase] += 1;
           const dpr = window.devicePixelRatio;
           const physicalPosition = position * dpr;
+          if (edge.startsWith("text-baseline-")) {
+            // Browsers draw a line of text at the nearest device pixel whatever the box's own fraction, so the box edge blurs nothing.
+            // What a person can see is two lines meant for one row snapping to different rows.
+            const parent = element.parentElement;
+            if (parent && !rowParents.has(parent)) rowParents.set(parent, rowParents.size);
+            const key = `${parent ? rowParents.get(parent) : -1}\u0000${edge}`;
+            const row = snappedRows.get(key) ?? [];
+            row.push({ element, physicalPosition, after });
+            snappedRows.set(key, row);
+            continue;
+          }
           const distance = Math.abs(physicalPosition - Math.round(physicalPosition));
-          if (distance < 1e-6) continue;
-          record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: distance / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
+          // Layout positions snap to whole pixels in both engines: only a fraction a transform adds, or a resting scale or rotation, blurs an edge.
+          const shift = sample.shifts.get(element);
+          const shiftPhysical = (shift?.y ?? 0) * dpr;
+          const shiftDistance = Math.abs(shiftPhysical - Math.round(shiftPhysical));
+          if (!shift || (!shift.reshaped && shiftDistance < 1e-6)) continue;
+          if (shift.reshaped && distance < 1e-6) continue;
+          // An edge another element paints over is not seen, as with the far edge of a scaled toast behind the front one.
+          const probeY = edge.startsWith("top-") ? after.y + 1 : after.y + after.height - 1;
+          const top = document.elementsFromPoint(after.x + after.width / 2, probeY)[0];
+          if (top && top !== element && !element.contains(top) && paintsOpaque(top)) continue;
+          record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: (shift.reshaped ? distance : shiftDistance) / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
         }
       }
     }
+    for (const row of snappedRows.values()) {
+      for (const { element, physicalPosition, after } of row) {
+        const mate = row.find((other) => other.element !== element && Math.abs(other.physicalPosition - physicalPosition) < 1 && Math.round(other.physicalPosition) !== Math.round(physicalPosition));
+        if (!mate) continue;
+        const dpr = window.devicePixelRatio;
+        record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: "text-baseline-snaps-apart", frame, atMs: Math.round(atMs), valuePx: Math.abs(mate.physicalPosition - physicalPosition) / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
+      }
+    }
+    snappedRows.clear();
     finishing = lastAnimated;
     lastAnimated = sample.animated;
     inputSinceSample = false;
@@ -842,6 +972,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
       if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
+      if (previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
       if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
@@ -893,9 +1024,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
     stop() {
       active = false;
       for (const event of inputEvents) window.removeEventListener(event, onInput, true);
+      for (const event of promptEvents) window.removeEventListener(event, onPrompt, true);
       for (const event of pressEvents) window.removeEventListener(event, onPress, true);
       if (precisionComparisons[phase] === 0) unmeasured.subpixelShifts = "no comparable frames in this phase without input, scrolling or finite geometry animation";
       if (restingEdges[phase] === 0) unmeasured.restingOffPixelElements = "no resting edges were measured in this phase without input, scrolling or finite geometry animation";
+      if (phaseFrames.boot < 2) unmeasured.bootScrollJumps = "fewer than two painted boot frames, so no scroll after first paint could be seen";
       for (const [measure, seen] of [
         ["bootGeometryJumps", observed.boot],
         ["panelToggleGeometryJumps", observed.panel],

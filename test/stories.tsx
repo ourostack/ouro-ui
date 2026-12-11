@@ -332,6 +332,8 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
+/** Where clickExactly writes what it does while an openOverlay keeps its log (#5738: who sent a second press). */
+let pressNote: ((text: string) => void) | undefined;
 /**
  * Clicks this element and no other. Clicking the element itself has vitest name it by a selector it makes up, which can match
  * a hidden copy too (a menu button named "Menu" and the Navbar's sheet, built hidden ahead of the press and named "Menu" by
@@ -340,6 +342,7 @@ let clickId = 0;
 async function clickExactly(element: HTMLElement): Promise<void> {
   clickId += 1;
   const id = `ouro-opener-${clickId}`;
+  pressNote?.(`clickExactly #${clickId} called on ${element.getAttribute("aria-label") ?? element.localName}`);
   // A test id the story gave the opener is put back after the click.
   const own = element.getAttribute("data-testid");
   element.setAttribute("data-testid", id);
@@ -403,12 +406,14 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       observer.observe(element.ownerDocument, { childList: true, subtree: true });
       stop = () => observer.disconnect();
     });
+    pressNote?.(`clickExactly #${clickId} sends its press at ${position === undefined ? "the center" : `${Math.round(position.x)},${Math.round(position.y)}`}`);
     const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
     // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
     press.catch(() => {});
     gone.catch(() => {});
     try {
       await Promise.race([press, gone]);
+      pressNote?.(`clickExactly #${clickId} press resolved`);
     } catch (error) {
       if (position !== undefined || error instanceof OpenerGoneError) throw error;
       // A press on a covered opener would wait out the test's whole timeout: fail sooner, naming what covers it.
@@ -561,6 +566,7 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   });
   if (rail) railChanges.observe(rail, { childList: true });
   for (const kind of kinds) document.addEventListener(kind, note, true);
+  pressNote = (text) => log.push(`${(performance.now() - started).toFixed(0)}ms ${text}`);
   expanded.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
   const dump = () => {
     const trigger = opener.trigger ?? opener.element;
@@ -582,6 +588,7 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
     if (error instanceof Error && error.message.endsWith("opened no overlay")) error.message += `\n${dump()}`;
     throw error;
   } finally {
+    pressNote = undefined;
     for (const kind of kinds) document.removeEventListener(kind, note, true);
     expanded.disconnect();
     railChanges.disconnect();

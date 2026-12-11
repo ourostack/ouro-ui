@@ -1,8 +1,8 @@
-/* global window, document, performance, requestAnimationFrame, getComputedStyle */
+/* global window, document, performance, requestAnimationFrame, getComputedStyle, WheelEvent */
 import assert from "node:assert/strict";
 import { fileURLToPath, URL } from "node:url";
 import { test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -196,5 +196,54 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
     }
   } finally {
     await browser.close();
+  }
+});
+
+test("Ouro Feel counts a scroller that moves its own content after first paint, before any input, and not one that opens there, pays for a change above or answers a person", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+      await page.setContent("<p>ready</p>");
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const run = (mode) => page.evaluate(async (mode) => {
+        const rows = Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:20px">Row ${i}</div>`).join("");
+        document.body.innerHTML = `<div id="list" style="height:200px;overflow:auto"><div id="above" style="height:0"></div>${rows}</div>`;
+        const list = document.getElementById("list");
+        // Where a list opens, set before its first frame is drawn.
+        if (mode === "opens") list.scrollTop = 400;
+        const frames = async (count) => {
+          for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        };
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        await frames(2);
+        if (mode === "jumps" || mode === "asked") {
+          if (mode === "asked") list.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 400 }));
+          list.scrollTop = 400;
+        }
+        // Content grows above the view and the scroll pays for it in the same frame: nothing a person sees moves.
+        if (mode === "pays") {
+          document.getElementById("above").style.height = "300px";
+          list.scrollTop += 300;
+        }
+        await frames(3);
+        return watch.stop();
+      }, mode);
+      const label = (mode) => `${engine.name()} ${mode}`;
+      const jumps = await run("jumps");
+      assert.equal(jumps.measures.bootScrollJumps, 1, label("jumps"));
+      const [detail] = jumps.details.filter((d) => d.measure === "bootScrollJumps");
+      assert.equal(detail.measurement, "scroll-top", label("jumps"));
+      assert.ok(Math.abs(detail.valuePx - 400) < 1, `${label("jumps")} ${detail.valuePx}`);
+      assert.match(detail.element, /#list/, label("jumps"));
+      for (const mode of ["opens", "pays", "asked"]) {
+        const result = await run(mode);
+        assert.equal(result.measures.bootScrollJumps, 0, `${label(mode)} ${JSON.stringify(result.details.filter((d) => d.measure === "bootScrollJumps"))}`);
+      }
+      await page.close();
+    } finally {
+      await browser.close();
+    }
   }
 });

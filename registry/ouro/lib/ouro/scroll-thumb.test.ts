@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
-import { drawScrollThumbs, scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
+import { drawScrollThumbs, scrollOwed, scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 
 const stops: (() => void)[] = [];
@@ -237,6 +237,51 @@ describe("drawScrollThumbs", () => {
     // Shown while the rows still came, which a wait for a quiet frame alone never allows: the limit, half a second, is
     // well inside the two seconds of rows however slow the runner's frames are.
     expect(shownAt).toBeDefined();
+  });
+
+  it("waits for a scroll its surface says is still to come before its thumb first shows", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "position: relative";
+    const element = document.createElement("div");
+    element.style.cssText = "width: 200px; height: 100px; overflow: auto";
+    element.innerHTML = "<div style='height: 400px'></div>";
+    // As a list whose find opens at its match does while the find's code loads.
+    element.setAttribute(scrollOwed, "");
+    host.append(element);
+    document.body.append(host);
+    hosts.push(host);
+    stops.push(drawScrollThumbs(element));
+    const y = host.querySelector<HTMLElement>('[data-ouro-scroll-affordance="y"]')!;
+    // A few quiet frames, then, from a frame callback, the owed scroll lands at the end and the mark goes, as the find
+    // scrolls to its match. Each frame reads where the one before drew the thumb.
+    const drawn: (string | null)[] = [];
+    await new Promise<void>((resolve) => {
+      const step = () => {
+        drawn.push(y.hidden ? null : `${Math.round(box(y).top - box(element).top)}x${Math.round(box(y).height)}`);
+        if (drawn.length === 6) {
+          element.scrollTop = element.scrollHeight;
+          element.removeAttribute(scrollOwed);
+        }
+        if (drawn.length < 12) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+    // At the end: 2px in, then all of the 72px a 24px thumb travels on a 96px track; never at the top it was leaving.
+    expect(drawn.filter((at) => at !== null && at !== "74x24")).toEqual([]);
+    expect(drawn.at(-1)).toBe("74x24");
+  });
+
+  it("still shows its thumb when a scroll its surface said was to come never does", async () => {
+    const { element, y } = await scroller({ width: 100, height: 0 });
+    stops.pop()!();
+    element.firstElementChild!.setAttribute("style", "height: 400px");
+    element.setAttribute(scrollOwed, "");
+    stops.push(drawScrollThumbs(element));
+    const thumb = element.nextElementSibling as HTMLElement;
+    expect(thumb).not.toBe(y);
+    await expect.poll(() => thumb.hidden).toBe(false);
+    expect(element.hasAttribute(scrollOwed)).toBe(true);
   });
 
   it("keeps its track clear of the rounded corners of the nearest box around the scroller that has them", async () => {

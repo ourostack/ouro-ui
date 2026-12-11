@@ -14,8 +14,14 @@ function parserWork(parse: () => void): number {
   type Method = (...args: unknown[]) => unknown;
   type Read = (self: never, args: unknown[], result: unknown) => number;
   const whole: Read = (self: string) => self.length;
-  // A pattern reads from where it starts: the string's start, or its lastIndex when it is global or sticky.
-  const fromStart = (self: RegExp, args: unknown[], lastIndex: number) => String(args[0]).length - (self.global || self.sticky ? lastIndex : 0);
+  // A pattern reads from where it starts (the string's start, or its lastIndex when it is global or sticky) to the end of
+  // its match, or to the string's end when nothing matches.
+  const fromStart = (self: RegExp, args: unknown[], lastIndex: number, result: unknown) => {
+    const begin = self.global || self.sticky ? lastIndex : 0;
+    const match = result as RegExpExecArray | boolean | null;
+    if (match === null || match === false) return String(args[0]).length - begin;
+    return (match === true ? self.lastIndex || String(args[0]).length : match.index + match[0].length) - begin;
+  };
   const strings = String.prototype as unknown as Record<string, Method>;
   const patterns = RegExp.prototype as unknown as Record<string, Method>;
   const reads: [Record<string, Method>, string, Read][] = [
@@ -42,7 +48,7 @@ function parserWork(parse: () => void): number {
       try {
         const lastIndex = owner === patterns ? (this as RegExp).lastIndex : 0;
         const result = original.apply(this, args);
-        work += owner === patterns ? fromStart(this as RegExp, args, lastIndex) : read(this, args, result);
+        work += owner === patterns ? fromStart(this as RegExp, args, lastIndex, result) : read(this, args, result);
         return result;
       } finally {
         inside = false;
@@ -221,6 +227,90 @@ describe("parseMarkdown", () => {
     expect(runs("See [the recipe](https://exa")).toEqual([text("See [the recipe]("), { type: "link", href: "https://exa/", children: [text("https://exa")] }]);
   });
 
+  it("holds a streaming table's header until its delimiter row ends, then shows each row as it arrives, its header and alignment never changing", () => {
+    const before = "Three dinners:\n\n";
+    const head = "| Dinner | Time | Oven |\n|:--|--:|:-:|\n";
+    const rows = "| Roast squash | 35 min | 200°C |\n| Dal | 30 min | no |\n";
+    const reply = `${before}${head}${rows}\nAna said no mushrooms.`;
+    // Until the delimiter row's line ends, only the words before the table: its header never shows as a line of pipes,
+    // and a column's alignment never changes as the delimiter row arrives.
+    for (let length = before.length; length < before.length + head.length; length++) {
+      expect(parseMarkdown(reply.slice(0, length), { streaming: true }), reply.slice(0, length)).toEqual(parseMarkdown(before));
+    }
+    // From then on the table shows, with the header and alignment it ends with, and each row as it arrives.
+    const whole = parseMarkdown(reply).find((block) => block.type === "table") as Extract<MarkdownBlock, { type: "table" }>;
+    let shown = 0;
+    for (let length = before.length + head.length; length <= before.length + head.length + rows.length; length++) {
+      const table = parseMarkdown(reply.slice(0, length), { streaming: true }).at(-1) as Extract<MarkdownBlock, { type: "table" }>;
+      expect([table.type, table.header, table.align], reply.slice(0, length)).toEqual(["table", whole.header, whole.align]);
+      expect(table.rows.length).toBeGreaterThanOrEqual(shown);
+      shown = table.rows.length;
+    }
+    expect(shown).toBe(2);
+    // The lines before a header still arriving show as they are, each on its own line.
+    expect(parseMarkdown("a\nb\n| x", { streaming: true })).toEqual(parseMarkdown("a\nb"));
+    // A delimiter row with no pipe of its own yet is still a header arriving.
+    expect(parseMarkdown("a | b\n-", { streaming: true })).toEqual([]);
+    // A line with a pipe shows once the next line proves it no table, and a run that is no table shows.
+    expect(parseMarkdown("x | y\nmore", { streaming: true })).toEqual(parseMarkdown("x | y\nmore"));
+    expect(parseMarkdown("| a | b |\n| c |\n| d |", { streaming: true })).toEqual(parseMarkdown("| a | b |\n| c |\n| d |"));
+    // Only the last line can be a delimiter row so far; one with a row after it is no table's.
+    expect(parseMarkdown("-", { streaming: true })).toEqual(parseMarkdown("-"));
+    expect(parseMarkdown("| a |\n-\n| b |", { streaming: true })).toEqual(parseMarkdown("| a |\n-\n| b |"));
+    // A line is a delimiter row so far only if it is all dashes, colons, pipes and spaces, and only at the very end.
+    expect(parseMarkdown("a | b\nword -", { streaming: true })).toEqual(parseMarkdown("a | b\nword -"));
+    expect(parseMarkdown("a | b\n- c", { streaming: true })).toEqual(parseMarkdown("a | b\n- c"));
+    expect(parseMarkdown("| a | b |\n--\n| c", { streaming: true })).toEqual(parseMarkdown("| a | b |\n--"));
+    // A rule or a list item arriving at the end is no table.
+    expect(parseMarkdown("a\n\n---", { streaming: true })).toEqual(parseMarkdown("a\n\n---"));
+    expect(parseMarkdown("a\n\n- b", { streaming: true })).toEqual(parseMarkdown("a\n\n- b"));
+  });
+
+  it("keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes", () => {
+    const streamed = (source: string) => (parseMarkdown(source, { streaming: true }).at(-1) as Extract<MarkdownBlock, { type: "paragraph" }>).children;
+    const strong = (value: string) => ({ type: "strong", children: [text(value)] });
+    // The words show without the open mark, and closed they are the same words, marked.
+    expect(streamed("All three take **under 40 min")).toEqual([text("All three take under 40 min")]);
+    expect(streamed("All three take **under 40 minutes** and")).toEqual([text("All three take "), strong("under 40 minutes"), text(" and")]);
+    expect(streamed("A ~~half")).toEqual([text("A half")]);
+    expect(streamed("Use `npm")).toEqual([text("Use npm")]);
+    expect(streamed("Use ``npm ` i")).toEqual([text("Use npm ` i")]);
+    expect(streamed("a *b")).toEqual([text("a b")]);
+    expect(streamed("a _b")).toEqual([text("a b")]);
+    // Every mark still open in the last paragraph, inner and outer.
+    expect(streamed("**a *b")).toEqual([text("a b")]);
+    expect(streamed("**a** and *b")).toEqual([strong("a"), text(" and b")]);
+    // What is no opener stays: a mark before a space, one inside a word, an escaped one, and one in an earlier paragraph.
+    expect(streamed("a * b")).toEqual([text("a * b")]);
+    expect(streamed("snake_case")).toEqual([text("snake_case")]);
+    expect(streamed("a \\*b")).toEqual([text("a *b")]);
+    expect(streamed("**a\n\nb")).toEqual([text("b")]);
+    expect((parseMarkdown("**a\n\nb", { streaming: true })[0] as Extract<MarkdownBlock, { type: "paragraph" }>).children).toEqual([text("**a")]);
+    expect(streamed("x\n\n**a")).toEqual([text("a")]);
+    // Openers and closers: a mark before a space opens nothing and one after a space closes nothing, `~` takes two, `__` is
+    // one mark, a star closes before a word, and a mark at the very end opens nothing.
+    expect(streamed("*a *b")).toEqual([text("a b")]);
+    expect(streamed("a *")).toEqual([text("a *")]);
+    expect(streamed("a ~b")).toEqual([text("a ~b")]);
+    expect(streamed("a __b")).toEqual([text("a b")]);
+    expect(streamed("*a*b")).toEqual([{ type: "em", children: [text("a")] }, text("b")]);
+    // A closer closes its kind's last open mark and drops what opened inside it; a dropped one closes nothing later.
+    expect(streamed("**a *b** c*")).toEqual([strong("a *b"), text(" c*")]);
+    // Inside open code no other mark counts, and closed code is no longer open.
+    expect(streamed("Use `a *b")).toEqual([text("Use a *b")]);
+    expect(streamed("Use `a` *b")).toEqual([text("Use "), { type: "code", text: "a" }, text(" b")]);
+    // The last block starts after a blank line, even one with spaces, or at a list item, a heading or a quote, indented
+    // up to three spaces.
+    for (const [start, block] of [["- ", "list"], ["+ ", "list"], ["12. ", "list"], ["12) ", "list"], ["## ", "heading"], ["   > ", "quote"], [" \t\n", "paragraph"]] as const) {
+      const blocks = parseMarkdown(`**a\n${start}*b`, { streaming: true });
+      expect(blocks[0], start).toEqual(paragraph(text("**a")));
+      expect(JSON.stringify(blocks.at(-1)), start).toContain('{"type":"text","text":"b"}');
+      expect(blocks.at(-1)!.type, start).toBe(block);
+    }
+    // An open fence's text is kept as written.
+    expect(parseMarkdown("```\nlet *a", { streaming: true })).toEqual([{ type: "code", language: "", code: "let *a", open: true }]);
+  });
+
   it("keeps a link that is still arriving at the end as its words, so nothing on screen moves when it closes", () => {
     const streamed = (source: string) => (parseMarkdown(source, { streaming: true })[0] as Extract<MarkdownBlock, { type: "paragraph" }>).children;
     // The words show without the brackets, and the address that is still arriving is no link of its own.
@@ -332,9 +422,12 @@ describe("parseMarkdown", () => {
       ["list lines", (n) => "- a" + "\n".repeat(n) + "    b"],
       ["code runs", (n) => "` ``".repeat(n / 4)],
     ];
+    // Streaming too, which also reads the reply's end for a link or a mark still arriving.
     for (const [name, make] of hostile) {
-      const ratio = parserWork(() => parseMarkdown(make(4 * N))) / parserWork(() => parseMarkdown(make(N)));
-      expect(ratio, name).toBeLessThan(6);
+      for (const streaming of [false, true]) {
+        const ratio = parserWork(() => parseMarkdown(make(4 * N), { streaming })) / parserWork(() => parseMarkdown(make(N), { streaming }));
+        expect(ratio, `${name}${streaming ? ", streaming" : ""}`).toBeLessThan(6);
+      }
     }
     const quotes = parseMarkdown(">".repeat(3000) + " deep");
     expect(JSON.stringify(quotes)).toContain(">".repeat(2000));

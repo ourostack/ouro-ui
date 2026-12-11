@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, gatedStability, motionNotCovered, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, stabilityNotCovered, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
+import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, gatedStability, motionNotCovered, motionShare, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, stabilityNotCovered, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -54,7 +54,8 @@ test("the Feel gate's jobs pass every gated measure to the sweep, and every stor
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
     "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops",
-    "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`, "--out", "o",
+    "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
+    "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);
   assert.deepEqual(sweepArgs({ engine: "chromium", shard: "1/1", stories: ["resizable", "time-grid"], out: "o" }).slice(5, 9), ["--story", "resizable", "--story", "time-grid"]);
   assert.throws(() => sweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
@@ -95,6 +96,21 @@ test("the Feel gate's motion sweep gates each motion measure on its components a
   assert.throws(() => motionSweepArgs({ engine: "firefox", shard: "1/1", stories: [], out: "o" }), /--engine must be chromium or webkit/);
 });
 
+test("the Feel gate gives each job about the same motion sweep time, a slow component a job to itself, by the baseline's seconds", () => {
+  const seconds = { "emoji-picker": 500, lightbox: 250, form: 200, composer: 190, button: 20, chip: 20, tabs: 20 };
+  const components = ["button", "chip", "composer", "emoji-picker", "form", "lightbox", "tabs", "unmeasured"];
+  const shares = [1, 2, 3, 4].map((index) => motionShare(components, 4, index, seconds));
+  assert.deepEqual(shares, [["emoji-picker"], ["lightbox"], ["button", "chip", "form", "tabs"], ["composer", "unmeasured"]]);
+  // Shared out in the order the components are given, without one lost or doubled.
+  assert.deepEqual(shares.flat().sort(), components.sort());
+  // A component not timed yet counts as the median; the slowest job is EmojiPicker's alone.
+  const time = (share) => share.reduce((sum, component) => sum + (seconds[component] ?? 190), 0);
+  assert.equal(Math.max(...shares.map(time)), 500);
+  // The committed baseline times every gated component.
+  const baseline = JSON.parse(readFileSync(join(root, "feel/motion-actions.json"), "utf8"));
+  assert.deepEqual(gatedMotion.motionSettleJumps.filter((component) => !(baseline.seconds[component] >= 0)), []);
+});
+
 test("the Feel gate's job summary lists the components a motion measure does not cover, each with its issue, none of them gated", () => {
   for (const [measure, components] of Object.entries(motionNotCovered)) {
     assert.deepEqual(Object.keys(components).filter((component) => gatedMotion[measure].includes(component)), [], measure);
@@ -106,20 +122,24 @@ test("the Feel gate's job summary lists the components a motion measure does not
   assert.match(summary, /^\| combobox \| #5671 \|$/m);
 });
 
-test("bootGeometryJumps gates each story file that read 0 in both engines on main's full sweep, a story file named once and in order, and those with findings wait for #5695", () => {
+test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
   const dir = join(root, "registry/ouro/components/ouro");
   const stems = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap((entry) => readdirSync(join(dir, entry.name)).filter((file) => file.endsWith(".stories.tsx")).map((file) => file.replace(/\.stories\.tsx$/, "")));
-  const files = gatedStability.bootGeometryJumps;
-  assert.deepEqual(files, [...new Set(files)].sort());
-  assert.deepEqual(files.filter((file) => !stems.includes(file)), []);
-  const waiting = Object.keys(stabilityNotCovered.bootGeometryJumps);
-  assert.deepEqual(waiting, ["conversation-find", "live-captions", "markdown", "message-list", "porthole", "resizable"]);
-  assert.deepEqual(waiting.filter((file) => files.includes(file)), []);
-  // Every story file is gated or waits for its issue: none is left out unnamed.
-  assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), []);
-  assert.match(notCoveredSummary(), /^### Not covered by the bootGeometryJumps gate$/m);
-  assert.match(notCoveredSummary(), /^\| resizable \| #5695 \|$/m);
+  assert.deepEqual(Object.keys(gatedStability), ["bootGeometryJumps", "bootScrollJumps"]);
+  const waitingFor = { bootGeometryJumps: {}, bootScrollJumps: {} };
+  for (const [measure, files] of Object.entries(gatedStability)) {
+    assert.deepEqual(files, [...new Set(files)].sort(), measure);
+    assert.deepEqual(files.filter((file) => !stems.includes(file)), [], measure);
+    assert.deepEqual(stabilityNotCovered[measure], waitingFor[measure], measure);
+    const waiting = Object.keys(stabilityNotCovered[measure]);
+    assert.deepEqual(waiting.filter((file) => files.includes(file)), [], measure);
+    // Every story file is gated or waits for its issue: none is left out unnamed.
+    assert.deepEqual(stems.filter((stem) => !files.includes(stem) && !waiting.includes(stem)), [], measure);
+    // A measure that covers every story file has no section.
+    assert.equal(new RegExp(`^### Not covered by the ${measure} gate$`, "m").test(notCoveredSummary()), waiting.length > 0, measure);
+    for (const [file, issue] of Object.entries(waitingFor[measure])) assert.match(notCoveredSummary(), new RegExp(`^\\| ${file} \\| ${issue} \\|$`, "m"));
+  }
 });
 
 test("each gated motion component is a story file, named once and in order, and MessageList and ConversationFind wait for #5667", () => {

@@ -1,4 +1,4 @@
-export { drawScrollThumbs, scrollThumbsRef };
+export { drawScrollThumbs, scrollThumbsRef, scrollOwed };
 
 /** The thumb's look: the muted foreground at half strength, as a capsule, and the system's text colour in forced colours. */
 const scrollThumbClass = "pointer-events-none absolute rounded-full bg-muted-foreground opacity-50 forced-colors:bg-[CanvasText]";
@@ -10,6 +10,21 @@ const shortest = 24;
 // The longest a thumb waits for its surface to settle before it first shows, in ms, so a list streaming from the start
 // still shows one.
 const settleLimit = 500;
+// The longest a thumb waits for a scroll its surface says is still to come, in ms, so one that never comes still shows it.
+const owedLimit = 2000;
+
+/**
+ * The attribute a scroller carries while its first scroll is still to come, as a MessageList whose find opens at its
+ * match does while the find's code loads and until the match is in view. Its scroll thumbs don't first show until the
+ * attribute goes, or two seconds pass, so a thumb is never drawn at the place the surface is about to leave.
+ *
+ * @example
+ * scroller.setAttribute(scrollOwed, "");
+ * @claim "Its scroll thumbs don't first show until the attribute goes" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > waits for a scroll its surface says is still to come before its thumb first shows)
+ * @claim "or two seconds pass" registry/ouro/lib/ouro/scroll-thumb.test.ts verify:testExists(registry/ouro/lib/ouro/scroll-thumb.test.ts::drawScrollThumbs > still shows its thumb when a scroll its surface said was to come never does)
+ * @internal
+ */
+const scrollOwed = "data-ouro-scroll-owed";
 
 /**
  * Draws Ouro's scroll thumbs beside an Ouro scroll surface, so a person can see that it scrolls, how much it hides and
@@ -29,7 +44,8 @@ const settleLimit = 500;
  * holds a compositing layer. A thumb first shows once a whole frame has passed with no resize or new child, or after
  * half a second of them, placed from the scroll then, so a surface that scrolls itself before its first frame (as TimeGrid opens at now) never shows
  * its thumb at the top first, and one whose content settles over its first frames (as MessageList lays out its rows) never
- * shows it on the way. Returns the function that stops them and takes them away.
+ * shows it on the way. A surface whose first scroll is still to come marks itself with `scrollOwed`, and its thumbs wait
+ * for that too. Returns the function that stops them and takes them away.
  *
  * Internal: Ouro UI's scroll surfaces call it; apps don't need to.
  *
@@ -110,7 +126,9 @@ function drawScrollThumbs(scroller: HTMLElement): () => void {
   let since = 0;
   const settle = (now: number) => {
     // Stryker disable next-line EqualityOperator: no frame lands exactly on the limit.
-    if (stirred && now - since < settleLimit) {
+    const owed = scroller.hasAttribute(scrollOwed) && now - since < owedLimit;
+    // Stryker disable next-line EqualityOperator: no frame lands exactly on the limit.
+    if (owed || (stirred && now - since < settleLimit)) {
       stirred = false;
       placing = requestAnimationFrame(settle);
       return;
