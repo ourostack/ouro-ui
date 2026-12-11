@@ -1165,8 +1165,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           if (!placed) {
             // A discrete update after the focus settles; a plain one lets two editors focused in one tick take focus from each other every frame.
             queueMicrotask(() => {
-              const root = editor.getRootElement();
-              if (root && document.activeElement === root) editor.update(() => $getRoot().selectEnd(), { discrete: true });
+              if (document.activeElement === editor.getRootElement()) editor.update(() => $getRoot().selectEnd(), { discrete: true });
             });
           }
           tabLeaves.current = false;
