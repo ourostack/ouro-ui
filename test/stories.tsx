@@ -566,6 +566,13 @@ export function openPopup(): HTMLElement | null {
 
 /** Uses an opener and waits for its overlay to finish opening. */
 export async function openOverlay(opener: Opener): Promise<HTMLElement> {
+  const popup = await pressOpener(opener);
+  await settle();
+  return popup;
+}
+
+/** Uses an opener and waits for its popup to show, still opening; a failed press carries what it did. */
+export async function pressOpener(opener: Opener): Promise<HTMLElement> {
   // What the press did, kept quietly and written into the error only when no overlay opens (#5654, a WebKit press that
   // sometimes opens nothing): the events it sent, how the opener, focus and the page stood, and what is drawn as a popup.
   const log: string[] = [];
@@ -628,9 +635,7 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
     popups.disconnect();
     railChanges.disconnect();
   }
-  const popup = openPopup()!;
-  await settle();
-  return popup;
+  return openPopup()!;
 }
 
 /** Closes the open overlay with Escape and waits for it to unmount. */
