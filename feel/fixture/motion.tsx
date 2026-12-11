@@ -239,7 +239,10 @@ function operable(control: Element): control is Control {
     !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none";
 }
 
-function reachablePoint(element: Control): { x: number; y: number } | undefined {
+function reachablePoint(element: Control, drawn = false): { x: number; y: number } | undefined {
+  // For its keys, a control the page does not draw (in a panel hidden until found) is not reached by a hit on what holds
+  // it: focus cannot reach it there.
+  if (drawn && !element.checkVisibility()) return undefined;
   const rect = element.getBoundingClientRect();
   const label = element.closest("label");
   for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
@@ -499,6 +502,11 @@ const calls = {
   },
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
+  async appears(target: string) {
+    const start = performance.now();
+    while (!find(target) && performance.now() - start < REST_MS) await frame();
+  },
   /** Waits up to `REST_MS` for a modal to stop hiding the control a name was given to; whether it did. */
   async unhidden(target: string) {
     const start = performance.now();
@@ -557,26 +565,26 @@ const calls = {
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     if (focus) element.focus();
     await frame();
-    let point = reachablePoint(element);
+    let point = reachablePoint(element, focus);
     for (let attempt = 0; !point && attempt < 3; attempt++) {
       await frame();
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       await frame();
-      point = reachablePoint(element);
+      point = reachablePoint(element, focus);
     }
     // A popup the sweep just opened may still be sliding in (a sheet from the bottom): wait for it, up to 1.5s, and look again.
     if (!point && await settleRunning()) {
       await frame();
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       await frame();
-      point = reachablePoint(element);
+      point = reachablePoint(element, focus);
     }
     // A control the pointer reaches while what holds it still moves (a sheet sliding up) is pressed where it comes to rest,
     // not where it was a moment before: wait for its box to hold still, and one that never does is not reachable.
     let moving = false;
     if (point && rest) {
       moving = !(await rests(element));
-      point = moving ? undefined : reachablePoint(element);
+      point = moving ? undefined : reachablePoint(element, focus);
     }
     // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
     // one whose popup closed meanwhile, is no skip link.
@@ -587,7 +595,7 @@ const calls = {
       if (!concealed && element.isConnected) {
         element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
         await frame();
-        point = reachablePoint(element);
+        point = reachablePoint(element, focus);
       }
     }
     const rect = element.getBoundingClientRect();

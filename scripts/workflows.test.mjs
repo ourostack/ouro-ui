@@ -3423,7 +3423,10 @@ test("the plan names the design shards' pages and count: every page in a full ru
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
   const { text } = workflows.find(({ file }) => file === "screens.yml");
   const jobs = Object.fromEntries(text.split(/^jobs:\n/m)[1].split(/\n(?= {2}[\w-]+:\n)/).map((block) => [block.match(/^ {2}([\w-]+):/)[1], block]));
-  assert.deepEqual(Object.keys(jobs), ["screens-shard", "screens"]);
+  assert.deepEqual(Object.keys(jobs), ["yield", "screens-shard", "screens"]);
+  // The queue goes first: the shards start only after the yield job, which waits while main's CI has a job without a runner.
+  assert.match(jobs["screens-shard"], /^ {4}needs: \[yield\]$/m);
+  assert.match(jobs.yield, /yield-to-default-branch\/yield\.mjs/);
   // A pull request starts none of its runners: no pull_request or push trigger, only the daily run and a dispatch.
   assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "[^"]+"\n {2}workflow_dispatch:\npermissions:/m);
   assert.doesNotMatch(text.split(/^permissions:/m)[0], /^ {2}(pull_request|pull_request_target|push|merge_group):/m);
