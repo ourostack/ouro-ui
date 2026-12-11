@@ -72,8 +72,11 @@ const prefix = "ourostack/ouro-ui/";
 // pull request's tree (run 47578475334, scripts 3/3).
 // settings-page's JavaScript ceiling raised 4 bytes more, to 106,479 (#5312): Select's fade under reduced motion, measured by
 // the merge queue over main (run 47582507813, scripts 2/2).
+// dashboard-page's JavaScript ceiling raised 14 bytes, to 87,631 (#5401): Chart's plot height rounded down to a whole pixel
+// from its own width (a container and a flex basis on the plot), after writing that height in its shortest form; measured by CI
+// over this pull request's tree (run 47915201800, scripts 2/3), 28 over its base's 87,603.
 export const CEILINGS = {
-  "dashboard-page": { js: 87_617, css: 11_127 + 256 },
+  "dashboard-page": { js: 87_631, css: 11_127 + 256 },
   "list-detail-page": { js: 87_830, css: 10_405 + 512 },
   "settings-page": { js: 106_479, css: 14_586 + 256 },
 };
