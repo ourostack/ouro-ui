@@ -302,6 +302,127 @@ function Modal({ jump: jumps, hides = false }: { jump: boolean; hides?: boolean 
 }
 
 /**
+ * Two buttons that each open their own sheet in the body, in the same spot; opening one while the other shows sends the
+ * other away, playing its exit (`data-ending-style`) beside the new one for `leaveMs`, as Base UI's sheets do. A sheet's
+ * own button is hidden from the rest of the page while its sheet shows, as a modal sheet hides what is behind it.
+ */
+function TwoSheets({ leaveMs }: { leaveMs: number }) {
+  const [open, setOpen] = useState<"a" | "b" | null>(null);
+  const [leaving, setLeaving] = useState<"a" | "b" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (next: "a" | "b" | null) => {
+    if (open && open !== next && leaveMs > 0) {
+      setLeaving(open);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setLeaving(null), leaveMs);
+    }
+    setOpen(next);
+  };
+  const sheet = (id: "a" | "b", ending: boolean) => createPortal(
+    <div key={id} data-ending-style={ending ? "" : undefined} style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
+      <div role="dialog" aria-label={`Sheet ${id}`}>
+        <button type="button" onClick={() => show(null)}>Close</button>
+      </div>
+    </div>,
+    document.body,
+  );
+  return (
+    <div>
+      {(["a", "b"] as const).map((id) => (
+        <button key={id} type="button" aria-haspopup="dialog" aria-expanded={open === id} aria-hidden={open === id ? true : undefined} onClick={() => show(open === id ? null : id)}>Open {id}</button>
+      ))}
+      {leaving && leaving !== open && sheet(leaving, true)}
+      {open && sheet(open, false)}
+    </div>
+  );
+}
+
+/**
+ * A button that opens a panel in the body which closes on its own a moment later, as a popup that goes while the sweep
+ * judges its control: its Close button, gone from the page, is no visually hidden control.
+ */
+function ClosesItself() {
+  const [open, setOpen] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setOpen(0), 80);
+    return () => clearTimeout(timer);
+  }, [open]);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((count) => count + 1)}>Open panel</button>
+      {open > 0 && createPortal(
+        <div style={{ position: "fixed", insetInlineStart: 300, top: 200, overflow: "hidden" }}>
+          <button type="button" onClick={() => setOpen(0)}>Close</button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
+ * Three items sharing one action bar, drawn in the item the pointer last came into, as a message list's is. Its Done
+ * takes the bar away, and the bar comes back only when the pointer comes into an item again, 600ms later, as on a slow
+ * runner; the first time, it shows at once.
+ */
+function HoverBar() {
+  const [shown, setShown] = useState<number | null>(null);
+  const first = useRef(true);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const enter = (item: number) => {
+    clearTimeout(timer.current);
+    if (first.current) {
+      first.current = false;
+      setShown(item);
+      return;
+    }
+    timer.current = setTimeout(() => setShown(item), 600);
+  };
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {[0, 1, 2].map((item) => (
+        <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} style={{ height: 80, position: "relative" }}>
+          Item {item}
+          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setShown(null)}>Done</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * A button whose press, or Enter or Space, opens a modal that hides the page behind it, as a lightbox's thumbnail does;
+ * Escape closes it and hands focus back to the button.
+ */
+function ModalEscape() {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      requestAnimationFrame(() => trigger.current?.focus());
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <div>
+      <div aria-hidden={open ? true : undefined}>
+        <button ref={trigger} type="button" onClick={() => setOpen(true)}>Open picture</button>
+      </div>
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label="Picture" style={{ position: "fixed", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)" }} />
+      )}
+    </div>
+  );
+}
+
+/**
  * Two buttons that each open a panel in the body, from their own side, in place of any panel open: its Close button is
  * one name, found by each.
  */
@@ -411,6 +532,18 @@ function TooltipGroup() {
     <div style={{ display: "flex", gap: 48, padding: 48 }}>
       <Tooltip content="First tip"><button type="button">First</button></Tooltip>
       <Tooltip content="Second tip"><button type="button">Second</button></Tooltip>
+    </div>
+  );
+}
+
+/**
+ * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
+ * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
+ */
+function TooltipLate() {
+  return (
+    <div style={{ padding: 48 }}>
+      <Tooltip content="Late tip"><button type="button">Alone</button></Tooltip>
     </div>
   );
 }
@@ -561,7 +694,13 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalSmooth": () => <Modal jump={false} />,
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
+  "feel-reach-fixture/ModalEscape": ModalEscape,
+  "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/TooltipLate": TooltipLate,
+  "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
+  "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
+  "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/StealsFocus": StealsFocus,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,
