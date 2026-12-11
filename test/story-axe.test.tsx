@@ -132,6 +132,7 @@ it("opens a menu again when a re-render replaces its trigger just before the sca
   const { phases } = await scanStoryViolations("Menu/Playground", Replaced);
   expect(replaced).toBe(1);
   expect(phases.some((phase) => phase.includes("Actions"))).toBe(true);
+});
 
 it("points at the owner again to bring back a trigger that mounts only while it is hovered, which a message's Like does", async () => {
   await page.viewport(390, 844);
