@@ -9,6 +9,10 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5890: checklist/LongList in WebKit, both motions, checked against the motion actions baseline.
+  "a5890": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine webkit --shard 1/1 --story checklist/LongList --gate motionSettleJumps --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/a5890-print.mjs .tmp/feel/probe; node scripts/motion-actions.mjs check .tmp/feel/probe/motion-report.json"] },
+  // #5890: the GrowsIn fixture in both engines: three added rows named in every exercise attempt.
+  "a5890fixture": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine chromium --engine webkit --fixtures --story feel-reach-fixture/GrowsIn --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/a5890-fixture.mjs .tmp/feel/probe"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
@@ -19,7 +23,7 @@ const targets = {
 };
 const spec = targets[target];
 if (!spec || !["unloaded", "loaded"].includes(mode)) {
-  console.error("usage: node scripts/probe-flake.mjs <4477|4641|5543> <unloaded|loaded> [repeats] [seconds per run]");
+  console.error("usage: node scripts/probe-flake.mjs <a5890|a5890fixture|4477|4641|5543> <unloaded|loaded> [repeats] [seconds per run]");
   process.exit(2);
 }
 
@@ -43,7 +47,8 @@ async function loop() {
     const status = result.code === 0 ? "pass" : hung ? "HANG" : "fail";
     console.log(`${target} ${mode} run ${n}/${spec.runs}: ${status} in ${result.seconds.toFixed(1)} s (exit ${result.code})`);
     const lines = result.out.split("\n");
-    if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
+    if (target.startsWith("a5890")) console.log(result.out);
+    else if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
     else console.log(lines.filter((line) => /\b\d+ (passed|failed|flaky)\b/.test(line)).join("\n"));
     results.push({ status, out: result.out });
   }
