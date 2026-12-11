@@ -450,17 +450,17 @@ describe("Composer rich mode, its box before the editor binds", () => {
     await userEvent.keyboard("!");
     await expect.poll(() => seen.at(-1)).toBe("**bold!**");
 
-    // Collapsed Mod+B with no typing before bind toggles an active mark off instead of re-applying it.
+    // Collapsed Mod+B with no typing before bind leaves bold armed for the next typed character.
     forgetRichEditor();
     const toggleSeen: string[] = [];
-    const toggleHost = draw({ defaultValue: "**ab**", offsets: "markdown", onValueChange: (value) => void toggleSeen.push(value) });
+    const toggleHost = draw({ defaultValue: "ab", offsets: "markdown", onValueChange: (value) => void toggleSeen.push(value) });
     const toggleBox = boxOf(toggleHost);
     toggleBox.focus();
-    toggleBox.setSelectionRange(6, 6);
+    toggleBox.setSelectionRange(2, 2);
     flushSync(() => toggleBox.dispatchEvent(new KeyboardEvent("keydown", { key: "b", code: "KeyB", ...mod, bubbles: true, cancelable: true })));
     await expect.poll(() => bound(toggleBox)).toBe(true);
     await userEvent.keyboard("c");
-    await expect.poll(() => toggleSeen.at(-1)).toBe("**ab**c");
+    await expect.poll(() => toggleSeen.at(-1)).toBe("ab**c**");
 
     // Replacing text before the saved caret offset cancels range replay so unrelated characters are not formatted.
     forgetRichEditor();
