@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { audit, axeExclude, describeFindings, type GateFinding } from "@/registry/ouro/lib/ouro/testing/axe";
 import { otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
-import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle, waitOptions } from "./stories.tsx";
+import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
 
 // The axe scan every story gets: test/stories.test.tsx under the Ouro theme at two widths, and
 // test/themes/ under each shadcn theme fixture. It is the gate (`audit` in the test kit, registry/ouro/lib/ouro/testing/axe.ts): every rule,
