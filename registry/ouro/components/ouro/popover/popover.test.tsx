@@ -1573,9 +1573,9 @@ describe("Popover under forced colours", () => {
 });
 
 describe("Popover glass", () => {
-  const open = async (props: Partial<PopoverProps> = {}) => {
+  const open = async (props: { glass?: boolean; presentation?: "popover" | "sheet" } = {}) => {
     await render(
-      <Popover title="Profile" trigger={<Button>Open</Button>} {...props}>
+      <Popover title="Profile" trigger={<Button>Open</Button>} glass={props.glass ?? false} presentation={props.presentation ?? "popover"}>
         <p>Details</p>
       </Popover>,
     );
