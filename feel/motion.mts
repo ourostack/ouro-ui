@@ -449,6 +449,8 @@ for (const engine of engines) {
             await page.mouse.move(0, 0);
             const prepared = await call<{ playError?: string }>(service, "prepare", story);
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
+            const diag = ((attempt as any).diag ??= []) as string[];
+            await page.evaluate(() => { const w = window as any; w.__clicks = []; if (!w.__rec) { w.__rec = true; document.addEventListener("click", (e) => { const t = e.target as Element; const row = t.closest("label,button"); w.__clicks.push(`${t.closest("[data-ouro-part]")?.getAttribute("data-ouro-part") ?? t.tagName}:${(row?.textContent ?? t.textContent ?? "").slice(0, 24)}@${Math.round(performance.now())}`); }, true); } });
             /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
@@ -533,7 +535,10 @@ for (const engine of engines) {
               const third = moved.present && moved.movedTo ? moved.movedTo : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
-              return { presses: 3, after: await call<Pressed>(service, "pressed", target, third.x, third.y, true), between: [...first.targets, ...moved.targets] };
+              const afterThird = await call<Pressed>(service, "pressed", target, third.x, third.y, true);
+              const hits = await page.evaluate(() => { const w = window as any; const c = w.__clicks; w.__clicks = []; return c; });
+              ((attempt as any).diag ??= []).push(`press ${target.split(">").slice(-3).join(">")} at ${Math.round(at.x)},${Math.round(at.y)} first under=${first.under} movedTo=${JSON.stringify(first.movedTo)} second=${Math.round(second.x)},${Math.round(second.y)} moved under=${moved.under} present=${moved.present} movedTo=${JSON.stringify(moved.movedTo)} third=${Math.round(third.x)},${Math.round(third.y)} hits=${JSON.stringify(hits)}`);
+              return { presses: 3, after: afterThird, between: [...first.targets, ...moved.targets] };
             }
             /**
              * Rests the pointer on a control past the open delay of what a resting pointer shows (a tooltip), with focus
@@ -598,6 +603,7 @@ for (const engine of engines) {
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
               const doneBefore = new Map(alikeDone);
               const parent = ancestors.at(-1);
+              ((attempt as any).diag ??= []).push(`visit from ${parent?.split(">").slice(-3).join(">")}: ${targets.map((t) => t.target.split(">").slice(-4).join(">")).join(" | ")}`);
               for (const [index, target] of targets.entries()) {
                 if (seen.has(target.target)) {
                   // A control another one shows again (a sheet each of four buttons opens from its own side, with one
