@@ -1284,11 +1284,31 @@ function snapshot(): Snapshot {
       seen: style.visibility === "visible" && !ownContext.transparent,
     });
     if (radius > 0 && radius >= shortest / 2 - BOX_THRESHOLD_PX) {
-      capsules.set(element, {
-        box,
-        overflowX: style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
-        overflowY: style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
-      });
+      const clips = (value: string) => value === "hidden" || value === "clip";
+      let [overflowX, overflowY] = [
+        style.overflowX === "visible" ? 0 : Math.max(0, element.scrollWidth - element.clientWidth),
+        style.overflowY === "visible" ? 0 : Math.max(0, element.scrollHeight - element.clientHeight),
+      ];
+      // A clipping capsule whose child slides endlessly (an indeterminate bar) clips that child by design: judge the rest of its content.
+      if (overflowX + overflowY > 0 && clips(style.overflowX) && clips(style.overflowY) && [...sliding].some((mover) => element.contains(mover) && mover !== element)) {
+        [overflowX, overflowY] = [0, 0];
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if ([...sliding].some((mover) => mover.contains(node))) continue;
+          let rect: DOMRect;
+          if (node.nodeType === Node.TEXT_NODE) {
+            if ((node.textContent ?? "").trim() === "") continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rect = range.getBoundingClientRect();
+          } else rect = (node as Element).getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue;
+          overflowX = Math.max(overflowX, rect.right - box.x - box.width, box.x - rect.left);
+          overflowY = Math.max(overflowY, rect.bottom - box.y - box.height, box.y - rect.top);
+        }
+        [overflowX, overflowY] = [Math.max(0, overflowX), Math.max(0, overflowY)];
+      }
+      capsules.set(element, { box, overflowX, overflowY });
     }
   }
   const scrollClips: ScrollClipSample[] = [];
