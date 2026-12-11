@@ -1,4 +1,7 @@
 {
+  "registry/ouro/components/ouro/agent-change/agent-change-styles.ts": {
+    "data-[leaving]:transition-[grid-template-rows,opacity]": "a dismissed receipt folds its height away so the settings below it follow it up instead of jumping; nothing is laid over, so a transform would leave a gap; it is instant with reduced motion"
+  },
   "registry/ouro/components/ouro/card/card.tsx": {
     "transition-[grid-template-rows,opacity]": "revealDescription=\"rise\" opens the description from no room, so the title above it rises; it grows inside a layer laid over the media, so nothing outside that layer moves and the card's box stays the same, and with reduced motion it only fades"
   },

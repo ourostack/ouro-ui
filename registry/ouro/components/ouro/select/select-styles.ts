@@ -102,7 +102,8 @@ const sheetQuery = "(max-width: 639.98px) and (pointer: coarse)";
 /**
  * The trigger: Field's control look (44px tall with a 16px font on phones, stepping down
  * from `sm` with a fine pointer), with the value at the start and a chevron at the end. Its
- * height is one unprefixed class that reads a variable, so an app's `h-*` replaces it.
+ * height is one unprefixed class that reads a variable, so an app's `h-*` replaces it. Its radius rounds to a whole pixel, so the
+ * squircle fallback's bottom-left arc stays within a pixel of the engine's own.
  *
  * @internal
  * @claim "The trigger: Field's control look (44px" registry/ouro/components/ouro/select/select.touch.test.tsx verify:testExists(registry/ouro/components/ouro/select/select.touch.test.tsx::keeps 44px controls and 16px text on a landscape phone, where the list opens by the trigger)
@@ -113,7 +114,7 @@ const triggerClass =
   "relative m-0 box-border flex w-full min-w-0 items-center justify-between gap-2 h-(--ouro-control-h) px-3 " +
   "[--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-5 " +
-  "rounded-ouro-control-md border border-solid border-input bg-transparent text-start text-base text-foreground sm:pointer-fine:text-sm " +
+  "rounded-ouro-control-md [&]:rounded-[round(var(--ouro-control-r),1px)] border border-solid border-input bg-transparent text-start text-base text-foreground sm:pointer-fine:text-sm " +
   "font-[inherit] cursor-pointer select-none [-webkit-tap-highlight-color:transparent] " +
   "outline-ring outline-offset-2 focus-visible:outline-2 " +
   "transition-[border-color,background-color] duration-(--ouro-duration-fast) ease-[ease] " +

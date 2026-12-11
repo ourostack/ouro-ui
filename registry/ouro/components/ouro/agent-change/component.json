@@ -1,0 +1,10 @@
+{
+  "order": 2860,
+  "components": ["agent-change"],
+  "controls": {
+    "agent-change": [
+      {"part": "dismiss", "role": "button", "portal": false},
+      {"part": "undo", "role": "button", "portal": false}
+    ]
+  }
+}
