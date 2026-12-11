@@ -8,4 +8,4 @@ ceiling-raise: nautilus CSS, gzip bytes +33 The rich Composer's frame drops its 
 
 ceiling-raise: home CSS, gzip bytes +33 The rich Composer's frame drops its ring after a press and keeps the field cue, in ouro-base.css (#5773): 61,631 bytes in the same run, 33 over its base's 61,598.[^shell]
 
-[^shell]: https://github.com/ourostack/ouro-ui/actions/runs/48688439720/job/149658811124 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48688439720/job/149658811124) verify:fileLine(registry/ouro/theme/ouro-base.css, /\[data-ouro-composer-frame\]\[data-ouro-pressed-within\]:has\(\[data-ouro-composer-editor\]:focus-visible\)/)
+[^shell]: https://github.com/ourostack/ouro-ui/actions/runs/48688439720/job/149658811124 verify:fileLine(registry/ouro/theme/ouro-base.css, /\[data-ouro-composer-frame\]\[data-ouro-pressed-within\]:has\(\[data-ouro-composer-editor\]:focus-visible\)/)
