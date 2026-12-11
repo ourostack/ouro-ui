@@ -2782,11 +2782,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // nothing to layout; when the first child is a slot, round via content's paddingTop instead.
     const keepWhole = (): boolean => {
       const first = pinned.current && content.firstElementChild instanceof HTMLElement ? content.firstElementChild : null;
-      const prevTopped = toppedRef.current;
-      const prevMargin = prevTopped !== null && prevTopped.parentElement === content ? parseFloat(prevTopped.style.marginTop) : 0;
+      const prev = toppedRef.current;
+      const prevMargin = prev?.parentElement === content ? parseFloat(prev.style.marginTop) : 0;
       const prevPad = paddedRef.current;
-      const was = prevPad + prevMargin;
-      const height = parseFloat(getComputedStyle(content).height) - was;
+      const height = parseFloat(getComputedStyle(content).height) - prevPad - prevMargin;
       const short = Math.round((Math.ceil(height) - height) * 64) / 64;
       // Stryker disable next-line ConditionalExpression,EqualityOperator: layout heights are whole 1/64ths, so the gap to the next pixel is at most 63/64 and never reaches 1.
       const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
@@ -2794,26 +2793,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const target = next > 0 && !usePad ? first : null;
       const nextPad = usePad ? next : 0;
       let grown = false;
-      if (prevTopped && prevTopped !== target) {
-        prevTopped.style.marginTop = "";
-      }
+      if (prev && prev !== target) prev.style.marginTop = "";
       toppedRef.current = target;
       if (target) {
         // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: skipping when the same target already holds the same margin only avoids a redundant style write and followEnd call.
-        if (prevTopped !== target || next !== prevMargin) {
+        if (prev !== target || next !== prevMargin) {
           target.style.marginTop = `${next}px`;
           grown = true;
         }
       }
       // Stryker disable next-line ConditionalExpression,EqualityOperator: skipping when paddingTop already holds nextPad only avoids a redundant style read/write and followEnd call.
       if (nextPad !== prevPad) {
-        if (nextPad > 0) {
-          const basePad = parseFloat(getComputedStyle(content).paddingTop) - prevPad;
-          content.style.paddingTop = `${basePad + nextPad}px`;
-          grown = true;
-        } else {
-          content.style.paddingTop = "";
-        }
+        content.style.paddingTop = nextPad > 0 ? `${parseFloat(getComputedStyle(content).paddingTop) - prevPad + nextPad}px` : "";
+        if (nextPad > 0) grown = true;
         paddedRef.current = nextPad;
       }
       return grown;
