@@ -6,6 +6,7 @@ import { chromium, webkit } from "playwright";
 import { feelProbeScript } from "./registry.mts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const probeScript = feelProbeScript(root);
 
 test("Ouro Feel's layout sampler measures boot, toggle, split and capsule changes, skips expected motion, and reports missing targets", async () => {
   const browser = await chromium.launch();
@@ -251,10 +252,10 @@ test("Ouro Feel counts a scroller that moves its own content after first paint, 
 // Runs the layout watch over a page, then a script in it with `frames(n)` to wait, and returns what the watch saw.
 async function watchScript(page, html, script) {
   await page.setContent(html);
-  await page.addScriptTag({ content: feelProbeScript(root) });
+  await page.addScriptTag({ content: probeScript });
   return page.evaluate(async (script) => {
     const frames = async (count) => {
-      for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      for (let i = 0; i < count; i++) await window.ouroFeel.painted();
     };
     const watch = window.ouroFeel.layoutStability();
     await watch.ready();
@@ -356,6 +357,468 @@ test("radius snaps: a surface whose corners jump while its background or opacity
       const quiet = await watchScript(page, chip("none", "border-radius:0"), toggle);
       assert.equal(quiet.measures.radiusSnaps, undefined, `${engine.name()} a change with no fade`);
       assert.match(quiet.unmeasured.radiusSnaps, /transitioning/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("transient disappearances: an element that vanishes mid-transition and reappears is a finding, and a steady element, a two-click toggle, a scroll, one-way exit or infinite pulse is not, in Chromium and WebKit", async () => {
+  const frameHtml = (capStyle = "") => `<style>
+    body { margin:0; font:14px/20px sans-serif }
+    #frame { position:relative; margin:20px; width:360px; background:#fff; border:1px solid #d4d4d8; overflow:hidden }
+    #cap { height:24px; padding:2px 12px; background:#f4f4f5; color:#18181b; ${capStyle} }
+    #editor { height:48px; padding:8px 12px }
+  </style>
+  <div id="frame"><div id="cap">Out of office until Monday</div><div id="editor">Draft</div></div>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, script, expected, measurement] of [
+        [
+          "status cap clipped away mid-transition then restored",
+          frameHtml(),
+          `const frame = document.getElementById("frame");
+           frame.style.clipPath = "inset(40px 0 0 0)";
+           await frames(5);
+           frame.style.clipPath = "none";`,
+          true,
+          "vanished-clipped",
+        ],
+        [
+          "status cap opacity drops below 0.05 mid-transition then returns",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "status cap collapses to 0px height mid-transition then returns",
+          frameHtml("box-sizing:border-box; overflow:hidden"),
+          `const cap = document.getElementById("cap");
+           cap.style.height = "0px";
+           cap.style.padding = "0";
+           await frames(4);
+           cap.style.height = "24px";
+           cap.style.padding = "2px 12px";`,
+          true,
+          "vanished-collapsed",
+        ],
+        [
+          "status cap stays visible throughout transition",
+          frameHtml(),
+          `const editor = document.getElementById("editor");
+           editor.style.height = "120px";
+           await frames(5);`,
+          false,
+          null,
+        ],
+        [
+          "deliberate two-click hide then show",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+           cap.style.display = "none";
+           await frames(3);
+           document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+           cap.style.display = "block";`,
+          false,
+          null,
+        ],
+        [
+          "one-way exit never returns",
+          frameHtml(),
+          `document.getElementById("cap").style.display = "none"; await frames(4);`,
+          false,
+          null,
+        ],
+        [
+          "scrolled out of view and back in",
+          `<style>body { margin:0 } #scroller { height:80px; overflow-y:auto } .spacer { height:200px } #cap { height:24px; background:#f4f4f5 }</style>
+           <div id="scroller"><div id="cap">Status</div><div class="spacer"></div></div>`,
+          `const scroller = document.getElementById("scroller");
+           scroller.scrollTop = 120; await frames(3);
+           scroller.scrollTop = 0;`,
+          false,
+          null,
+        ],
+        [
+          "infinite pulse animation is excluded",
+          frameHtml(),
+          `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
+          false,
+          null,
+        ],
+      ]) {
+        const result = await watchScript(page, html, script);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "transientDisappearances");
+        assert.equal(result.unmeasured?.transientDisappearances, undefined, name);
+        assert.equal(result.measures.transientDisappearances, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
+        if (expected) {
+          assert.equal(found.length, 1, name);
+          assert.match(found[0].element, /#cap:/, name);
+          assert.equal(found[0].measurement, measurement, name);
+          assert.ok(found[0].valuePx > 2 && found[0].before && found[0].after, name);
+        }
+      }
+      // Fewer than 3 frames cannot observe visible -> gone -> visible, so it reports unmeasured.
+      await page.setContent(frameHtml());
+      await page.addScriptTag({ content: probeScript });
+      const shortRun = await page.evaluate(async () => {
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        return watch.stop();
+      });
+      assert.equal(shortRun.measures.transientDisappearances, undefined, engine.name());
+      assert.match(shortRun.unmeasured.transientDisappearances, /fewer than three/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("text-control collisions: visible text overlapping sibling interactive controls at rest or mid-animation is a finding, and clean spacing, scroll clipping, truncation, allow-overlap, own labels and overlays are not, in Chromium and WebKit", async () => {
+  const baseStyle = `<style>body { margin:0; font:14px/20px sans-serif } button { height:32px; padding:0 8px; border:1px solid #d4d4d8; background:#fff }</style>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, script, expected, matchElement] of [
+        [
+          "editor text slides behind sibling action buttons during animation",
+          `${baseStyle}<div id="composer" style="position:relative; width:300px; height:48px; display:flex; align-items:center">
+             <div id="editor" style="white-space:nowrap; transition:transform 120ms linear">Draft message sliding behind icons</div>
+             <div id="actions" style="position:absolute; right:0; top:8px; display:flex; gap:4px"><button id="fmt">Aa</button><button id="send">Send</button></div>
+           </div>`,
+          `const editor = document.getElementById("editor");
+           editor.style.transform = "translateX(120px)";
+           await frames(4);
+           editor.style.transform = "translateX(0px)";
+           await frames(4);`,
+          true,
+          /#editor:/,
+        ],
+        [
+          "scrolled text collides with sibling interactive recipient status control at rest",
+          `${baseStyle}<div id="composer" style="position:relative; width:300px; height:90px">
+             <button id="status" data-ouro-control="status" style="position:absolute; top:0; left:0; width:300px; height:28px; z-index:2">Mia is out of office</button>
+             <div id="body" style="padding-top:12px"><p id="draft" style="margin:0">Long message text overlapping status</p></div>
+           </div>`,
+          `await frames(2);`,
+          true,
+          /#draft:/,
+        ],
+        [
+          "clean side-by-side editor text and action buttons",
+          `${baseStyle}<div style="display:flex; width:360px; align-items:center; gap:8px">
+             <div id="editor" style="flex:1">Draft message</div>
+             <button id="fmt">Aa</button><button id="send">Send</button>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "scrolled text clipped by its scrollport before a sibling toolbar button",
+          `${baseStyle}<div style="width:300px">
+             <div id="toolbar" style="height:36px"><button id="bold">B</button></div>
+             <div id="scroller" style="height:48px; overflow-y:auto"><p style="margin:0; line-height:24px">Line 1<br>Line 2<br>Line 3<br>Line 4<br>Line 5</p></div>
+           </div>`,
+          `document.getElementById("scroller").scrollTop = 48; await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "truncated single-line text clipped by its own overflow:hidden next to a button",
+          `${baseStyle}<div style="display:flex; width:200px; align-items:center; gap:8px">
+             <span id="excerpt" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">A very long quoted message excerpt that must stay clipped before the button</span>
+             <button id="remove">X</button>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "overlay badge marked data-ouro-allow=overlap is excluded",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <p id="copy" style="margin:0; line-height:24px">Background content under an intentional badge</p>
+             <button data-ouro-allow="overlap" style="position:absolute; top:0; left:0">Jump</button>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "portaled dialog button above page text is in another overlay layer",
+          `${baseStyle}<p style="margin:20px">Underlying page text behind an open dialog</p>
+           <div role="dialog" style="position:fixed; top:10px; left:10px; background:#fff; padding:12px"><button>Confirm</button></div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+      ]) {
+        const result = await watchScript(page, html, script);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "textControlCollisions");
+        if (expected) {
+          assert.equal(result.unmeasured?.textControlCollisions, undefined, name);
+          assert.ok(result.measures.textControlCollisions >= 1, `${name} ${JSON.stringify(result)}`);
+          assert.ok(found.some((d) => matchElement.test(d.element) && d.measurement === "text-overlaps-control" && d.valuePx > 1 && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+        } else {
+          assert.equal(result.measures.textControlCollisions ?? 0, 0, `${name} ${JSON.stringify(found)}`);
+        }
+      }
+      // Page with no interactive controls reports unmeasured.
+      const textOnly = await watchScript(page, `${baseStyle}<p>Just text with no controls</p>`, `await frames(1);`);
+      assert.equal(textOnly.measures.textControlCollisions, undefined, engine.name());
+      assert.match(textOnly.unmeasured.textControlCollisions, /sibling interactive control/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("post-settle snaps: a bounding-box jump or painted border snap within 150ms after a transition finishes or stabilizes is a finding, and a clean settle, a border handoff or a new click is not, in Chromium and WebKit", async () => {
+  const baseHtml = (extraCss = "", extraBody = "") => `<style>
+    body { margin:0 }
+    #wrap { padding:20px }
+    #box { width:260px; height:48px; box-sizing:border-box; border:1px solid #a1a1aa; background:#fff; transition:height 120ms linear; ${extraCss} }
+    #sib { width:260px; height:24px; background:#f4f4f5 }
+  </style>
+  <div id="wrap"><div id="box">Box</div><div id="sib">Sibling</div>${extraBody}</div>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, script, expected, measurement, targetRe] of [
+        [
+          "teardown 2px box jump after CSS transition finishes",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.transition = "none";
+           box.style.height = "122px";
+           await frames(2);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
+          "teardown 2px sibling jump after CSS transition finishes",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           const sib = document.getElementById("sib");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           sib.style.marginTop = "2px";
+           await frames(2);`,
+          true,
+          "post-settle-box-snap",
+          /#sib:/,
+        ],
+        [
+          "border-thickness snap on teardown after CSS transition finishes",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderWidth = "2px";
+           await frames(2);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
+        ],
+        [
+          "post-settle 2px jump after JS rAF transition stabilizes for 2 frames",
+          baseHtml("transition:none"),
+          `const box = document.getElementById("box");
+           for (const h of [64, 82, 100, 120]) { box.style.height = h + "px"; await frames(1); }
+           await frames(3);
+           box.style.height = "122px";
+           await frames(2);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
+          "clean CSS transition stays still for >150ms after settle",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(12);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "clean border handoff from ring layer to frame on teardown",
+          `<style>body { margin:0 } #wrap { position:relative; margin:20px; width:260px }
+           #box { width:260px; height:48px; box-sizing:border-box; border:1px solid transparent; transition:height 120ms linear }
+           #ring { position:absolute; inset:0; box-sizing:border-box; border:1px solid #a1a1aa; pointer-events:none }</style>
+           <div id="wrap"><div id="box">Box</div><div id="ring"></div></div>`,
+          `const box = document.getElementById("box");
+           const ring = document.getElementById("ring");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderColor = "#a1a1aa";
+           ring.style.display = "none";
+           await frames(6);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "new discrete user click after settle is not a post-settle snap",
+          baseHtml(),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+           box.style.transition = "none";
+           box.style.height = "140px";
+           await frames(2);`,
+          false,
+          null,
+          null,
+        ],
+      ]) {
+        const result = await watchScript(page, html, script);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "postSettleSnaps");
+        assert.equal(result.unmeasured?.postSettleSnaps, undefined, name);
+        if (expected) {
+          assert.ok(result.measures.postSettleSnaps >= 1, `${name} ${JSON.stringify(result)}`);
+          assert.ok(found.some((d) => targetRe.test(d.element) && d.measurement === measurement && d.valuePx >= (measurement === "post-settle-border-snap" ? 0.5 : 1) && d.before && d.after), `${name} ${JSON.stringify(found)}`);
+        } else {
+          assert.equal(result.measures.postSettleSnaps, 0, `${name} ${JSON.stringify(found)}`);
+        }
+      }
+      // Static page with no transitions reports unmeasured.
+      const quiet = await watchScript(page, baseHtml("transition:none"), `await frames(2);`);
+      assert.equal(quiet.measures.postSettleSnaps, undefined, engine.name());
+      assert.match(quiet.unmeasured.postSettleSnaps, /finished a transition/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("unframed scroll clips: mid-glyph text sliced at a scrollport edge against same-background chrome with no boundary is a finding, and a border, luminance delta, inset shadow, fade or clean line fit is not, in Chromium and WebKit", async () => {
+  const lines = Array.from({ length: 10 }, (_, i) => `Line ${i + 1} of scrolling content`).join("<br>");
+  const pageHtml = ({ bodyBg = "#ffffff", headerCss = "", scrollerCss = "", scrollerBg = "#ffffff", height = 60, extraInside = "" }) => `<style>
+    body { margin:0; background:${bodyBg}; color:#18181b; font:14px/24px sans-serif }
+    #header { height:36px; background:${bodyBg}; ${headerCss} }
+    #scroller { width:260px; height:${height}px; overflow-y:auto; background:${scrollerBg}; ${scrollerCss} }
+    #footer { height:36px; background:${bodyBg} }
+  </style>
+  <div id="header">Header</div><div id="scroller">${extraInside}<div>${lines}</div></div><div id="footer">Footer</div>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, script, expected, measurement] of [
+        [
+          "unframed bottom clip slices glyphs against same-background chrome",
+          pageHtml({ height: 60 }),
+          `await frames(2);`,
+          true,
+          "unframed-bottom-scroll-clip",
+        ],
+        [
+          "unframed top clip slices scrolled glyphs against same-background header",
+          pageHtml({ height: 72 }),
+          `document.getElementById("scroller").scrollTop = 10; await frames(2);`,
+          true,
+          "unframed-top-scroll-clip",
+        ],
+        [
+          "framed by a visible border on the scroller",
+          pageHtml({ height: 60, scrollerCss: "border-top:1px solid #d4d4d8; border-bottom:1px solid #d4d4d8" }),
+          `document.getElementById("scroller").scrollTop = 10; await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "framed by an adjacent header bottom border",
+          pageHtml({ height: 72, headerCss: "border-bottom:1px solid #d4d4d8", scrollerCss: "border-bottom:1px solid #d4d4d8" }),
+          `document.getElementById("scroller").scrollTop = 10; await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "framed by a distinct light-mode background luminance delta",
+          pageHtml({ bodyBg: "#ffffff", scrollerBg: "#f4f4f5", height: 60 }),
+          `document.getElementById("scroller").scrollTop = 10; await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "framed by a distinct dark-mode background luminance delta",
+          pageHtml({ bodyBg: "#09090b", scrollerBg: "#18181b", height: 60, scrollerCss: "color:#fafafa" }),
+          `document.getElementById("scroller").scrollTop = 10; await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "framed by an inset divider shadow",
+          pageHtml({ height: 60, scrollerCss: "box-shadow: inset 0 1px 0 #d4d4d8, inset 0 -1px 0 #d4d4d8" }),
+          `document.getElementById("scroller").scrollTop = 10; await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "framed by an intentional gradient mask fade",
+          pageHtml({ height: 60, scrollerCss: "mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent)" }),
+          `document.getElementById("scroller").scrollTop = 10; await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "overflowing scroller whose lines align cleanly with no mid-glyph slice",
+          pageHtml({ height: 72 }),
+          `await frames(2);`,
+          false,
+          null,
+        ],
+      ]) {
+        const result = await watchScript(page, html, script);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "unframedScrollClips");
+        assert.equal(result.unmeasured?.unframedScrollClips, undefined, name);
+        assert.equal(result.measures.unframedScrollClips, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
+        if (expected) {
+          assert.equal(found.length, 1, name);
+          assert.match(found[0].element, /#scroller:/, name);
+          assert.equal(found[0].measurement, measurement, name);
+          assert.ok(found[0].valuePx > 0.5 && found[0].before && found[0].after, name);
+        }
+      }
+      // Non-overflowing page reports unmeasured.
+      const shortPage = await watchScript(page, `<p>No overflowing scroll viewport here</p>`, `await frames(2);`);
+      assert.equal(shortPage.measures.unframedScrollClips, undefined, engine.name());
+      assert.match(shortPage.unmeasured.unframedScrollClips, /overflowing vertical scroll viewport/, engine.name());
       await page.close();
     } finally {
       await browser.close();
