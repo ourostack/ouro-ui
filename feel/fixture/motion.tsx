@@ -418,7 +418,8 @@ const nativelyFocusable = "button:not(:disabled), input:not(:disabled):not([type
 function catalogue(element: Control): string | undefined {
   const control = element.getAttribute("data-ouro-control");
   const part = element.getAttribute("data-ouro-part");
-  if (!control || !part || element.hasAttribute("data-ouro")) return undefined;
+  // A part another component draws (a reaction drawn as a Badge) is its part all the same; a component's own root is not.
+  if (!control || !part || element.getAttribute("data-ouro") === control) return undefined;
   const root = element.parentElement?.closest("[data-ouro]");
   if (!root) return undefined;
   const shape: string[] = [];
@@ -460,7 +461,8 @@ function targetInfo(element: Control) {
   const name = describe(element);
   const now = place(element);
   const popup = popupOf(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  const command = role.startsWith("menuitem");
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
