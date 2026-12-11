@@ -355,11 +355,14 @@ describe("Resizable layout", () => {
         <ResizablePanel label="Stage">Stage</ResizablePanel>
       </Resizable>
     );
+    // A box that is never measured makes the hide run no slide, whatever the timing of the observer.
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     const screen = await render(tree(false), { width: 400 });
     await screen.rerender(tree(true));
     await vi.waitFor(() => expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(400), { timeout: 10_000 });
     expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
     await screen.unmount();
+    vi.unstubAllGlobals();
   });
 
   it("slides a hidden panel out on transforms, gives its room to the rest, and slides it back", async () => {
