@@ -529,6 +529,23 @@ describe("chrome check fixtures", () => {
   });
 });
 
+describe("chrome tokens before the document has its root element", () => {
+  it("adds no probes then, and the first token read adds them once the element exists", async () => {
+    vi.resetModules();
+    const fresh = await import("../feel/probe/chrome/common");
+    document.querySelectorAll("[data-ouro-feel-internal]").forEach((node) => node.remove());
+    const root = vi.spyOn(document, "documentElement", "get").mockReturnValue(null as unknown as HTMLElement);
+    try {
+      expect(() => fresh.prepareChromeTokens()).not.toThrow();
+    } finally {
+      root.mockRestore();
+    }
+    expect(document.querySelector("[data-ouro-feel-internal]")).toBeNull();
+    expect(fresh.tokenPx("--ouro-size-2")).toBeGreaterThanOrEqual(0);
+    expect(document.querySelector("[data-ouro-feel-internal]")).not.toBeNull();
+  });
+});
+
 describe("chrome checks on Ouro stories", () => {
   it.each(sliced(selectedStories, "feel: chrome craft findings"))("$id has no chrome craft findings", async (entry) => {
     await renderStory(entry.Story);
