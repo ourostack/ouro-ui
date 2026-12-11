@@ -431,7 +431,6 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
       const active = element.ownerDocument.activeElement!;
       const onMore = active.getAttribute("data-ouro-navigation-rail-stop") === "more";
       // An activeElement is never null in a page with a body.
-      // Stryker disable next-line ConditionalExpression: a held menu that closes hands focus back to More, so the page itself holding focus then is not reachable from a test; the outside-control and visible-item tests pin that nothing else is taken.
       const dropped = released && (active === element.ownerDocument.body || active.closest('[role="menu"]') !== null);
       // Stryker disable next-line ConditionalExpression: while items stay hidden More stays too, and the "keeps More's button" tests pin that it keeps focus then; the guard only spares a focus call More's own unmount would make.
       if (next.hidden.length === 0 && (onMore || dropped)) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")!).focus();

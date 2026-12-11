@@ -559,6 +559,19 @@ describe("NavigationRail overflow", () => {
     expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
   });
 
+  it("hands focus that fell to the page while a held menu was open to the current item when the rail has grown", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    host.style.height = "1000px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
+  });
+
   it("leaves focus on an outside control when a held menu closes and the rail has grown", async () => {
     const { host, more } = await render(<><button type="button" data-testid="outside">Outside</button><NavigationRail label="Main" items={many} currentPath="/chat" /></>, 200);
     await userEvent.click(more!);
