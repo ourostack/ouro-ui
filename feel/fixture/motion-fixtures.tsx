@@ -623,6 +623,44 @@ function TooltipLate() {
 }
 
 /**
+ * A Send button whose press puts an off one in its place, under the pointer, as a composer's does once its message has
+ * gone: the new button's tooltip says why. It opens only once the page hears that the pointer is on the new button, and
+ * after its whole delay, as nothing else has just shown one.
+ */
+function TipTakesPlace() {
+  const [sent, setSent] = useState(false);
+  return (
+    <div style={{ padding: 48 }}>
+      {sent ? (
+        <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>
+      ) : (
+        <button type="button" onClick={() => setSent(true)}>Send</button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
+ * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
+ * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
+ * the next picture's corner once its carousel settles: a press where the button was lands on the backdrop.
+ */
+function MovesBeforePress() {
+  const [open, setOpen] = useState(true);
+  const [drawn, setDrawn] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  if (!open) return <p>Closed</p>;
+  return (
+    <div style={{ position: "fixed", inset: 0 }}>
+      <div style={{ position: "absolute", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)" }} onClick={() => setOpen(false)} />
+      <button type="button" aria-pressed={zoomed} onPointerEnter={() => setDrawn(true)} onClick={() => setZoomed((value) => !value)}
+        style={{ position: "absolute", top: drawn ? 200 : 40, insetInlineEnd: drawn ? 240 : 40, height: 40 }}>Zoom</button>
+    </div>
+  );
+}
+
+/**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
  * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
@@ -809,6 +847,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
+  "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/UntilFound": UntilFound,
