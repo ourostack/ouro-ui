@@ -300,4 +300,16 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   expect(document.activeElement).toBe(long);
   expect(content.style.paddingTop).toBe("");
   expect(Math.abs(long.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8)).toBeLessThan(0.5);
+
+  // Returning to the end restores keepWhole padding; growing #long above the view while unpinning must hold
+  // scrollTop by #long's own +1.5px growth rather than subtracting keepWhole's dropped 0.75px twice.
+  scroller.scrollTop = scroller.scrollHeight;
+  scroller.dispatchEvent(new Event("scroll"));
+  await expect.poll(() => parseFloat(content.style.paddingTop)).toBeGreaterThan(16);
+  actions.current!.holdPlace();
+  long.style.height = "301.75px";
+  scroller.scrollTop = 100;
+  scroller.dispatchEvent(new Event("scroll"));
+  actions.current!.holdPlace();
+  expect(scroller.scrollTop).toBeGreaterThanOrEqual(101);
 });
