@@ -95,6 +95,14 @@ it("counts a moving mouse or pen as in use again after a touch, but not a moving
   expect(lastInput()).toBe("pen");
 });
 
+it("does not let a moving finger or an unknown pointer replace the keyboard, or a mouse move that comes before any input count", () => {
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+  move("touch");
+  expect(lastInput()).toBe("keyboard");
+  move("");
+  expect(lastInput()).toBe("keyboard");
+});
+
 const modality = () => document.documentElement.getAttribute("data-ouro-modality");
 const key = (name: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key: name }));
 
