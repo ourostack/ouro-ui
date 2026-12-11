@@ -1885,6 +1885,7 @@ describe("Resizable slide", () => {
     expect(screen.group.style.overflow).toBe("");
     // It fades pinned where it was, out of the row's flow, so the others already have its room.
     expect(screen.panels[1]!.style.position).toBe("absolute");
+    expect(screen.group.style.position).toBe("relative");
     await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
     expect(screen.group.style.position).not.toBe("relative");
     await screen.rerender(tree(false));
@@ -1901,6 +1902,21 @@ describe("Resizable slide", () => {
     expect(back[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
     await screen.unmount();
     expect(fades[0]!.playState).toBe("idle");
+  });
+
+  it("leaves a row that is already positioned as it is while a panel fades out under reduced motion", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
+    );
+    const screen = await render(tree(false));
+    await settle();
+    screen.group.style.position = "sticky";
+    await screen.rerender(tree(true));
+    expect(screen.panels[1]!.getAnimations()).toHaveLength(1);
+    expect(screen.group.style.position).toBe("sticky");
+    await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
+    expect(screen.group.style.position).toBe("sticky");
+    await screen.unmount();
   });
 
   it("brings in a panel that shows as another one hides, from the row's end to the place the other leaves", async () => {
