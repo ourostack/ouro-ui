@@ -331,6 +331,8 @@ let unreadable = 0;
 
 // Whether two boxes overlap.
 const overlapping = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+// Whether two boxes share an area: one with no size, as a box cut away whole, shares none.
+const shareArea = (a: DOMRect, b: DOMRect) => a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && overlapping(a, b);
 
 // The page's paint now: every element outside <head> and outside an open popup's layer, read in full near `texts`.
 function paintSnapshot(texts: Element[]): PaintSnapshot {
@@ -581,7 +583,7 @@ function scrolledBoxes(before: PaintSnapshot, after: PaintSnapshot, still: Reach
       for (const [other, paint] of snapshot.elements) {
         if (!paint.boxed || element.contains(other) || other.contains(element)) continue;
         if (paint.reach === null) plain = false;
-        else over.push(...paint.reach.filter((part) => overlapping(cutBy(part.rect, part.clips, is.inside), box)));
+        else over.push(...paint.reach.filter((part) => shareArea(cutBy(part.rect, part.clips, is.inside), box)));
       }
     }
     if (!plain) continue;
@@ -611,6 +613,7 @@ function carried(element: Element, was: Paint, is: Paint, scrolled: Map<Element,
 // A box on the screen, placed on the page.
 const onPage = (rect: DOMRect) => new DOMRect(rect.x + window.scrollX, rect.y + window.scrollY, rect.width, rect.height);
 // A rect cut by each of `clips` that does not also clip `other`, whose clips are given: a box around both is left uncut.
+// What is cut away whole is left with no size, which overlaps nothing.
 function cutBy(rect: DOMRect, clips: Clip[], other: Clip[] = []): DOMRect {
   return clips.reduce((part, clip) => (other.some((shared) => shared.element === clip.element) ? part : meet(part, clip.box)), rect);
 }
@@ -621,7 +624,7 @@ function reaches(reach: Reached[], element: Element, snapshot: PaintSnapshot): b
   const lines = textBoxes(element).map(onPage);
   return reach.some(({ rect, clips }) => {
     const part = cutBy(rect, clips, inside);
-    return lines.some((line) => overlapping(part, cutBy(line, inside, clips)));
+    return lines.some((line) => shareArea(part, cutBy(line, inside, clips)));
   });
 }
 
