@@ -1159,9 +1159,16 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       editor.registerCommand(
         FOCUS_COMMAND,
         () => {
-          // Stryker disable next-line ConditionalExpression: a press puts the caret where it landed after this focus, over the end-of-text caret.
-          if (!pressed.current) $getRoot().selectEnd();
+          const placed = pressed.current;
           pressed.current = false;
+          // Stryker disable next-line ConditionalExpression: a press puts the caret where it landed after this focus, over the end-of-text caret.
+          if (!placed) {
+            // A discrete update after the focus settles; a plain one lets two editors focused in one tick take focus from each other every frame.
+            queueMicrotask(() => {
+              const root = editor.getRootElement();
+              if (root && document.activeElement === root) editor.update(() => $getRoot().selectEnd(), { discrete: true });
+            });
+          }
           tabLeaves.current = false;
           // Stryker disable next-line BooleanLiteral: no other focus handler is registered, so whether this one stops the chain changes nothing.
           return false;

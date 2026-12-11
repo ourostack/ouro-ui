@@ -938,6 +938,25 @@ describe("Composer rich mode", () => {
   });
 });
 
+describe("Composer rich mode focused together", () => {
+  it("settles with one of two composers focused in the same tick, without focus passing between them on later frames", async () => {
+    const first = await render(<Composer label="First" format="rich" onSend={() => {}} />);
+    const second = await render(<Composer label="Second" format="rich" onSend={() => {}} />);
+    const events: string[] = [];
+    for (const editor of [first.editor, second.editor]) editor.addEventListener("focus", () => events.push("focus"));
+    await act(async () => {
+      first.editor.focus();
+      second.editor.focus();
+    });
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    await frame();
+    const settled = events.length;
+    for (let at = 0; at < 6; at++) await frame();
+    expect(events).toHaveLength(settled);
+    expect(document.activeElement).toBe(second.editor);
+  });
+});
+
 describe("Composer rich mode with offsets in Markdown", () => {
   // The box has the focus, as it does for a person who has a selection in it.
   const field = (editor: HTMLElement) => (editor.focus(), editor) as HTMLElement & { value: string; selectionStart: number; selectionEnd: number; setSelectionRange: (start: number, end: number) => void; setRangeText: (text: string, start: number, end: number) => void };
