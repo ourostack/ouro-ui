@@ -2581,13 +2581,15 @@ describe("TimeGrid", () => {
     const head = viewport().querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
     expect(getComputedStyle(head).backdropFilter).toBe("blur(24px)");
     await expect.poll(() => Number(getComputedStyle(head).backgroundColor.match(/\/ ([\d.]+)\)/)?.[1])).toBeCloseTo(0.88, 2);
-    await expect.poll(() => getComputedStyle(head).borderBottomColor).not.toBe("rgba(0, 0, 0, 0)");
+    // The edge is a soft shadow, not a hairline, so an hour rule under it is never a second line of the same weight.
+    await expect.poll(() => getComputedStyle(head).boxShadow).not.toBe("none");
+    expect(getComputedStyle(head).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
     await expect.poll(() => getComputedStyle(head).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     viewport().scrollTop = 0;
     await expect.poll(() => viewport().hasAttribute("data-overflow-y-start")).toBe(false);
     await expect.poll(() => getComputedStyle(head).backdropFilter).toBe("none");
     await expect.poll(() => getComputedStyle(head).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    await expect.poll(() => getComputedStyle(head).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+    await expect.poll(() => getComputedStyle(head).boxShadow).toBe("none");
     expect(warnings()).toEqual([]);
   });
 
