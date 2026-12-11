@@ -742,7 +742,8 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     const active = root.ownerDocument.activeElement;
     // Only focus More took with it: focus a menu item's action put elsewhere stays there.
     if (active !== root.ownerDocument.body && active !== null) return;
-    (root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]") ?? root.querySelector<HTMLElement>('[data-ouro-control="toolbar"][tabindex="0"]'))?.focus();
+    // A row with More held open always has More or a control left to take focus.
+    (root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]") ?? root.querySelector<HTMLElement>('[data-ouro-control="toolbar"][tabindex="0"]'))!.focus();
   });
 
   // Fits the row to the root's width with the widths measured before: every entry while More is drawn to read its own width.

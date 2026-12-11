@@ -1028,6 +1028,21 @@ describe("Toolbar overflow", () => {
     }
   });
 
+  it("measures a resize it held for the menu once, when the menu closes, and not again the next time it closes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.width = "150px";
+    await frames();
+    expect(await measuredWhile(() => userEvent.keyboard("{Escape}"))).toBeGreaterThan(0);
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    const again = host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!;
+    await userEvent.click(again);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(await measuredWhile(() => userEvent.keyboard("{Escape}"))).toBe(0);
+  });
+
   it("fits the row it held once the menu closes, with focus on a control in the toolbar", async () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
