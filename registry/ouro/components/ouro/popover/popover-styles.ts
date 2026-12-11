@@ -24,7 +24,7 @@ const popoverCloseClass =
  * @internal
  */
 const popoverGlassClass =
-  "bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] [--ouro-scroller-surface:transparent] " +
+  "rounded-ouro-xl bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] [--ouro-scroller-surface:transparent] " +
   "ring-(--ouro-glass-rim) shadow-(--ouro-shadow-float) backdrop-blur-xl " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:ring-(--ouro-glass-edge) [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +

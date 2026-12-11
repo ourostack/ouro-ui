@@ -1593,6 +1593,16 @@ describe("Popover glass", () => {
     expect(style.boxShadow).not.toBe("none");
   });
 
+  it("rounds its corners a step wider than the plain popover, as the theme's other glass panels do", async () => {
+    await open({ glass: true });
+    const glass = parseFloat(getComputedStyle(popoverPopup()!).borderTopLeftRadius);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted) node.remove();
+    mounted = [];
+    await open();
+    expect(glass).toBeGreaterThan(parseFloat(getComputedStyle(popoverPopup()!).borderTopLeftRadius));
+  });
+
   it("is a solid, unblurred surface without glass", async () => {
     await open();
     const panel = popoverPopup()!;
