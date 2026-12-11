@@ -171,8 +171,8 @@ export function ResizableGroupFrame({
     // Stryker disable next-line ConditionalExpression,LogicalOperator: a panel kept without a slide running is released by the effect in ResizablePanel before it is drawn again.
     setKept(askedNow.map((h, i) => h && asked[i] === false && panelElements[i]!.props.keepsRoom === true && panelElements[i]!.props.instant !== true));
   }
-  // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: releasing the other kept panels with this one shows the same layout in a browser, as a test with two panels showed; `setKept` is stable, so the dependencies only decide when the callback is made again.
-  const release = useCallback((index: number) => setKept((now) => (now[index] ? now.map((k, i) => k && i !== index) : now)), []);
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: releasing the other kept panels with this one shows the same layout in a browser, as a test with two panels showed; `setKept` is stable, so the dependencies only decide when the callback is made again.
+  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
     const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
     return {
