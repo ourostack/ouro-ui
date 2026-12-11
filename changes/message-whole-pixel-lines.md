@@ -1,0 +1,1 @@
+- Fixed: Message text sits on whole-pixel line boxes, so a long MessageList no longer lands its text baselines between device pixels.
