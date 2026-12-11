@@ -611,24 +611,28 @@ for (const engine of engines) {
                       : `${target.target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: not pressed under reduced motion, where no settle is judged`);
                     continue;
                   }
+                  // An alike control the quick look does not reach (a model picker's option whose list a press closed) is
+                  // exercised in full instead, as it is without the cap, rather than counted as out of reach.
+                  let unreached = false;
                   try {
                     const position = await locate(target.target, ancestors, false, false);
                     if (!position?.reachable) {
-                      attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
-                      continue;
+                      if (alike) unreached = true;
+                      else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
+                    } else {
+                      const shown = await call<Target[]>(service, "targets");
+                      await page.mouse.click(position.x, position.y);
+                      count("click", target.target);
+                      await paint(page);
+                      (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
+                      // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
+                      await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
                     }
-                    const shown = await call<Target[]>(service, "targets");
-                    await page.mouse.click(position.x, position.y);
-                    count("click", target.target);
-                    await paint(page);
-                    (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
-                    // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
-                    await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
                   } catch (error) {
                     if (controller.signal.aborted) throw error;
                     attempt.incomplete.push(`${target.target}: ${String(error)}`);
                   }
-                  continue;
+                  if (!unreached) continue;
                 }
                 if (seen.size >= 100 || ancestors.length >= 20) {
                   attempt.incomplete.push("control discovery limit reached");
