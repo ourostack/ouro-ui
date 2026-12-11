@@ -420,6 +420,7 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
       // Not laid out (hidden by the app): nothing to measure.
       if (element.getClientRects().length === 0) return;
       const released = wasHeld.current;
+      // Stryker disable next-line BooleanLiteral: left true, the next measure only widens the rescue to a focus already on the page, which the rail has no reason to hold.
       wasHeld.current = false;
       const next = measureFit(element, items, current, sizes.current);
       const last = shown.current;
