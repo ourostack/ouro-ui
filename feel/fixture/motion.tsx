@@ -537,8 +537,9 @@ const calls = {
    * Where to point at a control now: (x, y) while its box still holds that point, even when something covers it there (a
    * modal's backdrop, which a press goes through as a person's would). One whose box moved off the point after the sweep
    * found it at rest (a lightbox's buttons, which follow the next picture's corner once its carousel settles) is pointed
-   * at where it went, once it has come to rest, up to `REST_MS`; `null` when nothing reaches it there. One gone from the
-   * page keeps (x, y).
+   * at where it went, once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides
+   * as a scroll a key started carries the page on down) is scrolled into view again, as `locate` brings a control into
+   * view, and pointed at once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y).
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
@@ -546,7 +547,13 @@ const calls = {
     await rests(element);
     element = find(target);
     if (!element || holds(element, x, y)) return { x, y };
-    return reachablePoint(element) ?? null;
+    const point = reachablePoint(element);
+    if (point) return point;
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    await frame();
+    await rests(element);
+    element = find(target);
+    return element ? reachablePoint(element) ?? null : { x, y };
   },
   /**
    * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
