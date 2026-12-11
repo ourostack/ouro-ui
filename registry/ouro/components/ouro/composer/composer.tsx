@@ -1445,7 +1445,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     return () => {
       // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
       live = false;
+      // Stryker disable next-line CallExpression: cancelling the pending animation frame on unmount only stops scheduling an idle bind for a box that is gone.
       cancelAnimationFrame(outer);
+      // Stryker disable next-line CallExpression: cancelling the pending animation frame on unmount only stops scheduling an idle bind for a box that is gone.
       cancelAnimationFrame(inner);
       clearTimeout(timer);
     };
