@@ -40,13 +40,16 @@ export const InContext: Story = {
   ),
 };
 
-/** A pane whose content scrolls under its flush header: the header sits on the pane until the list moves, then turns to glass. */
+/**
+ * A pane whose content scrolls under its flush header: the header sits on the pane until the list moves, then turns to
+ * glass. Its frame is square, as a pane in a split view is, so its square rows never sit in a rounded corner.
+ */
 function FlushPane(args: Parameters<typeof PaneHeader>[0]) {
   const [scrolled, setScrolled] = useState(false);
   return (
     <div
       onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
-      style={{ height: 320, maxWidth: 420, overflowY: "auto", color: "var(--foreground)", background: "var(--background)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)" }}
+      style={{ height: 320, maxWidth: 420, overflowY: "auto", color: "var(--foreground)", background: "var(--background)", border: "1px solid var(--border)" }}
     >
       <PaneHeader {...args} flush scrolled={scrolled} className="sticky top-0 z-1" />
       {Array.from({ length: 16 }, (_, index) => (

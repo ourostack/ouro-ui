@@ -95,6 +95,14 @@ describe("PaneHeader development messages", () => {
     expect(warn).toHaveBeenCalledWith("[ouro-ui] PaneHeader: floating and flush are two looks, so it rendered floating. Fix: <PaneHeader flush scrolled={scrolled} />.");
   });
 
+  it("says nothing about floating or flush when only one of them is passed", async () => {
+    const { header: floating } = await render(<PaneHeader floating title="Floating" />);
+    expect(floating.hasAttribute("data-floating")).toBe(true);
+    const { header: flush } = await render(<PaneHeader flush title="Flush" />);
+    expect(flush.hasAttribute("data-flush")).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("names the fix for scrolled on a header that is not flush", async () => {
     const { header } = await render(<PaneHeader scrolled title="Flat" />);
     expect(header.hasAttribute("data-scrolled")).toBe(false);
