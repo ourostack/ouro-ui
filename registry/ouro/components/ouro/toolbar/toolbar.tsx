@@ -609,6 +609,8 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     labels.current = controlsOf(items).map((entry) => entry.label);
   });
   const refocus = useRef(false);
+  // Set when a resize held for the menu is fitted as it closes: once the row has settled, focus that More took with it goes to the toolbar.
+  const refocusRow = useRef(false);
   // A measure held back while the menu was open runs in the commit that closes it, which draws the row without More
   // just as the menu hands focus back to it, so focus would fall to the page. The row gives it back once it has settled.
   const heldForMenu = useRef(false);
@@ -628,6 +630,10 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   useLayoutEffect(() => {
     alwaysMoreRef.current = alwaysMore;
   }, [alwaysMore]);
+  // An open More keeps the row it opened on: a resize would move entries in or out of More under the person's pointer, or take
+  // More and its menu away. The resize is held, and the row fits itself to its width once the menu closes.
+  const menuOpenRef = useRef(menuOpen);
+  const resizeHeld = useRef(false);
   const measured = useRef(false);
   useLayoutEffect(() => {
     const root = rootRef.current!;
@@ -728,6 +734,30 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // Stryker disable next-line ConditionalExpression: equivalent while the menu is modal; closing it leaves focus on the page or on More, as a click elsewhere lands on its backdrop and Base UI hands focus an item moved at once back to More.
     if (doc.activeElement === doc.body) rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")?.focus();
   }, [measuring, probe]);
+  useLayoutEffect(() => {
+    // Not until the row has settled: while More is drawn only to be measured, it may still go.
+    if (!refocusRow.current || probe) return;
+    refocusRow.current = false;
+    const root = rootRef.current!;
+    const active = root.ownerDocument.activeElement;
+    // Only focus More took with it: focus a menu item's action put elsewhere stays there.
+    if (active !== root.ownerDocument.body && active !== null) return;
+    (root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]") ?? root.querySelector<HTMLElement>('[data-ouro-control="toolbar"][tabindex="0"]'))?.focus();
+  });
+
+  // Fits the row to the root's width with the widths measured before: every entry while More is drawn to read its own width.
+  const refit = () => {
+    const fits = rowFits(rootRef.current!, widths.current!, alwaysMoreRef.current);
+    setLayout((current) => ({ inputs: current!.inputs, size: current!.size, epoch: current!.epoch, shown: widths.current!.length, ...(fits ? {} : { probe: true as const }) }));
+  };
+  useLayoutEffect(() => {
+    menuOpenRef.current = menuOpen;
+    if (menuOpen || !resizeHeld.current) return;
+    resizeHeld.current = false;
+    // The menu has handed focus back to More, which the fitted row may not draw: focus then goes to the toolbar's own stop.
+    refocusRow.current = true;
+    refit();
+  }, [menuOpen]);
 
   // Made in the mounting commit, as the first measure's is: made in a passive effect, it could start during the
   // frame's first resize delivery (the measure's flushSync runs pending passive effects), after the row's depth was
@@ -738,9 +768,12 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       const observer = new ResizeObserver(() => {
         // Until the first measure has read the entries there is nothing to fit; it fits them itself.
         if (pending.current) return;
-        const fits = rowFits(root, widths.current!, alwaysMoreRef.current);
+        if (menuOpenRef.current) {
+          resizeHeld.current = true;
+          return;
+        }
         // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
-        flushSync(() => setLayout((current) => ({ inputs: current!.inputs, size: current!.size, epoch: current!.epoch, shown: widths.current!.length, ...(fits ? {} : { probe: true as const }) })));
+        flushSync(refit);
       });
       observer.observe(root);
       // Stryker disable next-line ArrowFunction: React ignores a state set after unmount, so disconnecting only tidies.
