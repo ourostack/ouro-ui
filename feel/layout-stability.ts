@@ -772,6 +772,21 @@ function createWatch(hooks: Hooks): LayoutWatch {
     // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
     // view does when its estimate is measured and the scroll pays for it in the same frame.
     const seen = (box: Box) => box.x <= innerWidth && box.x + box.width >= 0 && box.y <= innerHeight && box.y + box.height >= 0;
+    // A box that kept its start and changed only at its far end, past what shows of it before and after, as a long list's
+    // content does when the windowing measures a row below the view: the change is where no one sees it. What shows is the
+    // viewport cut by each box around it that clips its overflow.
+    const endUnseen = (element: Element, before: Box, after: Box) => {
+      if (Math.abs(after.x - before.x) >= 1 || Math.abs(after.y - before.y) >= 1) return false;
+      let [left, top, right, bottom] = [0, 0, innerWidth, innerHeight];
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+        const box = node.getBoundingClientRect();
+        [left, top, right, bottom] = [Math.max(left, box.left), Math.max(top, box.top), Math.min(right, box.right), Math.min(bottom, box.bottom)];
+      }
+      const past = (was: number, is: number, low: number, high: number) => Math.abs(is - was) < 1 || (Math.min(was, is) >= high) || (Math.max(was, is) <= low);
+      return past(before.x + before.width, after.x + after.width, left, right) && past(before.y + before.height, after.y + after.height, top, bottom);
+    };
     // Words arriving at the end of an element grow it at its end: the page filling in, not a jump. Its text only gained words
     // after what it said, its start edges stayed, and it grew rather than shrank. Anything already drawn that moves for them,
     // a line after them pushed down, text before them reflowing or a column lifting its lines, still counts.
@@ -798,7 +813,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (!element || intendedReflow(element, move.dy, move.dx, move.dw, move.dh)) continue;
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
-      if (arrived(element, beforeBox, afterBox) || (seenOnly && !seen(beforeBox) && !seen(afterBox))) continue;
+      if (arrived(element, beforeBox, afterBox) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
       record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
     }
