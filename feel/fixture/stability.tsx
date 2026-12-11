@@ -62,10 +62,11 @@ async function play(name: string): Promise<void> {
 async function settle(nextFrame = frame): Promise<boolean> {
   const start = performance.now();
   let quiet = 0;
-  let count = document.body.querySelectorAll("*").length;
+  const measure = () => `${document.body.querySelectorAll("*").length}:${document.body.textContent?.length ?? 0}`;
+  let count = measure();
   while (performance.now() - start < 4000) {
     await nextFrame();
-    const now = document.body.querySelectorAll("*").length;
+    const now = measure();
     const running = document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState !== "finished");
     quiet = !running && !document.querySelector("[data-ouro-settling]") && now === count ? quiet + 1 : 0;
     count = now;
