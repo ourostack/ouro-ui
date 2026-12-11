@@ -1342,3 +1342,42 @@ test("resting off-pixel counts an edge only when a transform puts its fraction t
     await browser.close();
   }
 });
+
+test("resting off-pixel: a finished transition still listed is animating only while its element's computed value differs from the transition's end, in Chromium and WebKit", async () => {
+  const run = async (launcher, settle) => {
+    const browser = await launcher.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 });
+      await page.setContent('<body style="margin:0"><div id="wrap" style="position:absolute;top:10px;left:0;transition:transform 10s linear"><div id="target" style="width:30px;height:20px;box-shadow:0 0 0 1px #000"></div></div></body>');
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      const result = await page.evaluate(async (mode) => {
+        const wrap = document.getElementById("wrap");
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        wrap.style.transform = mode === "mid" ? "translateY(100px)" : "translateY(.5px)";
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const transition = wrap.getAnimations()[0];
+        if (mode === "mid") {
+          transition.pause();
+          transition.currentTime = 5000;
+          transition.effect.updateTiming({ fill: "both" });
+          // Report what WebKit reports: finished, while the computed value is still mid-transition.
+          Object.defineProperty(transition, "playState", { value: "finished" });
+        } else {
+          transition.effect.updateTiming({ fill: "forwards", duration: 1 });
+          transition.finish();
+        }
+        for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return watch.stop();
+      }, settle);
+      await page.close();
+      return result.details.filter((d) => d.measure === "restingOffPixelElements" && d.element.includes("#target")).map((d) => d.measurement).sort();
+    } finally {
+      await browser.close();
+    }
+  };
+  for (const launcher of [chromium, webkit]) {
+    assert.deepEqual(await run(launcher, "mid"), [], `${launcher.name()}: a finished transition left mid-value is animating`);
+    assert.deepEqual(await run(launcher, "settled"), ["bottom-ring-off-physical-pixel", "top-ring-off-physical-pixel"], `${launcher.name()}: a finished transition settled at a fractional translate is judged`);
+  }
+});
