@@ -121,7 +121,14 @@ function staleFinishedTransition(animation: Animation): boolean {
     const keyframes = animation.effect.getKeyframes();
     const end = (keyframes[keyframes.length - 1] as Record<string, unknown> | undefined)?.[property.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())];
     if (typeof end !== "string") return false;
-    const want = numbersOf(end);
+    // Resolve the end keyframe the way the browser resolves the computed value (a transform's `translateY(101px)` computes to a matrix).
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+    (probe.style as unknown as Record<string, string>)[property.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())] = end;
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).getPropertyValue(property);
+    probe.remove();
+    const want = numbersOf(resolved);
     const have = numbersOf(getComputedStyle(target).getPropertyValue(property));
     if (!want || !have || want.length !== have.length) return false;
     return want.some((number, index) => Math.abs(number - (have[index] ?? 0)) > 1e-3);
