@@ -4,6 +4,7 @@ const LIMIT = 64;
 const dates = new Map<string, Intl.DateTimeFormat>();
 const relatives = new Map<string, Intl.RelativeTimeFormat>();
 
+// Stryker disable next-line StringLiteral: only the default locale reaches the empty fallback, and any other fixed text keys it the same way
 const keyOf = (locale: Intl.LocalesArgument, options: object | undefined): string => `${Array.isArray(locale) ? locale.join(",") : String(locale ?? "")}\0${JSON.stringify(options)}`;
 
 function cached<T>(map: Map<string, T>, key: string, make: () => T): T {
