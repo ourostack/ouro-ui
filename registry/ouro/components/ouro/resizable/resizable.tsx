@@ -382,6 +382,7 @@ export function ResizableGroupFrame({
           ref={frame}
           data-ouro="resizable"
           data-orientation={orientation}
+          // Stryker disable next-line StringLiteral: the attribute is a presence flag; its value is never read
           data-ouro-resizing={resizing ? "" : undefined}
           className={cn(groupClass[orientation], className)}
         >
