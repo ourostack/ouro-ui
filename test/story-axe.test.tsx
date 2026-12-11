@@ -132,4 +132,42 @@ it("opens a menu again when a re-render replaces its trigger just before the sca
   const { phases } = await scanStoryViolations("Menu/Playground", Replaced);
   expect(replaced).toBe(1);
   expect(phases.some((phase) => phase.includes("Actions"))).toBe(true);
+
+it("points at the owner again to bring back a trigger that mounts only while it is hovered, which a message's Like does", async () => {
+  await page.viewport(390, 844);
+  // Gone the moment the scan's first unforced hover begins, as a message's action bar is once the pointer has
+  // moved on; it mounts again on a pointer move over its owner, so only pointing at the owner reaches it.
+  let drop: (() => void) | undefined;
+  const Owner = () => {
+    const [shown, setShown] = useState(true);
+    useEffect(() => {
+      drop = () => setShown(false);
+    });
+    return (
+      <div data-ouro="message" style={{ position: "relative", height: 80 }} onPointerMove={() => setShown(true)}>
+        {shown ? (
+          <Tooltip content="Liked by Ana">
+            <button type="button">Like, 1</button>
+          </Tooltip>
+        ) : null}
+      </div>
+    );
+  };
+  const originalHover = userEvent.hover;
+  let dropped = false;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+    const [, options] = args;
+    if (!options?.force && !dropped) {
+      dropped = true;
+      drop?.();
+    }
+    return originalHover.apply(userEvent, args);
+  });
+  try {
+    const { phases, text } = await scanStoryViolations("Tooltip/Playground", Owner);
+    expect(phases).toContain('with the tooltip of "Like, 1" open');
+    expect(text).toBe("");
+  } finally {
+    hover.mockRestore();
+  }
 });

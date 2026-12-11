@@ -20,8 +20,12 @@ import { fileURLToPath } from "node:url";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const componentsDir = "registry/ouro/components/ouro";
 
-/** The layout-stability measures the gate fails on. A measure joins once a full sweep reads 0 for it in both engines. */
-export const gatedMeasures = ["focusRingDrops"];
+/**
+ * The layout-stability measures the gate fails on. A measure joins once a full sweep reads 0 for it in both engines.
+ * restingOffPixelElements joined once #5887 stopped counting an edge an opaque cover hides and #5886 lifted Avatar's agent
+ * mark by layout, which left main's sweep at 0 (it counted 17 before them, run 48677284947).
+ */
+export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements"];
 
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
