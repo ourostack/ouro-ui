@@ -346,6 +346,7 @@ async function settleRunning(): Promise<boolean> {
 
 /** How long the sweep waits for a control's box to hold still before it presses it. */
 const REST_MS = 1500;
+const UNHIDE_CEILING_MS = 20_000;
 /**
  * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
  * by what holds it (a sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land
@@ -417,7 +418,8 @@ const nativelyFocusable = "button:not(:disabled), input:not(:disabled):not([type
 function catalogue(element: Control): string | undefined {
   const control = element.getAttribute("data-ouro-control");
   const part = element.getAttribute("data-ouro-part");
-  if (!control || !part || element.hasAttribute("data-ouro")) return undefined;
+  // A part another component draws (a reaction drawn as a Badge) is its part all the same; a component's own root is not.
+  if (!control || !part || element.getAttribute("data-ouro") === control) return undefined;
   const root = element.parentElement?.closest("[data-ouro]");
   if (!root) return undefined;
   const shape: string[] = [];
@@ -459,7 +461,8 @@ function targetInfo(element: Control) {
   const name = describe(element);
   const now = place(element);
   const popup = popupOf(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  const command = role.startsWith("menuitem");
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
@@ -507,11 +510,18 @@ const calls = {
     const start = performance.now();
     while (!find(target) && performance.now() - start < REST_MS) await frame();
   },
-  /** Waits up to `REST_MS` for a modal to stop hiding the control a name was given to; whether it did. */
+  /**
+   * Waits for a modal to stop hiding the control a name was given to; whether it did. While the page still has an animation
+   * running or a popup playing its exit, the modal's close has not ended, so it waits on that; once nothing moves it
+   * allows `REST_MS` after the last of it, and `UNHIDE_CEILING_MS` at most.
+   */
   async unhidden(target: string) {
     const start = performance.now();
+    let lastMoving = start;
     while (hiddenByModal(target)) {
-      if (performance.now() - start >= REST_MS) return false;
+      const now = performance.now();
+      if (document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === "running") || document.querySelector("[data-ending-style]")) lastMoving = now;
+      if (now - start >= UNHIDE_CEILING_MS || now - lastMoving >= REST_MS) return false;
       await frame();
     }
     return true;

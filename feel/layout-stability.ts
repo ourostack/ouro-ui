@@ -3,7 +3,7 @@ import { moves, type Box } from "./transition-check.ts";
 type LayoutPhase = "boot" | "panel-toggle" | "split";
 
 interface LayoutDetail {
-  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing";
+  measure: "bootGeometryJumps" | "bootScrollJumps" | "panelToggleGeometryJumps" | "splitContainerMotion" | "splitContentMotion" | "capsuleOverflows" | "restingOffPixelElements" | "subpixelShifts" | "focusRingDrops" | "scrollAffordanceMissing" | "textNudges" | "pinnedControlDrift" | "radiusSnaps";
   phase: LayoutPhase;
   element: string;
   measurement: string;
@@ -25,6 +25,7 @@ interface LayoutResult {
 interface LayoutWatch {
   ready(): Promise<void>;
   phase(name: LayoutPhase, scope?: Element | null): void;
+  endBoot(): void;
   stop(): LayoutResult;
 }
 
@@ -48,6 +49,18 @@ interface Snapshot {
   scroll: Map<Element | Window, [number, number]>;
   focus: FocusSample;
   scrollers: Map<Element, Scroller>;
+  /** Elements with a line of their own text (a direct text node with words). */
+  worded: Set<Element>;
+  /** Controls inside a fixed or sticky box, which stay where they are while the page scrolls under them. */
+  pinned: Map<Element, Box>;
+  /** Each boxed element's corners: as computed, and the largest one drawn (a radius past half the box's short side draws as half). */
+  corners: Map<Element, { computed: string; drawnPx: number; surface: boolean; seen: boolean }>;
+  /** Targets of running opacity or background-color animations and transitions, of border-radius ones, and of transform or translate ones. */
+  opacityFades: Set<Element>;
+  backgroundFades: Set<Element>;
+  rounding: Set<Element>;
+  sliding: Set<Element>;
+  viewportWidth: number;
 }
 
 type Side = "top" | "right" | "bottom" | "left";
@@ -86,6 +99,11 @@ const CAPSULE_OVERFLOW_THRESHOLD_PX = 1;
 /** An element Ouro draws to show that its scroll surface scrolls, inside the surface or beside it (in its parent). */
 const SCROLL_AFFORDANCE = '[data-ouro-scroll-affordance], [data-slot="composer-scroll-thumb"]';
 const FOCUS_CUT_THRESHOLD_PX = 0.5;
+/** Under a line of text: a nudge this small or smaller is no line arriving or leaving above it. */
+const TEXT_NUDGE_MAX_PX = 4;
+const PINNED_DRIFT_THRESHOLD_PX = 0.5;
+const RADIUS_SNAP_THRESHOLD_PX = 4;
+const CONTROL = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"], [data-ouro-control]';
 const GEOMETRY_PROPERTIES = new Set([
   "blockSize",
   "bottom",
@@ -134,6 +152,9 @@ const MEASURES: LayoutResult["measures"] = {
   subpixelShifts: 0,
   focusRingDrops: 0,
   scrollAffordanceMissing: 0,
+  textNudges: 0,
+  pinnedControlDrift: 0,
+  radiusSnaps: 0,
 };
 
 function describe(element: Element): string {
@@ -224,6 +245,15 @@ function visibleEdges(element: Element, style: CSSStyleDeclaration, box: Box): M
 function hasInk(element: Element, style: CSSStyleDeclaration, edges: Map<string, number>): boolean {
   if (edges.size > 0 || alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none") return true;
   return element.matches("img, svg, canvas, video, picture, input, textarea, select, progress, meter");
+}
+
+/** Whether the element paints a surface whose corners show: a fill, a border or a shadow. */
+function paintsSurface(style: CSSStyleDeclaration): boolean {
+  if (alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none" || style.boxShadow !== "none") return true;
+  return (["Top", "Right", "Bottom", "Left"] as const).some((side) => {
+    const lineStyle = style[`border${side}Style`];
+    return parseFloat(style[`border${side}Width`]) > 0 && lineStyle !== "none" && lineStyle !== "hidden" && alpha(style[`border${side}Color`]) > 0;
+  });
 }
 
 /** A computed length in px: px, a percentage of `basis`, or calc(), min() and max() of them. NaN for anything else (em, var()). */
@@ -515,6 +545,9 @@ function focusSample(): FocusSample {
   return { element };
 }
 
+/** A scroll thumb shows by 2 s at the latest (its owed-scroll cap), so a surface is judged only once it has been at rest from load for that long plus a margin. */
+const SCROLL_REST_MS = 2500;
+
 /** Whether an Ouro-drawn affordance inside the scroll surface or beside it is on screen: a box, visible, not fully transparent. */
 function drawnAffordance(scroller: Element): boolean {
   const around = scroller.parentElement ?? scroller;
@@ -634,6 +667,37 @@ function snapshot(): Snapshot {
       return false;
     }
   });
+  const opacityFades = new Set<Element>();
+  const backgroundFades = new Set<Element>();
+  const rounding = new Set<Element>();
+  const sliding = new Set<Element>();
+  for (const animation of document.getAnimations()) {
+    if (animation.playState !== "running" && !animation.pending) continue;
+    if (!(animation.effect instanceof KeyframeEffect) || !(animation.effect.target instanceof Element)) continue;
+    const target = animation.effect.target;
+    let properties: string[];
+    try {
+      properties = animation.effect.getKeyframes().flatMap((keyframe) => Object.keys(keyframe));
+    } catch {
+      continue;
+    }
+    if (properties.includes("opacity")) opacityFades.add(target);
+    if (properties.includes("backgroundColor")) backgroundFades.add(target);
+    if (properties.some((property) => /Radius$/.test(property))) rounding.add(target);
+    if (properties.includes("transform") || properties.includes("translate")) sliding.add(target);
+  }
+  const pinnedMemo = new Map<Element, boolean>();
+  function pinnedBox(element: Element, suppliedStyle?: CSSStyleDeclaration): boolean {
+    const cached = pinnedMemo.get(element);
+    if (cached !== undefined) return cached;
+    const { position } = suppliedStyle ?? getComputedStyle(element);
+    const result = position === "fixed" || position === "sticky" || (element.parentElement ? pinnedBox(element.parentElement) : false);
+    pinnedMemo.set(element, result);
+    return result;
+  }
+  const worded = new Set<Element>();
+  const pinned = new Map<Element, Box>();
+  const corners = new Map<Element, { computed: string; drawnPx: number; surface: boolean; seen: boolean }>();
   for (const animation of active) {
     const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
     if (target instanceof Element) {
@@ -683,6 +747,14 @@ function snapshot(): Snapshot {
     if (scroller) scrollers.set(element, scroller);
     const shortest = Math.min(width, height);
     const radius = Math.max(radiusPx(style.borderTopLeftRadius), radiusPx(style.borderTopRightRadius), radiusPx(style.borderBottomLeftRadius), radiusPx(style.borderBottomRightRadius));
+    if ([...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "")) worded.add(element);
+    if (element.matches(CONTROL) && pinnedBox(element, style)) pinned.set(element, box);
+    corners.set(element, {
+      computed: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].join(" "),
+      drawnPx: Math.min(radius, shortest / 2),
+      surface: paintsSurface(style),
+      seen: style.visibility === "visible" && !ownContext.transparent,
+    });
     if (radius > 0 && radius >= shortest / 2 - BOX_THRESHOLD_PX) {
       capsules.set(element, {
         box,
@@ -691,7 +763,10 @@ function snapshot(): Snapshot {
       });
     }
   }
-  return { boxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers };
+  return {
+    boxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, animated, scroll, focus: focusSample(), scrollers,
+    worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
+  };
 }
 
 function scrolled(before: Snapshot, after: Snapshot): boolean {
@@ -715,12 +790,14 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const seenPhases = new Set<LayoutPhase>();
   const phaseFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
   const suppressedFrames: Record<LayoutPhase, number> = { boot: 0, "panel-toggle": 0, split: 0 };
-  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0 };
+  const observed = { boot: 0, panel: 0, container: 0, content: 0, capsule: 0, focus: 0, scroller: 0, text: 0, pinned: 0, fade: 0 };
   let capsuleSuppressedFrames = 0;
   const findings = new Map<string, Finding>();
   const elementIds = new Map<Element, number>();
   const foundElements = new Map<Finding["measure"], Set<Element>>();
   let phase: LayoutPhase = "boot";
+  // Boot geometry and scroll jumps are judged only until endBoot(), so a later wait for a scroll thumb widens nothing they judge.
+  let bootJudged = true;
   seenPhases.add(phase);
   let previous: Snapshot | undefined;
   let active = true;
@@ -859,7 +936,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
   // At rest only: a surface that overflows for a frame while it opens or grows is not one a person scrolls.
   function recordScrollers(sample: Snapshot, atMs: number): void {
-    if (!previous || previous.animated.size > 0 || sample.animated.size > 0) return;
+    if (!previous || atMs < SCROLL_REST_MS || previous.animated.size > 0 || sample.animated.size > 0) return;
     for (const [element, now] of sample.scrollers) {
       const was = previous.scrollers.get(element);
       if (!was || was.hidden.x !== now.hidden.x || was.hidden.y !== now.hidden.y) continue;
@@ -899,6 +976,70 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const valuePx = moved[Math.floor(moved.length / 2)]!;
       if (valuePx < 1) continue;
       record({ measure: "bootScrollJumps", phase, element: describe(element), measurement: Math.abs(y1 - y0) >= Math.abs(x1 - x0) ? "scroll-top" : "scroll-left", frame, atMs: Math.round(atMs), valuePx, before: was, after: box }, element);
+    }
+  }
+
+  /**
+   * Text that a state change nudges up or down by less than a line, as a badge or button taller than the line it joins does
+   * to the heading beside it. A press, a key or a hover does not excuse it: it is the text that should hold still. A frame
+   * that scrolls, lays out fonts or runs a finite geometry animation is left out, as are text that changes size and moves
+   * of a line or more.
+   */
+  function recordTextNudges(before: Snapshot, after: Snapshot, atMs: number): void {
+    if (before.animated.size > 0 || after.animated.size > 0 || scrolled(before, after)) return;
+    if (document.readyState !== "complete" || document.fonts?.status === "loading") return;
+    for (const element of after.worded) {
+      const was = before.boxes.get(element);
+      const now = after.boxes.get(element);
+      if (!was || !now || !before.worded.has(element)) continue;
+      if ([...finishing].some((target) => target === element || target.contains(element))) continue;
+      if (now.y + now.height < 0 || now.y > innerHeight || now.x + now.width < 0 || now.x > innerWidth) continue;
+      observed.text += 1;
+      const dy = Math.abs(now.y - was.y);
+      if (Math.abs(now.x - was.x) >= BOX_THRESHOLD_PX || Math.abs(now.width - was.width) >= BOX_THRESHOLD_PX || Math.abs(now.height - was.height) >= BOX_THRESHOLD_PX) continue;
+      if (dy <= BOX_THRESHOLD_PX || dy > TEXT_NUDGE_MAX_PX) continue;
+      record({ measure: "textNudges", phase, element: describe(element), measurement: "vertical-nudge", frame, atMs: Math.round(atMs), valuePx: dy, before: was, after: now }, element);
+    }
+  }
+
+  /**
+   * A control in a fixed or sticky box that moves sideways while the page scrolls up or down under it, as when the bar
+   * around it gains padding once the page has scrolled. A transition of that padding still counts; a control that slides
+   * on purpose (a transform or translate animation on it or a box around it) does not.
+   */
+  function recordPinnedDrift(before: Snapshot, after: Snapshot, atMs: number): void {
+    if (!scrolled(before, after) || before.viewportWidth !== after.viewportWidth) return;
+    for (const element of new Set([...before.scroll.keys(), ...after.scroll.keys()])) {
+      if ((before.scroll.get(element) ?? [0, 0])[0] !== (after.scroll.get(element) ?? [0, 0])[0]) return;
+    }
+    const slides = [...before.sliding, ...after.sliding];
+    for (const [element, now] of after.pinned) {
+      const was = before.pinned.get(element);
+      if (!was) continue;
+      if (slides.some((target) => target === element || target.contains(element))) continue;
+      observed.pinned += 1;
+      const valuePx = Math.max(Math.abs(now.x - was.x), Math.abs(now.x + now.width - (was.x + was.width)));
+      if (valuePx <= PINNED_DRIFT_THRESHOLD_PX) continue;
+      record({ measure: "pinnedControlDrift", phase, element: describe(element), measurement: "horizontal-drift-during-scroll", frame, atMs: Math.round(atMs), valuePx, before: was, after: now }, element);
+    }
+  }
+
+  /**
+   * A surface whose corners jump while it fades: its opacity, or an ancestor's, or its background color is transitioning
+   * and its border-radius changes at once, so a square box shows for the length of the fade. A radius that animates with
+   * the fade, or that changes only because the box grew past a capsule's half-height, does not count.
+   */
+  function recordRadiusSnaps(before: Snapshot, after: Snapshot, atMs: number): void {
+    const fading = (element: Element) =>
+      [before, after].some((sample) => sample.backgroundFades.has(element) || [...sample.opacityFades].some((target) => target === element || target.contains(element)));
+    for (const [element, now] of after.corners) {
+      const was = before.corners.get(element);
+      if (!was || !was.seen || !now.seen || !was.surface || !now.surface) continue;
+      if (before.rounding.has(element) || after.rounding.has(element) || !fading(element)) continue;
+      observed.fade += 1;
+      const valuePx = Math.abs(now.drawnPx - was.drawnPx);
+      if (was.computed === now.computed || valuePx <= RADIUS_SNAP_THRESHOLD_PX) continue;
+      record({ measure: "radiusSnaps", phase, element: describe(element), measurement: "corner-radius-snap-during-fade", frame, atMs: Math.round(atMs), valuePx, before: before.boxes.get(element)!, after: after.boxes.get(element)! }, element);
     }
   }
 
@@ -965,14 +1106,19 @@ function createWatch(hooks: Hooks): LayoutWatch {
       }
     }
     snappedRows.clear();
+    if (previous) {
+      recordTextNudges(previous, sample, atMs);
+      recordPinnedDrift(previous, sample, atMs);
+      recordRadiusSnaps(previous, sample, atMs);
+    }
     finishing = lastAnimated;
     lastAnimated = sample.animated;
     inputSinceSample = false;
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
-      if (previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
-      if (previous && !prompted) recordScrollJumps(previous, sample, atMs);
+      if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
+      if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
       if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated);
@@ -1021,6 +1167,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
       seenPhases.add(name);
       if (previous !== undefined) previous = hooks.quietly(snapshot);
     },
+    endBoot() {
+      bootJudged = false;
+    },
     stop() {
       active = false;
       for (const event of inputEvents) window.removeEventListener(event, onInput, true);
@@ -1037,6 +1186,9 @@ function createWatch(hooks: Hooks): LayoutWatch {
         ["capsuleOverflows", observed.capsule],
         ["focusRingDrops", observed.focus],
         ["scrollAffordanceMissing", observed.scroller],
+        ["textNudges", observed.text],
+        ["pinnedControlDrift", observed.pinned],
+        ["radiusSnaps", observed.fade],
       ] as const) {
         if (measure === "bootGeometryJumps" && (seen === 0 || phaseFrames.boot < 2)) {
           unmeasured[measure] = everyFrameSuppressed("boot") ? "all painted frames overlapped a finite geometry animation" : "no painted frames contained measurable elements";
@@ -1065,6 +1217,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
           unmeasured[measure] = "no two sampled frames in a row held focus on one element with a focus indicator drawn";
         } else if (measure === "scrollAffordanceMissing" && seen === 0) {
           unmeasured[measure] = "no Ouro element that scrolls was measured at rest in two frames in a row";
+        } else if (measure === "textNudges" && seen === 0) {
+          unmeasured[measure] = "no text was seen in two frames in a row without scrolling, font loading or finite geometry animation";
+        } else if (measure === "pinnedControlDrift" && seen === 0) {
+          unmeasured[measure] = "no frame that scrolled up or down held a control in a fixed or sticky box in both frames";
+        } else if (measure === "radiusSnaps" && seen === 0) {
+          unmeasured[measure] = "no painted surface was seen in two frames in a row while its opacity or background color was transitioning";
         }
       }
       for (const measure of Object.keys(measures) as Finding["measure"][]) {
