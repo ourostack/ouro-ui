@@ -124,6 +124,24 @@ describe("Message", () => {
     expect(row.getBoundingClientRect().height).toBeLessThan(2);
   });
 
+  it("sets its text on a whole-pixel line height, so each line's baseline sits on the pixel grid", async () => {
+    const { message } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Ana" bubble="raised">
+          Hi
+        </Message>
+        <Message variant="chat" role="assistant" name="Bo">
+          Hi
+        </Message>
+      </>,
+    );
+    for (const bubble of document.querySelectorAll<HTMLElement>("[data-ouro-message-content]")) {
+      const lineHeight = parseFloat(getComputedStyle(bubble).lineHeight);
+      expect(Number.isInteger(lineHeight)).toBe(true);
+    }
+    expect(message).toBeTruthy();
+  });
+
   it("keeps a worded message's row as tall as the bar beside it, and only while it has a bar", async () => {
     const { message } = await render(
       <Message variant="chat" role="assistant" name="Ana" actionsPlacement="beside" actions={actionsFor([])}>
