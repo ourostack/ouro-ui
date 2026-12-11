@@ -418,9 +418,9 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
       const moved = !same(last.hidden, next.hidden) || !same(last.truncated, next.truncated);
       // Stryker disable next-line LogicalOperator,ConditionalExpression: a name left in `squeezed` sets no label smaller until a label of that name, as wide, comes back.
       if (!moved && same(last.squeezed, next.squeezed)) return;
-      // Focus on More, or dropped to the page as its closing menu unmounts, is about to leave with More: hand it to the rail's current stop.
+      // Focus on More, or still in its closing menu, or dropped to the page, is about to leave with More: hand it to the rail's current stop.
       const active = element.ownerDocument.activeElement;
-      const leaving = !active || active === element.ownerDocument.body || active.getAttribute("data-ouro-navigation-rail-stop") === "more";
+      const leaving = !active || active === element.ownerDocument.body || active.getAttribute("data-ouro-navigation-rail-stop") === "more" || active.closest('[role="menu"]') !== null;
       if (next.hidden.length === 0 && leaving) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])"))?.focus();
       shown.current = next;
       setFit(next);
