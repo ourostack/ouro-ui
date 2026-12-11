@@ -297,7 +297,7 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
     #action { width:32px; height:32px }</style><div id="bar"><button id="action">A</button></div>`;
   const panelPage = (drifting) => `<style>body { margin:0; height:3000px } #bar { position:fixed; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box }
     #panel { display:flex } #action, #other { width:32px; height:32px }</style><div id="bar"><div id="panel">${drifting === "action" ? '<button id="action">A</button>' : ""}</div>${drifting === "other" ? '<button id="action">A</button>' : ""}</div>`;
-  const panelChange = 'watch.phase("panel-toggle", document.getElementById("panel")); document.getElementById("bar").style.paddingInline = "16px";';
+  const panelChange = 'if (!window.toggled) { window.toggled = true; watch.phase("panel-toggle", document.getElementById("panel")); document.getElementById("bar").style.paddingInline = "16px"; }';
   const onScroll = (change) => `window.addEventListener("scroll", () => { if (window.scrollY > 30) { ${change} } });
     for (let y = 20; y <= 120; y += 20) { window.scrollTo(0, y); await frames(1); } await frames(10);`;
   for (const engine of [chromium, webkit]) {
