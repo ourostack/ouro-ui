@@ -344,7 +344,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   useLayoutEffect(() => {
     const from = before.current;
     before.current = index;
-    if (from === null || from === index || from === -1 || index === -1) return;
+    if (from === null || from === -1 || index === -1) return;
     const thumb = thumbRef.current!;
     const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
     const [a, b] = [segments[from]!, segments[index]!];
