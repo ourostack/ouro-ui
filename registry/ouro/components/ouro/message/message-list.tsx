@@ -1996,6 +1996,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const contentEnd = () => content.offsetTop + content.offsetHeight;
     // Stryker disable next-line ArrowFunction,ConditionalExpression,StringLiteral: Chromium's own anchoring takes no notice of the mark and WebKit's stops when it moves (message-list.test.tsx, in WebKit), and mutation testing runs Chromium only.
     const browserAnchors = () => getComputedStyle(scroller).overflowAnchor === "auto";
+    // The content's top without keepWhole's rounding padding, so releasing that padding on unpin never reads as content moving above the view.
+    const contentOrigin = () => content.getBoundingClientRect().top + paddedRef.current;
     const keepAnchor = () => {
       // Hidden by an app around it (a pane put away behind an open thread), the scroller reads all zeros: reading it now
       // would make the list think it sits at the top, and a message that arrives meanwhile would be lost once it shows
@@ -2011,7 +2013,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const view = scroller.getBoundingClientRect();
       // Finds the anchors among the nodes, in the order they come in the page.
       const find = (nodes: readonly Element[]) => {
-        const origin = content.getBoundingClientRect().top;
+        const origin = contentOrigin();
         // Laid out, the messages' tops only grow down the page (one inside another starts within it), so the first whose top
         // is in view is found by halving, and only the messages near the view are read: a long conversation, scrolled, costs
         // what a short one does.
@@ -2455,7 +2457,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!pinned.current && near && !native) {
         // Each message held that is still in the page, with where it sat in the content and how far it moved since. With each, how many
         // of the others it passed or fell behind: a message that moved on its own (a post that a reply moved to the end) passed them.
-        const origin = content.getBoundingClientRect().top;
+        const origin = contentOrigin();
         const held = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
         const ranked = held.map((message) => ({
           moved: message.moved,
@@ -3435,7 +3437,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const atTop = box.top < view.top + EDGE || box.height > height - 2 * EDGE;
       // Stryker disable next-line EqualityOperator: at the margin to the pixel, the message is where scrolling would put it.
       const atBottom = box.bottom > bottom - EDGE;
-      writeTop(scroller, readTop(scroller) + (atTop ? box.top - view.top - EDGE : atBottom ? box.bottom - bottom + EDGE : 0));
+      const target = readTop(scroller) + (atTop ? box.top - view.top - EDGE : atBottom ? box.bottom - bottom + EDGE : 0);
+      const drop = paddedRef.current;
+      // Scrolling away from the end drops keepWhole's fraction on the scroll event; release it before placing the target so it does not shift right after.
+      // Stryker disable next-line EqualityOperator: at the boundary to the pixel, leaving the end drops the fraction either way.
+      if (target < pastEnd(scroller) - AT_BOTTOM) {
+        pinned.current = false;
+        keepWholeRef.current!();
+      }
+      writeTop(scroller, target - (drop - paddedRef.current));
     };
     // The message takes the Tab stop as it takes focus, in focusIn.
     const focusOn = (item: HTMLElement) => item.focus({ preventScroll: true });
