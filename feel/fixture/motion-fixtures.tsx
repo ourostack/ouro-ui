@@ -765,6 +765,80 @@ function ClosedUntilFound() {
 }
 
 /**
+ * A Run button, then a tool call's toggle and its output panel, hidden until found while closed, as a tool call group's
+ * is. The output, a code block, arrives in the closed panel after the sweep has read what Run's presses showed (here, on
+ * the first key Run takes), so the step before the toggle's never lists it, and only the toggle's press shows it.
+ */
+function MountsClosed() {
+  const [arrived, setArrived] = useState(false);
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) panel.current!.removeAttribute("hidden");
+    else panel.current!.setAttribute("hidden", "until-found");
+  }, [open]);
+  return (
+    <div>
+      <button type="button" onKeyDown={() => setArrived(true)}>Run</button>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Output</button>
+      <div ref={panel}>
+        {arrived && <pre tabIndex={0}>done</pre>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A button that opens a panel sliding up over 300ms, as a picker's sheet does, holding 14 alike choices, each of which
+ * closes the panel: every choice after the catalogue's first 3 is pressed once, after the sweep opened the panel again,
+ * while it still slides. Each choice is short, so a press made before the panel rests goes to what has slid under the
+ * pointer, another choice or the panel.
+ */
+function SlidingCatalogue() {
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    setShown(false);
+    if (next) requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+  };
+  return (
+    <div>
+      <button type="button" onClick={() => toggle(!open)}>Open picker</button>
+      {open && (
+        <div data-ouro="fixture-sheet" style={{ position: "fixed", insetInline: 0, bottom: 0, height: 600, display: "flex", flexWrap: "wrap", alignContent: "flex-start", padding: 8, background: "var(--background)", transform: shown ? "translateY(0)" : "translateY(100%)", transition: "transform 300ms linear" }}>
+          {Array.from({ length: 14 }, (_, n) => (
+            <div key={n}>
+              <button type="button" data-ouro-control="fixture-sheet" data-ouro-part="choice" style={{ width: 48, height: 12, padding: 0, border: 0, fontSize: 8, lineHeight: "12px" }} onClick={() => toggle(false)}>{n + 1}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A row of two buttons around a close button that no pointer can hit (`pointer-events: none`, see-through until it takes
+ * focus), as a popover's close for screen readers is: a pointer over its box is on the row, which holds the other two.
+ * Beside it, a button no pointer can hit inside a box that holds only it, as a slider's input is in its thumb.
+ */
+function PointerlessClose() {
+  return (
+    <div style={{ display: "flex", gap: 16 }}>
+      <div style={{ display: "flex", gap: 16 }}>
+        <button type="button">Before</button>
+        <button type="button" style={{ width: 80, opacity: 0, pointerEvents: "none" }}>Close</button>
+        <button type="button">After</button>
+      </div>
+      <div style={{ padding: 4 }}>
+        <button type="button" style={{ pointerEvents: "none" }}>Held</button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * A button that, once the pointer comes onto it, is covered by a card drawn over it, as a hover card can cover its own
  * trigger: the button's box still holds the pointer, but a press there goes to the card, and the button never gets it.
  */
@@ -945,6 +1019,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
   "feel-reach-fixture/HiddenInRow": HiddenInRow,
   "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
+  "feel-reach-fixture/MountsClosed": MountsClosed,
+  "feel-reach-fixture/SlidingCatalogue": SlidingCatalogue,
+  "feel-reach-fixture/PointerlessClose": PointerlessClose,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,
