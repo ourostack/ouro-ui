@@ -538,7 +538,8 @@ const foldRootClass = "box-border grid min-w-0 justify-items-start gap-1";
 /**
  * The height fold's toggle: one line of text, flush with the content's start edge, underlined while a mouse hovers it.
  * Its hit area reaches past the text, 6px above and below its line and 8px past either end, and on a coarse pointer
- * `TouchTarget` makes it 44px.
+ * `TouchTarget` makes it 44px. It rounds as Link does (`rounded-xs`), outside the squircle fallback's clip, which would cut
+ * its underline and hit area where the engine lacks corner-shape.
  *
  * @claim "Its hit area reaches past the text" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > takes a press 6px above and below its line, and 8px past either end)
  * @claim "Its hit area reaches past the text" registry/ouro/components/ouro/collapsible/collapsible.touch.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/collapsible.touch.test.tsx::gives the height fold's one-line Show more a 44px hit area on a coarse pointer, with 16px text)
@@ -548,7 +549,7 @@ const foldToggleClass =
   "font-[inherit] text-base font-medium text-primary sm:pointer-fine:text-sm " +
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "underline-offset-4 pointer-fine:hover:underline forced-colors:underline active:opacity-70 motion-safe:active:scale-(--ouro-press-scale) " +
-  "rounded-ouro-sm outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
+  "rounded-xs outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "before:absolute before:-inset-x-2 before:-inset-y-1.5";
 
 function ShowMoreText({
