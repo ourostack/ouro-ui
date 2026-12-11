@@ -140,6 +140,8 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
         .wide { width: 110px; height: 10px; }
         .tall { width: 10px; height: 54px; }
         .both { width: 120px; height: 54px; }
+        @keyframes slide { from { translate: -100% 0; } to { translate: 300% 0; } }
+        .bar { width: 33%; height: 100%; animation: slide 1s linear infinite; background: gray; }
       </style>
       <div id="visible-x" class="capsule" style="overflow:visible"><div class="wide"></div></div>
       <div id="visible-y" class="capsule" style="overflow:visible"><div class="tall"></div></div>
@@ -150,6 +152,8 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
       <div id="computed-auto" class="capsule" style="overflow-x:visible;overflow-y:hidden"><div class="wide"></div></div>
       <div id="scroll-y" class="capsule" style="overflow:scroll"><div class="tall"></div></div>
       <div id="one-pixel" class="capsule" style="overflow:hidden"><div style="width:81px;height:10px"></div></div>
+      <div id="slide-clean" class="capsule" style="overflow:hidden"><div class="bar"></div></div>
+      <div id="slide-text" class="capsule" style="overflow:hidden;white-space:nowrap"><div class="bar"></div>A long static label that is clipped beside a sliding bar</div>
       <div id="fits" class="capsule" style="overflow:hidden"><div style="width:80px;height:24px"></div></div>
     `);
     await page.addScriptTag({ content: feelProbeScript(root) });
@@ -178,7 +182,7 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
     assert.equal(dimensions["scroll-y"].overflowY, "scroll");
     assert.equal(dimensions["one-pixel"].excessX, 1);
     const details = result.details.filter((detail) => detail.measure === "capsuleOverflows");
-    assert.equal(result.measures.capsuleOverflows, 7, JSON.stringify(result));
+    assert.equal(result.measures.capsuleOverflows, 8, JSON.stringify(result));
     for (const [id, axis, excess] of [
       ["text-x", "horizontal-overflow", "excessX"],
       ["icon-y", "vertical-overflow", "excessY"],
@@ -193,7 +197,8 @@ test("capsule overflow counts each non-visible computed axis without hiding clip
       assert.equal(detail.measurement, axis, id);
       assert.equal(detail.valuePx, dimensions[id][excess], id);
     }
-    for (const id of ["visible-x", "visible-y", "fits"]) {
+    assert.ok(details.some((detail) => detail.element.includes("#slide-text:") && detail.valuePx >= 1), "static text clipped beside a sliding bar is reported");
+    for (const id of ["visible-x", "visible-y", "fits", "slide-clean"]) {
       assert.ok(!details.some((detail) => detail.element.includes(`#${id}:`)), `${id} must not be reported`);
     }
   } finally {

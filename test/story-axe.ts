@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { audit, axeExclude, describeFindings, type GateFinding } from "@/registry/ouro/lib/ouro/testing/axe";
 import { otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
-import { accessibleName, closeOverlay, isVisible, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
+import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
 
 // The axe scan every story gets: test/stories.test.tsx under the Ouro theme at two widths, and
 // test/themes/ under each shadcn theme fixture. It is the gate (`audit` in the test kit, registry/ouro/lib/ouro/testing/axe.ts): every rule,
@@ -66,8 +66,20 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
   const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host).length > 0;
   record("closed", await scan(undefined, { keepPasses }));
   for (const opener of overlayOpeners(id, host)) {
-    const popup = await openOverlay(opener);
-    void popup;
+    // The rail re-partitions as fonts settle, so More can be replaced between the listing and the press: find it again.
+    for (let pressed = opener, until = Date.now() + waitOptions.timeout; ; ) {
+      try {
+        await openOverlay(pressed);
+        break;
+      } catch (error) {
+        if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
+        await vi.waitFor(() => {
+          const again = overlayOpeners(id, host).find((candidate) => candidate.name === opener.name);
+          if (!again) throw new Error(`"${opener.name}" is no longer there to open`);
+          pressed = again;
+        }, waitOptions);
+      }
+    }
     record(`with "${opener.name}" open`, [...(await scan(undefined, { keepPasses })), ...tintsOverLivePage()]);
     await closeOverlay();
   }

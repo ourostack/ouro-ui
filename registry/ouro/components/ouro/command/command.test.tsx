@@ -1177,6 +1177,44 @@ describe("Command with useCommandShortcut", () => {
   });
 });
 
+describe("Command title", () => {
+  beforeEach(async () => {
+    await loadSheet();
+  });
+
+  it("shows the title above the search input with showTitle", async () => {
+    const element = await openPalette({ showTitle: true });
+    const heading = element.querySelector<HTMLElement>("[data-ouro-command-heading]")!;
+    expect(heading.textContent).toBe("Command palette");
+    expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
+    expect(heading.closest("[data-slot=command-header]")).not.toBeNull();
+    expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(input().element().getBoundingClientRect().top);
+  });
+
+  it("keeps the title for screen readers alone without showTitle", async () => {
+    const element = await openPalette();
+    expect(element.querySelector("[data-ouro-command-heading]")).toBeNull();
+    expect(element.querySelector("[data-slot=command-header]")).toBeNull();
+    await expect.element(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+  });
+
+  it("shows the title in the phone sheet with showTitle", async () => {
+    await page.viewport(390, 844);
+    const element = await openPalette({ showTitle: true });
+    expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
+    const title = page.getByText("Command palette", { exact: true }).element();
+    expect(title.getBoundingClientRect().height).toBeGreaterThan(1);
+  });
+
+  it("hides the title in the phone sheet without showTitle", async () => {
+    await page.viewport(390, 844);
+    const element = await openPalette();
+    expect(element.getAttribute("data-ouro-presentation")).toBe("sheet");
+    const title = page.getByText("Command palette", { exact: true }).element();
+    expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+  });
+});
+
 describe("Command presentation", () => {
   // Below 640px a palette draws the wide form until the sheet's code has loaded (sheet-loader.ts), so load it first.
   beforeEach(async () => {
