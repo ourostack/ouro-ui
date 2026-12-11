@@ -19,6 +19,7 @@ import {
   triggerClass,
   type SelectOptions,
 } from "@/registry/ouro/components/ouro/select/select-styles";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
 import { FieldOwnerContext, useField, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -267,13 +268,13 @@ function SelectControl({
             alignItemWithTrigger={!sheet}
             data-ouro-presentation={presentation}
           >
-            <BaseSelect.Popup data-slot="select-content" className={popupClass} data-ouro="select-popup" data-ouro-presentation={presentation} onFocus={focusOptionFromPopup}>
+            <BaseSelect.Popup data-slot="select-content" className={cn(popupClass, !sheet && "p-0")} data-ouro="select-popup" data-ouro-presentation={presentation} onFocus={focusOptionFromPopup}>
               {sheet && (
                 <div data-slot="select-sheet-title" aria-hidden="true" className={sheetTitleClass}>
                   {label}
                 </div>
               )}
-              <BaseSelect.List ref={scrollThumbsRef} data-slot="select-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 in-data-[ouro-presentation=sheet]:p-0">
+              <BaseSelect.List ref={scrollThumbsRef} data-slot="select-list" className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !sheet && "p-1")}>
                 <SelectListScope>
                   {options
                     ? options.map((entry) =>
