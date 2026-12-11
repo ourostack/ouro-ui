@@ -1596,6 +1596,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const was = before.pinned.get(element);
       if (!was) continue;
       if (slides.some((target) => target === element || target.contains(element))) continue;
+      // A control inside the panel the toggle names (a sidebar collapsing to its rail) moves as the toggle intends.
+      if (phase === "panel-toggle" && intended?.contains(element)) continue;
       observed.pinned += 1;
       const valuePx = Math.max(Math.abs(now.x - was.x), Math.abs(now.x + now.width - (was.x + was.width)));
       if (valuePx <= PINNED_DRIFT_THRESHOLD_PX) continue;
