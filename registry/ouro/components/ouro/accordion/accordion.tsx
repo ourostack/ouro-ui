@@ -137,11 +137,12 @@ function Row({ item, Heading, open }: { item: AccordionItem; Heading: `h${Accord
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const reason = useDisabledReason(item, undefined);
-  const trigger = (
-    <BaseAccordion.Trigger
+  const headerFor = (shown: boolean) => {
+    const trigger = (
+      <BaseAccordion.Trigger
       ref={triggerRef}
       id={triggerId}
-      aria-controls={open ? panelId : undefined}
+      aria-controls={shown ? panelId : undefined}
       aria-describedby={reason.describedBy}
       {...(reason.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
       data-ouro-control="accordion"
@@ -152,13 +153,17 @@ function Row({ item, Heading, open }: { item: AccordionItem; Heading: `h${Accord
       <Chevron />
       {reason.note}
     </BaseAccordion.Trigger>
-  );
-  return (
-    <>
-      <BaseAccordion.Header render={<Heading />} className={headerClass}>
+    );
+    return (
+      <BaseAccordion.Header key={2} render={<Heading />} className={headerClass}>
         {reason.wrapped ? <Tooltip content={reason.reason}>{trigger}</Tooltip> : trigger}
       </BaseAccordion.Header>
+    );
+  };
+  return (
+    <>
       <CssPanel
+        before={headerFor}
         id={panelId}
         role="region"
         aria-labelledby={triggerId}
