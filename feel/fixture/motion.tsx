@@ -535,18 +535,19 @@ const calls = {
   },
   /**
    * Where to point at a control now: (x, y) while its box still holds that point, even when something covers it there (a
-   * modal's backdrop, which a press goes through as a person's would). One whose box moved off the point after the sweep
-   * found it at rest (a lightbox's buttons, which follow the next picture's corner once its carousel settles) is pointed
-   * at where it went, once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides
-   * as a scroll a key started carries the page on down) is scrolled into view again, as `locate` brings a control into
-   * view, and pointed at once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y).
+   * modal's backdrop, which a press goes through as a person's would), or while a press there lands on it as `pressed`
+   * judges one. One whose box moved off the point after the sweep found it at rest, leaving something else there (a
+   * lightbox's buttons, which follow the next picture's corner once its carousel settles), is pointed at where it went,
+   * once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides as a scroll a key
+   * started carries the page on down) is scrolled into view again, as `locate` brings a control into view, and pointed at
+   * once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y).
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    if (!element || holds(element, x, y)) return { x, y };
+    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
     await rests(element);
     element = find(target);
-    if (!element || holds(element, x, y)) return { x, y };
+    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
     const point = reachablePoint(element);
     if (point) return point;
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
