@@ -446,7 +446,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     flushSync(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ...mod, bubbles: true, cancelable: true })));
     flushSync(() => document.execCommand("insertText", false, "bold"));
     await expect.poll(() => bound(box)).toBe(true);
-    await expect.poll(() => box.value).toBe("**bold**");
+    await expect.poll(() => seen.at(-1)).toBe("**bold**");
     await userEvent.keyboard("!");
     await expect.poll(() => seen.at(-1)).toBe("**bold!**");
 
@@ -464,26 +464,29 @@ describe("Composer rich mode, its box before the editor binds", () => {
 
     // Replacing text before the saved caret offset cancels range replay so unrelated characters are not formatted.
     forgetRichEditor();
+    const editedSeen: string[] = [];
     const handle = createRef<ComposerEditor>();
-    const editedHost = draw({ defaultValue: "ab", editorRef: handle });
+    const editedHost = draw({ defaultValue: "ab", editorRef: handle, onValueChange: (value) => void editedSeen.push(value) });
     const editedBox = boxOf(editedHost);
     editedBox.focus();
     editedBox.setSelectionRange(2, 2);
     handle.current!.format("bold");
     flushSync(() => editedBox.setRangeText("xyz", 0, 2));
     await expect.poll(() => bound(editedBox)).toBe(true);
-    expect(editedBox.value).toBe("xyz");
+    expect(editedSeen.at(-1)).toBe("xyz");
+    expect(editedBox.querySelector("strong")).toBeNull();
 
     // A non-collapsed selection formatted before bind formats that selection once bound; unfocused leaves text intact.
     forgetRichEditor();
+    const selSeen: string[] = [];
     const selHandle = createRef<ComposerEditor>();
-    const selHost = draw({ defaultValue: "ab", editorRef: selHandle });
+    const selHost = draw({ defaultValue: "ab", editorRef: selHandle, onValueChange: (value) => void selSeen.push(value) });
     const selBox = boxOf(selHost);
     selBox.focus();
     selBox.setSelectionRange(0, 2);
     selHandle.current!.format("bold");
     await expect.poll(() => bound(selBox)).toBe(true);
-    await expect.poll(() => selBox.value).toBe("**ab**");
+    await expect.poll(() => selSeen.at(-1)).toBe("**ab**");
 
     forgetRichEditor();
     const unfocusedHandle = createRef<ComposerEditor>();
@@ -492,6 +495,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     unfocusedHandle.current!.format("bold");
     await expect.poll(() => bound(unfocusedBox)).toBe(true);
     expect(unfocusedBox.value).toBe("ab");
+    expect(unfocusedBox.querySelector("strong")).toBeNull();
 
     // Read-only ignores format before bind without binding.
     await preloadRichEditor();
