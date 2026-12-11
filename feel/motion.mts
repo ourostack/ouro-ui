@@ -433,6 +433,8 @@ for (const engine of engines) {
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
           const hoverShownBy = new Map<string, string>();
+          // The ones that did not come back within the wait: they are not waited for again, so a bar that cannot be brought back costs 1.5 s once, not once per key.
+          const hoverNotShownAgain = new Set<string>();
           // How many of each kind of alike control (`catalogue`) the attempt has exercised in full. Once a kind has `ALIKE`,
           // more of it that a later step shows (each reaction a picker's emoji adds) is pressed once, as a catalogue's are.
           const alikeDone = new Map<string, number>();
@@ -490,7 +492,7 @@ for (const engine of engines) {
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
               // waits there for it, up to 1.5 s.
               const hoveredOn = hoverShownBy.get(target);
-              if (hoveredOn !== undefined) {
+              if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
                 const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
                 if (way?.reachable) {
                   await page.mouse.move(0, 0);
@@ -498,6 +500,7 @@ for (const engine of engines) {
                   await call(service, "appears", target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                   if (reached(found)) return found;
+                  hoverNotShownAgain.add(target);
                 }
               }
               for (const ancestor of ancestors) {
