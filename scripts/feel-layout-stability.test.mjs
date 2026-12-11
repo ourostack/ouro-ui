@@ -247,3 +247,118 @@ test("Ouro Feel counts a scroller that moves its own content after first paint, 
     }
   }
 });
+
+// Runs the layout watch over a page, then a script in it with `frames(n)` to wait, and returns what the watch saw.
+async function watchScript(page, html, script) {
+  await page.setContent(html);
+  await page.addScriptTag({ content: feelProbeScript(root) });
+  return page.evaluate(async (script) => {
+    const frames = async (count) => {
+      for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    };
+    const watch = window.ouroFeel.layoutStability();
+    await watch.ready();
+    await frames(2);
+    await new Function("frames", `return (async () => { ${script} })();`)(frames);
+    await frames(3);
+    return watch.stop();
+  }, script);
+}
+
+test("text nudges: a heading a state change nudges by under a line is a finding, input or not, and reserved room or a whole line pushed is not, in Chromium and WebKit", async () => {
+  const bar = (subtitle) => `<style>body { margin:0; font:14px/20px sans-serif } #bar { height:56px; display:flex; flex-direction:column; justify-content:center; padding:0 16px }
+    #subtitle { font-size:12px; line-height:16px; ${subtitle} } .retry { display:inline-flex; align-items:center; height:20px; padding:0 8px; border:1px solid #888; border-radius:6px; font:inherit }</style>
+    <div id="bar"><div id="title">Inbox</div><div id="subtitle"><span>Offline</span></div></div><div id="feed"><p id="first" style="margin:0">First</p></div>`;
+  const retry = 'document.getElementById("subtitle").insertAdjacentHTML("beforeend", \'<button class="retry">Retry</button>\'); await frames(2);';
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const nudged = await watchScript(page, bar(""), `document.body.dispatchEvent(new MouseEvent("click", { bubbles: true })); ${retry}`);
+      const [title] = nudged.details.filter((d) => d.measure === "textNudges" && /#title:0$/.test(d.element));
+      assert.ok(title, `${engine.name()} ${JSON.stringify(nudged.details)}`);
+      assert.equal(title.measurement, "vertical-nudge", engine.name());
+      assert.ok(title.valuePx > 0.5 && title.valuePx <= 4, `${engine.name()} ${title.valuePx}`);
+
+      const held = await watchScript(page, bar("display:flex; align-items:center; height:20px"), `${retry}
+        document.getElementById("feed").insertAdjacentHTML("afterbegin", '<p style="margin:0">A new line</p>'); await frames(2);`);
+      assert.equal(held.unmeasured?.textNudges, undefined, engine.name());
+      assert.equal(held.measures.textNudges, 0, `${engine.name()} ${JSON.stringify(held.details.filter((d) => d.measure === "textNudges"))}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("pinned control drift: a control in a fixed or sticky bar that moves sideways while the page scrolls is a finding, transitioned or not, and a bar that only changes color or a control that slides on purpose is not, in Chromium and WebKit", async () => {
+  const page = (position) => `<style>body { margin:0; height:3000px } #bar { position:${position}; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box; transition:padding 150ms linear }
+    #action { width:32px; height:32px }</style><div id="bar"><button id="action">A</button></div>`;
+  const onScroll = (change) => `window.addEventListener("scroll", () => { if (window.scrollY > 30) { ${change} } });
+    for (let y = 20; y <= 120; y += 20) { window.scrollTo(0, y); await frames(1); } await frames(10);`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, change, expected] of [
+        ["fixed bar gains padding at once", page("fixed"), 'const bar = document.getElementById("bar"); bar.style.transition = "none"; bar.style.paddingInline = "16px";', true],
+        ["sticky bar's padding transitions", page("sticky"), 'document.getElementById("bar").style.paddingInline = "16px";', true],
+        ["bar changes color only", page("fixed"), 'document.getElementById("bar").style.background = "rgb(0 0 0 / 0.1)";', false],
+        ["control slides on purpose", page("fixed"), 'const action = document.getElementById("action"); if (!action.dataset.slid) { action.dataset.slid = "1"; action.animate([{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }], { duration: 400, fill: "forwards" }); }', false],
+      ]) {
+        const result = await watchScript(tab, html, onScroll(change));
+        const name = `${engine.name()} ${label}`;
+        assert.equal(result.unmeasured?.pinnedControlDrift, undefined, name);
+        assert.equal(result.measures.pinnedControlDrift, expected ? 1 : 0, `${name} ${JSON.stringify(result.details.filter((d) => d.measure === "pinnedControlDrift"))}`);
+        if (expected) {
+          const [detail] = result.details.filter((d) => d.measure === "pinnedControlDrift");
+          assert.match(detail.element, /button#action:0$/, name);
+          assert.equal(detail.measurement, "horizontal-drift-during-scroll", name);
+          assert.ok(detail.valuePx > 0.5, name);
+        }
+      }
+      const still = await watchScript(tab, page("fixed"), "");
+      assert.equal(still.measures.pinnedControlDrift, undefined, engine.name());
+      assert.match(still.unmeasured.pinnedControlDrift, /scrolled/, engine.name());
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("radius snaps: a surface whose corners jump while its background or opacity fades is a finding, and one whose corners hold, animate with the fade or only follow a capsule's height is not, in Chromium and WebKit", async () => {
+  const chip = (transition, off, radius = "18px") => `<style>body { margin:0 } #chip { margin:40px; width:120px; height:36px; border:0; border-radius:${radius}; background:rgb(0 0 0 / 0.6); transition:${transition} }
+    #chip.off { ${off} }</style><button id="chip">Chip</button>`;
+  const toggle = 'document.getElementById("chip").classList.add("off"); await frames(6);';
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, expected] of [
+        ["background fades, corners snap", chip("background-color 300ms linear", "background:rgb(0 0 0 / 0); border-radius:0"), true],
+        ["opacity fades, corners snap", chip("opacity 300ms linear", "opacity:0.2; border-radius:0"), true],
+        ["background fades, corners hold", chip("background-color 300ms linear", "background:rgb(0 0 0 / 0.1)"), false],
+        ["capsule grows while it fades", chip("background-color 300ms linear", "background:rgb(0 0 0 / 0.1); height:60px", "9999px"), false],
+        ["corners animate with the fade", chip("background-color 300ms linear, border-radius 300ms linear", "background:rgb(0 0 0 / 0); border-radius:0"), false],
+      ]) {
+        const result = await watchScript(page, html, toggle);
+        const name = `${engine.name()} ${label}`;
+        const found = result.details.filter((d) => d.measure === "radiusSnaps");
+        assert.equal(found.length, expected ? 1 : 0, `${name} ${JSON.stringify(found)}`);
+        if (expected) {
+          assert.equal(result.measures.radiusSnaps, 1, name);
+          assert.match(found[0].element, /button#chip:0$/, name);
+          assert.equal(found[0].measurement, "corner-radius-snap-during-fade", name);
+          assert.equal(found[0].valuePx, 18, name);
+        }
+      }
+      const quiet = await watchScript(page, chip("none", "border-radius:0"), toggle);
+      assert.equal(quiet.measures.radiusSnaps, undefined, `${engine.name()} a change with no fade`);
+      assert.match(quiet.unmeasured.radiusSnaps, /transitioning/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
