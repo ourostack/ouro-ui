@@ -426,20 +426,20 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect(bound(pressedBox)).toBe(true);
 
     // Unmounting at any stage before the idle bind fires cancels the pending frames and timer so the cold module stays unloaded.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
     for (const framesBeforeUnmount of [0, 1, 2]) {
       forgetRichEditor();
       const gone = draw();
       const goneRoot = roots.pop()!;
       await act(async () => {});
-      for (let i = 0; i < framesBeforeUnmount; i++) await raf();
+      for (let i = 0; i < framesBeforeUnmount; i++) vi.advanceTimersToNextFrame();
       await act(async () => goneRoot.unmount());
-      await raf();
-      await raf();
       await act(async () => void vi.advanceTimersByTime(500));
       await Promise.resolve();
       expect(gone.childElementCount).toBe(0);
       expect(richEditorModule()).toBeUndefined();
     }
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     // When the module is cold, a pointer press requests and binds it without waiting on the idle timer.
     forgetRichEditor();
