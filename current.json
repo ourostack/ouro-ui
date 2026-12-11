@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-11T05:40:15.213Z",
+  "generatedAt": "2026-12-11T06:03:10.203Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -71,7 +71,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -83,22 +83,19 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit f8aad3f",
+          "current": "commit 8bd3be1",
           "latest": "v1.3.991",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit f8aad3f",
+          "current": "commit 8bd3be1",
           "latest": "v1.3.991",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2473,
-        "url": "https://github.com/ourostack/desk/pull/2473"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -326,7 +323,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -345,32 +342,26 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit f8aad3f",
+          "current": "commit 8bd3be1",
           "latest": "v1.3.991",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2284,
-        "url": "https://github.com/ourostack/ouroboros/pull/2284"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.990",
+          "current": "v1.3.991",
           "latest": "v1.3.991",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 848,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/848"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
