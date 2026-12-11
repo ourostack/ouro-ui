@@ -362,17 +362,19 @@ function paintSnapshot(texts: Element[]): PaintSnapshot {
     elements.set(element, paintOf(element, lineage, targets, moving.has(element), pseudoMoving.has(element), clips));
   }
   // Behind a box with a backdrop filter over a text, as far as the filter samples, what an element paints reaches the text
-  // through the blur: each element there is read in full too.
+  // through the blur: each element there is read in full too. What the box holds is drawn over its backdrop, not in it.
   const frosted = [...elements].flatMap(([element, paint]) => {
     if (!paint.boxed || paint.samples === undefined) return [];
     const box = element.getBoundingClientRect();
     const sampled = new DOMRect(box.x - paint.samples, box.y - paint.samples, box.width + 2 * paint.samples, box.height + 2 * paint.samples);
-    return targets.some((target) => overlapping(target, sampled)) ? [sampled] : [];
+    return targets.some((target) => overlapping(target, sampled)) ? [{ element, sampled, onPage: onPage(sampled), inside: paint.inside }] : [];
   });
   if (frosted.length > 0) {
-    const near = [...targets, ...frosted];
+    const near = [...targets, ...frosted.map(({ sampled }) => sampled)];
     for (const [element, paint] of elements) {
-      if (paint.full || !paint.boxed || (paint.reach && !paint.reach.some(({ rect }) => frosted.some((box) => shareArea(rect, onPage(box)))))) continue;
+      if (paint.full || !paint.boxed) continue;
+      const behind = frosted.filter((box) => !box.element.contains(element));
+      if (behind.length === 0 || (paint.reach && !paint.reach.some(({ rect, clips }) => behind.some((box) => shareArea(cutBy(rect, clips, box.inside), box.onPage))))) continue;
       elements.set(element, paintOf(element, lineage, near, moving.has(element), pseudoMoving.has(element), clips));
     }
   }
