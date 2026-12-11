@@ -35,9 +35,12 @@ const item = () => document.querySelector<HTMLElement>('[data-ouro="toast"]');
 // Records whether the toast ever gets its ending style: its exit runs on the real clock, so on a loaded runner it can be gone before a read.
 function watchEnding(node: HTMLElement) {
   let ended = node.hasAttribute("data-ending-style");
-  const observer = new MutationObserver(() => void (ended ||= node.hasAttribute("data-ending-style")));
-  observer.observe(node, { attributes: true, attributeFilter: ["data-ending-style"] });
-  return { ended: () => ended || node.hasAttribute("data-ending-style") || !node.isConnected, stop: () => observer.disconnect() };
+  const observer = new MutationObserver((records) => void (ended ||= records.some((record) => record.oldValue === null)));
+  observer.observe(node, { attributes: true, attributeFilter: ["data-ending-style"], attributeOldValue: true });
+  return {
+    ended: () => (ended ||= observer.takeRecords().some((record) => record.oldValue === null)),
+    stop: () => observer.disconnect(),
+  };
 }
 const finish = () => document.getAnimations().forEach((animation) => animation.finish());
 
