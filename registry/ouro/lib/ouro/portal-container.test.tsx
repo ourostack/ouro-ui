@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
-import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { PortalScope, TooltipsGrouped, TooltipsHidden, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsGrouped as GroupedHere, TooltipsHidden as HiddenHere } from "@/registry/ouro/lib/ouro/tooltip-context";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // A floating layer as Ouro UI's own are built: its Portal takes usePortalContainer's props,
@@ -278,5 +279,12 @@ describe("usePortalContainer", () => {
       await expect.poll(() => document.querySelector('[aria-label="Inner"]')).toBeNull();
       expect(await scrollTo(3000)).toBe(3000);
     });
+  });
+});
+
+describe("tooltip contexts", () => {
+  it("are the same contexts that tooltip-context exports, so code that needs only them can skip portal-container", () => {
+    expect(TooltipsGrouped).toBe(GroupedHere);
+    expect(TooltipsHidden).toBe(HiddenHere);
   });
 });
