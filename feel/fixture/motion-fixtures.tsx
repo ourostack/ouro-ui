@@ -503,6 +503,30 @@ function GrowsAbove() {
   );
 }
 
+/**
+ * Four alike boxes, and a button below them that adds another, which grows in over 200 ms as a checklist's row does: each
+ * press carries the button down a little each frame, under the pointer a moment after the press and gone from under it by
+ * the next. Under reduced motion a row appears at once.
+ */
+function GrowsIn() {
+  const [rows, setRows] = useState(4);
+  const [ticked, setTicked] = useState<number[]>([]);
+  return (
+    <div data-ouro="fixture-list">
+      <style>{".fixture-grows-in { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 200ms cubic-bezier(0.23, 1, 0.32, 1); } @starting-style { .fixture-grows-in { grid-template-rows: 0fr; } } @media (prefers-reduced-motion: reduce) { .fixture-grows-in { transition: none; } }"}</style>
+      {Array.from({ length: rows }, (_, n) => (
+        <div key={n} className="fixture-grows-in">
+          <div style={{ minHeight: 0, overflow: "hidden" }}>
+            <button type="button" aria-pressed={ticked.includes(n)} data-ouro-control="fixture-list" data-ouro-part="box" style={{ height: 48 }}
+              onClick={() => setTicked((list) => (list.includes(n) ? list.filter((m) => m !== n) : [...list, n]))}>Item {n + 1}</button>
+          </div>
+        </div>
+      ))}
+      <button type="button" style={{ height: 32 }} onClick={() => setRows((count) => count + 1)}>Add an item</button>
+    </div>
+  );
+}
+
 /** A native button that hands focus away whenever it gets it. */
 function StealsFocus() {
   return <button type="button" onFocus={(event) => event.currentTarget.blur()}>Refuses focus</button>;
@@ -777,6 +801,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
+  "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,
   "feel-reach-fixture/PortalBesideLiveRegion": PortalBesideLiveRegion,

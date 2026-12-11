@@ -119,7 +119,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -190,6 +190,14 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       // A button each press pushes down is pressed where it went, so its three presses add three rows, each visited.
       const grows = attempt("GrowsAbove", "exercise", motion);
       assert.equal(Object.keys(grows.controls).filter((name) => /^div:0>div:0>div:\d+>button:0$/.test(name)).length, 3, JSON.stringify(grows.controls));
+      // A button each press carries down a little each frame, as a checklist's growing row does, is pressed where it comes
+      // to rest, so its three presses add three rows; each new row, alike to the four exercised in full, is pressed once
+      // (listed, under reduced motion) and named in skipped.
+      const growsIn = attempt("GrowsIn", "exercise", motion);
+      assert.deepEqual(growsIn.incomplete, [], run.output);
+      const added = (growsIn.skipped ?? []).filter((entry) => entry.includes("[fixture-list:box]") && entry.includes("alike to the 3 of its kind already exercised in full"));
+      assert.equal(added.length, 3, JSON.stringify(growsIn.skipped));
+      if (motion === "normal") assert.equal(Object.values(growsIn.controls).filter((counts) => counts.click === 1 && !counts.hover).length, 3, JSON.stringify(growsIn.controls));
       // A panel the second button opens anew holds the Close button already visited, and `skipped` says so.
       // Each sheet's controls are named by the button that opened it, the same whether the other sheet is still leaving or
       // has gone, and both sheets' Close buttons are visited.
