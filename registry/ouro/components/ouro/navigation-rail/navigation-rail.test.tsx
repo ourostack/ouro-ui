@@ -559,6 +559,15 @@ describe("NavigationRail overflow", () => {
     expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
   });
 
+  it("hands focus on a More no menu holds open to the current item when the rail grows", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    more!.focus();
+    expect(document.activeElement).toBe(more);
+    host.style.height = "1000px";
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
+  });
+
   it("leaves focus on a visible rail item, or on a control outside the rail, when the rail grows", async () => {
     const { host, nav } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
     const item = nav.querySelector<HTMLElement>('[data-ouro-navigation-rail-stop="0"]')!;
