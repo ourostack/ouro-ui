@@ -53,12 +53,10 @@ const orientations: readonly ResizableOrientation[] = ["horizontal", "vertical"]
 
 const panelFix = '<ResizablePanelGroup><ResizablePanel label="Files">…</ResizablePanel><ResizableHandle /><ResizablePanel label="Editor">…</ResizablePanel></ResizablePanelGroup>';
 
-interface GroupState {
+/** What a panel reads of its group: it leaves out the limits and labels, so a length that only the handles need does not render the panels. */
+interface PanelGroupState {
   orientation: ResizableOrientation;
-  handleLabel: string;
   sizes: number[];
-  panels: PanelLimits[];
-  labels: string[];
   ids: string[];
   /** Which panels are giving way because the group is narrower than their `yieldBelow`. */
   yielded: boolean[];
@@ -66,6 +64,12 @@ interface GroupState {
   kept: boolean[];
   /** A kept panel's slide out has ended: the group lays it out of the row. */
   release: (index: number) => void;
+}
+
+interface GroupState extends PanelGroupState {
+  handleLabel: string;
+  panels: PanelLimits[];
+  labels: string[];
   /** Shows sizes during a drag, without reporting or saving them. */
   preview: (sizes: number[]) => void;
   /** Sets sizes the user settled on: reports them with `onLayout` and saves them with `autoSaveId`. */
@@ -73,6 +77,7 @@ interface GroupState {
   setResizing: (resizing: boolean) => void;
 }
 
+const PanelContext = createContext<PanelGroupState | null>(null);
 const GroupContext = createContext<GroupState | null>(null);
 
 /**
@@ -253,9 +258,12 @@ export function ResizableGroupFrame({
     return () => doc.removeEventListener("selectstart", refuse);
   }, [resizing]);
   const frame = useRef<HTMLDivElement>(null);
+  // Only a panel with a minPx or a yieldBelow reads the length.
+  const usesLength = panelElements.some(({ props }) => Boolean(props.minPx) || props.yieldBelow !== undefined);
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
-  const held = useRef({ length: null as number | null, sizes, panels, on: false, anchor: null as { size: number; px: number } | null });
+  const held = useRef({ length: null as number | null, sizes, panels, on: false, usesLength, anchor: null as { size: number; px: number } | null });
   useEffect(() => {
+    held.current.usesLength = usesLength;
     held.current.sizes = sizes;
     held.current.panels = panels;
     held.current.on = holdFirst && panels.length === 2;
@@ -284,8 +292,9 @@ export function ResizableGroupFrame({
         const was = hold.length;
         hold.length = next;
         // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a zero length leaves the same sizes and anchor either way, and a change under half a pixel rescales to the same width from the anchor's px, so neither guard shows.
-        if (!(hold.on && was && next > 0 && Math.abs(was - next) >= 0.5)) setLength(next);
-        else {
+        if (!(hold.on && was && next > 0 && Math.abs(was - next) >= 0.5)) {
+          if (hold.usesLength) setLength(next);
+        } else {
           const first = hold.panels[0]!;
           // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
           // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
@@ -297,7 +306,7 @@ export function ResizableGroupFrame({
           // Flushed in the observer's frame: a render queued from it is painted a frame late, with the old share.
           const sizes = hold.sizes;
           flushSync(() => {
-            setLength(next);
+            if (hold.usesLength) setLength(next);
             setOwn(sizes);
           });
         }
@@ -331,24 +340,23 @@ export function ResizableGroupFrame({
         // Storage is unavailable or full: the layout still applies for this visit.
       }
     },
-    [autoSaveId],
+    [autoSaveId, setOwn],
+  );
+  const panelState = useMemo<PanelGroupState>(
+    () => ({ orientation, sizes: stableSizes, ids: stableIds, yielded, kept, release }),
+    [orientation, stableSizes, stableIds, yielded, kept, release],
   );
   const state = useMemo<GroupState>(
     () => ({
-      orientation,
+      ...panelState,
       handleLabel,
-      sizes: stableSizes,
       panels: stablePanels,
       labels: stableLabels,
-      ids: stableIds,
-      yielded,
-      kept,
-      release,
       preview: setOwn,
       commit,
       setResizing,
     }),
-    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, kept, release, commit],
+    [panelState, handleLabel, stablePanels, stableLabels, commit, setOwn, setResizing],
   );
 
   let panelIndex = -1;
@@ -368,17 +376,19 @@ export function ResizableGroupFrame({
   });
 
   return (
-    <GroupContext.Provider value={state}>
-      <div
-        ref={frame}
-        data-ouro="resizable"
-        data-orientation={orientation}
-        data-ouro-resizing={resizing ? "" : undefined}
-        className={cn(groupClass[orientation], className)}
-      >
-        {placed}
-      </div>
-    </GroupContext.Provider>
+    <PanelContext.Provider value={panelState}>
+      <GroupContext.Provider value={state}>
+        <div
+          ref={frame}
+          data-ouro="resizable"
+          data-orientation={orientation}
+          data-ouro-resizing={resizing ? "" : undefined}
+          className={cn(groupClass[orientation], className)}
+        >
+          {placed}
+        </div>
+      </GroupContext.Provider>
+    </PanelContext.Provider>
   );
 }
 
@@ -484,7 +494,7 @@ export interface ResizablePanelProps {
 export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   // The group reads defaultSize, minSize, maxSize and id from the element's props.
   const { label, className, children } = props;
-  const group = useContext(GroupContext);
+  const group = useContext(PanelContext);
   const index = useContext(ItemContext);
   if (!group || index === undefined) {
     devThrow(

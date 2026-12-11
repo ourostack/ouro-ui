@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
+import { Resizable, ResizableGroupFrame, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -2293,5 +2293,64 @@ describe("Resizable holdFirst", () => {
     await dragHandle(screen.handles[0]!, 40, 0);
     await expect.poll(() => document.activeElement === screen.handles[0]).toBe(false);
     await screen.unmount();
+  });
+});
+
+describe("Resizable panel renders", () => {
+  type Fiber = { type?: unknown; flags: number; child?: Fiber | null; sibling?: Fiber | null };
+  /** The panels' fibers as the last commit left them. */
+  const fibersOf = (host: Element, type: unknown): Fiber[] => {
+    const key = Object.keys(host).find((name) => name.startsWith("__reactContainer$"))!;
+    const root = (host as unknown as Record<string, { stateNode: { current: Fiber } }>)[key]!.stateNode.current;
+    const found: Fiber[] = [];
+    const walk = (fiber: Fiber | null | undefined) => {
+      for (let at = fiber; at; at = at.sibling) {
+        if (at.type === type) found.push(at);
+        walk(at.child);
+      }
+    };
+    walk(root);
+    return found;
+  };
+  const panelFibers = (host: Element) => fibersOf(host, ResizablePanel);
+  // React sets PerformedWork on a fiber whose component ran in the commit, and clears it on one that bailed out.
+  const rendered = (host: Element) => panelFibers(host).filter((fiber) => (fiber.flags & 1) !== 0).length;
+
+  it("leaves the panels alone when only what the handles read of the group changes", async () => {
+    // The same elements each time, so a panel renders again only when its context says so.
+    const files = <ResizablePanel label="Files" defaultSize={30}>Files</ResizablePanel>;
+    const editor = <ResizablePanel label="Editor">Editor</ResizablePanel>;
+    const tree = (handleLabel: string) => (
+      <Resizable handleLabel={handleLabel}>
+        {files}
+        {editor}
+      </Resizable>
+    );
+    const screen = await render(tree("Resize panels"));
+    expect(panelFibers(screen.host)).toHaveLength(2);
+    await screen.rerender(tree("Resize the sidebar"));
+    expect(screen.handles[0]!.getAttribute("aria-label")).toBe("Resize the sidebar");
+    expect(rendered(screen.host)).toBe(0);
+    await screen.unmount();
+  });
+
+  it("renders the group again for a length change only when a panel has a minPx", async () => {
+    const frameRendered = async (minPx: number | undefined) => {
+      const screen = await render(
+        <Resizable>
+          <ResizablePanel label="Files" defaultSize={30} minPx={minPx}>Files</ResizablePanel>
+          <ResizablePanel label="Editor">Editor</ResizablePanel>
+        </Resizable>,
+      );
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      screen.host.style.width = "300px";
+      await vi.waitFor(() => expect(Math.round(screen.panels[1]!.getBoundingClientRect().width)).toBe(209), { timeout: 10_000 });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const frames = fibersOf(screen.host, ResizableGroupFrame);
+      await screen.unmount();
+      return frames.some((fiber) => (fiber.flags & 1) !== 0);
+    };
+    expect(await frameRendered(undefined)).toBe(false);
+    expect(await frameRendered(50)).toBe(true);
   });
 });
