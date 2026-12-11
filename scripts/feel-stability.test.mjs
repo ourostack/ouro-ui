@@ -159,6 +159,13 @@ test("layout stability measures Composer's horizontal resize edge in both engine
           assert.ok(split.result.details.some((f) => f.measure === measure && f.after.height !== f.before.height));
         }
       }
+      for (const measure of ["transientDisappearances", "textControlCollisions", "postSettleSnaps", "unframedScrollClips"]) {
+        assert.deepEqual(
+          report.findings.filter((f) => f.engine === engine && f.measure === measure),
+          [],
+          `${engine} Composer reference stories must have 0 ${measure} findings`,
+        );
+      }
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
