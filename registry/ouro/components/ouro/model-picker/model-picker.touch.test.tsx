@@ -125,3 +125,20 @@ it("opens the effort list as a bottom sheet too, headed by its label, with no se
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
   await expect.element(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveTextContent("High");
 });
+
+it("draws the footer at the foot of the sheet, under the rows and inside the screen, in the short list and the one with a search", async () => {
+  for (const list of [models, eight]) {
+    await render(<ModelPicker label="Model" models={list} defaultValue="mini" footer="~12k of ~200k tokens, estimated" />);
+    await commands.tap('[data-ouro-part="trigger"]');
+    const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
+    await expect.poll(() => sheet()).not.toBeNull();
+    await expect.poll(() => Math.round(sheet()!.getBoundingClientRect().bottom)).toBe(innerHeight);
+    const line = sheet()!.querySelector<HTMLElement>('[data-slot="model-picker-footer"]')!;
+    expect(line.textContent).toBe("~12k of ~200k tokens, estimated");
+    expect(line.getBoundingClientRect().top).toBeGreaterThanOrEqual(sheet()!.querySelector('[data-slot="model-picker-list"]')!.getBoundingClientRect().bottom - 0.5);
+    expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
+    await act(async () => root!.unmount());
+  }
+});
