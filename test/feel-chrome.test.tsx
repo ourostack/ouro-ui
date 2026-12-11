@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createRoot, type Root } from "react-dom/client";
+import { Badge } from "../registry/ouro/components/ouro/badge/badge";
 import { TextField } from "../registry/ouro/components/ouro/text-field/text-field";
 import { tokenPx } from "../feel/probe/chrome/common";
 import { ChromeFixture } from "../feel/fixture/chrome-fixtures";
@@ -408,6 +409,22 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.textOffCenter()).toEqual([]);
   });
 
+  it("finds no off-centre text in static, button or link badges", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(
+      <div style={{ font: "12px system-ui" }}>
+        <Badge tone="success" variant="soft">Accepted</Badge>
+        <Badge onClick={() => {}}>Filter</Badge>
+        <Badge href="/tags/vegan">Vegan</Badge>
+      </div>,
+    ));
+    expect(chromeChecks.textOffCenter()).toEqual([]);
+  });
+
   it.skipIf(!CSS.supports("text-box", "trim-both cap alphabetic"))("trusts a text trim only when a sample in that face shrinks to its cap height", () => {
     const host = document.createElement("div");
     host.style.font = "14px/20px system-ui";
@@ -433,6 +450,41 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.labelGrouping().length).toBeGreaterThan(0);
     resetLabelFrames();
     expect(chromeChecks.labelGrouping()).toEqual([]);
+  });
+
+  it("ignores wrapped text clipped inside an overflow-hidden box of an active item", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<button type="button" aria-current="true" style="display:flex;align-items:flex-start;width:120px;height:19px;padding:1px 4px;border:0;font:12px/16px system-ui">` +
+      `<span style="display:flex;flex-wrap:wrap;align-content:flex-start;height:16px;overflow:hidden">` +
+      `<span>Standup platform crew</span><span style="white-space:nowrap;margin-left:4px">8:00 AM</span>` +
+      `</span></button>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+  });
+
+  it("ignores a label's wrapped words clipped by an overflow-hidden ancestor above the label", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<button type="button" aria-current="true" aria-labelledby="clipped-name" style="display:block;width:80px;height:20px;padding:0;border:0;font:12px/16px system-ui">` +
+      `<span style="display:block;height:16px;overflow:hidden"><span id="clipped-name">Standup platform crew weekly sync</span></span></button>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+  });
+
+  it("skips chrome findings inside an inert or zero-opacity ancestor", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<div inert style="opacity:0">` +
+      `<a role="link" aria-current="page" style="display:block;width:40px;white-space:nowrap;overflow:visible;font:14px system-ui">A label wider than its own item</a>` +
+      `<button type="button" style="height:36px;padding:12px 8px 0;line-height:20px;font:14px/20px system-ui">Send</button>` +
+      `</div>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+    expect(chromeChecks.textOffCenter()).toEqual([]);
   });
 
   it("reports all six counts and the element-level evidence", async () => {
@@ -474,6 +526,23 @@ describe("chrome check fixtures", () => {
     } finally {
       host.remove();
     }
+  });
+});
+
+describe("chrome tokens before the document has its root element", () => {
+  it("adds no probes then, and the first token read adds them once the element exists", async () => {
+    vi.resetModules();
+    const fresh = await import("../feel/probe/chrome/common");
+    document.querySelectorAll("[data-ouro-feel-internal]").forEach((node) => node.remove());
+    const root = vi.spyOn(document, "documentElement", "get").mockReturnValue(null as unknown as HTMLElement);
+    try {
+      expect(() => fresh.prepareChromeTokens()).not.toThrow();
+    } finally {
+      root.mockRestore();
+    }
+    expect(document.querySelector("[data-ouro-feel-internal]")).toBeNull();
+    expect(fresh.tokenPx("--ouro-size-2")).toBeGreaterThanOrEqual(0);
+    expect(document.querySelector("[data-ouro-feel-internal]")).not.toBeNull();
   });
 });
 

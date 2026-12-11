@@ -1,5 +1,5 @@
 name: Flake probe
-# Probe: runs one flaky WebKit test (4477: the Menu story's opener; 4641: the site's demo-ready flag) repeatedly, once on a
+# Probe: runs one flaky WebKit test (4477: the Menu story's opener; 4641: the site's demo-ready flag; 5543: the Toaster's move to the top) repeatedly, once on a
 # quiet runner and once under controlled CPU load (scripts/load.mjs, at most the runner's cores minus two, killed on every
 # exit path), printing each run's result and, on a failure, its last lines. Dispatch by hand only; never a push or a pull
 # request. Remove it once the causes are fixed.
@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477"]
+        options: ["4641", "4477", "5543"]
       repeats:
         description: Repeats in each mode
         required: false

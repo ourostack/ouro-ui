@@ -257,6 +257,8 @@
   --ouro-row-selected-hover: color-mix(in oklab, var(--accent) 86%, var(--foreground));
   --ouro-row-selected-pressed: color-mix(in oklab, var(--accent) 75%, var(--foreground));
   --ouro-row-hover-shadow: 0 0 0 1px var(--border);
+  /* Select's hover border: the ring at 60% mixed opaque into the page, so Safari's squircle corner has no seam. */
+  --ouro-ring-hover: color-mix(in srgb, var(--ring) 60%, var(--background));
   --ouro-state-hover: 5%;
   --ouro-state-pressed: 12%;
   /* How far Avatar's tint leans to its hue from the background, and its letters from the foreground (see below). */
@@ -272,6 +274,8 @@
    * constants), so :root's declarations resolve to the same value here too.
    */
   --ouro-row-hover: color-mix(in oklab, var(--foreground) 6%, var(--background));
+  /* Select's trigger fills with the input color at 30% in dark, and its border draws over that fill. */
+  --ouro-ring-hover: color-mix(in srgb, var(--ring) 60%, color-mix(in srgb, var(--input) 30%, var(--background)));
   --ouro-row-pressed: color-mix(in oklab, var(--foreground) 12%, var(--background));
   --ouro-floating-tint: 8%;
   --ouro-state-hover: 8%;
@@ -428,7 +432,7 @@
   }
 }
 
-/* Keyboard-only focus rings. Before the first input the root's missing data-ouro-input-seen hides the ring without writing into unhydrated markup. The tracker writes that attribute once, at the first press or key, and never changes it again, so no later switch between keyboard and pointer restyles the page (#2524); a rule that read data-ouro-modality, which switches, would. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. Plain buttons have no field cue and follow the other buttons. It never reaches a ring that a keyboard drew. */
+/* Keyboard-only focus rings. Before the first input the root's missing data-ouro-input-seen hides the ring without writing into unhydrated markup. The tracker writes that attribute once, at the first press or key, and never changes it again, so no later switch between keyboard and pointer restyles the page (#2524); a rule that read data-ouro-modality, which switches, would. Ouro's last-input tracker marks the focused element with data-ouro-pressed-focus, and each element around it with data-ouro-pressed-within, while focus came from a press, and takes the mark off after a key that moves focus (Tab, the arrows, Home, End, Page Up or Down), so a ring follows the keyboard, including focus a script moves after such a key, and never a press. The marks sit on the focused element and its ancestors, not on <html>, and the fields' rules read the ancestors' mark rather than a :has() on the focused element's, which restyles far more, so a press after a key restyles that element and the fields around it, not every Ouro element on the page (#2524). A text field's own box is covered by ouro-field-cue, which marks it with a border tone instead; the rich Composer's editor, a contenteditable rather than an input or textarea, is named beside them, so its frame does the same. Outside any layer (the @supports only gives a theme file a place for them), so it beats the utilities that draw the ring; a borderless field (variant plain) keeps its ring, since it has no border to carry the cue. Plain buttons have no field cue and follow the other buttons. It never reaches a ring that a keyboard drew. */
 @supports selector(:focus-visible) {
   :root:not([data-ouro-input-seen]) [data-ouro="button"][data-variant="plain"]:focus-visible,
   [data-ouro="button"][data-variant="plain"][data-ouro-pressed-focus]:focus-visible,
@@ -438,13 +442,15 @@
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-focus]:focus-visible,
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
+  :root:not([data-ouro-input-seen]) [data-ouro-composer-frame]:has([data-ouro-composer-editor]:focus-visible),
+  [data-ouro-composer-frame][data-ouro-pressed-within]:has([data-ouro-composer-editor]:focus-visible),
   [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
     outline-style: none;
   }
   :root:not([data-ouro-input-seen]) [data-ouro-carousel-viewport]:focus-visible [data-ouro-lightbox-image] {
     outline-style: none;
   }
-  :root:not([data-ouro-input-seen]) .ouro-field-cue:has(:is(input, textarea):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
+  :root:not([data-ouro-input-seen]) .ouro-field-cue:has(:is(input, textarea, [data-ouro-composer-editor]):focus):not([aria-invalid="true"]):not(:has([aria-invalid="true"])),
   .ouro-field-cue[data-ouro-pressed-within]:not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
     --ouro-bd: var(--ring);
     border-color: var(--ring);
@@ -611,6 +617,16 @@
   background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
   background-clip: padding-box, border-box;
   --sq-bc: var(--sq-w, var(--ouro-bd));
+}
+/* A trigger whose sheet is still loading is drawn pressed: one rule on the attribute, so no utility gains a twin. */
+@layer base {
+  .state-layer[data-ouro-waiting]:not([data-disabled]) {
+    --ouro-state: var(--ouro-state-pressed, 14%);
+    /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
+    background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
+    background-clip: padding-box, border-box;
+    --sq-bc: var(--sq-w, var(--ouro-bd));
+  }
 }
 /* Composer's expand and collapse: a clip over the frame (set inline while it moves) opens or closes by --ouro-composer-gap, a ring layer
    draws the frame's border and focus ring along the clip's edge on the same keyframes, and the toolbar comes and goes.

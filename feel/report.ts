@@ -126,6 +126,7 @@ export const LABELS: Record<string, string> = {
   motionKeyboard: "Observed animations following keyboard input, including typing",
   motionGesture: "Sampled pointer movements not followed 1:1",
   motionInterruption: "Sampled interruptions that did not stop in place",
+  motionSettleJumps: "Settles that jumped instead of moving: most of the way in one frame, or a jump onto the release",
   frames: "Frames painted",
   blankFrames: "Blank frames: none of 5 points down the list lands on a row",
   blankFramesInset: "Blank frames, strict: no row 40 px inside the view",

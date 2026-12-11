@@ -26,6 +26,7 @@ import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 
 export type { SelectOption, SelectOptionGroup, SelectOptions } from "@/registry/ouro/components/ouro/select/select-styles";
 
@@ -272,7 +273,7 @@ function SelectControl({
                   {label}
                 </div>
               )}
-              <BaseSelect.List data-slot="select-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <BaseSelect.List ref={scrollThumbsRef} data-slot="select-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <SelectListScope>
                   {options
                     ? options.map((entry) =>

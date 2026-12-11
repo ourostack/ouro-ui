@@ -366,6 +366,11 @@ test("the reports: Markdown and HTML list every claim and surface", async () => 
   assert.equal(spawnFails.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
 });
 
+test("a tool that never answers is ended at the timeout, and its help does not parse", async () => {
+  const hung = await xray(base({ cli: "node -e setInterval(()=>{},1000)", timeoutMs: 300 }));
+  assert.equal(hung.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
+});
+
 test("the command: claims, help, usage errors with the fix, exit codes, written reports", async () => {
   const a = io();
   assert.equal(await main(["claims"], a.io), 0);

@@ -125,3 +125,16 @@ test("an entry that reads UNMERGEABLE only for a moment, or changes head, is lef
   assert.equal(settledUnmergeable(entry("UNMERGEABLE"), entry("UNMERGEABLE", "b")), undefined);
   assert.equal(settledUnmergeable(entry("UNMERGEABLE"), undefined), undefined);
 });
+
+test("an updated branch that gets no checks is closed and reopened so its checks start, and one that does is left alone", async () => {
+  const { ensureChecks } = await import("./queue-unmergeable.mjs");
+  const calls = [];
+  const deps = (starts) => ({ started: () => (calls.push("look"), starts.shift() ?? false), restart: () => calls.push("restart"), wait: () => calls.push("wait"), attempts: 2 });
+  assert.equal(ensureChecks(deps([false, true])), "started");
+  assert.ok(!calls.includes("restart"));
+  calls.length = 0;
+  assert.equal(ensureChecks(deps([false, false, false, true])), "restarted");
+  assert.equal(calls.filter((call) => call === "restart").length, 1);
+  calls.length = 0;
+  assert.equal(ensureChecks(deps([])), "none");
+});

@@ -399,7 +399,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         if (entry.type === "group") {
           return (
             <div key={index} role="group" aria-label={entry.label} data-ouro-toolbar-entry={index} className="flex items-center gap-[calc(4px_+_var(--spacing))]">
-              {entry.items.map((item) => control(item, context, item.label))}
+              {entry.items.map((item, place) => control(item, context, place))}
             </div>
           );
         }
@@ -511,6 +511,12 @@ function useToggles(): Toggles {
   };
 }
 
+/** An entry's width with its margins, which a separator's `mx-1` adds to the row: leaving them out lets a row that does not fit draw past its edge. */
+function outerWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  return element.getBoundingClientRect().width + parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
+}
+
 /** The width in the root for entries and More: what is left after the padding and the trailing slot. */
 function roomFor(root: HTMLElement): number {
   const style = getComputedStyle(root);
@@ -557,14 +563,14 @@ function rowFits(root: HTMLElement, widths: readonly number[], alwaysMore: boole
 }
 
 /**
- * What decides an entry's width: its type, label, whether it shows its label and has an icon, and a group's
- * controls. Handlers, pressed states and shortcuts change none of it, nor does an app rendering the same items anew.
+ * What decides an entry's width: its type, its label where it shows, whether it shows its label and has an icon, and a
+ * group's controls. Handlers, pressed states and shortcuts change none of it, nor does an app rendering the same items anew.
  * @claim "Handlers, pressed states and shortcuts change none" registry/ouro/components/ouro/toolbar/toolbar.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.test.tsx::Toolbar overflow > lays nothing out when it renders again with new items that look the same, and measures again when a label changes)
  */
 function widthInputs(items: readonly ToolbarEntry[]): string {
   const shape = (entry: ToolbarEntry): unknown =>
     // Stryker disable next-line ConditionalExpression,StringLiteral,EqualityOperator: equivalent; each part only has to tell its kinds apart in the key, and a separator's string, a flipped test of a boolean and an empty name all still do, since every other entry is an array.
-    entry.type === "separator" ? "separator" : entry.type === "group" ? [entry.label, entry.items.map(shape)] : [entry.type, entry.label, entry.hideLabel === true, entry.icon !== undefined];
+    entry.type === "separator" ? "separator" : entry.type === "group" ? [entry.label, entry.items.map(shape)] : [entry.type, entry.hideLabel && entry.icon ? "" : entry.label, entry.hideLabel === true, entry.icon !== undefined];
   return JSON.stringify(items.map(shape));
 }
 
@@ -631,7 +637,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     const plan = (): boolean => {
       pending.current = false;
       known.current = labelWidths(root, labels.current);
-      widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map((element) => element.getBoundingClientRect().width);
+      widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map(outerWidth);
       return rowFits(root, widths.current, alwaysMoreRef.current);
     };
     if (probe) {
@@ -668,7 +674,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       if (pending.current) return;
       const measured = widths.current!;
       const changed = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].some(
-        (element) => !(Math.abs(element.getBoundingClientRect().width - measured[Number(element.getAttribute("data-ouro-toolbar-entry"))]!) <= 0.5),
+        (element) => !(Math.abs(outerWidth(element) - measured[Number(element.getAttribute("data-ouro-toolbar-entry"))]!) <= 0.5),
       );
       // Stryker disable next-line ArithmeticOperator: equivalent; the epoch is only compared for difference, so count - 1 forces a measure just as count + 1 does.
       if (changed) setEpoch((count) => count + 1);
@@ -696,8 +702,14 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   },
   // Stryker disable next-line ArrayDeclaration: equivalent; a constant dependency list runs the effect once on mount and cleans up on unmount, exactly as an empty one does.
   []);
+  const watched = useRef(new Set<Element>());
   useLayoutEffect(() => {
-    for (const element of rootRef.current!.querySelectorAll(":scope > [data-ouro-toolbar-entry]")) entries.current!.observe(element);
+    const now = new Set(rootRef.current!.querySelectorAll(":scope > [data-ouro-toolbar-entry]"));
+    // An entry that left the row has no size to report; observed on, it would report 0 by 0 from outside the page, a
+    // shallower depth than the row's own, and the browser would raise a "ResizeObserver loop" error.
+    for (const element of watched.current) if (!now.has(element)) entries.current!.unobserve(element);
+    for (const element of now) entries.current!.observe(element);
+    watched.current = now;
   });
 
   const shown = measuring ? items.length : layout.shown;

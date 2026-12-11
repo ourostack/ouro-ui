@@ -1,10 +1,15 @@
 name: Mirror Playwright image
-# Copies the Playwright image that ci.yml pins from mcr.microsoft.com to ghcr.io/ourostack/ouro-ui-playwright, by digest,
-# so a job's container pull can come from GitHub's own network (#3923). The runner pulls a job container before any step
-# runs, so a step cannot retry that pull; only a nearer source helps. Runs when the pin changes, daily, and by hand.
+# Copies the Playwright image whose digest ci.yml pins from mcr.microsoft.com to ghcr.io/ourostack/ouro-ui-playwright, by
+# digest, where ci.yml's container jobs pull it from GitHub's own network (#3923). The runner pulls a job container before any
+# step runs, so a step cannot retry that pull; only a nearer source helps. Runs when the pin changes, on main and on a pull
+# request from this repository (so a new pin is mirrored before its own run's containers need it), daily, and by hand.
 on:
   push:
     branches: [main]
+    paths:
+      - .github/workflows/ci.yml
+      - .github/workflows/mirror-playwright-image.yml
+  pull_request:
     paths:
       - .github/workflows/ci.yml
       - .github/workflows/mirror-playwright-image.yml
@@ -13,11 +18,15 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A pull request's superseded run is cancelled; runs on main never are. Two runs copying the same digest at once leave the
+# same image, so they need no shared group.
 concurrency:
-  group: mirror-playwright-image
-  cancel-in-progress: false
+  group: mirror-playwright-image-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   mirror:
+    # A fork's pull request gets no token that writes packages.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -32,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          line=$(grep -m1 -E '^ +image: mcr\.microsoft\.com/playwright@sha256:' .github/workflows/ci.yml)
+          line=$(grep -m1 -E '^ +image: ghcr\.io/ourostack/ouro-ui-playwright@sha256:' .github/workflows/ci.yml)
           digest=$(sed -E 's/.*@(sha256:[0-9a-f]{64}).*/\1/' <<<"$line")
           tag=$(sed -E 's/.*# (v[^ ]+).*/\1/' <<<"$line")
           target=ghcr.io/ourostack/ouro-ui-playwright

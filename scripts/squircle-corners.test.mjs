@@ -14,7 +14,7 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
   assert.equal((out.match(/shape\(evenodd from/g) ?? []).length, 2);
   // Two Bézier halves a corner, four corners, outer and inner, in each of the two declarations.
   assert.equal((out.match(/curve to/g) ?? []).length, 32);
-  assert.match(out, /--sq-r-tl:min\(var\(--sq-tl, 0px\), 50%\)/);
+  assert.match(out, /--sq-r-tl:min\(var\(--sq-tl, 0px\), var\(--sq-m\)\)/);
   assert.match(out, /0\.55995 \* var\(--sq-r-tl\)/);
   for (const side of ["top", "right", "bottom", "left"]) assert.match(out, new RegExp(`clamp\\(0px, var\\(--ouro-squircle-stroke-${side}, 1px\\), 50%\\)`));
 });
@@ -31,7 +31,7 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
   assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
-  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), 50%\)\)\), curve to/);
+  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), var\(--sq-m\)\)\)\), curve to/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
   // A solid border's inner corners and the focus ring are each a layer of their own, clipped to its squircle, while the host
   // draws them and its own classes leave that pseudo-element free; the host's own outline then goes transparent.
@@ -122,8 +122,8 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
   // once per @supports group, once for each of the fallback's two layers, once for an element with no pseudo-elements and
-  // once for its focus ring, not once per source file (it sets no outline, so it keeps its own)
-  assert.equal((layer.match(/\.a/g) ?? []).length, 6);
+  // once for its focus ring, and once in the list of hosts the size runtime reads, not once per source file (it sets no outline, so it keeps its own)
+  assert.equal((layer.match(/\.a/g) ?? []).length, 7);
 });
 
 test("squircleCornersDedupe: a CSS file with no squircle-corners layer, and a non-CSS asset, pass through unchanged", () => {

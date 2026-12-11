@@ -1,4 +1,4 @@
-import { createRef, useState, type ReactNode } from "react";
+import { Activity, createRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -8,6 +8,7 @@ import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/c
 import { forgetRichEditor, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { $getRoot, type ElementNode } from "lexical";
 
 const roots: Root[] = [];
@@ -37,6 +38,14 @@ async function render(node: ReactNode) {
   };
 }
 
+/** Renders, then focuses the editor and waits for the caret the focus places at the end of the text, which lands just after it. */
+async function renderFocused(node: ReactNode) {
+  const view = await render(node);
+  view.editor.focus();
+  await act(async () => {});
+  return view;
+}
+
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   Object.defineProperty(navigator, "userAgentData", { configurable: true, value: { platform: "Windows" } });
@@ -55,6 +64,52 @@ afterEach(async () => {
 const rich = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message Mia" format="rich" onSend={() => {}} {...props} />;
 
 describe("Composer rich mode", () => {
+  it("rings its frame for the keyboard, and gives it the ring's border tone instead after a press, or a script's focus before any input", async () => {
+    const view = await render(rich());
+    const frame = view.host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+    const probe = document.createElement("i");
+    probe.style.color = "var(--ring)";
+    document.body.append(probe);
+    const tone = getComputedStyle(probe).color;
+    probe.remove();
+    const rest = getComputedStyle(frame).borderTopColor;
+    expect(rest).not.toBe(tone);
+    const look = () => ({ ring: getComputedStyle(frame).outlineStyle !== "none", border: getComputedStyle(frame).borderTopColor });
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    try {
+      root.setAttribute("data-ouro-input-seen", "");
+      await pressTab();
+      expect(document.activeElement).toBe(view.editor);
+      await expect.poll(look).toEqual({ ring: true, border: rest });
+      view.editor.blur();
+      root.removeAttribute("data-ouro-input-seen");
+      view.editor.focus();
+      await expect.poll(look).toEqual({ ring: false, border: tone });
+      view.editor.blur();
+      root.setAttribute("data-ouro-input-seen", "");
+      await userEvent.click(view.editor);
+      expect(document.activeElement).toBe(view.editor);
+      await expect.poll(look).toEqual({ ring: false, border: tone });
+    } finally {
+      if (!seen) root.removeAttribute("data-ouro-input-seen");
+    }
+  });
+
+  it("resyncs the editor when a controlled parent re-renders with the same value after an edit", async () => {
+    let seen = "";
+    const view = await render(rich({ value: "", onValueChange: (v) => { seen = v; } }));
+    const control = view.editor as unknown as { value: string; setRangeText: (t: string, s: number, e: number) => void };
+    await act(async () => {
+      control.setRangeText("Draft sent in the same turn", 0, 0);
+    });
+    expect(seen).toBe("Draft sent in the same turn");
+    // Parent batches set(text) + set("") before committing, so the re-render delivers value="" again.
+    await view.rerender(rich({ value: "", onValueChange: (v) => { seen = v; } }));
+    expect(control.value).toBe("");
+    expect(view.editor.textContent?.trim() ?? "").toBe("");
+  });
+
   it("renders the plain textarea on the server, so a server render never touches the editor", () => {
     const html = renderToString(rich({ defaultValue: "hi", placeholder: "Write a message" }));
     expect(html).toContain("<textarea");
@@ -719,7 +774,7 @@ describe("Composer rich mode", () => {
   it("formats and inserts through editorRef, and ignores both in a read-only box", async () => {
     const handle = createRef<ComposerEditor>();
     const seen: string[] = [];
-    const { editor, rerender } = await render(rich({ editorRef: handle, defaultValue: "hi", onValueChange: (value) => void seen.push(value) }));
+    const { editor, rerender } = await renderFocused(rich({ editorRef: handle, defaultValue: "hi", onValueChange: (value) => void seen.push(value) }));
     editor.focus();
     await act(async () => handle.current!.insert(" you"));
     await expect.poll(() => seen.at(-1)).toBe("hi you");
@@ -824,7 +879,7 @@ describe("Composer rich mode", () => {
     expect(editor.getAttribute("aria-readonly")).toBeNull();
     expect(editor.spellcheck).toBe(true);
     expect(editor.style.minHeight).toBe("2lh");
-    expect(editor.style.maxHeight).toBe("5lh");
+    expect(editor.style.maxHeight).toBe("min(5lh, 40dvh)");
     expect(host.querySelector("[data-ouro-composer-placeholder]")?.getAttribute("aria-hidden")).toBe("true");
     expect(getComputedStyle(editor.parentElement!).position).toBe("relative");
     editor.focus();
@@ -924,16 +979,44 @@ describe("Composer rich mode", () => {
   });
 });
 
+describe("Composer rich mode focused together", () => {
+  it("puts the caret at the end of the text in the microtask after focus, before the next one", async () => {
+    const view = await render(<Composer label="Draft" format="rich" defaultValue="hello" onSend={() => {}} />);
+    view.editor.focus();
+    await Promise.resolve();
+    const selection = getSelection()!;
+    expect(selection.anchorNode?.textContent).toBe("hello");
+    expect(selection.anchorOffset).toBe(5);
+  });
+
+  it("settles with one of two composers focused in the same tick, without focus passing between them on later frames", async () => {
+    const first = await render(<Composer label="First" format="rich" onSend={() => {}} />);
+    const second = await render(<Composer label="Second" format="rich" onSend={() => {}} />);
+    const events: string[] = [];
+    for (const editor of [first.editor, second.editor]) editor.addEventListener("focus", () => events.push("focus"));
+    await act(async () => {
+      first.editor.focus();
+      second.editor.focus();
+    });
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    await frame();
+    const settled = events.length;
+    for (let at = 0; at < 6; at++) await frame();
+    expect(events).toHaveLength(settled);
+    expect(document.activeElement).toBe(second.editor);
+  });
+});
+
 describe("Composer rich mode with offsets in Markdown", () => {
   // The box has the focus, as it does for a person who has a selection in it.
   const field = (editor: HTMLElement) => (editor.focus(), editor) as HTMLElement & { value: string; selectionStart: number; selectionEnd: number; setSelectionRange: (start: number, end: number) => void; setRangeText: (text: string, start: number, end: number) => void };
 
   it("answers value and selection over the text without its marks by default, and over the Markdown with offsets=\"markdown\"", async () => {
-    const plain = await render(rich({ defaultValue: "a **b** c" }));
+    const plain = await renderFocused(rich({ defaultValue: "a **b** c" }));
     expect(field(plain.editor).value).toBe("a b c");
     await act(async () => field(plain.editor).setSelectionRange(2, 3));
     expect([field(plain.editor).selectionStart, field(plain.editor).selectionEnd]).toEqual([2, 3]);
-    const { editor } = await render(rich({ defaultValue: "a **b** c", offsets: "markdown" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "a **b** c", offsets: "markdown" }));
     expect(field(editor).value).toBe("a **b** c");
     await act(async () => field(editor).setSelectionRange(4, 5));
     // The Markdown offset 4 is inside the bold, which is the text offset 2 before it as well; the same two characters are selected.
@@ -945,7 +1028,7 @@ describe("Composer rich mode with offsets in Markdown", () => {
   });
 
   it("reads a caret in the Markdown after the person moves it, one block to a line and a blank line between blocks", async () => {
-    const { editor } = await render(rich({ defaultValue: "- one\n- two\n\nend", offsets: "markdown" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "- one\n- two\n\nend", offsets: "markdown" }));
     expect(field(editor).value).toBe("- one\n- two\n\nend");
     await act(async () => field(editor).setSelectionRange(8, 8));
     expect([field(editor).selectionStart, field(editor).selectionEnd]).toEqual([8, 8]);
@@ -959,7 +1042,7 @@ describe("Composer rich mode with offsets in Markdown", () => {
   });
 
   it("puts the caret at the end of the Markdown when the box holds no selection yet, and keeps an empty line's place", async () => {
-    const { editor } = await render(rich({ defaultValue: "- a\n\n\nb", offsets: "markdown" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "- a\n\n\nb", offsets: "markdown" }));
     expect(field(editor).selectionStart).toBe(field(editor).value.length);
     await act(async () => field(editor).setSelectionRange(5, 5));
     expect(field(editor).selectionStart).toBe(5);
@@ -967,7 +1050,7 @@ describe("Composer rich mode with offsets in Markdown", () => {
 
   it("replaces a range of the Markdown with Markdown, reports it, and leaves the caret after it", async () => {
     const seen: string[] = [];
-    const { editor } = await render(rich({ defaultValue: "a **b** c", offsets: "markdown", onValueChange: (value) => void seen.push(value) }));
+    const { editor } = await renderFocused(rich({ defaultValue: "a **b** c", offsets: "markdown", onValueChange: (value) => void seen.push(value) }));
     await act(async () => field(editor).setRangeText("X", 4, 5));
     await expect.poll(() => field(editor).value).toBe("a **X** c");
     expect(seen.at(-1)).toBe("a **X** c");
@@ -1179,7 +1262,7 @@ describe("Composer rich mode with a catalogue", () => {
   });
 
   it("keeps a plain selection's text offsets over a token, as the token's own text", async () => {
-    const { editor } = await render(rich({ catalogue, defaultValue: "a :party: b" }));
+    const { editor } = await renderFocused(rich({ catalogue, defaultValue: "a :party: b" }));
     expect(field(editor).value).toBe("a :party: b");
     (editor as HTMLElement & { setSelectionRange: (s: number, e: number) => void }).setSelectionRange(0, 9);
     await expect.poll(() => (editor as HTMLElement & { selectionEnd: number }).selectionEnd).toBe(9);
@@ -1205,7 +1288,7 @@ describe("Composer rich mode with a catalogue", () => {
     [3, 0, "X:party: b"],
     [8, 8, ":party: Xb"],
   ])("puts the caret at %i before, after or over a picture by its token's Markdown offsets", async (at, expected, written) => {
-    const { editor } = await render(withCatalogue({ defaultValue: ":party: b" }));
+    const { editor } = await renderFocused(withCatalogue({ defaultValue: ":party: b" }));
     const box = field(editor) as unknown as HTMLElement & { value: string; setSelectionRange: (s: number, e: number) => void; selectionStart: number; setRangeText: (t: string, s: number, e: number) => void };
     box.setSelectionRange(at, at);
     await expect.poll(() => box.selectionStart).toBe(expected);
@@ -1394,7 +1477,7 @@ describe("Composer rich mode highlights", () => {
 
   it("moves the marks with the text the person types, tells the app, and leaves what is typed unmarked", async () => {
     const changes = vi.fn();
-    const { host, editor } = await render(rich({ defaultValue: "Hello world", highlights: [{ start: 6, end: 11, label: "a" }], onHighlightsChange: changes }));
+    const { host, editor } = await renderFocused(rich({ defaultValue: "Hello world", highlights: [{ start: 6, end: 11, label: "a" }], onHighlightsChange: changes }));
     await expect.poll(() => boxes(host).length).toBe(1);
     const before = boxes(host)[0]!.getBoundingClientRect().left;
     editor.focus();
@@ -1476,7 +1559,7 @@ describe("Composer rich mode highlights", () => {
     const first = vi.fn();
     const last = vi.fn();
     const marks = [{ start: 6, end: 11, label: "a" }];
-    const { editor, rerender } = await render(rich({ defaultValue: "Hello world", highlights: marks, onHighlightsChange: first }));
+    const { editor, rerender } = await renderFocused(rich({ defaultValue: "Hello world", highlights: marks, onHighlightsChange: first }));
     await rerender(rich({ defaultValue: "Hello world", highlights: marks, onHighlightsChange: last }));
     editor.focus();
     await act(async () => (editor as unknown as { setSelectionRange: (a: number, b: number) => void }).setSelectionRange(0, 0));
@@ -1602,7 +1685,7 @@ describe("Composer rich mode pasteText", () => {
   });
 
   it("inserts the Markdown at the caret, among the text", async () => {
-    const { editor } = await render(rich({ defaultValue: "ab", pasteText: (data) => data.getData("text/plain") }));
+    const { editor } = await renderFocused(rich({ defaultValue: "ab", pasteText: (data) => data.getData("text/plain") }));
     editor.focus();
     await act(async () => (editor as unknown as { setSelectionRange: (a: number, b: number) => void }).setSelectionRange(1, 1));
     await paste(editor, " **x** ");
@@ -1611,7 +1694,7 @@ describe("Composer rich mode pasteText", () => {
   });
 
   it("replaces the selected text with the Markdown, and leaves the caret after it", async () => {
-    const { editor } = await render(rich({ defaultValue: "one two three", pasteText: () => "**2**" }));
+    const { editor } = await renderFocused(rich({ defaultValue: "one two three", pasteText: () => "**2**" }));
     editor.focus();
     const field = editor as unknown as { setSelectionRange: (a: number, b: number) => void; selectionStart: number };
     await act(async () => field.setSelectionRange(4, 7));
@@ -1665,6 +1748,24 @@ describe("Composer rich mode pasteText", () => {
   it("leaves off an attribute that is neither id nor data-/aria-, since it isn't a pass-through one", async () => {
     const { editor } = await render(rich({ title: "not forwarded" } as Partial<React.ComponentProps<typeof Composer>>));
     expect(editor.hasAttribute("title")).toBe(false);
+  });
+
+  it("survives React Activity hide and reveal when value changed while hidden", async () => {
+    const onValueChange = vi.fn();
+    function Harness({ mode, value }: { mode: "visible" | "hidden"; value: string }) {
+      return (
+        <Activity mode={mode}>
+          {rich({ value, onValueChange })}
+        </Activity>
+      );
+    }
+    const { editor, rerender } = await render(<Harness mode="visible" value="first draft" />);
+    await expect.poll(() => editor.textContent).toBe("first draft");
+    await rerender(<Harness mode="hidden" value="first draft" />);
+    await rerender(<Harness mode="visible" value="**second** draft" />);
+    await expect.poll(() => editor.textContent).toBe("second draft");
+    expect(editor.querySelector("strong")?.textContent).toBe("second");
+    expect(onValueChange).not.toHaveBeenCalledWith("first draft");
   });
 });
 

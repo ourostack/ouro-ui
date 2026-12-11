@@ -21,7 +21,7 @@ import { tries } from "./docs/tries";
 import { docsPages, guidePages, platformPages, publishedMarkdown, repositoryLink } from "./docs/pages";
 import { unpinnedAddresses } from "../../scripts/addresses.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { checkLabel, Markdown, parse, prose, sourceHref, sourceLabel } from "./docs/markdown";
+import { checkLabel, Markdown, parse, prose, sourceHref, sourceLabel, sourceTitle } from "./docs/markdown";
 import { headTags, homeStructuredData, SITE } from "./head";
 import { componentPrompt, GUIDE_TASKS, PROMPT_SITE, withInstall } from "./docs/agent-prompt";
 import { headerPath } from "./components/docs-header";
@@ -936,12 +936,17 @@ describe("docs", () => {
       await userEvent.fill(filter, own);
       await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
     }
-    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line; a component one slip from the
-    // filter does: "panel" is a slip of PaneHeader's start, listed with Card, and no line sends you past it.
+    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line. Another kit's word typed
+    // whole is meant as typed, not a slip of a name: "panel" finds Card (and Sheet, "a side panel"), not PaneHeader, and
+    // "modal" Dialog, not ModelPicker.
     await userEvent.fill(filter, "panel");
-    expect(found()).toEqual(expect.arrayContaining(["PaneHeader", "Card"]));
+    expect(found()).toEqual(expect.arrayContaining(["Card", "Sheet"]));
+    expect(found()).not.toContain("PaneHeader");
     expect(found()).not.toContain("ResizablePanel");
-    await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
+    await expect.element(nav.getByRole("status")).toHaveTextContent("Looking for a panel? Here it's Card.");
+    // A slip that is no other kit's word still finds the name it slips from.
+    await userEvent.fill(filter, "paneheder");
+    expect(found()).toContain("PaneHeader");
     // Never from the middle of a word: "own" is in "dropdown", but nobody means Menu by it.
     await userEvent.fill(filter, "own");
     expect(found()).not.toContain("Menu");
@@ -1609,6 +1614,8 @@ describe("guides and exports without an item", () => {
     expect(sourceLabel("test:scripts/claims.test.mjs::lint > a name")).toBe("The test that proves it: lint > a name");
     expect(sourceLabel("scripts/claims.mjs#L12")).toBe("The source file claims.mjs");
     expect(sourceLabel("https://example.com/spec")).toBe("The page at example.com");
+    expect(sourceTitle("https://github.com/o/r/blob/99491ba2c96f39df5ad36cc7ebbd53b7dabf5064/a.md")).toBeUndefined();
+    expect(sourceTitle("scripts/claims.mjs#L12@99491ba")).toBe("scripts/claims.mjs#L12");
     expect(checkLabel("testExists(a/b.test.ts::x > y)")).toBe("A test with this name exists: x > y");
     expect(checkLabel("fileLine(a/b.css, /--x: 1;/)")).toBe("A line matching /--x: 1;/ is in b.css");
     expect(checkLabel("urlOk(https://github.com/o/r/blob/99491ba2c96f39df5ad36cc7ebbd53b7dabf5064/a.md)")).toBe("The page it cites opens");

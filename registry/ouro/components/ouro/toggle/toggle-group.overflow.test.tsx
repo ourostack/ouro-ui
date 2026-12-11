@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Activity, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page } from "vitest/browser";
@@ -142,6 +142,68 @@ describe("ToggleGroup overflow scroll", () => {
         <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value="drafts" onValueChange={() => {}} />,
       );
       expect(spy).toHaveBeenCalledWith({ inline: "nearest", block: "nearest" });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("does not scroll again when Activity shows the row with the value it already scrolled to", async () => {
+    const spy = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = spy;
+    try {
+      await page.viewport(320, 400);
+      const row = (mode: "visible" | "hidden") => (
+        <Activity mode={mode}>
+          <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value="drafts" onValueChange={() => {}} />
+        </Activity>
+      );
+      const { rerender } = await render(row("visible"));
+      expect(spy).toHaveBeenCalledTimes(1);
+      await rerender(row("hidden"));
+      await rerender(row("visible"));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("keeps the pressed toggle in view after Activity hides and shows the row, with no mocked scroll", async () => {
+    await page.viewport(320, 400);
+    const row = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value="drafts" onValueChange={() => {}} />
+      </Activity>
+    );
+    const view = await render(row("visible"));
+    const inView = () => {
+      const box = view.row.getBoundingClientRect();
+      const at = view.toggles.at(-1)!.getBoundingClientRect();
+      return at.left >= box.left - 1 && at.right <= box.right + 1;
+    };
+    await expect.poll(inView).toBe(true);
+    expect(view.row.scrollLeft).toBeGreaterThan(0);
+    await view.rerender(row("hidden"));
+    await view.rerender(row("visible"));
+    await expect.poll(inView).toBe(true);
+    expect(view.row.scrollLeft).toBeGreaterThan(0);
+  });
+
+  it("scrolls as a change when a value is first chosen after mounting with none", async () => {
+    const spy = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = spy;
+    try {
+      await page.viewport(320, 400);
+      const { rerender } = await render(
+        <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value={null} onValueChange={() => {}} />,
+      );
+      expect(spy).not.toHaveBeenCalled();
+      await rerender(
+        <ToggleGroup label="Show" hideLabel overflow="scroll" items={filters} value="all" onValueChange={() => {}} />,
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
     } finally {
       HTMLElement.prototype.scrollIntoView = original;
     }

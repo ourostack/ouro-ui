@@ -37,8 +37,8 @@ function spoken(element: Element): string[] {
 describe("a label written as words and a value", () => {
   const cases: [string, () => ReactNode, () => Element | null][] = [
     ["Button", () => <Button>Back to {title}</Button>, () => document.querySelector("[data-ouro-label]")],
-    ["Badge, static", () => <Badge>Back to {title}</Badge>, () => document.querySelector("[data-ouro=badge]")],
-    ["Badge, pressable", () => <Badge onClick={() => {}}>Back to {title}</Badge>, () => document.querySelector("[data-ouro=badge]")],
+    ["Badge, static", () => <Badge>Back to {title}</Badge>, () => document.querySelector("[data-slot=badge-label]")],
+    ["Badge, pressable", () => <Badge onClick={() => {}}>Back to {title}</Badge>, () => document.querySelector("[data-slot=badge-label]")],
     [
       "MenuItem",
       () => (

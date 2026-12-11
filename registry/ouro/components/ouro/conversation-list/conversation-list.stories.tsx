@@ -111,7 +111,7 @@ const chatSections: ConversationListSection[] = [
 ];
 
 const chats: ConversationListItem[] = [
-  { id: "notes", title: "Notes to self", preview: "Bring the slides on Friday.", time: "Mon", icon: pinned, section: "pinned" },
+  { id: "notes", title: "Notes to self", preview: "Bring the slides on Friday.", time: "Mon", status: pinned, section: "pinned" },
   {
     id: "standup",
     title: "Morning standup",
@@ -159,7 +159,7 @@ const chats: ConversationListItem[] = [
     time: "Tue",
     section: "recent",
   },
-  { id: "pricing", title: "Pricing page", where: "Lantern Labs", preview: "Tobias: Can we move our sync to after lunch?", time: "Mon", icon: muted, section: "quiet" },
+  { id: "pricing", title: "Pricing page", where: "Lantern Labs", preview: "Tobias: Can we move our sync to after lunch?", time: "Mon", status: muted, section: "quiet" },
   { id: "garden2", title: "Garden club", preview: "Seed swap moved to Sunday.", time: "Sep 30", unread: true, section: "quiet" },
 ];
 

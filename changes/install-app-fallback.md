@@ -1,0 +1,1 @@
+- Install shards and the checks job build the prepared app in place when every download of it fails (#5542).

@@ -345,10 +345,11 @@ describe("NavigationRail counts", () => {
       { label: "Tasks", href: "/tasks", icon: icon("tasks"), count: 99 },
     ];
     const { items: links } = await render(<NavigationRail label="Main" items={counted} />);
-    expect(links.map((link) => link.querySelector("[data-ouro-navigation-rail-count]")?.textContent ?? null)).toEqual(["5", "99+", null, "2", null, "99"]);
+    expect(links.map((link) => link.querySelector("[data-ouro-navigation-rail-count]")?.getAttribute("data-count") ?? null)).toEqual(["5", "99+", null, "2", null, "99"]);
     await expect.element(page.getByRole("link", { name: "Activity, 5 new" })).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Chat, 128 new" })).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Calendar", exact: true })).toBeVisible();
+    expect(links[0]!.querySelector("[data-ouro-navigation-rail-count]")!.textContent).toBe("");
     const badge = links[0]!.querySelector<HTMLElement>("[data-ouro-navigation-rail-count]")!;
     expect(badge.closest('[aria-hidden="true"]')).not.toBeNull();
     // On the icon's top end corner.
@@ -491,7 +492,7 @@ describe("NavigationRail overflow", () => {
     expect(shown.map((item) => item.tabIndex)).toEqual([0, -1, -1, -1]);
     expect(more!.getBoundingClientRect().bottom).toBeLessThanOrEqual(more!.closest("ul")!.getBoundingClientRect().bottom);
     // The menu's count is the sum of the moved items'.
-    expect(more!.querySelector("[data-ouro-navigation-rail-count]")!.textContent).toBe("5");
+    expect(more!.querySelector("[data-ouro-navigation-rail-count]")!.getAttribute("data-count")).toBe("5");
     await userEvent.click(page.getByRole("button", { name: "More, 5 new" }));
     const menu = page.getByRole("menu");
     await expect.element(menu).toBeVisible();
@@ -525,6 +526,99 @@ describe("NavigationRail overflow", () => {
     expect(marked[0]!.getAttribute("data-selected")).toBe("true");
     expect(marked[0]!.closest('[data-ouro-part="link"], [data-ouro-part="button"]')!.getAttribute("aria-current")).toBe("page");
     expect(host.querySelector('[data-ouro-part="more"] [data-ouro-part="indicator"]')!.hasAttribute("data-selected")).toBe(false);
+  });
+
+  it("keeps More's button and items while its menu is open and the rail grows, then closes it with focus on a rail item", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} />, 200);
+    const trigger = more!;
+    await userEvent.click(trigger);
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+    const itemCount = menu.element().querySelectorAll('[role="menuitem"]').length;
+    host.style.height = "1000px";
+    // Wait for the resize to be measured: the open menu keeps its items and its button.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(trigger.isConnected).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(menu.element().querySelectorAll('[role="menuitem"]').length).toBe(itemCount);
+    await userEvent.keyboard("{Escape}");
+    // Closed, the rail takes the fit the rail has grown to, and focus is on one of its items, never the page.
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("0");
+  });
+
+  it("hands focus from a closed More to the current item when the rail has grown", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.height = "1000px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
+  });
+
+  it("hands focus that fell to the page while a held menu was open to the current item when the rail has grown", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    host.style.height = "1000px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
+  });
+
+  it("leaves focus on an outside control when a held menu closes and the rail has grown", async () => {
+    const { host, more } = await render(<><button type="button" data-testid="outside">Outside</button><NavigationRail label="Main" items={many} currentPath="/chat" /></>, 200);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    host.style.height = "1000px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const outside = document.querySelector<HTMLElement>('[data-testid="outside"]')!;
+    outside.focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("hands focus on a More no menu holds open to the current item when the rail grows", async () => {
+    const { host, more } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    more!.focus();
+    expect(document.activeElement).toBe(more);
+    host.style.height = "1000px";
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
+  });
+
+  it("leaves focus on the page when the rail grows with no menu held open", async () => {
+    const { host } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    host.style.height = "1000px";
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("leaves focus on a visible rail item, or on a control outside the rail, when the rail grows", async () => {
+    const { host, nav } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    const item = nav.querySelector<HTMLElement>('[data-ouro-navigation-rail-stop="0"]')!;
+    item.focus();
+    host.style.height = "1000px";
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement).toBe(item);
+    const outside = document.createElement("button");
+    host.after(outside);
+    outside.focus();
+    host.style.height = "200px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    host.style.height = "1000px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
   });
 
   it("brings items back from More as the rail grows, and moves them again as it shrinks", async () => {
@@ -652,7 +746,7 @@ describe("NavigationRail fit", () => {
       reads.stop();
       await frames();
       expect(reads.names()).toEqual([]);
-      expect(rail.items[0]!.querySelector("[data-ouro-navigation-rail-count]")!.textContent).toBe(String(count));
+      expect(rail.items[0]!.querySelector("[data-ouro-navigation-rail-count]")!.getAttribute("data-count")).toBe(String(count));
     }
     // A parent that renders again with a new array of the same items, then with a new icon.
     const same = watchLayoutReads();

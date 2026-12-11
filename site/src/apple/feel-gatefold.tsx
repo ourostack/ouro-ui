@@ -29,8 +29,8 @@ export function GatefoldFlip(): JSX.Element {
       <SegmentedControl
         label="Gatefold build"
         items={[
-          { value: "before", label: `Build 19 · ${gatefold.before.commit}` },
-          { value: "after", label: `The fix · ${gatefold.after.commit}` },
+          { value: "before", label: "Before the fix" },
+          { value: "after", label: "The fix" },
         ]}
         value={side}
         onValueChange={(value) => setSide(value as Side)}
@@ -62,13 +62,13 @@ export function GatefoldFlip(): JSX.Element {
           <figcaption className="apple-loop-caption">
             <span>
               {claim("Captured from the iPad simulator, iOS 27.2, on the run the report came from.", {
-                source: [{ evidence: "site/src/apple/evidence/gatefold-8ce5611-fail.txt" }, { evidence: "site/src/apple/evidence/gatefold-bd9356e-pass.txt" }],
+                source: [{ evidence: "site/src/apple/evidence/gatefold-before-fail.txt" }, { evidence: "site/src/apple/evidence/gatefold-fix-pass.txt" }],
                 verify: [
-                  { fileLine: "site/src/apple/evidence/gatefold-8ce5611-fail.txt", pattern: "w12-gatefold-ipad, iOS 27\\.2" },
-                  { fileLine: "site/src/apple/evidence/gatefold-bd9356e-pass.txt", pattern: "w12-gatefold-ipad, iOS 27\\.2" },
+                  { fileLine: "site/src/apple/evidence/gatefold-before-fail.txt", pattern: "w12-gatefold-ipad, iOS 27\\.2" },
+                  { fileLine: "site/src/apple/evidence/gatefold-fix-pass.txt", pattern: "w12-gatefold-ipad, iOS 27\\.2" },
                 ],
               })}{" "}
-              <span className="apple-loop-source">Gatefold at {report.commit}; the book behind the panel is blurred.</span>
+              <span className="apple-loop-source">{gatefold.app}, {side === "before" ? "before the fix" : "with the fix"}; the book behind the panel is blurred.</span>
             </span>
           </figcaption>
         </figure>

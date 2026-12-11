@@ -153,6 +153,18 @@ describe("findLayoutIssues: near-miss", () => {
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
 
+  it("leaves a surface part way through its open transition to the settled frame, and still fails a real near miss once it ends", async () => {
+    render(`
+      ${box("trigger", 20, 20, 60, 30)}
+      <div id="menu" style="position:fixed;left:20px;top:55px;width:120px;height:80px;box-sizing:border-box;background:#cde"></div>`);
+    const menu = host.querySelector<HTMLElement>("#menu")!;
+    const slide = menu.animate([{ top: "56px" }, { top: "56px" }], { duration: 600, fill: "none" });
+    expect(found()).toEqual([]);
+    slide.finish();
+    await slide.finished;
+    expect(found()).toEqual([["div#trigger and div#menu", "5px"]]);
+  });
+
   it("does not mistake a transparent colored container for a painted surface", () => {
     render(`
       <div id="transparent" style="position:fixed;left:10px;top:10px;width:200px;height:60px;background:rgba(255,255,255,0)">
@@ -241,6 +253,13 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([]);
   });
 
+  it("skips a surface another element covers at its centre, and still judges one that is only partly covered", () => {
+    render(`${box("a", 10, 10, 60, 30)}${box("b", 74, 10, 60, 30)}${box("sheet", 0, 0, 140, 60, "background:#fff;z-index:2")}`);
+    expect(found()).toEqual([]);
+    host.innerHTML = `${box("a", 10, 10, 60, 30)}${box("b", 74, 10, 60, 30)}${box("sheet", 120, 0, 140, 60, "background:#fff;z-index:2")}`;
+    expect(found()).toEqual([["div#a and div#b", "4px"]]);
+  });
+
   it("finds two surfaces a few pixels apart, across and down, and a surface a few pixels inside the one around it", () => {
     render(`${box("a", 10, 10, 60, 30)}${box("b", 74, 10, 60, 30)}${box("c", 10, 100, 60, 30)}${box("d", 10, 133, 60, 30)}`);
     const issues = of("near-miss");
@@ -266,7 +285,7 @@ describe("findLayoutIssues: near-miss", () => {
     render(`
       ${box("behind", 10, 20, 60, 30)}
       ${box("back-a", 10, 160, 60, 30)}${box("back-b", 74, 160, 60, 30)}
-      <div role="dialog" aria-modal="true" style="position:fixed;left:40px;top:0;width:240px;height:120px;background:white;z-index:2">
+      <div role="dialog" aria-modal="true" style="position:fixed;left:42px;top:0;width:240px;height:120px;background:white;z-index:2">
         ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
       </div>`);
     expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);

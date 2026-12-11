@@ -4,7 +4,7 @@ import { siteGroups } from "../../../scripts/catalog-groups.mts";
 import { docsItems } from "../docs/items";
 import pageIndex from "../docs/pages.json";
 import { href } from "../paths";
-import { otherNameHint, otherNamesFor, otherNamesStarting } from "./other-names";
+import { bare, otherNameHint, otherNames, otherNamesFor, otherNamesStarting } from "./other-names";
 
 // The docs' pages in sections, without the Sidebar: the sidebar island and the header's menu (voyage/site-menu.tsx) both read them.
 
@@ -32,11 +32,16 @@ export interface DocsLink {
   rank?: 0 | 1 | 2;
 }
 
+/** The words other kits use for a component, whole ("modal", "panel"): typed as they are, they are meant, not a slip. */
+const otherWords = new Set(Object.values(otherNames).flatMap((phrases) => phrases.map((phrase) => searchable(bare(phrase)))));
+
 /** A filter's rank for a page's names: 0, the name holds it; 1, one slip from the name; undefined, no match. */
 function nameRank(filter: string, ...texts: string[]): 0 | 1 | undefined {
   const wanted = searchable(filter);
   const names = texts.map(searchable);
   if (names.some((name) => name.includes(wanted))) return 0;
+  // "modal" is Dialog's other name, typed right, so it is no slip of ModelPicker's "model".
+  if (otherWords.has(wanted)) return undefined;
   // A filter of five letters or more may be a slip of a name's start ("dialg" finds Dialog); a shorter one only of a whole name.
   const starts = (name: string) => (wanted.length >= 5 ? [name.slice(0, wanted.length - 1), name.slice(0, wanted.length), name.slice(0, wanted.length + 1)] : []);
   const near = (name: string) => [name, ...starts(name)].some((part) => oneEditApart(wanted, part));

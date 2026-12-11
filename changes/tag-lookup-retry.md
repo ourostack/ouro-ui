@@ -1,0 +1,1 @@
+- Fixed: the install test's tag lookup is tried again, and logged, when GitHub answers it with an error.

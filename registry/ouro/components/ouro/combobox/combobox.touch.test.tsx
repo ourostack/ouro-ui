@@ -677,17 +677,19 @@ describe("Combobox on a phone", () => {
         <Combobox label="Herb" items={[longText]} defaultValue={longText} placeholder={longText} />
       </div>,
     );
-    host.style.setProperty("--ouro-duration-press", "2s");
     const trigger = host.querySelector<HTMLElement>(TRIGGER)!;
     const value = trigger.querySelector<HTMLElement>(":scope > span")!;
     const clear = () => host.querySelector<HTMLButtonElement>("button[data-ouro-combobox-clear]");
     expect(clear()).not.toBeNull();
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBeGreaterThan(0);
+    // The exit waits on the button's running animations, so this one holds it open however long the tap takes.
+    const hold = clear()!.animate({ opacity: [1, 1] }, { duration: 3_600_000 });
 
     await commands.tap("button[data-ouro-combobox-clear]");
     expect(trigger.textContent).toContain(longText);
     expect(clear()).not.toBeNull();
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBeGreaterThan(0);
+    hold.finish();
     await expect.poll(clear).toBeNull();
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
   });

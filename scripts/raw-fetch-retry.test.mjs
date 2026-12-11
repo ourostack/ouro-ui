@@ -199,10 +199,21 @@ test("a tag whose branch lookup GitHub answers 422 is looked up as a tag, and th
 });
 
 test("a ref that is neither a branch nor a tag still fails with GitHub's 422", async () => {
-  const { fetchImpl, calls } = scripted([status(422), status(422)]);
-  const response = await withTagFallback(fetchImpl)(BRANCH_LOOKUP);
+  const { fetchImpl, calls } = scripted([status(422), status(422), status(422), status(422), status(422)]);
+  const response = await withTagFallback(fetchImpl, { sleep: async () => {} })(BRANCH_LOOKUP);
   assert.equal(response.status, 422);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 5);
+});
+
+test("a tag lookup GitHub answers with a 422 or a 5xx once is tried again, and each retry is logged", async () => {
+  const { fetchImpl, calls } = scripted([status(422), status(422), status(503), dropped, ok]);
+  const lines = [];
+  const response = await withTagFallback(fetchImpl, { sleep: async () => {}, log: (line) => lines.push(line) })(BRANCH_LOOKUP);
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 5);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /commits\/tags\/v0\.1\.0 failed \(HTTP 422\); try 2 of 4/);
+  assert.match(lines[2], /ECONNRESET|socket hang up/);
 });
 
 test("only a 422 on a GitHub branch lookup is answered by the tag lookup; other answers and URLs pass through once", async () => {

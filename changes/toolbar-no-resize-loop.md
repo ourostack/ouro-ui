@@ -1,0 +1,1 @@
+- Fixed: Toolbar stops observing an entry once it moves into More, which raised the browser's "ResizeObserver loop" notice when a row narrowed.

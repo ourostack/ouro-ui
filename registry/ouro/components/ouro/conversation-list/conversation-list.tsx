@@ -1,5 +1,6 @@
 "use client";
 
+import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import {
   isValidElement,
   memo,
@@ -11,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type HTMLAttributes,
   type JSX,
   type KeyboardEvent,
@@ -98,10 +100,18 @@ export interface ConversationListItemFields {
   draft?: ReactNode;
   /** When the latest message arrived, already formatted ("9:41", `<RelativeTime>`). */
   time?: ReactNode;
+  /** With a `context` line, keep the time on the title line opposite the name, as a mail list does, instead of moving it to the row's last line. */
+  timeOnTitle?: boolean | undefined;
   /** There are messages the person has not read: the title is bold and a dot shows. */
   unread?: boolean | undefined;
-  /** A small icon before the title, in the muted color, such as a pin or a muted bell. Give it a name (`role="img"` and `aria-label`) when it means something. */
-  icon?: ReactNode;
+  /**
+   * A small status mark beside the time, in the muted color, such as a pin or a muted bell. It sits in the row's trailing
+   * column, never before the title, so every row's title starts at the same left edge. Give it a name (`role="img"` and
+   * `aria-label`) when it means something.
+   *
+   * @claim "It sits in the row's trailing" registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList > shows a status mark beside the time in the muted color, so every title starts at the same left edge)
+   */
+  status?: ReactNode;
   /** Small marks after the title, such as a `<Badge>`. */
   badges?: ReactNode;
   /**
@@ -229,6 +239,11 @@ export interface ConversationListReorderMessages {
   instructions?: string | undefined;
 }
 
+export { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, type ConversationListLines } from "./conversation-list-styles";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, type ConversationListLines } from "./conversation-list-styles";
+
+/** How much room a list gives its rows: `roomy` spaces them by the theme's minimum gap, `tight` packs them closer. */
+export type ConversationListSpacing = "roomy" | "tight";
 /** The density of the rows. */
 export type ConversationListDensity = "comfortable" | "compact";
 
@@ -264,6 +279,14 @@ export interface ConversationListOwnProps {
    * <ConversationList sections={[{ id: "projects", title: "Projects", acceptsItems: true }]} onItemMove={(id, section) => file(id, section)} />
    */
   onItemMove?: ((id: string, sectionId: string) => void) | undefined;
+  /**
+   * Whether a row dragged with a mouse can also be dropped on elements outside the list that carry `data-drop-id="<id>"`,
+   * such as the folders of a sidebar. The row then follows the pointer on both axes, the element under the pointer is marked
+   * `data-drop="into"` for you to light, and `onItemMove` is called with the row's `id` and that element's. Name the element
+   * for screen readers with `data-drop-label`; it is spoken as the section's title is.
+   * @default false
+   */
+  outsideDrops?: boolean | undefined;
   /** The `id` of the open conversation. Its row is highlighted and marked `aria-current`. */
   selectedId?: string | null | undefined;
   /** Whether a changed selection brings its row into view. Disable for an automatic restore that must retain the viewport. @default true */
@@ -283,6 +306,14 @@ export interface ConversationListOwnProps {
    * Set it when the list sits in a panel much shorter than the window; leave it out and the window's height is used, which is an upper bound.
    */
   firstViewHeight?: number | undefined;
+  /** How many lines the rows draw. The list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set, and a row keeps at least that height, a row with less to show centred in it, so the rows keep an even pitch. */
+  lines?: ConversationListLines | undefined;
+  /**
+   * How close the rows sit. `roomy` spaces rows by the theme's minimum gap and the lines of a row by a small gap; `tight` packs rows a small gap apart
+   * and draws the lines of a row together, so rows take `CONVERSATION_ROW_HEIGHT_TIGHT` with `lines`. Use `tight` where a list has to show more rows in a small panel.
+   * @default "roomy"
+   */
+  spacing?: ConversationListSpacing | undefined;
   /**
    * How tall a row is, in pixels, before it is measured: the first render mounts as many rows as fill the view at this height, and the space of rows not drawn is counted with it.
    * Set it when your rows are shorter than the defaults, so the first view mounts no more rows than it shows; rows taller than it are measured and shift the rows below.
@@ -360,7 +391,9 @@ const headerClass =
   "gap-1.5 py-1.5 text-sm data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground data-[drop=into]:outline-2 data-[drop=into]:outline-solid";
 // A dragged header or row is lifted off the list, as Reorderable lifts a row.
 const liftedClass = "data-dragging:z-10 data-dragging:rounded-ouro-lg data-dragging:bg-background data-dragging:shadow-(--shadow-lg)";
-const listClass = "m-0 flex list-none flex-col gap-(--ouro-gap-min) p-0";
+const listClass = "m-0 flex list-none flex-col p-0";
+// The gaps are inline: --conversation-list-gap is set on the list's root by `spacing`, and an inline value adds no class to an app's CSS.
+const listGap: CSSProperties = { gap: "var(--conversation-list-gap)" };
 
 const moves: Readonly<Record<string, (index: number, last: number) => number>> = {
   ArrowDown: (index, last) => Math.min(index + 1, last),
@@ -415,7 +448,7 @@ const kindOf = (key: string) => (key.startsWith("section:") ? "section" : "row")
 // Where each control's slot starts in a windowed list, and the list's height. A slot not measured yet takes the average
 // height of the measured slots of its kind, leaving out the first slot, which has no gap before it; before any is
 // measured, it takes the estimate.
-function place(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number, headerEstimate = estimate) {
+function place(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number, headerEstimate: number) {
   const known = { row: { sum: 0, count: 0 }, section: { sum: 0, count: 0 } };
   keys.forEach((key, index) => {
     const height = heights.get(key);
@@ -428,7 +461,7 @@ function place(keys: readonly string[], heights: ReadonlyMap<string, number>, es
   for (const key of keys) {
     offsets.push(total);
     const { sum, count } = known[kindOf(key)];
-    total += heights.get(key) ?? (count ? sum / count : kindOf(key) === "section" ? headerEstimate : estimate);
+    total += heights.get(key) ?? (count ? Math.round(sum / count) : kindOf(key) === "section" ? headerEstimate : estimate);
   }
   return { offsets, total };
 }
@@ -453,6 +486,60 @@ function Chevron({ open }: { open: boolean }): JSX.Element {
   );
 }
 
+export interface ConversationListSectionHeaderProps {
+  /** The header's words: "Skimming", "Quiet". They also name the section for screen readers. */
+  title: ReactNode;
+  /** A quieter line after the title: a count, or what the section holds. */
+  note?: ReactNode;
+  /** Whether the section below shows its content. */
+  open: boolean;
+  /** Called with whether the section is now open, when the header is pressed. */
+  onOpenChange: (open: boolean) => void;
+  /** The `id` of the content the header opens and closes. */
+  controls?: string | undefined;
+}
+
+/**
+ * A section header drawn as ConversationList's own, for a section whose content is not rows: it has the size, weight,
+ * indent and press of the headers inside the list, so the list's headers match. It opens and closes what
+ * follows it; the app draws that content and keeps the state.
+ *
+ * Use ConversationList's own `sections` instead when its rows are the content.
+ * @group Chat
+ * @example
+ * <ConversationListSectionHeader title="Skimming" note="3 teams" open={open} onOpenChange={setOpen} />
+ */
+export function ConversationListSectionHeader({ title, note, open, onOpenChange, controls }: ConversationListSectionHeaderProps): JSX.Element {
+  return (
+    <button
+      type="button"
+      data-slot="conversation-list-section-toggle"
+      data-ouro-control="conversation-list"
+      data-ouro-part="section"
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      onClick={() => onOpenChange(!open)}
+      onKeyDown={(event) => {
+        if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
+          event.preventDefault();
+          onOpenChange(!open);
+        }
+      }}
+      className={cn(controlClass, headerClass)}
+    >
+      <Chevron open={open} />
+      <span data-slot="conversation-list-section-title" data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+        {title}
+      </span>
+      {shown(note) && (
+        <span data-slot="conversation-list-section-note" data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+          {note}
+        </span>
+      )}
+    </button>
+  );
+}
+
 type RowProps = {
   item: ConversationListItem;
   rowKey: string;
@@ -464,6 +551,7 @@ type RowProps = {
   selected: boolean;
   tabStop: boolean;
   windowed: boolean;
+  minHeight: number | undefined;
   top: number | undefined;
   paddingTop: string | undefined;
   slotClass?: string | undefined;
@@ -481,7 +569,7 @@ type RowProps = {
 
 // A row renders again only when its own conversation, place or state changes, so opening another conversation renders
 // the row that closes and the row that opens, not the list.
-const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
+const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, minHeight, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
   // An avatar the app passes in (an object, not Avatar's own initials) can carry its own accessible name
   // (a presence dot's words); aria-labelledby reads the title and the rest of the row first, the avatar last,
   // whatever order the DOM draws them in for the visual layout.
@@ -491,6 +579,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   // is never typeof "object", so checking it separately here would be redundant.
   const avatarIsElement = typeof item.avatar === "object";
   const drafted = shown(item.draft);
+  const previewTitle = drafted ? (typeof item.draft === "string" ? `${draftLabel} ${item.draft}` : undefined) : typeof item.preview === "string" ? item.preview : undefined;
   const withPreview = density === "comfortable" && (drafted || shown(item.preview));
   // The mark and the unread dot end the last line: the preview's, else the context's, else the subtitle's, else the title's.
   const withContext = shown(item.context);
@@ -500,7 +589,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   const hasTime = shown(item.time);
   // An activity row's context line is what happened; the time reads after it, not between the title and it, so
   // the time moves to the row's last line along with the mark and the unread dot, instead of the title's.
-  const timeOnLastLine = withContext && hasTime;
+  const timeOnLastLine = withContext && hasTime && !item.timeOnTitle;
   const time = hasTime && (
     <span
       data-ouro-conversation-time=""
@@ -513,8 +602,14 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       {item.time}
     </span>
   );
+  const status = shown(item.status) && (
+    <span data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", quiet)}>
+      {item.status}
+    </span>
+  );
   const end = (
     <>
+      {timeOnLastLine && status}
       {timeOnLastLine && time}
       {hasMark && (
         // As tall as the line, so a badge that is a little taller leaves the row the height of the others.
@@ -535,6 +630,8 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         type="button"
         data-ouro-control="conversation-list"
         data-ouro-part="row"
+        data-chat-id={item.id}
+        style={minHeight === undefined ? undefined : { minHeight: `calc(var(--spacing) * ${minHeight / 4})` }}
         tabIndex={tabStop ? 0 : -1}
         aria-current={selected ? "true" : undefined}
         onClick={(event) => onPick(item.id, event)}
@@ -552,14 +649,9 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span id={contentId} className="flex min-w-0 flex-1 flex-col" style={{ gap: "var(--conversation-list-line-gap)" }}>
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              {shown(item.icon) && (
-                <span data-ouro-conversation-icon="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", quiet)}>
-                  {item.icon}
-                </span>
-              )}
               <span data-ouro-conversation-title="" className={cn("min-w-0 truncate text-base pointer-fine:text-sm", item.unread ? "font-semibold" : "font-normal")}>
                 {item.name === undefined ? (
                   item.title
@@ -581,15 +673,17 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                 // One line tall: the where wraps past the empty first item when it does not fit, and the wrapped line is clipped.
                 <span data-ouro-conversation-where="" className={cn("flex h-lh min-w-0 max-w-max flex-[1_1_0%] flex-wrap overflow-hidden text-sm pointer-fine:text-xs", quiet)}>
                   <span className="h-lh w-0" />
+                  {/* The dot is a drawn circle, not a glyph, so the row's visible text is its name's: axe's label-content-name-mismatch reads a text dot as a label the name lacks. */}
                   <span className="whitespace-nowrap">
-                    <span aria-hidden="true">· </span>
+                    <span aria-hidden="true" data-slot="conversation-list-where-dot" className="me-1 inline-block h-ouro-0_5 w-ouro-0_5 rounded-full bg-current align-middle forced-colors:bg-[CanvasText]" />
+                    <span data-slot="conversation-list-where-space" className="sr-only">{" "}</span>
                     {item.where}
                   </span>
                 </span>
               )}
               {item.badges}
             </span>
-            {((hasTime && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
+            {(((hasTime || !!status) && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
               // The time and what ends the title fade as one under the more button, which takes their place on a fine pointer
               // and sits beside them on a coarse one. The slot is reserved either way, so the row never changes size.
               <span
@@ -598,6 +692,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                   hasMenu(item) && "pointer-fine:min-w-ouro-7 pointer-fine:justify-end pointer-coarse:me-ouro-9 [&>:not([data-ouro-conversation-time])]:order-first",
                 )}
               >
+                {!timeOnLastLine && status}
                 {!timeOnLastLine && time}
                 {endsTitle && end}
               </span>
@@ -621,7 +716,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
           )}
           {withPreview && (
             <span className="flex min-w-0 items-center gap-2">
-              <span data-ouro-conversation-preview="" className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
+              <span data-ouro-conversation-preview="" title={previewTitle} className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
                 {drafted ? (
                   <>
                     <span data-ouro-conversation-draft="" className="font-medium text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
@@ -670,7 +765,12 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className }: { rowKey: st
       )}
     >
       <TouchTarget fine />
-      <span aria-hidden="true">⋯</span>
+      {/* Three dots drawn about the button's middle: a typed "…" would rest on the text's baseline, low in the button. */}
+      <svg data-slot="conversation-list-more-icon" aria-hidden="true" viewBox="0 0 16 16" className="size-ouro-4" fill="currentColor">
+        <circle cx="3" cy="8" r="1.25" />
+        <circle cx="8" cy="8" r="1.25" />
+        <circle cx="13" cy="8" r="1.25" />
+      </svg>
       <span className="sr-only">
         {moreLabel} {name}
       </span>
@@ -724,6 +824,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSectionOpenChange,
     onSectionsReorder,
     onItemMove,
+    outsideDrops = false,
     reorderLabel = "Move section",
     reorderMessages,
     itemMovedMessage = "{label} moved to {section}.",
@@ -732,6 +833,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSelect,
     empty = "Nothing here yet",
     density: densityProp = "comfortable",
+    lines,
+    // Stryker disable next-line StringLiteral: only "tight" changes anything, so any other default draws the same.
+    spacing = "roomy",
     firstViewHeight,
     estimatedRowHeight,
     unreadLabel = "Unread",
@@ -748,8 +852,11 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     ...rest
   } = props;
   const density: ConversationListDensity = (densities as readonly string[]).includes(densityProp) ? (densityProp as ConversationListDensity) : "comfortable";
-  // Stryker disable next-line ConditionalExpression: an absent estimate fails the >= 1 test too; the check only narrows the type
-  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : estimates[density];
+  const tight = spacing === "tight";
+  const rowHeights = tight ? CONVERSATION_ROW_HEIGHT_TIGHT : CONVERSATION_ROW_HEIGHT;
+  // A height under one pixel, or none, is no estimate.
+  const givenEstimate = estimatedRowHeight ?? 0;
+  const rowEstimate = givenEstimate >= 1 ? givenEstimate : lines && density === "comfortable" ? rowHeights[lines] + (tight ? 2 : 0) : estimates[density];
   const listRef = useRef<HTMLUListElement>(null);
   const baseId = useId();
   // The control that has focus, while focus is in the list: it keeps the list's one Tab stop.
@@ -792,7 +899,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // The row to keep in view while the heights around it settle, and where in the view.
   const keepInView = useRef<{ key: string; block: "nearest" | "center" } | null>(null);
   const known = useMemo(() => new Set<string | undefined>(sections.map((section) => section.id)), [sections]);
-  const stray = items.find((item) => item.section !== undefined && !known.has(item.section));
+  const stray = process.env.NODE_ENV !== "production" ? items.find((item) => item.section !== undefined && !known.has(item.section)) : /* istanbul ignore next @preserve -- production only */ undefined;
   const grouped = process.env.NODE_ENV !== "production" ? items.find((item) => isValidElement(item.avatar) && (item.avatar as ReactElement).type === AvatarGroup) : /* istanbul ignore next @preserve -- production only */ undefined;
   useAppearanceClassNameCheck(
     "ConversationList",
@@ -860,7 +967,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const tabStop = keys.includes(active) ? active : keys.includes(current) ? current : keys[0];
 
   const heights = measured?.density === density ? measured.heights : noHeights;
-  const { offsets, total } = useMemo(() => place(keys, heights, rowEstimate), [keys, heights, rowEstimate]);
+  const { offsets, total } = useMemo(() => place(keys, heights, rowEstimate, rowEstimate), [keys, heights, rowEstimate]);
   // The first frame counts its rows from the estimates alone: counting from measured heights would grow the window after the first measurement.
   const guessed = place(keys, noHeights, rowEstimate, Math.min(rowEstimate, headerHeight)).offsets;
   // Stryker disable next-line EqualityOperator: a slot that starts exactly where the first view ends may render or not, and the first layout corrects it.
@@ -880,7 +987,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const flow = windowed && start === 0;
   const slot = (key: string) => {
     const index = indexes.get(key)!;
-    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--ouro-gap-min) + var(--spacing) * 2)" : "var(--ouro-gap-min)") : undefined;
+    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--conversation-list-gap) + var(--spacing) * 2)" : "var(--conversation-list-gap)") : undefined;
     // Stryker disable next-line EqualityOperator: a kept row at index end follows the last flowed row, so flow and its absolute place agree.
     if (flow && index < end) return { className: "", style: { top: undefined, paddingTop } };
     return { className: "absolute inset-x-0", style: { top: offsets[index], paddingTop } };
@@ -951,7 +1058,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const { top } = view();
     // Stryker disable next-line EqualityOperator: a slot that ends exactly at the view's top keeps the next one where it is too.
     const anchor = order.findIndex((key, index) => had.has(key) && (at[index + 1] ?? height) > top);
-    scroller.current!.scrollTop += (place(order, next, rowEstimate).offsets[anchor] ?? 0) - (at[anchor] ?? 0);
+    scroller.current!.scrollTop += (place(order, next, rowEstimate, rowEstimate).offsets[anchor] ?? 0) - (at[anchor] ?? 0);
     setMeasured({ density, heights: next });
     return true;
   };
@@ -1333,11 +1440,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (held?.el !== el) return 0;
     return held.handle.stop().value;
   };
-  type Held = { own: HTMLElement; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
+  type Held = { own: HTMLElement; ghost?: HTMLElement | undefined; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
   const clearDrag = (held: Held) => {
     for (const spot of held.spots) spot.el.removeAttribute("data-drop");
     held.own.style.transform = "";
     held.own.removeAttribute("data-dragging");
+    held.own.style.opacity = "";
+    held.ghost?.remove();
   };
   // Escape puts what is dragged back where it began, and its release then moves nothing.
   const lift = (held: Held) => {
@@ -1409,12 +1518,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Dragging a row with a mouse onto a section that takes rows: the row follows the pointer, and the section it would land
   // in lights, its header and its rows, since the row it carries may cover the header. A finger or pen scrolls and
   // long-presses the row as before.
-  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number };
-  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
+  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number; left: number; right: number };
+  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; ghost?: HTMLElement | undefined; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
   const rowGesture = useDrag({
     // Stryker disable next-line StringLiteral: any axis but "x" is the vertical one.
     axis: "y",
-    crossAxis: "ignore",
+    crossAxis: outsideDrops ? "follow" : "ignore",
     onPress: (event) => {
       const key = rowAt(event.target!)!;
       carry.current = { item: itemOf(key)!, mouse: event.pointerType === "mouse", own: controls.current.get(key)!.parentElement!, spots: [], to: undefined, cancelled: false };
@@ -1433,18 +1542,41 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         const boxes = parts.map((part) => part.getBoundingClientRect());
         const top = Math.min(...boxes.map((box) => box.top));
         const bottom = Math.max(...boxes.map((box) => box.bottom));
-        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom });
+        const left = listRef.current!.getBoundingClientRect().left;
+        const right = listRef.current!.getBoundingClientRect().right;
+        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom, left: outsideDrops ? left : -Infinity, right: outsideDrops ? right : Infinity });
+      }
+      if (outsideDrops) {
+        for (const el of document.querySelectorAll<HTMLElement>("[data-drop-id]")) {
+          if (listRef.current!.contains(el)) continue;
+          const box = el.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          held.spots.push({ id: el.dataset.dropId!, title: el.dataset.dropLabel ?? el.textContent, el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
+        }
       }
       if (held.spots.length === 0) return false;
       lift(held);
+      if (outsideDrops) {
+        // The list clips what leaves it, so a copy of the row follows the pointer over the page, and the row itself stays, dimmed, where it is.
+        const box = held.own.getBoundingClientRect();
+        const ghost = held.own.cloneNode(true) as HTMLElement;
+        for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>("[id]")]) el.removeAttribute("id");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        ghost.style.cssText = `position:fixed;margin:0;pointer-events:none;z-index:2147483000;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;`;
+        document.body.append(ghost);
+        held.ghost = ghost;
+        held.own.style.opacity = "0.4";
+      }
       return undefined;
     },
-    onMove: ({ delta, event }) => {
+    onMove: ({ delta, crossDelta, event }) => {
       const held = carry.current!;
       if (held.cancelled) return;
-      held.own.style.transform = `translateY(${delta}px)`;
+      if (held.ghost) held.ghost.style.transform = `translate(${crossDelta}px, ${delta}px)`;
+      else held.own.style.transform = `translateY(${delta}px)`;
       // Stryker disable next-line EqualityOperator: a pointer exactly on a section's top or bottom edge may land in it or not.
-      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom);
+      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom && event.clientX >= spot.left && event.clientX <= spot.right);
       for (const spot of held.spots) {
         if (spot.id === held.to?.id) spot.el.setAttribute("data-drop", "into");
         else spot.el.removeAttribute("data-drop");
@@ -1518,6 +1650,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         selected={item.id === selectedId}
         tabStop={key === tabStop}
         windowed={windowed}
+        minHeight={lines && density === "comfortable" ? rowHeights[lines] : undefined}
         top={windowed ? placement!.style.top : 0}
         paddingTop={placement?.style.paddingTop}
         slotClass={placement?.className}
@@ -1540,6 +1673,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       {...rest}
       data-ouro="conversation-list"
       data-density={density}
+      data-spacing={tight ? "tight" : "roomy"}
+      style={{ ...rest.style, "--conversation-list-gap": tight ? "calc(var(--spacing) * 0.5)" : "var(--ouro-gap-min)", "--conversation-list-line-gap": tight ? "0px" : "calc(var(--spacing) * 0.5)" } as CSSProperties}
       // Forced colours draw each row's rule (see controlClass above), not a box around the list, so an app's own frame is never doubled.
       className={cn("box-border min-w-0", className)}
     >
@@ -1562,108 +1697,113 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           onPointerCancel={endPress}
           onClickCapture={onClickCapture}
           className={cn(listClass, windowed && "relative block")}
-          style={windowed ? { height: total } : undefined}
+          style={windowed ? { height: total } : listGap}
         >
           {loose.map((item, index) => rendered(`row:${item.id}`) && rowFor(item, index + 1, outer))}
           {groupsShown.map(({ section, rows }, index) => {
             const key = `section:${section.id}`;
             const open = isOpen(section);
             const groupId = `${baseId}-section-${index}`;
-            const shownRows = open ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
+            const shownRows = open || !windowed ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
             if (windowed && !rendered(key) && shownRows.length === 0) return null;
             const withMore = hasMenu(section);
             const reorderable = section.reorderable === true;
-            const headerButton = (
-              <button
-                ref={controlRef(key)}
-                type="button"
-                data-ouro-control="conversation-list"
-                data-ouro-part="section"
-                aria-expanded={open}
-                aria-controls={open ? groupId : undefined}
-                tabIndex={key === tabStop ? 0 : -1}
-                onClick={() => toggle(section, !open)}
-                onKeyDown={(event) => {
-                  if (reorderable && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && !event.defaultPrevented) nudge(event, section.id);
-                  else if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
-                    event.preventDefault();
-                    toggle(section, !open);
-                  } else move(event, key);
-                }}
-                onFocus={() => setActive(key)}
-                {...(reorderable ? { ...headerDrag, "data-ouro-reorder": section.id } : undefined)}
-                className={cn(controlClass, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
-              >
-                <Chevron open={open} />
-                <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
-                  {section.title}
-                </span>
-                {shown(section.note) && (
-                  <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
-                    {section.note}
+            // The header names its rows' list in aria-controls while the list is in the page: open, and closing too.
+            const headerFor = (listShown: boolean) => {
+              const headerButton = (
+                <button
+                  key={0}
+                  ref={controlRef(key)}
+                  type="button"
+                  data-ouro-control="conversation-list"
+                  data-ouro-part="section"
+                  aria-expanded={open}
+                  aria-controls={listShown ? groupId : undefined}
+                  tabIndex={key === tabStop ? 0 : -1}
+                  onClick={() => toggle(section, !open)}
+                  onKeyDown={(event) => {
+                    if (reorderable && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && !event.defaultPrevented) nudge(event, section.id);
+                    else if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
+                      event.preventDefault();
+                      toggle(section, !open);
+                    } else move(event, key);
+                  }}
+                  onFocus={() => setActive(key)}
+                  {...(reorderable ? { ...headerDrag, "data-ouro-reorder": section.id } : undefined)}
+                  className={cn(controlClass, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
+                >
+                  <Chevron open={open} />
+                  <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+                    {section.title}
                   </span>
-                )}
-                {!open && rows.some((item) => item.unread) && (
-                  <span className="ms-auto flex shrink-0 items-center">
-                    <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} />
-                  </span>
-                )}
-              </button>
-            );
-            const header = withMore || reorderable ? (
-              <div
-                data-slot="conversation-list-section-header"
-                data-ouro-section-header={reorderable ? section.id : undefined}
-                // Lifted while it is dragged. The line where it would land is in the gap above or below
-                // a header: below by default, where an absolute box with no top sits after the header's button.
-                className={
-                  `group/row relative ${liftedClass} ` +
-                  "after:pointer-events-none after:absolute after:inset-x-0 data-drop:after:h-0.5 data-drop:after:bg-ring forced-colors:after:bg-[Highlight] data-[drop=before]:after:-top-0.5"
-                }
-              >
-                {headerButton}
-                {reorderable && (
-                  <button
-                    {...headerDrag}
-                    ref={gripRef}
-                    type="button"
-                    tabIndex={-1}
-                    data-slot="conversation-list-section-handle"
-                    data-ouro-control="conversation-list"
-                    data-ouro-part="section-handle"
-                    data-ouro-reorder={section.id}
-                    data-ouro-reorder-handle=""
-                    data-grabbed={grabbed?.id === section.id || undefined}
-                    aria-describedby={`${baseId}-reorder`}
-                    onFocus={() => setActive(key)}
-                    onKeyDown={(event) => onHandleKey(event, section.id)}
-                    // Focus the person moves elsewhere drops a picked-up section where it is.
-                    onBlur={() => grabbedRef.current !== null && drop(grabbedRef.current.id, grabbedRef.current.original)}
-                    className={cn(
-                      "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
-                      withMore ? "end-[2.75rem]" : "end-3",
-                      "[-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
-                      "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
-                      "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] data-grabbed:bg-accent data-grabbed:text-accent-foreground",
-                    )}
-                  >
-                    <TouchTarget fine />
-                    <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
-                      <circle cx="6" cy="4" r="1.2" />
-                      <circle cx="10" cy="4" r="1.2" />
-                      <circle cx="6" cy="8" r="1.2" />
-                      <circle cx="10" cy="8" r="1.2" />
-                      <circle cx="6" cy="12" r="1.2" />
-                      <circle cx="10" cy="12" r="1.2" />
-                    </svg>
-                    <span data-slot="conversation-list-section-handle-label" className="sr-only">{`${reorderLabel} ${section.title}`}</span>
-                  </button>
-                )}
-                {withMore && <MoreButton rowKey={key} name={section.title} moreLabel={moreLabel} onMore={onMore} className="top-1/2 -translate-y-1/2" />}
-              </div>
-            ) : (
-              headerButton
-            );
+                  {shown(section.note) && (
+                    <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+                      {section.note}
+                    </span>
+                  )}
+                  {!open && rows.some((item) => item.unread) && (
+                    <span className="ms-auto flex shrink-0 items-center">
+                      <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} />
+                    </span>
+                  )}
+                </button>
+              );
+              return withMore || reorderable ? (
+                <div
+                  key={0}
+                  data-slot="conversation-list-section-header"
+                  data-ouro-section-header={reorderable ? section.id : undefined}
+                  // Lifted while it is dragged. The line where it would land is in the gap above or below
+                  // a header: below by default, where an absolute box with no top sits after the header's button.
+                  className={
+                    `group/row relative ${liftedClass} ` +
+                    "after:pointer-events-none after:absolute after:inset-x-0 data-drop:after:h-0.5 data-drop:after:bg-ring forced-colors:after:bg-[Highlight] data-[drop=before]:after:-top-0.5"
+                  }
+                >
+                  {headerButton}
+                  {reorderable && (
+                    <button
+                      {...headerDrag}
+                      ref={gripRef}
+                      type="button"
+                      tabIndex={-1}
+                      data-slot="conversation-list-section-handle"
+                      data-ouro-control="conversation-list"
+                      data-ouro-part="section-handle"
+                      data-ouro-reorder={section.id}
+                      data-ouro-reorder-handle=""
+                      data-grabbed={grabbed?.id === section.id || undefined}
+                      aria-describedby={`${baseId}-reorder`}
+                      onFocus={() => setActive(key)}
+                      onKeyDown={(event) => onHandleKey(event, section.id)}
+                      // Focus the person moves elsewhere drops a picked-up section where it is.
+                      onBlur={() => grabbedRef.current !== null && drop(grabbedRef.current.id, grabbedRef.current.original)}
+                      className={cn(
+                        "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
+                        withMore ? "end-[2.75rem]" : "end-3",
+                        "[-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
+                        "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
+                        "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] data-grabbed:bg-accent data-grabbed:text-accent-foreground",
+                      )}
+                    >
+                      <TouchTarget fine />
+                      <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+                        <circle cx="6" cy="4" r="1.2" />
+                        <circle cx="10" cy="4" r="1.2" />
+                        <circle cx="6" cy="8" r="1.2" />
+                        <circle cx="10" cy="8" r="1.2" />
+                        <circle cx="6" cy="12" r="1.2" />
+                        <circle cx="10" cy="12" r="1.2" />
+                      </svg>
+                      <span data-slot="conversation-list-section-handle-label" className="sr-only">{`${reorderLabel} ${section.title}`}</span>
+                    </button>
+                  )}
+                  {withMore && <MoreButton rowKey={key} name={section.title} moreLabel={moreLabel} onMore={onMore} className="top-1/2 -translate-y-1/2" />}
+                </div>
+              ) : (
+                headerButton
+              );
+            };
             return (
               <li
                 key={key}
@@ -1672,17 +1812,26 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 aria-setsize={windowed ? outer : undefined}
                 className={windowed ? "m-0 p-0" : "m-0 p-0 not-first:mt-2"}
               >
-                {!windowed ? header : rendered(key) && <div {...slot(key)}>{header}</div>}
-                {open &&
+                {windowed && rendered(key) && <div {...slot(key)}>{headerFor(open)}</div>}
+                {windowed ? (
+                  open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--ouro-gap-min)")}>
+                    <ul id={groupId} aria-label={section.title} className="m-0 list-none p-0">
                       {shownRows}
                     </ul>
                   ) : (
                     // The section's rows are all outside the window: no list, so none reads as empty, but the header's aria-controls still finds this.
                     <div id={groupId} />
-                  ))}
+                  ))
+                ) : (
+                  // The rows stay mounted so the section's height eases to and from its rows instead of snapping the whole list.
+                  <CssPanel open={open} onFound={() => toggle(section, true)} before={headerFor}>
+                    <ul id={groupId} data-slot="conversation-list-section-rows" aria-label={section.title} className={cn(listClass, "mt-(--conversation-list-gap)")} style={listGap}>
+                      {shownRows}
+                    </ul>
+                  </CssPanel>
+                )}
               </li>
             );
           })}

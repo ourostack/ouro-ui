@@ -117,6 +117,7 @@ function searchRecipes(query: string, signal: AbortSignal): Promise<string[]> {
  * newer query replaces. `loading` clears when a search answers, fails ("fail") or aborts.
  */
 export const ServerSearch: Story = {
+  parameters: { conformance: { placeholderBody: "The list stays drawn and marked aria-busy while a search is on its way; it draws no placeholder rows." } },
   render: function Render(args) {
     const [results, setResults] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);

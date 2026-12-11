@@ -328,6 +328,7 @@ jobs:
     # Deploys Pages as soon as the tag is out and checks the @ouro namespace it serves, Pages' build
     # names GitHub's newest release, this one, whatever main says.
     needs: release
+    if: ${{ needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # deploy Pages
@@ -400,6 +401,13 @@ jobs:
               *) echo "::error::Pages run $run ended ${conclusion:-without a conclusion}. Run it by hand: gh workflow run pages.yml --ref main"; exit 1 ;;
             esac
           fi
+          # Overlapping Pages deploys (a push's and ours) replace the served files one after the other, so a comparison made mid-way sees a different file each try (ourostack/ouro-ui#5819): wait until every Pages run for main has completed.
+          for _ in $(seq "${SETTLE_TRIES:-90}"); do
+            pending=$(gh run list --workflow pages.yml --branch main --limit 10 --json status --jq '[.[] | select(.status != "completed")] | length')
+            [ "$pending" -eq 0 ] && break
+            echo "Waiting for $pending Pages run(s) to finish before comparing what Pages serves."
+            sleep "${SETTLE_SECONDS:-10}"
+          done
           unset GH_TOKEN
           # The @ouro namespace Pages now serves is this release, every item byte for byte as built
           # from the tag.
@@ -464,7 +472,7 @@ jobs:
     # the release that follows is started from here once the tag is out; a release that failed before its tag starts nothing, so a failure cannot repeat itself, and the next push's green CI starts the next.
     # The run id says this run no longer counts as a release in progress.
     needs: [release, pages, publish]
-    if: ${{ needs.release.result == 'success' }}
+    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # start Release auto
@@ -480,7 +488,7 @@ jobs:
     # Starts docs-pin.yml, which points main's docs at this release through a pull request. Only the
     # release's own result gates it, and nothing waits for it: a failure there changes no release.
     needs: release
-    if: ${{ needs.release.result == 'success' }}
+    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # start Released, Docs pin and Ouro Current
@@ -506,7 +514,7 @@ jobs:
     # Attaches the tag's registry.json to the release and attests it, so the file an install reads has
     # a signed subject that says which workflow and commit built it. A failure here changes no release.
     needs: release
-    if: ${{ needs.release.result == 'success' }}
+    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # attach the file to the release

@@ -61,12 +61,13 @@ async function pointer(target: EventTarget, type: string, x: number, y: number, 
 }
 
 /** Presses `from` and moves it, in steps, to `y` (the middle of `to` when it is an element), then releases there. */
-async function dragTo(from: Element, to: Element | number, { release = true, pointerType = "mouse", drift = 0 } = {}) {
+async function dragTo(from: Element, to: Element | number, { release = true, pointerType = "mouse", drift = 0, across = false } = {}) {
   const [x, y] = middle(from);
   const endY = typeof to === "number" ? to : middle(to)[1];
+  const endX = across && typeof to !== "number" ? middle(to)[0] : x + drift;
   await pointer(from, "pointerdown", x, y, { pointerType });
-  for (let step = 1; step <= 6; step++) await pointer(window, "pointermove", x + drift, y + ((endY - y) * step) / 6, { pointerType });
-  if (release) await pointer(window, "pointerup", x + drift, endY, { pointerType });
+  for (let step = 1; step <= 6; step++) await pointer(window, "pointermove", x + ((endX - x) * step) / 6, y + ((endY - y) * step) / 6, { pointerType });
+  if (release) await pointer(window, "pointerup", endX, endY, { pointerType });
 }
 
 /** Dispatches a key on the element, and whether the list took it from the page (default prevented) and kept it from the page above. */
@@ -234,5 +235,149 @@ describe("ConversationList row move", () => {
     expect(lit(host)).toEqual(["Favorites"]);
     await pointer(window, "pointerup", ...middle(header(host, "Favorites")));
     expect(onItemMove).toHaveBeenCalledWith("r2", "favorites");
+  });
+  it("with outsideDrops, follows the pointer out of the list onto an element that takes drops, lights it, and reports the row and its id once on release", async () => {
+    const onItemMove = vi.fn();
+    const { host } = await render(
+      <div style={{ display: "flex" }}>
+        <nav style={{ width: 120 }}>
+          <div data-drop-id="inbox" data-drop-label="Inbox" style={{ height: 30 }}>Inbox</div>
+          <div data-drop-id="archive" data-drop-label="Archive" style={{ height: 30 }}>Archive</div>
+        </nav>
+        {list({ onItemMove, outsideDrops: true })}
+      </div>,
+      "width: 480px",
+    );
+    const target = (id: string) => host.querySelector<HTMLElement>(`[data-drop-id="${id}"]`)!;
+    const standup = row(host, "Standup");
+    await dragTo(standup, target("archive"), { release: false, across: true });
+    const slot = standup.closest("li")!;
+    const ghost = document.querySelector<HTMLElement>('body > li[aria-hidden="true"]')!;
+    expect(ghost.style.position).toBe("fixed");
+    expect(ghost.style.transform).toMatch(/^translate\(-\d/);
+    expect(ghost.textContent).toContain("Standup");
+    expect(slot.style.transform).toBe("");
+    expect(slot.style.opacity).toBe("0.4");
+    expect(target("archive").getAttribute("data-drop")).toBe("into");
+    expect(target("inbox").hasAttribute("data-drop")).toBe(false);
+    await pointer(window, "pointermove", ...middle(target("inbox")));
+    expect(target("inbox").getAttribute("data-drop")).toBe("into");
+    expect(target("archive").hasAttribute("data-drop")).toBe(false);
+    await pointer(window, "pointerup", ...middle(target("inbox")));
+    expect(onItemMove).toHaveBeenCalledTimes(1);
+    expect(onItemMove).toHaveBeenCalledWith("work", "inbox");
+    await expect.poll(said).toBe("Standup moved to Inbox.");
+    expect(target("inbox").hasAttribute("data-drop")).toBe(false);
+    expect(slot.style.transform).toBe("");
+    expect(slot.style.opacity).toBe("");
+    expect(document.querySelector('body > li[aria-hidden="true"]')).toBeNull();
+    // Released over nothing that takes it, it reports nothing; and without outsideDrops the element is no target.
+    await dragTo(row(host, "Standup"), 0);
+    expect(onItemMove).toHaveBeenCalledTimes(1);
+  });
+
+  it("without outsideDrops, an element outside the list that carries data-drop-id takes nothing", async () => {
+    const onItemMove = vi.fn();
+    const { host } = await render(
+      <div style={{ display: "flex" }}>
+        <div data-drop-id="inbox" style={{ width: 120, height: 30 }}>Inbox</div>
+        {list({ onItemMove })}
+      </div>,
+      "width: 480px",
+    );
+    await dragTo(row(host, "Standup"), host.querySelector<HTMLElement>("[data-drop-id]")!, { across: true });
+    expect(onItemMove).not.toHaveBeenCalled();
+  });
+  it("with outsideDrops, lifts a row on a drag that starts sideways; without it, a drag that starts more sideways than down still lifts it", async () => {
+    const { host } = await render(
+      <div style={{ display: "flex" }}>
+        <div data-drop-id="inbox" style={{ width: 120, height: 30 }}>Inbox</div>
+        {list({ onItemMove: () => {}, outsideDrops: true })}
+      </div>,
+      "width: 480px",
+    );
+    const [x, y] = middle(row(host, "Standup"));
+    await pointer(row(host, "Standup"), "pointerdown", x, y);
+    await pointer(window, "pointermove", x - 15, y);
+    expect(lifted(host)).toEqual(["Standup"]);
+    await pointer(window, "pointerup", x - 15, y);
+    const { host: plain } = await render(list({ onItemMove: () => {} }));
+    const [px, py] = middle(row(plain, "Standup"));
+    await pointer(row(plain, "Standup"), "pointerdown", px, py);
+    await pointer(window, "pointermove", px + 20, py - 12);
+    expect(lifted(plain)).toEqual(["Standup"]);
+    await pointer(window, "pointerup", px + 20, py - 12);
+  });
+
+  it("with outsideDrops, takes no element inside the list, and none with no width or no height, so with only those a row does not lift", async () => {
+    const onItemMove = vi.fn();
+    const inside = items.map((item) => (item.id === "notes" ? { ...item, status: <span data-drop-id="inside" style={{ display: "inline-block", width: 16, height: 16 }} /> } : item));
+    const { host } = await render(
+      <div style={{ display: "flex" }}>
+        <nav style={{ width: 120 }}>
+          <div data-drop-id="flat" style={{ width: 120, height: 0 }} />
+          <div data-drop-id="thin" style={{ width: 0, height: 30 }} />
+        </nav>
+        {list({ onItemMove, outsideDrops: true, items: inside, sections: sections.map((section) => ({ ...section, acceptsItems: false })) })}
+      </div>,
+      "width: 480px",
+    );
+    expect(host.querySelector('[data-drop-id="inside"]')!.getBoundingClientRect().width).toBe(16);
+    await dragTo(row(host, "Standup"), host.querySelector<HTMLElement>('[data-drop-id="inside"]')!, { release: false, across: true });
+    expect(lifted(host)).toEqual([]);
+    expect(document.querySelector('body > li[aria-hidden="true"]')).toBeNull();
+    await pointer(window, "pointerup", ...middle(host.querySelector('[data-drop-id="inside"]')!));
+    expect(onItemMove).not.toHaveBeenCalled();
+  });
+
+  it("with outsideDrops, names an element by its data-drop-label, else by its text, and the row's copy carries no id and takes no focus", async () => {
+    const onItemMove = vi.fn();
+    const { host } = await render(
+      <div style={{ display: "flex" }}>
+        <nav style={{ width: 120 }}>
+          <div data-drop-id="archive" data-drop-label="Archive" style={{ height: 30 }}>Old mail</div>
+          <div data-drop-id="later" style={{ height: 30 }}>Later</div>
+        </nav>
+        {list({ onItemMove, outsideDrops: true })}
+      </div>,
+      "width: 480px",
+    );
+    const target = (id: string) => host.querySelector<HTMLElement>(`[data-drop-id="${id}"]`)!;
+    const standup = row(host, "Standup");
+    await dragTo(standup, target("archive"), { release: false, across: true });
+    const ghost = document.querySelector<HTMLElement>('body > li[aria-hidden="true"]')!;
+    expect(standup.closest("li")!.querySelectorAll("[id]").length).toBeGreaterThan(0);
+    expect(ghost.hasAttribute("id")).toBe(false);
+    expect(ghost.querySelectorAll("[id]")).toHaveLength(0);
+    expect(ghost.inert).toBe(true);
+    await pointer(window, "pointerup", ...middle(target("archive")));
+    expect(onItemMove).toHaveBeenLastCalledWith("work", "archive");
+    await expect.poll(said).toBe("Standup moved to Archive.");
+    await dragTo(row(host, "Garden club"), target("later"), { across: true });
+    expect(onItemMove).toHaveBeenLastCalledWith("club", "later");
+    await expect.poll(said).toBe("Garden club moved to Later.");
+  });
+
+  it("with outsideDrops, takes an element outside the list only with the pointer on it, not level with it and beside it", async () => {
+    const onItemMove = vi.fn();
+    const { host } = await render(
+      <div style={{ display: "flex", alignItems: "flex-start" }}>
+        <div style={{ width: 300 }}>{list({ onItemMove, outsideDrops: true })}</div>
+        <div data-drop-id="later" style={{ marginLeft: 60, marginTop: 120, width: 80, height: 30 }}>Later</div>
+      </div>,
+      "width: 480px",
+    );
+    const later = host.querySelector<HTMLElement>('[data-drop-id="later"]')!;
+    const listRight = host.firstElementChild!.firstElementChild!.getBoundingClientRect().right;
+    const beside = (listRight + later.getBoundingClientRect().left) / 2;
+    expect(listRight).toBeLessThan(beside);
+    expect(beside).toBeLessThan(later.getBoundingClientRect().left);
+    await dragTo(row(host, "Standup"), later, { release: false, across: true });
+    expect(later.getAttribute("data-drop")).toBe("into");
+    await pointer(window, "pointermove", beside, middle(later)[1]);
+    expect(later.hasAttribute("data-drop")).toBe(false);
+    expect(lit(host)).toEqual([]);
+    await pointer(window, "pointerup", beside, middle(later)[1]);
+    expect(onItemMove).not.toHaveBeenCalled();
   });
 });

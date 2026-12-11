@@ -325,6 +325,9 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   document.addEventListener("keydown", onKeyDown, true);
   addEventListener("resize", refresh);
   viewport.addEventListener("transitionend", refresh);
+  // The edge is read on a frame of its own, so a stack that was not yet at the bottom when focus landed is judged when it is.
+  const edgeWatch = new MutationObserver(later);
+  edgeWatch.observe(viewport, { attributes: true, attributeFilter: ["data-edge"] });
   refresh();
   decide();
 
@@ -337,6 +340,7 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
       cancelAnimationFrame(scrollFrame);
       // Stryker disable next-line CallExpression: a released keeper's countdown only clears a flag that nothing reads once the scroll listener is gone.
       cancelAnimationFrame(focusFrame);
+      edgeWatch.disconnect();
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("scroll", onScroll, true);
       // Stryker disable next-line CallExpression,StringLiteral,BooleanLiteral: a released keeper's wheel listener only clears a flag that nothing reads once the scroll listener is gone.

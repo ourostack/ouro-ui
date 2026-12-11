@@ -124,6 +124,24 @@ describe("Message", () => {
     expect(row.getBoundingClientRect().height).toBeLessThan(2);
   });
 
+  it("sets its text on a whole-pixel line height, so each line's baseline sits on the pixel grid", async () => {
+    const { message } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Ana" bubble="raised">
+          Hi
+        </Message>
+        <Message variant="chat" role="assistant" name="Bo">
+          Hi
+        </Message>
+      </>,
+    );
+    for (const bubble of document.querySelectorAll<HTMLElement>("[data-ouro-message-content]")) {
+      const lineHeight = parseFloat(getComputedStyle(bubble).lineHeight);
+      expect(Number.isInteger(lineHeight)).toBe(true);
+    }
+    expect(message).toBeTruthy();
+  });
+
   it("keeps a worded message's row as tall as the bar beside it, and only while it has a bar", async () => {
     const { message } = await render(
       <Message variant="chat" role="assistant" name="Ana" actionsPlacement="beside" actions={actionsFor([])}>
@@ -362,6 +380,18 @@ describe("Message", () => {
     const dots = [...message.querySelectorAll("[data-ouro-message-typing] > [aria-hidden]")];
     expect(dots.map((dot) => getComputedStyle(dot).animationName)).toEqual(["ouro-pulse", "ouro-pulse", "ouro-pulse"]);
     expect(dots.map((dot) => getComputedStyle(dot).animationDelay)).toEqual(["0s", "0.2s", "0.4s"]);
+  });
+
+  it("stands the typing indicator's dots still under reduced motion, all three drawn", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { message } = await render(<Message role="assistant" name="Ouro" streaming />);
+      const dots = [...message.querySelectorAll("[data-ouro-message-typing] > [aria-hidden]")];
+      expect(dots).toHaveLength(3);
+      expect(dots.map((dot) => getComputedStyle(dot).animationName)).toEqual(["none", "none", "none"]);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 
   it("mounts in one commit, without drawing itself again once its element is there, in a list's layer too", async () => {
@@ -2339,6 +2369,36 @@ describe("Message actions", () => {
       const gap = Math.max(neighbor.left - current.right, current.left - neighbor.right);
       expect(gap).toBeGreaterThanOrEqual(ring - 0.5);
     }
+  });
+
+  // The bar's code loads after the message is drawn, so its room is kept from the first frame: the row is as tall before
+  // the bar arrives as after, and nothing under it moves when it does.
+  it("keeps the action bar's room from the first frame drawn, before the bar's code arrives", async () => {
+    const host = document.createElement("div");
+    host.style.width = "600px";
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() =>
+      root.render(
+        <>
+          <Message variant="reply" role="assistant" name="Theo Brandt" time="7:44 AM" actions={[{ key: "like", label: "Like", icon: "👍", onClick: () => {} }]}>
+            On it.
+          </Message>
+          <p data-test-harness="">Under it</p>
+        </>,
+      ),
+    );
+    const message = host.querySelector<HTMLElement>('[data-ouro="message"]')!;
+    const under = host.querySelector("p")!;
+    // Drawn, with no bar yet: the bar's code comes a task later.
+    expect(message.querySelector('[role="toolbar"]')).toBeNull();
+    const [height, top] = [message.getBoundingClientRect().height, under.getBoundingClientRect().top];
+    await barCode();
+    await expect.poll(() => message.querySelector('[role="toolbar"]')).not.toBeNull();
+    expect(message.getBoundingClientRect().height).toBe(height);
+    expect(under.getBoundingClientRect().top).toBe(top);
   });
 
   // The bar beside the bubble sits level with its top, so a one-line bubble's row keeps the bar's height (#3617); a

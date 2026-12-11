@@ -57,7 +57,62 @@ describe("Composer pictures", () => {
     editor.focus();
     await act(async () => pasteFile(editor, png()));
     await act(async () => pasteFile(editor, png()));
-    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("![](https://example.com/a.png)");
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("![](https://example.com/a.png#ouro=1x1)");
+  });
+
+  it("writes a pasted picture's size into its Markdown as a hint, and leaves the hint off the address it reports", async () => {
+    const onChange = vi.fn();
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} onPicturesChange={onPictures} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    const close = vi.spyOn(ImageBitmap.prototype, "close");
+    try {
+      await act(async () => pasteFile(editor, png()));
+      await expect.poll(() => onPictures.mock.lastCall?.[0]).toHaveLength(1);
+      const src: string = onPictures.mock.lastCall![0][0].src;
+      expect(src).toMatch(/^blob:[^#]+$/);
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toBe(`![](${src}#ouro=1x1)`);
+      // The bitmap its size was read from lets go of its pixels at once.
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      close.mockRestore();
+    }
+  });
+
+  it("writes no size hint for a picture the browser can't read the size of", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    // Called a picture, but not one: no bitmap can be made from it, so its size is unknown.
+    await act(async () => pasteFile(editor, new File(["not a picture"], "broken.png", { type: "image/png" })));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:[^#)]+\)$/);
+  });
+
+  it("draws a picture whose Markdown gives its size in a slot of its own shape, uncropped", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![wide](https://example.invalid/wide.png#ouro=300x100) b ![tall](https://example.invalid/tall.png#ouro=40x80) c ![none](https://example.invalid/none.png) d" />);
+    await expect.poll(() => screen.container.querySelectorAll("[data-ouro-picture]:not([data-ouro-markdown])").length).toBe(3);
+    const size = (name: string) => {
+      const box = screen.container.querySelector(`[data-ouro-picture][aria-label="${name}"]`)!.getBoundingClientRect();
+      return `${Math.round(box.width)}x${Math.round(box.height)}`;
+    };
+    expect([size("wide"), size("tall"), size("none")]).toEqual(["240x80", "40x80", "160x80"]);
+  });
+
+  it("reads a signed address with its own query string and a data address back out unchanged apart from the size hint", async () => {
+    const signed = "https://cdn.example.com/photos/a.png?X-Amz-Signature=ab%2Fcd&X-Amz-Expires=300&v=1";
+    const data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    // An address's own fragment that only starts like a hint is the address's, not a size.
+    const value = `![s](${signed}#ouro=1200x800) and ![d](${data}#ouro=1x1) and ![f](https://example.com/b.png#top) and ![g](https://example.com/c.png#ouro=2x2-page)`;
+    const onChange = vi.fn();
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} onValueChange={onChange} onPicturesChange={onPictures} />);
+    await expect.poll(() => onPictures.mock.lastCall?.[0].map((picture: { src: string }) => picture.src)).toEqual([signed, data, "https://example.com/b.png#top", "https://example.com/c.png#ouro=2x2-page"]);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    await userEvent.keyboard("{Control>}{End}{/Control}{Meta>}{ArrowDown}{/Meta}!");
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe(`${value}!`);
   });
 
   it("reads a picture in from Markdown", async () => {
@@ -227,7 +282,7 @@ describe("Composer pictures", () => {
     }
   });
 
-  it("draws a picture as a labelled, undraggable frame around a decorative image that is capped in height", async () => {
+  it("draws a picture as a labelled, undraggable frame around a decorative image that fills its slot", async () => {
     const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![x](https://example.com/a.png) b" onValueChange={() => {}} />);
     const frame = await vi.waitFor(() => screen.container.querySelector<HTMLElement>("[data-ouro-picture]")!, { timeout: 10_000 });
     const image = frame.querySelector("img")!;
@@ -237,7 +292,27 @@ describe("Composer pictures", () => {
     expect(image.getAttribute("alt")).toBe("");
     expect(image.draggable).toBe(false);
     expect(getComputedStyle(image).display).toBe("block");
-    expect(getComputedStyle(image).maxHeight).toBe("320px");
+    expect(getComputedStyle(image).objectFit).toBe("cover");
+  });
+
+  // A picture's line is as tall from the first frame as once it has decoded (#5695): its slot is a fixed size, whatever its shape.
+  it("keeps a picture's slot, and the line it sits on, the same size before it decodes and after, whatever its shape", async () => {
+    const svg = (width: number, height: number) =>
+      `data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27${width}%27%20height=%27${height}%27%3E%3Crect%20width=%27${width}%27%20height=%27${height}%27%20fill=%27%23888%27%2F%3E%3C/svg%3E`;
+    const sizes: string[] = [];
+    for (const src of [svg(160, 90), svg(40, 200), "https://example.invalid/never.png"]) {
+      const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={`a ![x](${src}) b`} />);
+      const frame = await vi.waitFor(() => screen.container.querySelector<HTMLElement>("[data-ouro-picture]")!, { timeout: 10_000 });
+      const line = frame.parentElement!;
+      const size = () => `${frame.getBoundingClientRect().width}x${frame.getBoundingClientRect().height} on a ${line.getBoundingClientRect().height}px line`;
+      const first = size();
+      await frame.querySelector("img")!.decode().catch(() => {});
+      expect(size()).toBe(first);
+      sizes.push(first);
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    }
+    expect(new Set(sizes).size).toBe(1);
+    expect(sizes[0]).toMatch(/^160x80 /);
   });
 
   it("reads a picture from a web address with or without a secure connection, and gives each its own number", async () => {
@@ -306,7 +381,7 @@ describe("Composer pictures", () => {
       editor.focus();
       await act(async () => pasteFile(editor, png()));
       await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
-      const made = /\((blob:.+)\)/.exec(onChange.mock.lastCall![0])![1];
+      const made = /\((blob:[^#)]+)/.exec(onChange.mock.lastCall![0])![1];
       expect(revoke).not.toHaveBeenCalledWith(made);
       await act(async () => roots.splice(0).forEach((root) => root.unmount()));
       expect(revoke).toHaveBeenCalledWith(made);
@@ -344,18 +419,21 @@ describe("Composer pictures", () => {
     expect(failures).toEqual([]);
   });
 
-  it("puts a dropped image in the box when the browser cannot place the drop point", async () => {
+  it("puts a dropped image at the end of the box when the browser cannot place the drop point", async () => {
     const onChange = vi.fn();
     const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
     const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     await expect.poll(() => editor.textContent).toContain("hello world");
+    // The caret is at the start, so a drop that went to the caret, not the end, would show.
+    editor.focus();
+    (editor as unknown as HTMLTextAreaElement).setSelectionRange(0, 0);
     const original = Object.getOwnPropertyDescriptor(document, "caretPositionFromPoint");
     Object.defineProperty(document, "caretPositionFromPoint", { configurable: true, value: undefined });
     try {
       const data = new DataTransfer();
       data.items.add(png());
       await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: 1, clientY: 1 })));
-      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)hello world$/);
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello world!\[\]\(blob:[^#)]+#ouro=1x1\)$/);
     } finally {
       if (original) Object.defineProperty(document, "caretPositionFromPoint", original);
       else delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;

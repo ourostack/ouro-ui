@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
@@ -70,7 +71,7 @@ export interface OuroStoryParameters {
   mode?: string;
   /** Storybook's layout: the frame Ouro check gives the story (`fullscreen` none, the others 1rem of padding). */
   layout?: string;
-  /** Hold a continuously updating story's intervals while checking its shown state. */
+  /** Hold a continuously updating story's intervals while checking its shown state: Ouro check, and Ouro Feel's motion sweep once it waits for the story to rest. */
   ouroCheck?: { holdIntervals?: boolean };
   conformance?: ConformanceParameters;
 }
@@ -331,6 +332,8 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
+/** Where clickExactly writes what it does while an openOverlay keeps its log (#5738: who sent a second press). */
+let pressNote: ((text: string) => void) | undefined;
 /**
  * Clicks this element and no other. Clicking the element itself has vitest name it by a selector it makes up, which can match
  * a hidden copy too (a menu button named "Menu" and the Navbar's sheet, built hidden ahead of the press and named "Menu" by
@@ -339,6 +342,7 @@ let clickId = 0;
 async function clickExactly(element: HTMLElement): Promise<void> {
   clickId += 1;
   const id = `ouro-opener-${clickId}`;
+  pressNote?.(`clickExactly #${clickId} called on ${element.getAttribute("aria-label") ?? element.localName}`);
   // A test id the story gave the opener is put back after the click.
   const own = element.getAttribute("data-testid");
   element.setAttribute("data-testid", id);
@@ -346,35 +350,97 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     // The click lands at a point measured now: a late font or layout shift would move the trigger from under it,
     // and the press would open nothing. Press only once the box has held still across two frames.
     await document.fonts.ready;
-    let last = "";
-    await vi.waitFor(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const { left, top, width, height } = element.getBoundingClientRect();
-      const now = [left, top, width, height].join();
-      const held = now === last;
-      last = now;
-      if (!held) throw new Error("the opener is still moving");
-    }, waitOptions);
-    // A node a re-render replaced would carry the click's test id where no click can find it, and Playwright would wait out
-    // its whole timeout for it (Combobox/PhoneTags, #5485): name it at once, so the caller finds the opener again.
-    if (!element.isConnected) throw new OpenerGoneError("the opener left the page before it was pressed");
-    const box = element.getBoundingClientRect();
-    const reaches = (point: { x: number; y: number }) => {
-      const hit = element.ownerDocument.elementFromPoint(box.left + point.x, box.top + point.y);
-      return hit !== null && element.contains(hit);
+    const still = async () => {
+      let last = "";
+      await vi.waitFor(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const now = [left, top, width, height].join();
+        const held = now === last;
+        last = now;
+        if (!held) throw new Error("the opener is still moving");
+      }, waitOptions);
+      // A node a re-render replaced would carry the click's test id where no click can find it, and Playwright would wait out
+      // its whole timeout for it (Combobox/PhoneTags, #5485): name it at once, so the caller finds the opener again.
+      if (!element.isConnected) throw new OpenerGoneError("the opener left the page before it was pressed");
     };
     // The center, or else the first point of a grid over the box that reaches the element: a phone's
     // Combobox field holds chips whose remove buttons can cover its center.
-    const points = [{ x: box.width / 2, y: box.height / 2 }];
-    for (let row = 1; row < 6; row += 1) for (let column = 1; column < 10; column += 1) points.push({ x: (box.width * column) / 10, y: (box.height * row) / 6 });
-    const target = points.find(reaches);
+    const hittable = () => {
+      const box = element.getBoundingClientRect();
+      const reaches = (point: { x: number; y: number }) => {
+        const hit = element.ownerDocument.elementFromPoint(box.left + point.x, box.top + point.y);
+        return hit !== null && element.contains(hit);
+      };
+      const points = [{ x: box.width / 2, y: box.height / 2 }];
+      for (let row = 1; row < 6; row += 1) for (let column = 1; column < 10; column += 1) points.push({ x: (box.width * column) / 10, y: (box.height * row) / 6 });
+      return points.find(reaches);
+    };
+    await still();
+    let target = hittable();
+    if (target === undefined) {
+      // Centered when no point of it is hittable where it is, so the press does not have the browser scroll it: that scroll can
+      // leave a trigger under a sticky header (TimeGrid's day header, #5465), where the press waits for a hit it never gets.
+      // Only then: scrolling an already hittable bar's whole box into view can hide that pointer-revealed bar.
+      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      await still();
+      target = hittable();
+    }
     let position: { x: number; y: number } | undefined;
     if (target !== undefined) {
-      // Scrolling an already hittable bar's whole box into view can hide that pointer-revealed bar.
       const style = getComputedStyle(element);
       position = { x: target.x - Number.parseFloat(style.borderLeftWidth), y: target.y - Number.parseFloat(style.borderTopWidth) };
     }
-    await userEvent.click(page.getByTestId(id), position === undefined ? undefined : { position });
+    // The press is a round trip to Playwright. A re-render that replaces the node meanwhile (the sheet's code arriving swaps a
+    // phone Combobox's input) leaves the click's id on no element, and the press would wait out its whole timeout (#5579).
+    // So the press races the opener leaving the page before any pointer reached it, and names it gone at once; an opener
+    // its own press removes (a trigger the overlay replaces) was reached first, so it is never pressed twice.
+    let reached = false;
+    const reach = () => (reached = true);
+    element.addEventListener("pointerdown", reach, { capture: true });
+    // The press is sent once, yet WebKit's log has shown a second pointer sequence 60 ms after the first (#5654): it landed on the
+    // backdrop the first press had just opened and closed the overlay. Once the opener has been clicked, a press elsewhere is dropped.
+    let clicked = false;
+    const click = () => (clicked = true);
+    element.addEventListener("click", click, { capture: true });
+    const dropSecond = (event: Event) => {
+      if (clicked && !element.contains(event.target as Node)) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        pressNote?.(`clickExactly #${clickId} dropped a second ${event.type} on ${(event.target as Element).localName}`);
+      }
+    };
+    const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+    for (const kind of kinds) window.addEventListener(kind, dropSecond, { capture: true });
+    let stop = () => {};
+    const gone = new Promise<never>((_, reject) => {
+      const observer = new MutationObserver(() => {
+        if (!reached && !element.isConnected) reject(new OpenerGoneError("the opener left the page while it was pressed"));
+      });
+      observer.observe(element.ownerDocument, { childList: true, subtree: true });
+      stop = () => observer.disconnect();
+    });
+    pressNote?.(`clickExactly #${clickId} sends its press at ${position === undefined ? "the center" : `${Math.round(position.x)},${Math.round(position.y)}`}`);
+    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
+    // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
+    press.catch(() => {});
+    gone.catch(() => {});
+    try {
+      await Promise.race([press, gone]);
+      pressNote?.(`clickExactly #${clickId} press resolved`);
+    } catch (error) {
+      if (position !== undefined || error instanceof OpenerGoneError) throw error;
+      // A press on a covered opener would wait out the test's whole timeout: fail sooner, naming what covers it.
+      const box = element.getBoundingClientRect();
+      const cover = element.ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const named = cover === null ? "nothing" : `<${cover.localName}${cover.className ? ` class="${String(cover.className)}"` : ""}${cover.getAttribute("data-ouro") ? ` data-ouro="${cover.getAttribute("data-ouro")}"` : ""}>`;
+      throw new Error(`the opener ${accessibleName(element)} is covered at every point tried; at its center is ${named}`, { cause: error });
+    } finally {
+      stop();
+      element.removeEventListener("pointerdown", reach, { capture: true });
+      element.removeEventListener("click", click, { capture: true });
+      for (const kind of kinds) window.removeEventListener(kind, dropSecond, { capture: true });
+    }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
     else element.setAttribute("data-testid", own);
@@ -441,7 +507,14 @@ export async function settle(): Promise<void> {
   // the page must read as quiet twice in a row.
   let quiet = 0;
   let before = scrollPositions();
-  for (let round = 0; round < 20; round++) {
+  // A smooth scroll takes real time and a round is only a frame or two now that animations are finished, not waited out:
+  // rounds that only watched a scroll move do not count toward the limit (the scroll ends on its own).
+  for (let round = 0, scrolling = 0; round < 20 && scrolling < 600; ) {
+    // On a phone a picker draws as the popup until the sheet's code arrives, then draws its field again in the sheet's
+    // form, a new node: a press aimed at the field the page had before finds nothing to click (#5541). The page has
+    // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
+    const load = sheetLoad();
+    if (load !== undefined) await load.catch(() => undefined);
     // Base UI clears the starting style in a deferred React update. Before that
     // commit a sheet is offscreen but has no running transition to await, and a toast (which has
     // no data-open) is still drawn in its starting colours: axe read one at 4.11:1 mid-fade (#3934).
@@ -457,11 +530,22 @@ export async function settle(): Promise<void> {
     const after = scrollPositions();
     const scrolled = after !== before;
     before = after;
+    if (scrolled && unsettled.length === 0) scrolling++;
+    else round++;
     if (unsettled.length === 0 && !scrolled && !document.querySelector("[data-starting-style]")) {
       if (++quiet === 2) return;
       continue;
     }
     quiet = 0;
+    // Drive each to its end state instead of waiting its duration out on the wall clock: a loaded runner stretches
+    // that wait (4.6x on Lightbox/MosaicWithMore, #5652), while what is read after is the same final state.
+    for (const animation of unsettled) {
+      try {
+        animation.finish();
+      } catch {
+        // Cannot finish (it was cancelled in the meantime): the next round reads the page again.
+      }
+    }
     await Promise.all(unsettled.map((animation) => animation.finished.catch(() => undefined)));
   }
   throw new Error("animations did not settle");
@@ -477,10 +561,54 @@ export function openPopup(): HTMLElement | null {
 
 /** Uses an opener and waits for its overlay to finish opening. */
 export async function openOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
-  await vi.waitFor(() => {
-    if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-  }, waitOptions);
+  // What the press did, kept quietly and written into the error only when no overlay opens (#5654, a WebKit press that
+  // sometimes opens nothing): the events it sent, how the opener, focus and the page stood, and what is drawn as a popup.
+  const log: string[] = [];
+  const started = performance.now();
+  const kinds = ["pointermove", "pointerdown", "mousedown", "pointerup", "mouseup", "click", "focusin", "focusout", "keydown"];
+  const note = (event: Event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    log.push(`${(performance.now() - started).toFixed(0)}ms ${event.type} ${target?.tagName ?? "?"}${target?.getAttribute("aria-label") ? `[${target.getAttribute("aria-label")}]` : ""}${target?.isConnected === false ? " (detached)" : ""}`);
+  };
+  const expanded = new MutationObserver((records) => {
+    for (const record of records) log.push(`${(performance.now() - started).toFixed(0)}ms aria-expanded=${(record.target as Element).getAttribute("aria-expanded")} on ${(record.target as Element).getAttribute("aria-label") ?? (record.target as Element).tagName}`);
+  });
+  // A rail's list (NavigationRail) the opener sits in: its size and its entries' heights when the press starts, and again whenever an entry leaves or joins it, since its fit decides what sits under More.
+  const rail = (opener.trigger ?? opener.element)?.closest("ul") ?? null;
+  const railState = () => (rail ? `list ${rail.clientWidth}x${rail.clientHeight} entries ${[...rail.children].map((child) => `${(child as HTMLElement).dataset.ouroNavigationRailEntry}:${(child as HTMLElement).offsetHeight}`).join(",")}` : "none");
+  if (rail) log.push(`0ms rail ${railState()}`);
+  const railChanges = new MutationObserver((records) => {
+    for (const record of records) if (record.removedNodes.length + record.addedNodes.length > 0) log.push(`${(performance.now() - started).toFixed(0)}ms rail entries -${record.removedNodes.length} +${record.addedNodes.length}; now ${railState()}`);
+  });
+  if (rail) railChanges.observe(rail, { childList: true });
+  for (const kind of kinds) document.addEventListener(kind, note, true);
+  pressNote = (text) => log.push(`${(performance.now() - started).toFixed(0)}ms ${text}`);
+  expanded.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
+  const dump = () => {
+    const trigger = opener.trigger ?? opener.element;
+    const box = trigger?.getBoundingClientRect();
+    const popups = [...document.querySelectorAll('[data-ouro="menu"], [role="menu"], [role="dialog"], [data-open], [data-popup-open]')].map((node) => node.outerHTML.slice(0, 160));
+    return [
+      `opener: ${trigger ? `connected=${trigger.isConnected} expanded=${trigger.getAttribute("aria-expanded")} disabled=${(trigger as HTMLButtonElement).disabled} box=${box ? [box.left, box.top, box.width, box.height].map(Math.round).join(",") : "?"}` : "none"}`,
+      `focus: ${document.activeElement?.tagName}${document.activeElement?.getAttribute("aria-label") ? `[${document.activeElement.getAttribute("aria-label")}]` : ""}`,
+      `popups: ${popups.length === 0 ? "none" : popups.join(" || ")}`,
+      `events: ${log.join(" | ")}`,
+    ].join("\n");
+  };
+  try {
+    await opener.open();
+    await vi.waitFor(() => {
+      if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
+    }, waitOptions);
+  } catch (error) {
+    if (error instanceof Error && error.message.endsWith("opened no overlay")) error.message += `\n${dump()}`;
+    throw error;
+  } finally {
+    pressNote = undefined;
+    for (const kind of kinds) document.removeEventListener(kind, note, true);
+    expanded.disconnect();
+    railChanges.disconnect();
+  }
   const popup = openPopup()!;
   await settle();
   return popup;
@@ -491,6 +619,9 @@ export async function closeOverlay(): Promise<void> {
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => {
     if (openPopup()) throw new Error("Escape did not close the overlay");
+    // The popup can close before its backdrop and portal unmount, and a dialog or sheet still on the page takes the next opener's press
+    // (#5738, #5888): its closing title and close icon cover the opener.
+    if (document.querySelector('[data-slot="dialog-portal"] [data-open], [data-slot="dialog-portal"] [data-ending-style], [data-slot="sheet-portal"] [data-open], [data-slot="sheet-portal"] [data-ending-style]')) throw new Error("the overlay's portal still held an open or closing part after Escape");
   }, waitOptions);
   await settle();
 }

@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { audit, axeExclude, describeFindings, type GateFinding } from "@/registry/ouro/lib/ouro/testing/axe";
 import { otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
-import { accessibleName, closeOverlay, isVisible, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
+import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
 
 // The axe scan every story gets: test/stories.test.tsx under the Ouro theme at two widths, and
 // test/themes/ under each shadcn theme fixture. It is the gate (`audit` in the test kit, registry/ouro/lib/ouro/testing/axe.ts): every rule,
@@ -17,15 +17,17 @@ export { describeFindings };
  * its own: while it is open, Base UI hides the rest of the page from assistive tech with
  * `aria-hidden` (FloatingFocusManager), so axe would report the page's focusable fields as
  * hidden yet focusable (aria-hidden-focus). Focus stays in the input, and Tab closes the
- * popup and unhides the page; the closed scan covers the page itself.
+ * popup and unhides the page; the closed scan covers the page itself. With `keepPasses`, a text
+ * the scan measured keeps its pass for the next scan that keeps passes too, while nothing painted
+ * around it changes (audit's own option).
  */
-export async function scan(within?: HTMLElement): Promise<GateFinding[]> {
+export async function scan(within?: HTMLElement, { keepPasses = false }: { keepPasses?: boolean } = {}): Promise<GateFinding[]> {
   // Base UI's focus-trap guards are excluded, not a rule (axeExclude, which ships to
   // apps). On Apple platforms' WebKit they take `role="button"` on purpose, with no name,
   // so VoiceOver's virtual cursor fires focus on them and the modal's trap catches it
   // (Base UI utils/FocusGuard). Elsewhere they are aria-hidden. They are visually hidden
   // and never reached by Tab.
-  return audit({ include: [within ?? document.documentElement], exclude: axeExclude.map((selector) => [selector]) });
+  return audit({ include: [within ?? document.documentElement], exclude: axeExclude.map((selector) => [selector]) }, { keepPasses });
 }
 
 /**
@@ -59,11 +61,26 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
     found.push(`${phase}:\n${describeFindings(findings)}`);
     for (const finding of findings) violations.push({ phase, rule: finding.undecided ? `undecided ${finding.rule}` : finding.rule, target: finding.target });
   };
-  record("closed", await scan());
+  // A story with popups is scanned again with each one open, so its scans keep the passes the page still shows; a story
+  // with none is scanned once, and keeping would only cost it the page's paint snapshots.
+  const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host).length > 0;
+  record("closed", await scan(undefined, { keepPasses }));
   for (const opener of overlayOpeners(id, host)) {
-    const popup = await openOverlay(opener);
-    void popup;
-    record(`with "${opener.name}" open`, [...(await scan()), ...tintsOverLivePage()]);
+    // The rail re-partitions as fonts settle, so More can be replaced between the listing and the press: find it again.
+    for (let pressed = opener, until = Date.now() + waitOptions.timeout; ; ) {
+      try {
+        await openOverlay(pressed);
+        break;
+      } catch (error) {
+        if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
+        await vi.waitFor(() => {
+          const again = overlayOpeners(id, host).find((candidate) => candidate.name === opener.name);
+          if (!again) throw new Error(`"${opener.name}" is no longer there to open`);
+          pressed = again;
+        }, waitOptions);
+      }
+    }
+    record(`with "${opener.name}" open`, [...(await scan(undefined, { keepPasses })), ...tintsOverLivePage()]);
     await closeOverlay();
   }
   // Found afresh after each one closes: a trigger that mounts only while its row is hovered or focused
@@ -75,7 +92,7 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
       if (!opener.popup()) throw new Error(`${opener.name} opened nothing`);
     }, waitOptions);
     await settle();
-    record(`with ${opener.name} open`, await scan());
+    record(`with ${opener.name} open`, await scan(undefined, { keepPasses }));
     await opener.close();
     await vi.waitFor(() => {
       if (opener.popup()) throw new Error(`${opener.name} did not close`);
@@ -151,6 +168,9 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
       // The nth trigger of that name, so two alike (each row's "Like") are each opened once.
       const nth = (seen.get(name) ?? 0) + 1;
       seen.set(name, nth);
+      // What shows a hover-only trigger: its nearest Ouro ancestors, outermost last, for bringing the trigger back.
+      const owners: HTMLElement[] = [];
+      for (let owner = element.parentElement?.closest<HTMLElement>("[data-ouro]"); owner; owner = owner.parentElement?.closest<HTMLElement>("[data-ouro]")) owners.push(owner);
       return {
         key: `${name} #${nth}`,
         name,
@@ -162,11 +182,26 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             // extra move came with two tooltips that did not open in CI (Menu IconTrigger's and a MessageList reaction's).
             // Measured once the trigger is in view: off screen, nothing is at its centre, and a trigger below the fold
             // (a MessageList reaction at 390 px) was taken for a covered one and given the extra move.
-            element.scrollIntoView({ block: "nearest", inline: "nearest" });
+            let target = element;
+            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+            // A trigger that mounts only while its owner is hovered is gone once the pointer has moved on; a person
+            // brings it back by pointing at the owner again, and a locator for it would only wait out its timeout.
+            const bringBack = async () => {
+              if (target.isConnected) return;
+              const owner = owners.find((candidate) => candidate.isConnected);
+              if (!owner) return;
+              owner.scrollIntoView({ block: "nearest", inline: "nearest" });
+              await userEvent.hover(owner, { force: true, position: { x: 1, y: 1 } });
+              // The bar mounts a new trigger: a hover on the one from before has no element to find.
+              const again = [...owner.querySelectorAll<HTMLElement>(trigger)].find((candidate) => usable(candidate) && accessibleName(candidate) === accessibleName(element));
+              if (again) target = again;
+            };
             const nudgeIfCovered = async () => {
-              const box = element.getBoundingClientRect();
+              await bringBack();
+              if (!target.isConnected) return;
+              const box = target.getBoundingClientRect();
               const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-              if (!hit || !element.contains(hit)) await userEvent.hover(element, { force: true, position: { x: 1, y: 1 } });
+              if (!hit || !target.contains(hit)) await userEvent.hover(target, { force: true, position: { x: 1, y: 1 } });
             };
             await nudgeIfCovered();
             // A bar auto-hides again while this waits, on a runner slow enough that the real hover below takes longer
@@ -176,7 +211,7 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             const deadline = Date.now() + waitOptions.timeout;
             for (;;) {
               try {
-                await userEvent.hover(element, { timeout: 2_000 });
+                await userEvent.hover(target, { timeout: 2_000 });
                 break;
               }
               catch (error) {

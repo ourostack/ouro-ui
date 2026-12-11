@@ -600,9 +600,13 @@ const ShipLog = memo(function ShipLog({ log, logOpen }: { log: Entry[]; logOpen:
     ),
     [shown],
   );
+  // The count follows the crew's strip by a frame. Changed in the same frame, the strip under the porthole and this title at
+  // the console's foot cost CI's WebKit a repaint of everything between them: 51 to 103 ms together, against 21 to 61 ms
+  // for the strip alone (ourostack/ouro-ui#5159).
+  const count = useAfterPaint(log.length);
   return (
     <div className="stage-log-fold" data-stage-control="log">
-      <Collapsible title={STAGE_COPY.logAll(log.length)} open={open} onOpenChange={onOpenChange}>
+      <Collapsible title={STAGE_COPY.logAll(count)} open={open} onOpenChange={onOpenChange}>
         {list}
       </Collapsible>
     </div>

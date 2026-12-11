@@ -1116,8 +1116,22 @@ function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly Em
 
 /** The category bar: a toolbar with a button per category, one Tab stop, marking the one in view. */
 function CategoryBar({ sections, label, active, inView, setActive, onJump }: { sections: readonly Section[]; label: string; active: number; inView: number; setActive: (index: number) => void; onJump: (index: number) => void }) {
+  // The bar rests at the opacity --ouro-emoji-bar-rest names, and shows in full under a mouse or with focus inside. Drawn inline, so the
+  // states add no CSS to the page.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   return (
-    <div role="toolbar" aria-label={label} className={barClass} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
+    <div
+      role="toolbar"
+      aria-label={label}
+      className={barClass}
+      style={{ opacity: hovered || focused ? 1 : "var(--ouro-emoji-bar-rest, 1)" }}
+      onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => setFocused(event.currentTarget.contains(event.relatedTarget as Node | null))}
+      onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}
+    >
       {sections.map((section, index) => (
         <button
           key={index}

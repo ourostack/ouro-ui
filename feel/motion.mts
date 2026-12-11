@@ -2,9 +2,11 @@
 // Examples: node feel/motion.mts --engine chromium
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
-import { mkdirSync, writeFileSync } from "node:fs";
+// With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, webkit, type Page } from "playwright";
 import { buildAll, work } from "./engines.mts";
@@ -12,10 +14,52 @@ import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import type { RunResult } from "./probe/probe.ts";
 
-const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption"] as const;
+const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean };
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; focused: boolean };
+type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; command?: boolean; popup?: number; moved?: string };
+type Pressed = { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
+type Finished = RunResult & { stillMoving?: string[] };
+/**
+ * A catalogue: more than `CATALOGUE` controls that are one Ouro part in one shape inside one instance of a component
+ * (`catalogue` in feel/fixture/motion.tsx), among the controls one step found, as a picker's emoji or a month's days are.
+ * The sweep exercises the first `ALIKE` of them in full and presses each of the rest once, without hovering or keys, so a
+ * press that jumps is still caught; `skipped` says so for each. A control in no catalogue is always exercised in full.
+ */
+const CATALOGUE = 12;
+const ALIKE = 3;
+/**
+ * Tooltip's own timing, read from its source so the sweep keeps in step with it: how long a resting pointer waits before
+ * one opens (`open`), how long after one closes a neighbour in its group still opens at once (`group`), and how long one
+ * stays after the pointer leaves its trigger (`close`).
+ */
+const restingTiming = (() => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../registry/ouro/components/ouro/tooltip/tooltip.tsx"), "utf8");
+  const read = (name: string) => {
+    const found = new RegExp(`^const ${name} = (\\d+);$`, "m").exec(source);
+    if (!found) throw new Error(`feel/motion.mts reads Tooltip's ${name} from tooltip.tsx, which no longer declares \`const ${name} = <ms>;\`: update restingTiming.`);
+    return Number(found[1]);
+  };
+  return { open: read("OPEN_DELAY"), group: read("GROUP_TIMEOUT"), close: read("CLOSE_DELAY") };
+})();
+/** Whether to exercise each of `targets` in full, in order: false for a catalogue's controls past its first `ALIKE`. */
+function sample(targets: Target[]): boolean[] {
+  const sizes = new Map<string, number>();
+  for (const { catalogue } of targets) if (catalogue !== undefined) sizes.set(catalogue, (sizes.get(catalogue) ?? 0) + 1);
+  const taken = new Map<string, number>();
+  return targets.map(({ catalogue }) => {
+    if (catalogue === undefined || sizes.get(catalogue)! <= CATALOGUE) return true;
+    taken.set(catalogue, (taken.get(catalogue) ?? 0) + 1);
+    return taken.get(catalogue)! <= ALIKE;
+  });
+}
+const catalogueReason = (target: string) => `${target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: pressed once, not hovered or keyed`;
+/** Why a control alike to `ALIKE` that an earlier step exercised in full (a reaction an emoji added) is pressed once. */
+const alikeReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind already exercised in full: pressed once, not hovered or keyed`;
+/** Why a control that moved after the sweep found it at rest is not pressed. */
+const outOfReach = "it moved after the sweep found it at rest, and nothing reached it where it went within 1.5 s";
+/** Why a control a sweep looked for could not be reached. */
+const why = (found: Located | undefined) => found?.absent ?? found?.blocked ?? "absent from the page";
 interface Attempt {
   engine: string;
   story: string;
@@ -23,9 +67,13 @@ interface Attempt {
   interaction: "exercise" | "frequent" | "gesture";
   target?: string;
   actions: Record<string, number>;
+  /** The same actions, by the control they were made on: the controls the attempt visited. */
+  controls?: Record<string, Record<string, number>>;
   incomplete: string[];
   skipped?: string[];
-  result?: RunResult;
+  /** How long the attempt took, in milliseconds. */
+  ms?: number;
+  result?: Finished;
   error?: string;
 }
 
@@ -35,6 +83,7 @@ const { values } = parseArgs({
     story: { type: "string", multiple: true },
     fixtures: { type: "boolean", default: false },
     shard: { type: "string", default: "1/1" },
+    gate: { type: "string", multiple: true },
     workers: { type: "string", default: "1" },
     "story-timeout": { type: "string", default: "120" },
     out: { type: "string", default: join(work, "motion") },
@@ -55,6 +104,9 @@ if (!match || Number(match[1]) > Number(match[2])) throw new Error(`--shard take
 const shardIndex = Number(match[1]), shardCount = Number(match[2]);
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
+const gate = values.gate ?? [];
+// The harness's own stories: `feel-fixture/` with --fixtures, and the others (`feel-timeout-fixture/`, `feel-reach-fixture/`) only when --story names them.
+const fixture = (story: string) => /^feel(-[a-z]+)?-fixture\//.test(story);
 
 async function call<T>(service: ProbeService, name: string, ...args: unknown[]): Promise<T> {
   const reply = await service.send({ type: "call", name, args });
@@ -69,6 +121,7 @@ const available: { engine: string; stories: number }[] = [];
 function report() {
   const notApplicable = (a: Attempt, measure: Measure) =>
     (measure === "motionReduced" && a.motion === "normal") ||
+    (measure === "motionSettleJumps" && a.motion === "reduced") ||
     (measure === "motionKeyboard" && a.interaction !== "exercise") ||
     (measure === "motionFrequent" && a.interaction !== "frequent") ||
     ((measure === "motionGesture" || measure === "motionInterruption") && a.interaction !== "gesture");
@@ -110,7 +163,7 @@ function report() {
       const entry = group[measure];
       const interaction = measure === "motionFrequent" ? "frequent" :
         measure === "motionGesture" || measure === "motionInterruption" ? "gesture" : "exercise";
-      const modes = measure === "motionReduced" ? ["reduced"] : ["normal", "reduced"];
+      const modes = measure === "motionReduced" ? ["reduced"] : measure === "motionSettleJumps" ? ["normal"] : ["normal", "reduced"];
       const gestureMeasure = measure === "motionGesture" || measure === "motionInterruption";
       if (gestureMeasure ? storyAttempts.some((attempt) => attempt.error) || applicable.some((attempt) => attempt.error || attempt.incomplete.length || !attempt.result?.settled ||
           typeof attempt.result.measures[measure] !== "number" || attempt.result.unmeasured?.[measure]) :
@@ -140,6 +193,36 @@ function report() {
     selected.length > 0 && storySets.every((stories) => stories === storySets[0]) &&
     exercises.length === selected.length * 2 && incomplete.length === 0 &&
     measures.every((measure) => totals[measure].findings === 0 && unmeasuredStories[measure] === 0);
+  // With --gate, only findings for the gated measures fail the run, and so does a gated name that is no motion measure. A
+  // story whose gated attempts all errored is not proven: listed, not failed, because the sweep's own harness can err on a
+  // story with no finding to show. A component none of whose stories is proven fails, since the gate would prove nothing.
+  const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
+  const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
+  const gated = attempts.filter((a) => gatedOf(a).length > 0);
+  const errored = attempts.filter((a) => a.error);
+  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
+  for (const { engine, story } of selected) {
+    const component = story.split("/")[0]!;
+    const entry = proof.get(`${engine}\0${component}`) ?? { engine, component, stories: 0, unproven: 0 };
+    proof.set(`${engine}\0${component}`, entry);
+    entry.stories++;
+    const tries = attempts.filter((a) => a.engine === engine && a.story === story && gate.some((m) => !unknown.includes(m) && !notApplicable(a, m as Measure)));
+    if (tries.every((a) => a.error || !a.result)) entry.unproven++;
+  }
+  const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
+  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
+  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && noneProven.length === 0;
+  const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
+  const gateMd = [
+    `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${errored.length} errored. Only findings for ${gate.join(", ")} fail this run; its other findings are in the JSON report.`,
+    ...unknown.map((m) => `- ${m} is not a motion measure.`),
+    ...(selected.length === 0 ? ["- No story was selected."] : []),
+    ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
+    ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
+    ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
+    ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
+  ].join("\n");
   const rows = measures.map((m) => `| ${m} | ${totals[m].observed} | ${totals[m].clean} | ${totals[m].failed} | ${totals[m].findings} | ${totals[m].unmeasured} | ${totals[m].notApplicable} | ${unmeasuredStories[m]} |`);
   const details = attempts.flatMap((a) => {
     const prefix = `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
@@ -154,13 +237,13 @@ function report() {
     for (const [key, reason] of Object.entries(a.result.unmeasured ?? {})) {
       if (!measures.includes(key as Measure)) lines.push(`- ${prefix}: ${key} unmeasured: ${reason}.`);
     }
-    if (!a.result.settled) lines.push(`- ${prefix}: still animating at the end of observation.`);
+    if (!a.result.settled) lines.push(`- ${prefix}: still animating at the end of observation${a.result.stillMoving?.length ? `: ${a.result.stillMoving.join("; ")}` : ""}.`);
     return lines;
   });
   const md = [
     `## Ouro Feel motion: ${pass ? "pass" : "incomplete or failed"}`, "",
     `${versions.join(", ")}: ${available.map((a) => `${a.engine}: ${a.stories} matching stories before sharding`).join("; ")}; ${selected.length} engine/story pairs selected, ${exercises.length} of ${selected.length * 2} normal/reduced exercises recorded; ${attempts.length} total attempts, ${incomplete.length} incomplete attempts.`,
-    "Each exercise discovers visible controls, repeats hover and activation, reverses activation without waiting, and tries applicable keyboard input. Gesture attempts are recorded separately. Unobserved measures and story play functions not run by this harness remain incomplete.", "",
+    "Each exercise runs the story's play function, discovers visible controls, repeats hover and activation, reverses activation without waiting, and tries applicable keyboard input; it renders the story again to reach a control that an earlier one took away or covered. Gesture attempts are recorded separately. Unobserved measures and a play function that failed remain incomplete.", "",
     "| Measure | Observed attempts | Clean | Attempts with findings | Findings | Unmeasured attempts | Not applicable to attempt | Stories not proven |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", ...rows, "",
     "### Components", "",
@@ -169,10 +252,10 @@ function report() {
     "### Findings and unmeasured attempts", "", ...details,
   ].join("\n");
   if (!values["internal-discover"] && !values["internal-story"]) {
-    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass }, null, 2)}\n`);
-    writeFileSync(join(out, "motion-report.md"), `${md}\n`);
+    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, gated: gated.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
+    writeFileSync(join(out, "motion-report.md"), `${gate.length > 0 ? gateMd : md}\n`);
   }
-  return { pass, md };
+  return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
 }
 
 const internal = values["internal-discover"] || values["internal-story"];
@@ -220,8 +303,8 @@ if (!internal) {
     }
     if (discovery.reply.version) versions.push(discovery.reply.version);
     const matching = discovery.reply.stories.filter((s) => values.fixtures
-      ? s.startsWith("feel-fixture/") || (s.startsWith("feel-timeout-fixture/") && values.story?.includes(s))
-      : !s.startsWith("feel-fixture/") && !s.startsWith("feel-timeout-fixture/"))
+      ? s.startsWith("feel-fixture/") || (fixture(s) && !!values.story?.length)
+      : !fixture(s))
       .filter((s) => !values.story?.length || values.story.some((part) => s === part || s.split("/")[0] === part));
     available.push({ engine, stories: matching.length });
     const names = matching.filter((_, i) => i % shardCount === shardIndex - 1);
@@ -248,8 +331,9 @@ if (!internal) {
   workerProcesses.close();
 } else {
 const paint = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
-const settle = async (page: Page) => {
+const settle = async (page: Page, service: ProbeService, story: string) => {
   await page.waitForTimeout(600);
+  await call(service, "rest", story);
   await paint(page);
 };
 for (const engine of engines) {
@@ -310,8 +394,8 @@ for (const engine of engines) {
       continue;
     }
     const matching = stories.filter((s) => values.fixtures
-      ? s.startsWith("feel-fixture/") || (s.startsWith("feel-timeout-fixture/") && values.story?.includes(s))
-      : !s.startsWith("feel-fixture/") && !s.startsWith("feel-timeout-fixture/"))
+      ? s.startsWith("feel-fixture/") || (fixture(s) && !!values.story?.length)
+      : !fixture(s))
       .filter((s) => !values.story?.length || values.story.some((part) => s === part || s.split("/")[0] === part));
     available.push({ engine, stories: matching.length });
     const names = matching.filter((_, i) => i % shardCount === shardIndex - 1);
@@ -342,75 +426,355 @@ for (const engine of engines) {
         for (const motion of ["normal", "reduced"] as const) {
           currentMotion = motion;
           const attempt: Attempt = { engine, story, motion, interaction: "exercise", actions: {}, incomplete: [] };
+          const started = performance.now();
           const gestures = new Map<string, "range" | "drag">();
           const seen = new Set<string>();
-          const count = (name: string) => { attempt.actions[name] = (attempt.actions[name] ?? 0) + 1; };
+          // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
+          const restedOn = new Map<string, string>();
+          // The controls a hover showed (a message's action bar), each with the control the pointer was on.
+          const hoverShownBy = new Map<string, string>();
+          // The ones that did not come back within the wait: they are not waited for again, so a bar that cannot be brought back costs 1.5 s once, not once per key.
+          const hoverNotShownAgain = new Set<string>();
+          // How many of each kind of alike control (`catalogue`) the attempt has exercised in full. Once a kind has `ALIKE`,
+          // more of it that a later step shows (each reaction a picker's emoji adds) is pressed once, as a catalogue's are.
+          const alikeDone = new Map<string, number>();
+          // How many of each kind the attempt exercised in full were gone after their first press (an emoji its picker
+          // closes after): once `ALIKE` of a kind were, every other of it costs reopening its way for each key, and is
+          // pressed once instead.
+          const alikeGone = new Map<string, number>();
+          const count = (name: string, target?: string) => {
+            attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
+            if (target === undefined) return;
+            const on = ((attempt.controls ??= {})[target] ??= {});
+            on[name] = (on[name] ?? 0) + 1;
+          };
           try {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
-            const prepared = await call<{ play: boolean }>(service, "prepare", story);
-            if (prepared.play) attempt.incomplete.push("Storybook play function was not executed");
-            async function locate(target: string, ancestors: string[], focus: boolean): Promise<Located | undefined> {
-              let found = await call<Located | undefined>(service, "locate", target, focus);
-              if (found && (focus ? found.focused : found.reachable)) return found;
+            await page.mouse.move(0, 0);
+            const prepared = await call<{ playError?: string }>(service, "prepare", story);
+            if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
+            /**
+             * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
+             * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
+             */
+            async function locate(target: string, ancestors: string[], focus: boolean, rest = !focus): Promise<Located | undefined> {
+              const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
+              let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              let stuck = false;
+              // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
+              if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
+              // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
+              // modal as a person would, with Escape, and reach the control again before its next key.
+              if (focus && found?.absent && await call<boolean>(service, "hiddenByModal", target)) {
+                await page.keyboard.press("Escape");
+                await paint(page);
+                if (await call<boolean>(service, "unhidden", target)) {
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                } else {
+                  stuck = true;
+                }
+              }
+              // Still hidden once its close had ended: if nothing else reaches the control, it was never judged, which is
+              // not the same as having no keys.
+              const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) && await call<boolean>(service, "hiddenByModal", target) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
+              found = await uncover(target, found, focus, rest);
+              if (reached(found)) return found;
+              // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
+              // to the control it rests on is opened first, then the pointer rests there.
+              const trigger = restedOn.get(target);
+              if (trigger !== undefined && ancestors.at(-1) === trigger) {
+                const way = await locate(trigger, ancestors.slice(0, -1), false);
+                if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                return settled(found);
+              }
+              // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
+              // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
+              // waits there for it, up to 1.5 s.
+              const hoveredOn = hoverShownBy.get(target);
+              if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
+                const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
+                if (way?.reachable) {
+                  await page.mouse.move(0, 0);
+                  await page.mouse.move(way.x, way.y);
+                  await call(service, "appears", target);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                  hoverNotShownAgain.add(target);
+                }
+              }
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
                 if (!opener?.reachable) continue;
                 await page.mouse.click(opener.x, opener.y);
                 await paint(page);
-                found = await call<Located | undefined>(service, "locate", target, focus);
-                if (found && (focus ? found.focused : found.reachable)) return found;
+                found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                if (reached(found)) return found;
               }
-              return found;
+              // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
+              // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
+              return settled(await reset(target, ancestors, focus, rest));
+            }
+            /**
+             * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
+             * it (its own popup's backdrop, which a person presses to close it). A press that took the control away (a
+             * choice that closed its list, a chip's remove button) leaves alone whatever moved into its place, and
+             * `skipped` says so. One that moved since the sweep found it at rest is pressed where it went, and one nothing
+             * reaches there is not pressed, and `incomplete` says so. `pointed` says the pointer already rests at `from`, as
+             * the hovers before a press leave it. Returns how many presses it made, and the control's state after them.
+             */
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; after: Pressed; between: Target[] }> {
+              // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
+              // fanned out under it) is as the press finds it.
+              if (!pointed) await page.mouse.move(from.x, from.y);
+              const at = await call<{ x: number; y: number } | null>(service, "aim", target, from.x, from.y);
+              if (!at) {
+                if (record) record.incomplete.push(`${target}: not reachable by pointer: ${outOfReach}`);
+                return { presses: 0, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [] };
+              }
+              await page.mouse.click(at.x, at.y);
+              await paint(page);
+              // Read at once, so the reversal follows the press as closely as a person's double press would.
+              const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false);
+              if (!first.present) {
+                const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
+                if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
+                // The pointer rests where the press left it, over what the press put in the control's place (a composer's
+                // Send, off once its message has gone). A move to that same point tells the page what is under it now, as
+                // Chromium does on its own when the page changes under a still pointer and WebKit only sometimes does; a
+                // tooltip that shows there is waited for.
+                await page.mouse.move(at.x, at.y);
+                await call(service, "restingTip", target, at.x, at.y, restingTiming.open);
+                return { presses: 1, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets };
+              }
+              // Each press follows a control the one before moved from under the pointer.
+              const second = first.movedTo ?? at;
+              await page.mouse.click(second.x, second.y);
+              const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false);
+              const third = moved.present && moved.movedTo ? moved.movedTo : second;
+              await page.mouse.click(third.x, third.y);
+              await paint(page);
+              return { presses: 3, after: await call<Pressed>(service, "pressed", target, third.x, third.y, true), between: [...first.targets, ...moved.targets] };
+            }
+            /**
+             * Rests the pointer on a control past the open delay of what a resting pointer shows (a tooltip), with focus
+             * taken off the control so the pointer alone shows it, after keeping away for longer than a group of tooltips
+             * opens the next at once: so it opens as it does for a person who rests the pointer there, delayed, and
+             * leaves as theirs does. Whether the pointer reached the control.
+             */
+            async function restOn(target: string): Promise<boolean> {
+              const at = await call<Located | undefined>(service, "locate", target, false, true);
+              if (!at?.reachable) return false;
+              await call(service, "blurFocus", target);
+              await page.mouse.move(0, 0);
+              await page.waitForTimeout(restingTiming.close + restingTiming.group);
+              await page.mouse.move(at.x, at.y);
+              await page.waitForTimeout(restingTiming.open);
+              // A slow runner may show the tooltip later than its delay: wait, up to 1.5 s, for its trigger to say it is open.
+              await call(service, "tooltipOpen", target);
+              await paint(page);
+              await paint(page);
+              return true;
+            }
+            /**
+             * Rests the pointer on a control something covers, and looks again: a stack of toasts fans out under the
+             * pointer, so a person reaches the one behind. A control still covered stays unreached.
+             */
+            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean): Promise<Located | undefined> {
+              if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
+              await page.mouse.move(found.x, found.y);
+              await paint(page);
+              return await call<Located | undefined>(service, "locate", target, focus, rest);
+            }
+            async function reset(target: string, ancestors: string[], focus: boolean, rest: boolean): Promise<Located | undefined> {
+              // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
+              await page.mouse.move(0, 0);
+              const playError = await call<string | undefined>(service, "reset", story);
+              count("reset");
+              const failed = `Storybook play function failed on a fresh render: ${playError}`;
+              if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
+              // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
+              for (const ancestor of ancestors) {
+                const opener = await call<Located | undefined>(service, "locate", ancestor, false);
+                if (!opener?.reachable) break;
+                await press(ancestor, opener, undefined);
+              }
+              return await call<Located | undefined>(service, "locate", target, focus, rest);
+            }
+            /**
+             * What a press revealed: the controls after it, and those it showed for a moment between its presses, that were
+             * not there before it. A popup that opened anew (a sheet from another side) holds new controls, even under
+             * names seen before.
+             */
+            function revealedBy(shown: Target[], after: Target[], between: Target[]): Target[] {
+              const before = new Set(shown.map((item) => item.target));
+              const popupsBefore = new Set(shown.map((item) => item.popup));
+              const afterNames = new Set(after.map((item) => item.target));
+              const unique = [...after, ...between.filter((item) => !afterNames.has(item.target))]
+                .filter((item, index, all) => all.findIndex((other) => other.target === item.target) === index);
+              return unique.filter((item) => !before.has(item.target) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
             async function visit(targets: Target[], ancestors: string[]): Promise<void> {
-              for (const target of targets) {
-                if (seen.has(target.target)) continue;
+              const exercised = sample(targets);
+              // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
+              const doneBefore = new Map(alikeDone);
+              const parent = ancestors.at(-1);
+              for (const [index, target] of targets.entries()) {
+                if (seen.has(target.target)) {
+                  // A control another one shows again (a sheet each of four buttons opens from its own side, with one
+                  // close button) is the one already visited; `skipped` says so, without excusing a drop in its own counts.
+                  const again = `${parent} showed ${target.target} again, the control already visited, so it was not visited again`;
+                  if (parent !== undefined && !(attempt.skipped ?? []).includes(again)) (attempt.skipped ??= []).push(again);
+                  continue;
+                }
+                // A menu's items are each a command of their own (move up, move to the end), not alike choices: none is capped.
+                const alike = exercised[index] && target.catalogue !== undefined && !target.command &&
+                  ((doneBefore.get(target.catalogue) ?? 0) >= ALIKE || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
+                if (!exercised[index] || alike) {
+                  seen.add(target.target);
+                  // Under reduced motion no settle is judged, so the press that would catch one is not made.
+                  if (motion === "reduced") {
+                    (attempt.skipped ??= []).push(alike
+                      ? `${target.target}: alike to the ${ALIKE} of its kind already exercised in full: not pressed under reduced motion, where no settle is judged`
+                      : `${target.target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: not pressed under reduced motion, where no settle is judged`);
+                    continue;
+                  }
+                  // An alike control the quick look does not reach (a model picker's option whose list a press closed) is
+                  // exercised in full instead, as it is without the cap, rather than counted as out of reach.
+                  let unreached = false;
+                  try {
+                    const position = await locate(target.target, ancestors, false, false);
+                    if (!position?.reachable) {
+                      if (alike) unreached = true;
+                      else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
+                    } else {
+                      const shown = await call<Target[]>(service, "targets");
+                      await page.mouse.click(position.x, position.y);
+                      count("click", target.target);
+                      await paint(page);
+                      (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
+                      // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
+                      await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
+                    }
+                  } catch (error) {
+                    if (controller.signal.aborted) throw error;
+                    attempt.incomplete.push(`${target.target}: ${String(error)}`);
+                  }
+                  if (!unreached) continue;
+                }
                 if (seen.size >= 100 || ancestors.length >= 20) {
                   attempt.incomplete.push("control discovery limit reached");
                   return;
                 }
                 seen.add(target.target);
+                if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   const position = await locate(target.target, ancestors, false);
-                  if (!position || !position.reachable) {
-                    attempt.incomplete.push(`${target.target}: not reachable by pointer`);
+                  if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
+                  else if (!position || !position.reachable) {
+                    attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     continue;
                   }
-                  for (let i = 0; i < 2; i++) {
+                  if (!position.concealed) {
+                    // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
                     await page.mouse.move(0, 0);
-                    await page.mouse.move(position.x, position.y);
                     await paint(page);
-                    count("hover");
+                    const shown = await call<Target[]>(service, "targets");
+                    for (let i = 0; i < 2; i++) {
+                      await page.mouse.move(0, 0);
+                      await page.mouse.move(position.x, position.y);
+                      await paint(page);
+                      count("hover", target.target);
+                    }
+                    const hovered = await call<Target[]>(service, "targets");
+                    const expandedBefore = await call<string | null>(service, "expanded", target.target);
+                    const { presses, after: state, between } = await press(target.target, position, attempt, true);
+                    if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
+                    for (let i = 0; i < presses; i++) count("click", target.target);
+                    if (presses > 1) count("reversal", target.target);
+                    // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
+                    // tooltip, opened at once beside one that had just shown), is shown again by a resting pointer, delayed
+                    // as a person sees it; what it shows is visited first, while the pointer still holds it open.
+                    const pressedAwayTargets = await call<Target[]>(service, "targets");
+                    const pressedAway = new Set(pressedAwayTargets.map((item) => item.target));
+                    const shownNames = new Set(shown.map((item) => item.target));
+                    const plain = (item: Target) => !!item.plain;
+                    const hoverShown = hovered.some((item) => plain(item) && !shownNames.has(item.target) && !pressedAway.has(item.target));
+                    // A tooltip's trigger whose hovers and presses showed nothing is rested on too: on a slow runner the two
+                    // hovers end before its open delay, and the tooltip would go unvisited. One whose tooltip the hovers or
+                    // presses showed is visited as it stands.
+                    const showedNone = ![...hovered, ...pressedAwayTargets].some((item) => plain(item) && !shownNames.has(item.target));
+                    const restedNow = (hoverShown || (!!target.tooltip && showedNone)) && await restOn(target.target);
+                    if (restedNow) count("hover", target.target);
+                    const after = await call<Target[]>(service, "targets");
+                    for (const name of await call<string[]>(service, "closing")) {
+                      const note = `${name}: in a popup on its way out, so not visited`;
+                      if (!seen.has(name) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
+                    }
+                    const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
+                    for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
+                    const shownBefore = new Set(shown.map((item) => item.target));
+                    for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
+                    // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
+                    // opens under the pointer, which the press then closes), and is reached again through this control; a
+                    // plain popup is left to the rest above.
+                    const revealed = revealedBy(shown, after, [...between, ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
+                    for (const item of after) {
+                      const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
+                      if (item.moved && seen.has(item.target) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
+                    }
+                    // A menu or list trigger the presses left open must show what it opened.
+                    if (target.haspopup && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
+                      attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
+                    }
+                    await visit(revealed, [...ancestors, target.target]);
                   }
-                  const before = new Set((await call<Target[]>(service, "targets")).map((item) => item.target));
-                  await page.mouse.click(position.x, position.y);
-                  await paint(page);
-                  await page.mouse.click(position.x, position.y);
-                  count("reversal");
-                  count("click"); count("click");
-                  await page.mouse.click(position.x, position.y);
-                  count("click");
-                  await paint(page);
-                  const revealed = (await call<Target[]>(service, "targets")).filter((item) => !before.has(item.target));
-                  await visit(revealed, [...ancestors, target.target]);
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
-                    const located = await locate(target.target, ancestors, true);
+                    let located = await locate(target.target, ancestors, true);
+                    if (located?.unjudged) {
+                      attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
+                      break;
+                    }
                     if (!located?.focused) {
-                      (attempt.skipped ??= []).push(`${target.target}: not focusable, so ${key} cannot reach it`);
+                      // One that takes no focus at all (an option its listbox's input keeps focus for, a screen reader's
+                      // Dismiss) takes none for the next key either.
+                      if (located && !located.absent && !located.native && (located.tabIndex ?? -1) < 0) {
+                        (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
+                        break;
+                      }
+                      await paint(page);
+                      located = await locate(target.target, ancestors, true);
+                      if (located?.unjudged) {
+                        attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
+                        break;
+                      }
+                    }
+                    // One that hands focus on (an OTP field's slot to the first empty one) has the key pressed where focus went.
+                    if (!located?.focused && located?.focusedOn) {
+                      const handed = `${target.target}: hands focus to ${located.focusedOn}, which takes its keys`;
+                      if (!(attempt.skipped ?? []).includes(handed)) (attempt.skipped ??= []).push(handed);
+                      await page.keyboard.press(key);
+                      count(key, target.target);
+                      await paint(page);
+                      continue;
+                    }
+                    if (!located?.focused) {
+                      attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`}`);
                       continue;
                     }
                     await page.keyboard.press(key);
-                    count(key);
+                    count(key, target.target);
                     await paint(page);
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
-                    if (located?.focused) {
+                    if (located?.focused || located?.focusedOn) {
                       await page.keyboard.type("a");
-                      count("typing");
-                    } else (attempt.skipped ??= []).push(`${target.target}: not focusable, so typing cannot reach it`);
+                      count("typing", target.target);
+                    } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
@@ -418,9 +782,17 @@ for (const engine of engines) {
                 }
               }
             }
-            await visit(await call<Target[]>(service, "targets"), []);
-            await settle(page);
-            attempt.result = await call<RunResult>(service, "finish");
+            const first = await call<Target[]>(service, "targets");
+            for (const name of await call<string[]>(service, "closing")) (attempt.skipped ??= []).push(`${name}: in a popup on its way out, so not visited`);
+            if (first.length === 0) {
+              // A story with something a person could operate, none of which the sweep can, proves nothing.
+              const missed = await call<string[]>(service, "unoperated");
+              if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
+            }
+            await visit(first, []);
+            await settle(page, service, story);
+            attempt.result = await call<Finished>(service, "finish");
+            attempt.ms = Math.round(performance.now() - started);
             attempts.push(attempt);
             for (const [target, kind] of gestures) {
               const gesture: Attempt = { engine, story, motion, interaction: "gesture", target, actions: {}, incomplete: [] };
@@ -433,24 +805,35 @@ for (const engine of engines) {
                 if (!position?.reachable) {
                   gesture.incomplete.push("gesture target is no longer reachable");
                 } else {
-                  await page.mouse.move(position.x, position.y);
-                  await page.mouse.down();
-                  for (const distance of [10, 20, 30]) {
-                    await page.mouse.move(position.x + (position.axis === "x" ? distance : 0), position.y + (position.axis === "y" ? distance : 0));
+                  const dragFrom = async (from: Located) => {
+                    await page.mouse.move(from.x, from.y);
+                    await page.mouse.down();
+                    for (const distance of [10, 20, 30]) {
+                      await page.mouse.move(from.x + (from.axis === "x" ? distance : 0), from.y + (from.axis === "y" ? distance : 0));
+                      await paint(page);
+                      await paint(page);
+                    }
+                    await page.mouse.up();
+                  };
+                  // The first release settles untouched, so the settle can be watched to rest.
+                  await dragFrom(position);
+                  await settle(page, service, story);
+                  const again = await call<Located | undefined>(service, "locate", target, false);
+                  if (!again?.reachable) gesture.incomplete.push("gesture target is not reachable after its first release");
+                  else {
+                    // The second is pressed again at once, to interrupt whatever the release started.
+                    await dragFrom(again);
                     await paint(page);
+                    await page.mouse.down();
                     await paint(page);
+                    await page.mouse.up();
+                    gesture.actions.interrupt = 1;
                   }
-                  await page.mouse.up();
-                  await paint(page);
-                  await page.mouse.down();
-                  await paint(page);
-                  await page.mouse.up();
-                  gesture.actions.drag = 1;
-                  gesture.actions.interrupt = 1;
+                  gesture.actions.drag = again?.reachable ? 2 : 1;
                 }
                 if (started) {
-                  await settle(page);
-                  gesture.result = await call<RunResult>(service, "finish");
+                  await settle(page, service, story);
+                  gesture.result = await call<Finished>(service, "finish");
                 }
               } catch (error) {
                 if (controller.signal.aborted) throw error;
@@ -460,41 +843,71 @@ for (const engine of engines) {
               attempts.push(gesture);
             }
             const frequent: Attempt = { engine, story, motion, interaction: "frequent", actions: {}, incomplete: [] };
+            const frequentStarted = performance.now();
             try {
-              await call(service, "prepare", story);
-              await call<RunResult>(service, "finish");
+              await page.mouse.move(0, 0);
+              const again = await call<{ playError?: string }>(service, "prepare", story);
+              if (again.playError) frequent.incomplete.push(`Storybook play function failed: ${again.playError}`);
+              await call<Finished>(service, "finish");
               await call(service, "beginFrequent", story);
               const frequentTargets = await call<Target[]>(service, "targets");
-              for (const target of frequentTargets) {
-                const position = await call<Located | undefined>(service, "locate", target.target, false);
+              for (const name of await call<string[]>(service, "closing")) (frequent.skipped ??= []).push(`${name}: in a popup on its way out, so not hovered`);
+              const exercisedFrequent = sample(frequentTargets);
+              const tally = (name: string, target: string) => {
+                frequent.actions[name] = (frequent.actions[name] ?? 0) + 1;
+                const on = ((frequent.controls ??= {})[target] ??= {});
+                on[name] = (on[name] ?? 0) + 1;
+              };
+              for (const [index, target] of frequentTargets.entries()) {
+                if (!exercisedFrequent[index]) {
+                  (frequent.skipped ??= []).push(`${target.target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: not hovered again`);
+                  continue;
+                }
+                let position = await call<Located | undefined>(service, "locate", target.target, false);
+                if (position?.concealed) {
+                  (frequent.skipped ??= []).push(`${target.target}: visually hidden, so no pointer hovers it`);
+                  continue;
+                }
+                position = await uncover(target.target, position, false, true);
                 if (!position?.reachable) {
-                  frequent.incomplete.push(`${target.target}: not reachable for repeated hover`);
+                  // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
+                  await page.mouse.move(0, 0);
+                  const playError = await call<string | undefined>(service, "reset", story);
+                  frequent.actions.reset = (frequent.actions.reset ?? 0) + 1;
+                  const failed = `Storybook play function failed on a fresh render: ${playError}`;
+                  if (playError && !frequent.incomplete.includes(failed)) frequent.incomplete.push(failed);
+                  position = await call<Located | undefined>(service, "locate", target.target, false);
+                }
+                if (!position?.reachable) {
+                  frequent.incomplete.push(`${target.target}: not reachable for repeated hover: ${why(position)}`);
                   continue;
                 }
                 for (let i = 0; i < 2; i++) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(position.x, position.y);
                   await paint(page);
-                  frequent.actions.hover = (frequent.actions.hover ?? 0) + 1;
+                  tally("hover", target.target);
                 }
                 if (target.menu) {
                   for (let i = 0; i < 4; i++) {
                     const trigger = await call<Located | undefined>(service, "locate", target.target, false);
-                    if (!trigger?.reachable) {
-                      frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close`);
+                    // A trigger its own open menu covers (a modal backdrop) is pressed through the cover, as a person closes it.
+                    if (!trigger || trigger.absent || (!trigger.reachable && !trigger.blocked?.includes("its middle hits"))) {
+                      frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close: ${why(trigger)}`);
                       break;
                     }
                     await page.mouse.click(trigger.x, trigger.y);
                     await paint(page);
-                    frequent.actions.menu = (frequent.actions.menu ?? 0) + 1;
+                    tally("menu", target.target);
                   }
                 }
               }
               for (const target of seen) {
                 if (!frequentTargets.some((item) => item.target === target)) (frequent.skipped ??= []).push(`${target}: absent from the frequent-interaction state`);
               }
-              await settle(page);
-              frequent.result = await call<RunResult>(service, "finish");
+              await settle(page, service, story);
+              frequent.result = await call<Finished>(service, "finish");
+              frequent.ms = Math.round(performance.now() - frequentStarted);
             } catch (error) {
               if (controller.signal.aborted) throw error;
               frequent.error = String(error);

@@ -803,3 +803,11 @@ describe("Select popup motion", () => {
     }
   });
 });
+
+it("draws the trigger's border opaque under a hover, so its squircle corner has no translucent seam", async () => {
+  const { trigger } = await render(<Select label="Course" options={courses} />);
+  const rest = getComputedStyle(trigger).borderTopColor;
+  await userEvent.hover(trigger);
+  await expect.poll(() => getComputedStyle(trigger).borderTopColor).not.toBe(rest);
+  await expect.poll(() => getComputedStyle(trigger).borderTopColor).not.toMatch(/\//);
+});

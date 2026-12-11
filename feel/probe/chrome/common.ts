@@ -17,8 +17,10 @@ const tokenFallbacks: Record<string, string> = {
 const tokenProbes = new Map<string, HTMLElement>();
 
 export function prepareChromeTokens(): void {
+  // A WebKit init script runs before the document has its root element; the first token read adds the probes instead.
+  if (!document.documentElement) return;
   for (const token of tokenNames) {
-    if (tokenProbes.has(token)) continue;
+    if (tokenProbes.get(token)?.isConnected) continue;
     const probe = document.createElement("span");
     probe.dataset["ouroFeelInternal"] = token;
     probe.setAttribute("aria-hidden", "true");
@@ -31,7 +33,12 @@ export function prepareChromeTokens(): void {
 export function visible(element: Element): boolean {
   const style = getComputedStyle(element);
   const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) > 0;
+  if (rect.width <= 0 || rect.height <= 0 || style.display === "none" || style.visibility === "hidden" || Number(style.opacity) <= 0) return false;
+  if (element.closest("[inert]")) return false;
+  for (let up = element.parentElement; up; up = up.parentElement) {
+    if (Number(getComputedStyle(up).opacity) <= 0) return false;
+  }
+  return true;
 }
 
 export function nodeName(element: Element): string {

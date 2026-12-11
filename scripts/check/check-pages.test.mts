@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, group, imagesReport, merge, placeOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -14,6 +14,25 @@ import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } fro
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("dealUnits gives each unit exactly one shard, heaviest first to the lightest, so no shard is more than one page over the mean", () => {
+    const weights: Record<string, number> = { "/a": 471, "/b": 382, "/c": 379, "/d": 120, "/e": 100, "/f": 60, "/g": 30, "/h": 10, "/i": 5 };
+    const units = Object.keys(weights).flatMap((page) => [1, 2, 3, 4].map(() => ({ page })));
+    const dealt = dealUnits(units, weights, 5);
+    assert.equal(dealt.length, units.length);
+    assert.ok(dealt.every((shard) => Number.isInteger(shard) && shard >= 0 && shard < 5));
+    const load = [0, 0, 0, 0, 0];
+    units.forEach((unit, i) => (load[dealt[i]!]! += weights[unit.page]!));
+    const mean = load.reduce((a, b) => a + b) / 5;
+    assert.ok(Math.max(...load) - mean <= Math.max(...Object.values(weights)), `shard loads ${load}`);
+    assert.deepEqual(dealUnits(units, weights, 5), dealt);
+  });
+
+  test("dealUnits weighs a page it has no time for at the median of those it has, and with no times at all deals by count", () => {
+    const known = dealUnits([{ page: "/x" }, { page: "/new" }, { page: "/y" }], { "/x": 10, "/y": 30 }, 2);
+    assert.deepEqual(known, [0, 0, 1]);
+    const unknown = dealUnits([1, 2, 3, 4].map(() => ({ page: "/p" })), {}, 2);
+    assert.deepEqual(unknown, [0, 1, 0, 1]);
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {
@@ -442,4 +461,49 @@ describe("Ouro check", () => {
     assert.equal(merged.findings.filter((f) => f.closeUp).length, 40);
     assert.equal(merged.findings.filter((f) => f.box).length, 40);
   });
+});
+
+test("a page's deadline does not count the time its scans wait for a slot behind other pages", async () => {
+  let release!: () => void;
+  const blocker = new Promise<void>((resolve) => (release = resolve));
+  let open = false;
+  const turns = async <T,>(work: () => Promise<T>): Promise<T> => {
+    if (!open) await blocker;
+    return work();
+  };
+  const clock = pageClock(turns);
+  const ran = clock.turn(async () => "scanned");
+  const timers: NodeJS.Timeout[] = [];
+  const hung = Symbol("hung");
+  const state = { done: false };
+  const deadline = pageDeadlineOf(clock, 200, hung, (timer) => timers.push(timer)).then((value) => ((state.done = true), value));
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(state.done, false, "waiting for a slot spends none of the deadline");
+  assert.ok(clock.idled() >= 400);
+  open = true;
+  release();
+  assert.equal(await ran, "scanned");
+  assert.equal(await deadline, hung, "once the scan has its slot, the page's own time runs out");
+  const idle = clock.idled();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(clock.idled(), idle, "nothing counts as idle while no scan waits");
+  timers.forEach(clearTimeout);
+});
+
+test("scans past the slots wait their turn, one at a time, and a failed scan still frees its slot", async () => {
+  const turns = turnsOf(1);
+  const order: string[] = [];
+  const hold: Array<() => void> = [];
+  const first = turns(() => new Promise<void>((resolve) => { order.push("first"); hold.push(resolve); }));
+  const second = turns(async () => { order.push("second"); throw new Error("boom"); });
+  const third = turns(async () => { order.push("third"); });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(order, ["first"]);
+  hold[0]!();
+  await first;
+  await assert.rejects(second, /boom/);
+  await third;
+  assert.deepEqual(order, ["first", "second", "third"]);
+  await turns(async () => { order.push("fourth"); });
+  assert.equal(order.at(-1), "fourth");
 });

@@ -14,7 +14,7 @@ permissions:
   issues: write # the one issue for the breaches (scripts/scheduled-failure.sh)
 concurrency:
   group: headroom-report
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   report:
     name: File the headroom breaches

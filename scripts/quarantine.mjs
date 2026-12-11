@@ -37,13 +37,20 @@
 //       from inside that same run (ci.yml's own `ci` job, once these ids, its own `needs`, have all
 //       concluded): exits 0 when every one of them is explained by quarantined, open, unexpired
 //       tests alone, warning of each test forgiven, 1 otherwise. Nothing is reran or commented.
+//   node scripts/quarantine.mjs shard [<report>]
+//       after a browser shard's Vitest run failed, from inside its own job: judges the run's own report
+//       (scripts/quarantine-reporter.mts, .tmp/quarantine/report.json by default) and exits 0 when the
+//       run failed only on tests quarantined under open issues and unexpired entries, warning of each
+//       test forgiven, 1 otherwise. So a quarantined test fails no shard, which ci-fail-fast.mjs would
+//       otherwise cancel the run for before the ci job could forgive it (#5678). Reads the issues with
+//       fetch (GH_TOKEN when set), not gh, which Playwright's image lacks.
 //   node scripts/quarantine.mjs stale
 //       warns of each entry whose issue is closed (or cannot be read) or whose expiry has passed;
 //       never fails
 //   node scripts/quarantine.mjs rehearsed <run id>
 //       repeats, in the log and the step summary, the retries a rehearsal run recorded
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -148,6 +155,28 @@ export function names(entry, test) {
   if (entry.project !== test.project || (entry.title !== "*" && entry.title !== test.title)) return false;
   if (entry.file === test.file) return true;
   return entry.file.startsWith("registry/ouro/") && test.file === `src/${entry.file.slice("registry/ouro/".length)}`;
+}
+
+/**
+ * Judges a Vitest run's own failures from its report (scripts/quarantine-reporter.mts), with each entry marked `open` and `expired`:
+ * explained when every failed test is named by an entry whose issue is open and whose expiry has not passed, and nothing else
+ * failed: no report (the run ended before Vitest reported), a run that did not end in failed tests, or a failure no test names.
+ * `forgiven` lists each test with its entry; `problems` says why it is not explained.
+ */
+export function judgeShard({ report, entries }) {
+  if (!report) return { explained: false, forgiven: [], problems: ["the run left no report, so it ended before Vitest reported"] };
+  const problems = [...report.unexplained];
+  if (report.reason !== "failed") problems.push(`the run ended ${report.reason}, not on failed tests`);
+  const forgiven = [];
+  for (const test of report.failed) {
+    const named = entries.filter((entry) => names(entry, test));
+    const live = named.find((entry) => entry.open && !entry.expired);
+    const label = `${test.project} ${test.file} > ${test.title}`;
+    if (live) forgiven.push({ test, entry: live });
+    else if (named.length === 0) problems.push(`${label} failed and is not quarantined`);
+    else problems.push(`${label} failed, quarantined under ${named.map((entry) => `${entry.issue} (${entry.open ? "" : "not open, "}${entry.expired ? "expired" : "unexpired"})`).join(", ")}`);
+  }
+  return { explained: problems.length === 0, forgiven, problems };
 }
 
 /** Whether a check passed in one of its jobs, as scripts/required-ci.sh judges it. */
@@ -369,15 +398,35 @@ function gh(args, { allowFail = false } = {}) {
   return result.status === 0 ? result.stdout : undefined;
 }
 
+/**
+ * A failed job's log. The log of a job that just ended can be unreadable for a moment (the stream is
+ * cancelled, or it comes back empty or cut short before its test failures), and an empty log reads as "failed without a test failure", which
+ * the judge never forgives. So an unreadable log is read again, each try logged, and still unreadable
+ * after the last one is said so, never taken for a log with nothing in it.
+ */
+export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log = console.log, sleep = wait } = {}) {
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    const text = read(job);
+    const seen = failedTests(text ?? "");
+    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0)) return text;
+    log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}.`);
+    if (attempt < tries) await sleep(delayMs);
+  }
+  log(`::warning::The log of ${job.name} (job ${job.id}) stayed unreadable, so its failures cannot be judged.`);
+  return "";
+}
+
 /** Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. */
-function buildRun(repo, id) {
+async function buildRun(repo, id) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
   const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   for (const job of jobs) {
-    if (job.conclusion === "failure") job.log = gh(["run", "view", "--repo", repo, "--job", String(job.id), "--log"], { allowFail: true }) ?? "";
+    // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
+    // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
+    if (job.conclusion === "failure") job.log = await readJobLog(job, () => gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`], { allowFail: true }));
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
@@ -417,7 +466,7 @@ async function retry(args, { dryRun = false } = {}) {
       .filter(Boolean),
     ...also,
   ];
-  const runs = args.map((id) => buildRun(repo, id));
+  const runs = await Promise.all(args.map((id) => buildRun(repo, id)));
   // A test is quarantined only while its issue is open and its expiry has not passed.
   prepareEntries(entries, runs);
   const plan = retryPlan({ runs, contexts, entries });
@@ -476,7 +525,7 @@ async function retry(args, { dryRun = false } = {}) {
  * rerun and nothing is commented, so `ci.yml` may call this on every failure with no duplicate
  * record of the same test's quarantine.
  */
-function judge(id, ids) {
+async function judge(id, ids) {
   const repo = process.env["GITHUB_REPOSITORY"];
   const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
   const problems = entryProblems(entries);
@@ -484,7 +533,7 @@ function judge(id, ids) {
     console.log(`::error::.github/quarantine.json: ${problems.join("; ")}`);
     return 1;
   }
-  const run = buildRun(repo, id);
+  const run = await buildRun(repo, id);
   prepareEntries(entries, [run]);
   const plan = judgeOwnRun({ run, ids, entries });
   const summary = process.env["GITHUB_STEP_SUMMARY"];
@@ -494,6 +543,78 @@ function judge(id, ids) {
   }
   for (const retried of plan.retried) {
     const line = `Quarantined, open and unexpired, so this run's own failure is forgiven without a retry: ${retried.test.project} ${retried.test.file} > ${retried.test.title} failed in ${retried.job} (${retried.url}). Issue ${retried.entry.issue}, owner @${retried.entry.owner}.`;
+    console.log(`::warning title=Quarantined failure forgiven::${line}`);
+    if (summary) appendFileSync(summary, `- ${line}\n`);
+  }
+  return 0;
+}
+
+/**
+ * Each entry's issue state, as `issueStates` reads it, from the REST API with Node's own fetch (GH_TOKEN when set): the browser and
+ * mutation jobs run in Playwright's image, which has no gh.
+ */
+async function issueStatesFetched(entries, log = console.log) {
+  return Promise.all(
+    entries.map(async (entry) => {
+      const [, owner, repo, number] = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)$/.exec(entry.issue) ?? [];
+      const token = process.env["GH_TOKEN"];
+      // OURO_GITHUB_API lets the tests answer in GitHub's place.
+      const response = await globalThis.fetch(`${process.env["OURO_GITHUB_API"] ?? "https://api.github.com"}/repos/${owner}/${repo}/issues/${number}`, {
+        headers: { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      }).catch(() => undefined);
+      const state = response?.ok ? String((await response.json()).state).toUpperCase() : undefined;
+      if (state === "CLOSED") log(staleWarning(entry));
+      else if (state !== "OPEN") log(`::notice::Could not read the state of ${entry.issue}; its quarantine entry does not apply.`);
+      return state === "OPEN" || state === "CLOSED" ? state : undefined;
+    }),
+  );
+}
+
+/** The entries with each one's issue state (`open`) and expiry (`expired`) read, for those `wanted` keeps; warns of each expired one. */
+async function liveness(entries, wanted = () => true) {
+  const listed = entries.filter(wanted);
+  const states = await issueStatesFetched(listed);
+  for (const entry of entries) {
+    entry.open = states[listed.indexOf(entry)] === "OPEN";
+    entry.expired = isExpired(entry);
+    if (entry.expired && listed.includes(entry)) console.log(expiredWarning(entry));
+  }
+  return entries;
+}
+
+/** Reads the quarantine, or undefined (with the problems logged) when an entry is malformed. */
+function readEntries() {
+  const entries = JSON.parse(readFileSync(quarantineFile, "utf8"));
+  const problems = entryProblems(entries);
+  if (problems.length === 0) return entries;
+  console.log(`::error::.github/quarantine.json: ${problems.join("; ")}`);
+  return undefined;
+}
+
+/**
+ * The entries that apply now, their issue open and their expiry not passed, read with gh (GH_TOKEN): what a mutation run skips,
+ * since a Stryker dry run aborts on any failure and cannot be judged after it. Throws on a malformed quarantine.
+ */
+export async function liveEntries() {
+  const entries = readEntries();
+  if (!entries) throw new Error(".github/quarantine.json has a malformed entry");
+  return (await liveness(entries, (entry) => !isExpired(entry))).filter((entry) => entry.open && !entry.expired);
+}
+
+/** `shard`: a browser shard's own failures, judged from its report; see the header. */
+async function shard(path = ".tmp/quarantine/report.json") {
+  const entries = readEntries();
+  if (!entries) return 1;
+  const report = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+  await liveness(entries, (entry) => report?.failed.some((test) => names(entry, test)) ?? false);
+  const plan = judgeShard({ report, entries });
+  if (!plan.explained) {
+    console.log(`Not forgiven: ${plan.problems.join("; ")}`);
+    return 1;
+  }
+  const summary = process.env["GITHUB_STEP_SUMMARY"];
+  for (const { test, entry } of plan.forgiven) {
+    const line = `Quarantined, open and unexpired, so this shard's failure is forgiven: ${test.project} ${test.file} > ${test.title}. Issue ${entry.issue}, owner @${entry.owner}, expiry ${entry.expiry}.`;
     console.log(`::warning title=Quarantined failure forgiven::${line}`);
     if (summary) appendFileSync(summary, `- ${line}\n`);
   }
@@ -548,10 +669,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(rehearsed(args[0]));
   } else if ((command === "retry" || command === "plan") && args.length > 0) {
     process.exit(await retry(args, { dryRun: command === "plan" }));
+  } else if (command === "shard" && args.length <= 1) {
+    process.exit(await shard(args[0]));
   } else if (command === "judge" && args.length > 1) {
-    process.exit(judge(args[0], args.slice(1)));
+    process.exit(await judge(args[0], args.slice(1)));
   } else {
-    console.error("usage: quarantine.mjs check | stale | rehearsed <run id> | retry|plan [--also <check>]... <run id>... | judge <run id> <job id>...");
+    console.error("usage: quarantine.mjs check | stale | shard [<report>] | rehearsed <run id> | retry|plan [--also <check>]... <run id>... | judge <run id> <job id>...");
     process.exit(2);
   }
 }

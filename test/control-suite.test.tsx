@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openReopened, reopener } from "./control-suite.tsx";
 import { cleanupStories, OpenerGoneError, renderStory } from "./stories.tsx";
 
@@ -64,6 +64,33 @@ describe("openReopened", () => {
     const popup = await openReopened("control-suite-reopener-spec", host, "Replaced opener", {});
     expect(popup.getAttribute("role")).toBe("dialog");
     expect(presses).toBe(1);
+  });
+
+  it("names an opener the page replaces while its press is on the way, instead of waiting out the click's timeout", async () => {
+    const host = await renderStory(() => <div />);
+    const first = nativeButton("Swapped mid-press");
+    host.append(first);
+    const opener = await reopener("control-suite-reopener-spec", host, "Swapped mid-press", {});
+    // The press reads the page's hit test last before it asks Playwright to click; the swap lands in the next microtask, so
+    // it is always on the page before Playwright looks for the opener.
+    const hitTest = document.elementFromPoint.bind(document);
+    let swapped = false;
+    const spy = vi.spyOn(document, "elementFromPoint").mockImplementation((x, y) => {
+      const hit = hitTest(x, y);
+      if (!swapped && hit === first) {
+        swapped = true;
+        queueMicrotask(() => first.replaceWith(nativeButton("Swapped mid-press")));
+      }
+      return hit;
+    });
+    try {
+      const started = performance.now();
+      await expect(opener.open()).rejects.toBeInstanceOf(OpenerGoneError);
+      expect(swapped).toBe(true);
+      expect(performance.now() - started).toBeLessThan(5000);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("names a detached opener at once instead of waiting out the click's timeout", async () => {

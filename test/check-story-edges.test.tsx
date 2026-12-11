@@ -101,3 +101,19 @@ describe("stories pass Ouro check's rules", () => {
     2 * storyScanTimeout,
   );
 });
+
+describe("the story harness's settle", () => {
+  it("settles a running animation at its end state without waiting out its duration", async () => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    try {
+      box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 8_000, fill: "forwards" });
+      const start = performance.now();
+      await settle();
+      expect(performance.now() - start).toBeLessThan(2_000);
+      expect(getComputedStyle(box).opacity).toBe("1");
+    } finally {
+      box.remove();
+    }
+  });
+});
