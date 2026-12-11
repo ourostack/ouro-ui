@@ -641,10 +641,10 @@ function TipTakesPlace() {
 }
 
 /**
- * A viewer's Zoom button on its picture's corner, over a backdrop that closes the viewer when pressed, as a fitted
- * lightbox's is. The picture is drawn at its full size once the pointer first comes onto the button, which moves the
- * button to the new corner after the sweep found it at rest, as a lightbox's moves to the next picture's corner once its
- * carousel settles: a press where the button was lands on the backdrop.
+ * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
+ * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
+ * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
+ * the next picture's corner once its carousel settles: a press where the button was lands on the backdrop.
  */
 function MovesBeforePress() {
   const [open, setOpen] = useState(true);
@@ -652,8 +652,8 @@ function MovesBeforePress() {
   const [zoomed, setZoomed] = useState(false);
   if (!open) return <p>Closed</p>;
   return (
-    <div style={{ position: "fixed", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)" }}
-      onClick={(event) => event.target === event.currentTarget && setOpen(false)}>
+    <div style={{ position: "fixed", inset: 0 }}>
+      <div style={{ position: "absolute", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)" }} onClick={() => setOpen(false)} />
       <button type="button" aria-pressed={zoomed} onPointerEnter={() => setDrawn(true)} onClick={() => setZoomed((value) => !value)}
         style={{ position: "absolute", top: drawn ? 200 : 40, insetInlineEnd: drawn ? 240 : 40, height: 40 }}>Zoom</button>
     </div>
