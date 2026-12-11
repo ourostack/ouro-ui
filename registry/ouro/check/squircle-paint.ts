@@ -730,8 +730,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const inlines: ScrollLogicalPosition[] = el.getBoundingClientRect().width > innerWidth ? ["start", "end"] : ["nearest"];
       for (const block of blocks) {
         for (const inline of inlines) {
+          const scrolledFrom = scroll.map(({ node }) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
           el.scrollIntoView({ block, inline, behavior: "instant" });
-          await nextFrame(2);
+          const scrolledTo = scroll.map(({ node }) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
+          // A scroll that moved nothing paints nothing new, so the frames it would wait for are skipped.
+          if (scrolledFrom !== scrolledTo) await nextFrame(2);
           const r = el.getBoundingClientRect();
           const margin = 32;
           // Screenshots round fractional clips; integral bounds keep their pixels aligned to the viewport.
