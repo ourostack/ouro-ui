@@ -1,0 +1,1 @@
+- Fixed: [The motion sweep waits out a modal's close and calls a control the modal never uncovers unjudged](feel/motion.mts "verify:testExists(scripts/feel-motion-reach.test.mjs::the motion sweep waits out a modal's slow close before pressing keys, and calls a control a modal never uncovers unjudged, never gone)"), so a slow runner cannot record a control as having no keys.
