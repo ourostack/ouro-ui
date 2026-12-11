@@ -17,7 +17,8 @@ import {
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { PortalScope, TooltipsGrouped, TooltipsHidden, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { TooltipsGrouped, TooltipsHidden } from "@/registry/ouro/lib/ouro/tooltip-context";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 
 export type { FloatingAlign as TooltipAlign, FloatingSide as TooltipSide } from "@/registry/ouro/lib/ouro/floating";
