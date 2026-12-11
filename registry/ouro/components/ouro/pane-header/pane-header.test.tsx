@@ -1,9 +1,11 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands } from "vitest/browser";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { PaneHeader } from "@/registry/ouro/components/ouro/pane-header/pane-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -84,6 +86,21 @@ describe("PaneHeader development messages", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[ouro-ui] PaneHeader: "bg-red-500"'));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; PaneHeader sets its own look from the theme'));
   });
+
+  it("names the fix for floating with flush, and renders floating", async () => {
+    const { header } = await render(<PaneHeader floating flush title="Both" />);
+    expect(header.hasAttribute("data-floating")).toBe(true);
+    expect(header.hasAttribute("data-flush")).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("[ouro-ui] PaneHeader: floating and flush are two looks, so it rendered floating. Fix: <PaneHeader flush scrolled={scrolled} />.");
+  });
+
+  it("names the fix for scrolled on a header that is not flush", async () => {
+    const { header } = await render(<PaneHeader scrolled title="Flat" />);
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("[ouro-ui] PaneHeader: scrolled changes only a flush header. Fix: <PaneHeader flush scrolled={scrolled} />.");
+  });
 });
 
 describe("PaneHeader floating", () => {
@@ -125,6 +142,105 @@ describe("PaneHeader floating", () => {
         expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5);
         expect(Math.max(...[...actions.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right))).toBeLessThanOrEqual(edge + 0.5);
       }, { timeout: 10_000 });
+    }
+  });
+});
+
+/** The theme's colour as the page computes it for a background. */
+function themeColor(variable: string, property: "backgroundColor" | "borderBottomColor" = "backgroundColor"): string {
+  const probe = document.createElement("div");
+  probe.style.border = "0 solid transparent";
+  probe.style[property] = `var(${variable})`;
+  document.body.append(probe);
+  const value = getComputedStyle(probe)[property];
+  probe.remove();
+  return value;
+}
+
+/** Resolves once the header's own transitions have finished, so its computed colours are their end values. */
+async function settled(header: HTMLElement) {
+  await expect.poll(() => header.getAnimations().filter((animation) => animation instanceof CSSTransition).length).toBe(0);
+}
+
+describe("PaneHeader flush", () => {
+  it("is one row 52px tall on the pane's surface, with neither pills nor an edge", async () => {
+    const { header } = await render(<PaneHeader flush title={<b>Calendar</b>} controls={<button type="button">Today</button>} actions={<button type="button">New</button>} />);
+    const style = getComputedStyle(header);
+    expect(header.getAttribute("data-flush")).toBe("");
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    expect(header.hasAttribute("data-floating")).toBe(false);
+    expect(header.getBoundingClientRect().height).toBe(52);
+    expect(header.querySelector('[data-slot="pill"]')).toBeNull();
+    expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(style.backdropFilter).toBe("none");
+    expect(style.borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+    expect(parseFloat(style.borderTopWidth) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)).toBe(0);
+    const actions = header.querySelector<HTMLElement>('[data-slot="actions"]')!.getBoundingClientRect();
+    expect(Math.round(header.getBoundingClientRect().right - actions.right)).toBe(parseFloat(style.paddingInlineEnd));
+  });
+
+  it("renders only the slots it is given when flush", async () => {
+    const { header } = await render(<PaneHeader flush title="Plain">{" more"}</PaneHeader>);
+    expect(header.textContent).toBe("Plain more");
+    expect(header.querySelector('[data-slot="actions"]')).toBeNull();
+  });
+
+  it("turns to glass with a hairline under it when scrolled, over the fast duration", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<PaneHeader flush title="Inbox" />));
+    const header = host.querySelector<HTMLElement>('[data-ouro="pane-header"]')!;
+    const style = getComputedStyle(header);
+    const properties = style.transitionProperty.split(", ");
+    expect(properties).toEqual(expect.arrayContaining(["background-color", "border-color"]));
+    const fast = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000;
+    expect(new Set(style.transitionDuration.split(", ").map(parseFloat))).toEqual(new Set([fast]));
+    await act(async () => root.render(<PaneHeader flush scrolled title="Inbox" />));
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await settled(header);
+    expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(style.backdropFilter).toContain("blur");
+    expect(style.borderBottomColor).toBe(themeColor("--ouro-glass-edge", "borderBottomColor"));
+    expect(header.getBoundingClientRect().height).toBe(52);
+    await act(async () => root.render(<PaneHeader flush scrolled={false} title="Inbox" />));
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    await settled(header);
+    expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("changes only its colours when scrolled with reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { header } = await render(<PaneHeader flush scrolled title="Inbox" />);
+      expect(getComputedStyle(header).transitionProperty).toBe("background-color, border-color");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
+  it("is a solid surface when scrolled with reduced transparency or more contrast", async () => {
+    const { header } = await render(<PaneHeader flush scrolled title="Inbox" />);
+    const style = getComputedStyle(header);
+    await settled(header);
+    // Test browsers cannot ask for reduced transparency, so the page's own rules for it apply to every page here.
+    const reduced = document.createElement("style");
+    reduced.textContent = pageCss().replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+    expect(reduced.textContent).not.toBe(pageCss());
+    document.head.append(reduced);
+    mounted.push(reduced);
+    await expect.poll(() => style.backgroundColor).toBe(themeColor("--background"));
+    expect(style.backdropFilter).toBe("none");
+    reduced.remove();
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      await expect.poll(() => style.backgroundColor).toBe(themeColor("--background"));
+      await expect.poll(() => style.borderBottomColor).toBe(style.color);
+      expect(style.backdropFilter).toBe("none");
+    } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
     }
   });
 });

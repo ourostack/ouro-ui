@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, type JSX, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent, type ReactNode, type RefObject, type UIEvent } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -50,6 +50,24 @@ const TEXT_ENTRY = "input, textarea, select";
 // Stryker disable next-line ArrayDeclaration: equivalent; the effect runs once, on mount, with any list that never changes
 const MOUNT_ONLY: readonly never[] = [];
 
+// The header sits flush on the rail until the thread scrolls under it, then turns to glass: the rail's surface,
+// translucent and blurred, with the glass hairline under it, so the detail keeps its contrast. The hairline is a
+// pseudo-element's border, so the header's height never changes. Only colours transition, so the change reads the
+// same with reduced motion; the blur arrives with them where motion is allowed.
+const headerClass =
+  "relative flex min-w-0 shrink-0 items-start gap-2 bg-accent px-4 py-3 " +
+  "transition-[background-color] motion-safe:transition-[background-color,backdrop-filter] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
+  "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-0 after:border-b after:border-solid after:border-transparent " +
+  "after:transition-[border-color] after:duration-(--ouro-duration-fast) after:ease-(--ouro-ease-out) " +
+  "data-scrolled:bg-[color-mix(in_oklab,var(--accent)_80%,transparent)] data-scrolled:backdrop-blur-xl data-scrolled:after:border-(--ouro-glass-edge) " +
+  "[@media(prefers-reduced-transparency:reduce)]:data-scrolled:bg-accent [@media(prefers-reduced-transparency:reduce)]:data-scrolled:backdrop-blur-none " +
+  "contrast-more:data-scrolled:bg-accent contrast-more:data-scrolled:backdrop-blur-none contrast-more:data-scrolled:after:border-current";
+
+/** Whether `element` starts where the header ends: a list right under the header, not a field further down. */
+function underHeader(element: Element, header: Element): boolean {
+  return Math.abs(element.getBoundingClientRect().top - header.getBoundingClientRect().bottom) < 1;
+}
+
 /** Whether the target sits in a popup between it and the rail, or in one drawn outside the rail's DOM. */
 function inPopup(target: Element, rail: Element): boolean {
   for (let node: Element | null = target; node !== null && node !== rail; node = node.parentElement) {
@@ -70,7 +88,8 @@ function CloseIcon(): JSX.Element {
 /**
  * A thread beside its conversation: a labelled landmark with a header and a close button. Escape closes it,
  * unless a field, rich-text editor, menu, listbox or dialog takes the key first.
- * It takes focus when it opens and gives it back when it closes.
+ * It takes focus when it opens and gives it back when it closes. Its header sits flush on the rail until the thread
+ * scrolls under it, then turns to glass with a hairline under it.
  *
  * Use Sheet instead when the thread should cover the page, as on a phone, and close on a tap outside it.
  *
@@ -83,6 +102,7 @@ function CloseIcon(): JSX.Element {
  * @claim "It takes focus when it opens" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail focus > takes focus on mount, on the rail itself or on initialFocus)
  * @claim "gives it back when it closes" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail focus > returns focus to the control that opened it when it closes)
  * @claim "Escape closes it" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail Escape > calls onClose on Escape with focus in the rail, and ignores other keys)
+ * @claim "Its header sits flush on the rail" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail scrolled > turns its header to glass while the list under it is scrolled, and back at its top)
  * @claim "unless a field, rich-text editor" registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx verify:testExists(registry/ouro/components/ouro/thread-rail/thread-rail.test.tsx::ThreadRail Escape > leaves Escape in a descendant of a %s editor to the editor)
  */
 export function ThreadRail(props: ThreadRailProps): JSX.Element {
@@ -107,6 +127,11 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
   const closeRef = useRef<HTMLButtonElement>(null);
   const handoff = useFocusHandoff<HTMLElement>();
   const rail = useMergedRef<HTMLElement>(railRef, handoff);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // The list whose scroll last set the state: set before the header first turns to glass, and kept after.
+  const scrollerRef = useRef<Element | null>(null);
+  const [scrolled, setScrolled] = useState(false);
 
   useAppearanceClassNameCheck(
     "ThreadRail",
@@ -144,6 +169,31 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
   }, MOUNT_ONLY);
   /* eslint-enable react-hooks/exhaustive-deps */
 
+  // While the thread is scrolled, a change in the rail's body that removes the scrolled list, or swaps it for another,
+  // puts the header back on the rail: a list out of the page reads as scrolled to its top.
+  useEffect(() => {
+    if (!scrolled) return;
+    const observer = new MutationObserver(() => {
+      if (scrollerRef.current!.scrollTop <= 0) setScrolled(false);
+    });
+    observer.observe(bodyRef.current!, { childList: true, subtree: true });
+    // Stryker disable next-line ArrowFunction: equivalent; an observer left running only sets the state the header already has
+    return () => observer.disconnect();
+  }, [scrolled]);
+
+  // Scroll events don't bubble, so the body hears its lists' scrolls as they are captured on the way down. Only a list
+  // that starts where the header ends counts, and a list at its top unsets the state only when it is the one that set it.
+  function onScrollCapture(event: UIEvent<HTMLDivElement>) {
+    const target = event.target as Element;
+    if (!underHeader(target, headerRef.current!)) return;
+    if (target.scrollTop > 0) {
+      scrollerRef.current = target;
+      setScrolled(true);
+    } else if (scrollerRef.current === target) {
+      setScrolled(false);
+    }
+  }
+
   // Escape closes the rail unless it is pressed in a text field or a popup inside the rail, or
   // something already handled it.
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -173,7 +223,7 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
       onKeyDown={onKeyDown}
       className={cn("flex h-full min-h-0 flex-col bg-accent [--ouro-scroller-surface:var(--background)] [--ouro-message-list-bubble-default:var(--muted)] outline-none forced-colors:border-s forced-colors:border-solid forced-colors:border-[CanvasText]", className)}
     >
-      <div data-ouro-thread-rail-header="" className="flex min-w-0 shrink-0 items-start gap-2 bg-accent px-4 py-3">
+      <div ref={headerRef} data-ouro-thread-rail-header="" data-scrolled={scrolled ? "" : undefined} className={headerClass}>
         <div className="min-w-0 flex-1">
           <h2 id={headingId} className="m-0 truncate text-base leading-6 font-semibold font-[family-name:var(--font-heading,inherit)]">
             {title ?? label}
@@ -197,7 +247,9 @@ export function ThreadRail(props: ThreadRailProps): JSX.Element {
           </Button>
         </Tooltip>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-1 ps-5 pe-3 pb-3">{children}</div>
+      <div ref={bodyRef} onScrollCapture={onScrollCapture} className="flex min-h-0 flex-1 flex-col gap-1 ps-5 pe-3 pb-3">
+        {children}
+      </div>
     </aside>
   );
 }

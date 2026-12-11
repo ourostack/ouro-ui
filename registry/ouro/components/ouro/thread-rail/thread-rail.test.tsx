@@ -8,6 +8,7 @@ import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { ThreadRail, type ThreadRailProps } from "@/registry/ouro/components/ouro/thread-rail/thread-rail";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
@@ -513,5 +514,166 @@ describe("ThreadRail dev messages", () => {
       '[ouro-ui] ThreadRail: open is not a prop; the rail shows while it is rendered. Fix: {thread && <ThreadRail label="Thread" onClose={close}>}.',
       "[ouro-ui] ThreadRail: onOpenChange is not a prop. Fix: <ThreadRail onClose={() => setOpen(false)}>.",
     ]);
+  });
+});
+
+/**
+ * A list that scrolls, inside a column as a MessageList's is: `id` tells one list from another, `replies` adds rows
+ * to it, `below` puts a 1px spacer above it and `beside` a second list next to it that scrolls sideways.
+ */
+function Scrolling({ id = "a", replies = 0, below = false, beside = false }: { id?: string; replies?: number; below?: boolean; beside?: boolean }) {
+  return (
+    <div style={{ display: "flex", minHeight: 0, flex: 1, flexDirection: "column" }}>
+      {below && <div style={{ height: 1, flexShrink: 0 }} />}
+      <div style={{ display: "flex", minHeight: 0, flex: 1 }}>
+        <div key={id} data-test-scroller={id} style={{ minHeight: 0, flex: 1, overflowY: "auto" }}>
+          <div style={{ height: 2000 }} />
+          {Array.from({ length: replies }, (_, index) => (
+            <p key={index}>Reply {index + 1}</p>
+          ))}
+        </div>
+        {beside && (
+          <div data-test-sideways="" style={{ minHeight: 0, flex: 1, overflowX: "auto" }}>
+            <div style={{ width: 2000, height: 20 }} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The rail at a fixed height, so its list scrolls. */
+function Tall({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ height: 400 }}>
+      <ThreadRail label="Thread" autoFocus={false} onClose={noop}>
+        {children}
+      </ThreadRail>
+    </div>
+  );
+}
+
+/** Scrolls `element` to `top` and waits for the scroll event that follows. */
+async function scrollList(element: HTMLElement, top: number) {
+  const heard = new Promise((resolve) => element.addEventListener("scroll", resolve, { once: true }));
+  element.scrollTop = top;
+  await act(async () => void (await heard));
+}
+
+/** Resolves once the header's own transitions, and its hairline's, have finished. */
+async function settled(header: HTMLElement) {
+  await expect.poll(() => header.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition).length).toBe(0);
+}
+
+/** The theme's colour as the page computes it for a border. */
+function borderColor(variable: string): string {
+  const probe = document.createElement("div");
+  probe.style.border = `1px solid var(${variable})`;
+  document.body.append(probe);
+  const value = getComputedStyle(probe).borderBottomColor;
+  probe.remove();
+  return value;
+}
+
+describe("ThreadRail scrolled", () => {
+  it("turns its header to glass while the list under it is scrolled, and back at its top", async () => {
+    const { rail } = await render(<Tall><Scrolling /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    const scroller = rail.querySelector<HTMLElement>("[data-test-scroller]")!;
+    const railFill = getComputedStyle(rail).backgroundColor;
+    const style = getComputedStyle(header);
+    const hairline = getComputedStyle(header, "::after");
+    const height = header.getBoundingClientRect().height;
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    expect(hairline.borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+    expect(style.backdropFilter).toBe("none");
+    const fast = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000;
+    expect(style.transitionProperty.split(", ")).toContain("background-color");
+    expect(new Set(style.transitionDuration.split(", ").map(parseFloat))).toEqual(new Set([fast]));
+    expect([hairline.transitionProperty, parseFloat(hairline.transitionDuration)]).toEqual(["border-color", fast]);
+    await scrollList(scroller, 120);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await settled(header);
+    expect(style.backgroundColor).not.toBe(railFill);
+    expect(style.backdropFilter).toContain("blur");
+    expect(hairline.borderBottomColor).toBe(borderColor("--ouro-glass-edge"));
+    expect(header.getBoundingClientRect().height).toBe(height);
+    await scrollList(scroller, 0);
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    await settled(header);
+    expect(style.backgroundColor).toBe(railFill);
+  });
+
+  it("leaves its header flush when a scroller even a pixel below it scrolls", async () => {
+    const { rail } = await render(<Tall><Scrolling below /></Tall>);
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    expect(rail.querySelector("[data-ouro-thread-rail-header]")!.hasAttribute("data-scrolled")).toBe(false);
+  });
+
+  it("keeps its header glass while a list beside the scrolled one scrolls sideways", async () => {
+    const { rail } = await render(<Tall><Scrolling beside /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    const sideways = rail.querySelector<HTMLElement>("[data-test-sideways]")!;
+    const heard = new Promise((resolve) => sideways.addEventListener("scroll", resolve, { once: true }));
+    sideways.scrollLeft = 200;
+    await act(async () => void (await heard));
+    expect(header.getAttribute("data-scrolled")).toBe("");
+  });
+
+  it("puts its header back on the rail when the scrolled list is swapped or removed, and keeps it glass as replies arrive", async () => {
+    const { rail, rerender } = await render(<Tall><Scrolling id="a" /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    await rerender(<Tall><Scrolling id="a" replies={1} /></Tall>);
+    expect(header.hasAttribute("data-scrolled")).toBe(false);
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await rerender(<Tall><Scrolling id="a" replies={2} /></Tall>);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await rerender(<Tall><Scrolling id="b" /></Tall>);
+    await expect.poll(() => header.hasAttribute("data-scrolled")).toBe(false);
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    expect(header.getAttribute("data-scrolled")).toBe("");
+    await rerender(<Tall><p>No replies yet</p></Tall>);
+    await expect.poll(() => header.hasAttribute("data-scrolled")).toBe(false);
+  });
+
+  it("changes only its header's colours with reduced motion", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const { rail } = await render(<Tall><Scrolling /></Tall>);
+      const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+      expect(getComputedStyle(header).transitionProperty).toBe("background-color");
+      expect(getComputedStyle(header, "::after").transitionProperty).toBe("border-color");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
+  it("makes its scrolled header solid with reduced transparency or more contrast", async () => {
+    const { rail } = await render(<Tall><Scrolling /></Tall>);
+    const header = rail.querySelector<HTMLElement>("[data-ouro-thread-rail-header]")!;
+    await scrollList(rail.querySelector<HTMLElement>("[data-test-scroller]")!, 120);
+    await settled(header);
+    const style = getComputedStyle(header);
+    const solidFill = getComputedStyle(rail).backgroundColor;
+    expect(style.backgroundColor).not.toBe(solidFill);
+    // Test browsers cannot ask for reduced transparency, so the page's own rules for it apply to every page here.
+    const reduced = document.createElement("style");
+    reduced.textContent = pageCss().replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+    expect(reduced.textContent).not.toBe(pageCss());
+    document.head.append(reduced);
+    mounted.push(reduced);
+    await expect.poll(() => style.backgroundColor).toBe(solidFill);
+    expect(style.backdropFilter).toBe("none");
+    reduced.remove();
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      await expect.poll(() => style.backgroundColor).toBe(solidFill);
+      await expect.poll(() => getComputedStyle(header, "::after").borderBottomColor).toBe(style.color);
+      expect(style.backdropFilter).toBe("none");
+    } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
   });
 });
