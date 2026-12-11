@@ -204,8 +204,8 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 // again costs a screenshot or more each time. The pass holds only while nothing that can paint where the text is drawn
 // has changed.
 //
-// The snapshot reads, for every element near a text it checks (each ancestor of the text, and each element whose paint
-// reaches the text's box), every computed property but the few that paint nothing (paintIgnores), its pseudo-elements,
+// The snapshot reads, for every element near a text it checks (each ancestor of the text, each element whose paint
+// reaches the text's box, and each behind a backdrop filter over the text as far as its blur samples), every computed property but the few that paint nothing (paintIgnores), its pseudo-elements,
 // its box and what it shows. For every other element it reads a cheap key: its box, how far its shadow and outline reach,
 // the properties whose change reaches everything inside it (insideProperties) and whether it can paint anywhere. A far
 // element that moves over the text changes its box, so it counts as a change. An element with no box (display: none, or
@@ -219,7 +219,8 @@ const keptChanging = "it left the page while it was measured, three scans runnin
 // screen, so a scroll of the window moves nothing.
 //
 // A change reaches everything inside the element too, unless it is one that paints only the element's own box and text
-// (paintsOwnBox), and one to a pseudo-element, a filter or an SVG marker can reach anywhere. An open popup's own layer is
+// (paintsOwnBox), and one to a pseudo-element, a filter or an SVG marker can reach anywhere. A change behind a box with a
+// backdrop filter, or as far past it as the filter samples, reaches that whole box. An open popup's own layer is
 // left out, as the measuring leaves out what a popup paints over page text. Only a pass measured over the whole page is
 // kept: with no popup layer showing and the page not held.
 
@@ -359,6 +360,21 @@ function paintSnapshot(texts: Element[]): PaintSnapshot {
     const layer = closestAcross(element, "[data-base-ui-portal]");
     if (layer && !layer.closest(hiddenFromAt)) continue;
     elements.set(element, paintOf(element, lineage, targets, moving.has(element), pseudoMoving.has(element), clips));
+  }
+  // Behind a box with a backdrop filter over a text, as far as the filter samples, what an element paints reaches the text
+  // through the blur: each element there is read in full too.
+  const frosted = [...elements].flatMap(([element, paint]) => {
+    if (!paint.boxed || paint.samples === undefined) return [];
+    const box = element.getBoundingClientRect();
+    const sampled = new DOMRect(box.x - paint.samples, box.y - paint.samples, box.width + 2 * paint.samples, box.height + 2 * paint.samples);
+    return targets.some((target) => overlapping(target, sampled)) ? [sampled] : [];
+  });
+  if (frosted.length > 0) {
+    const near = [...targets, ...frosted];
+    for (const [element, paint] of elements) {
+      if (paint.full || !paint.boxed || (paint.reach && !paint.reach.some(({ rect }) => frosted.some((box) => shareArea(rect, onPage(box)))))) continue;
+      elements.set(element, paintOf(element, lineage, near, moving.has(element), pseudoMoving.has(element), clips));
+    }
   }
   const selection = document.getSelection();
   // Web fonts that finish loading move text without any property changing.
