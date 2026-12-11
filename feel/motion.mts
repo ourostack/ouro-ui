@@ -16,7 +16,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string };
+type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string };
 type Pressed = { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string };
 type Finished = RunResult & { stillMoving?: string[] };
@@ -427,6 +427,8 @@ for (const engine of engines) {
           const seen = new Set<string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
+          // The controls a hover showed (a message's action bar), each with the control the pointer was on.
+          const hoverShownBy = new Map<string, string>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -447,6 +449,16 @@ for (const engine of engines) {
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
+              // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
+              // modal as a person would, with Escape, and reach the control again before its next key.
+              if (focus && found?.absent && await call<boolean>(service, "hiddenByModal", target)) {
+                await page.keyboard.press("Escape");
+                await paint(page);
+                if (await call<boolean>(service, "unhidden", target)) {
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
+              }
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
@@ -456,6 +468,20 @@ for (const engine of engines) {
                 const way = await locate(trigger, ancestors.slice(0, -1), false);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return found;
+              }
+              // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
+              // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
+              // waits there for it, up to 1.5 s.
+              const hoveredOn = hoverShownBy.get(target);
+              if (hoveredOn !== undefined) {
+                const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
+                if (way?.reachable) {
+                  await page.mouse.move(0, 0);
+                  await page.mouse.move(way.x, way.y);
+                  await call(service, "appears", target);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  if (reached(found)) return found;
+                }
               }
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
@@ -508,6 +534,8 @@ for (const engine of engines) {
               await page.waitForTimeout(restingTiming.close + restingTiming.group);
               await page.mouse.move(at.x, at.y);
               await page.waitForTimeout(restingTiming.open);
+              // A slow runner may show the tooltip later than its delay: wait, up to 1.5 s, for its trigger to say it is open.
+              await call(service, "tooltipOpen", target);
               await paint(page);
               await paint(page);
               return true;
@@ -619,11 +647,16 @@ for (const engine of engines) {
                     // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
                     // tooltip, opened at once beside one that had just shown), is shown again by a resting pointer, delayed
                     // as a person sees it; what it shows is visited first, while the pointer still holds it open.
-                    const pressedAway = new Set((await call<Target[]>(service, "targets")).map((item) => item.target));
+                    const pressedAwayTargets = await call<Target[]>(service, "targets");
+                    const pressedAway = new Set(pressedAwayTargets.map((item) => item.target));
                     const shownNames = new Set(shown.map((item) => item.target));
-                    const plain = (item: Target) => /^[a-z]+\{\}:\d+(>|$)/.test(item.target);
+                    const plain = (item: Target) => !!item.plain;
                     const hoverShown = hovered.some((item) => plain(item) && !shownNames.has(item.target) && !pressedAway.has(item.target));
-                    const restedNow = hoverShown && await restOn(target.target);
+                    // A tooltip's trigger whose hovers and presses showed nothing is rested on too: on a slow runner the two
+                    // hovers end before its open delay, and the tooltip would go unvisited. One whose tooltip the hovers or
+                    // presses showed is visited as it stands.
+                    const showedNone = ![...hovered, ...pressedAwayTargets].some((item) => plain(item) && !shownNames.has(item.target));
+                    const restedNow = (hoverShown || (!!target.tooltip && showedNone)) && await restOn(target.target);
                     if (restedNow) count("hover", target.target);
                     const after = await call<Target[]>(service, "targets");
                     for (const name of await call<string[]>(service, "closing")) {
@@ -632,6 +665,8 @@ for (const engine of engines) {
                     }
                     const rested = new Set(restedNow ? after.filter((item) => plain(item) && !pressedAway.has(item.target)).map((item) => item.target) : []);
                     for (const name of rested) if (!seen.has(name)) restedOn.set(name, target.target);
+                    const shownBefore = new Set(shown.map((item) => item.target));
+                    for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above.

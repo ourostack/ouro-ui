@@ -1,3 +1,4 @@
+import axe from "axe-core";
 import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
@@ -610,12 +611,20 @@ describe("ConversationList", () => {
     );
     const title = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-title]")!;
     const where = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-where]")!;
-    expect(where.textContent).toBe("· Launch team");
-    expect(where.querySelector('[aria-hidden="true"]')!.textContent).toBe("· ");
+    expect(where.textContent?.trim()).toBe("Launch team");
+    // The dot is drawn, so a screen reader's pause between the title and the where is the spacer's one space.
+    expect(where.querySelector("[data-slot='conversation-list-where-space']")!.textContent).toBe(" ");
+    // And drawn, a small filled circle, so it still shows between the title and the where.
+    const dot = getComputedStyle(where.querySelector("[data-slot='conversation-list-where-dot']")!);
+    expect(dot.display).toBe("inline-block");
+    expect(parseFloat(dot.width)).toBeGreaterThan(0);
+    expect(dot.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     expect(Math.round(where.getBoundingClientRect().top)).toBeLessThan(Math.round(title.getBoundingClientRect().bottom));
     expect(where.getBoundingClientRect().left).toBeGreaterThanOrEqual(title.getBoundingClientRect().right);
     expect(getComputedStyle(where).color).not.toBe(getComputedStyle(title).color);
     await expect.element(page.getByRole("button", { name: /^Design reviews Launch team 9:12/ })).toBeVisible();
+    const result = await axe.run(rows[0]!, { runOnly: ["label-content-name-mismatch"] });
+    expect(result.violations).toEqual([]);
   });
 
   it("shows a quiet name tag after the title, read after it, and shortens the title first", async () => {
