@@ -187,6 +187,12 @@ describe("PaneHeader flush", () => {
     expect(Math.round(header.getBoundingClientRect().right - actions.right)).toBe(parseFloat(style.paddingInlineEnd));
   });
 
+  it("draws at full opacity from its first frame when flush, with no arrival fade", async () => {
+    const { header } = await render(<PaneHeader flush title="Inbox" />);
+    expect(header.getAnimations()).toEqual([]);
+    expect(getComputedStyle(header).opacity).toBe("1");
+  });
+
   it("renders only the slots it is given when flush", async () => {
     const { header } = await render(<PaneHeader flush title="Plain">{" more"}</PaneHeader>);
     expect(header.textContent).toBe("Plain more");
