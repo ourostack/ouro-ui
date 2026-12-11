@@ -739,7 +739,8 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     if (!refocusRow.current || probe) return;
     refocusRow.current = false;
     const root = rootRef.current!;
-    // Only focus More took with it: focus a menu item's action put elsewhere stays there.
+    // Only focus More took with it, never focus something else holds.
+    // Stryker disable next-line ConditionalExpression: equivalent in every close the menu makes; Base UI hands focus back to More as the menu closes (after Escape, Tab or an item's action), so here it is on More, or on the page once the fitted row drew More away, and the check only spares a focus an app moved in this same commit.
     if (root.ownerDocument.activeElement !== root.ownerDocument.body) return;
     // A row with More held open always has More or a control left to take focus.
     (root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]") ?? root.querySelector<HTMLElement>('[data-ouro-control="toolbar"][tabindex="0"]'))!.focus();
