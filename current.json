@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-11T18:37:56.393Z",
+  "generatedAt": "2026-12-11T18:59:51.173Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -71,34 +71,31 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.14.3",
+          "current": "v1.14.4",
           "latest": "v1.14.4",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 691e3be",
+          "current": "commit 6d5a899",
           "latest": "v1.3.1005",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 691e3be",
+          "current": "commit 6d5a899",
           "latest": "v1.3.1005",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2492,
-        "url": "https://github.com/ourostack/desk/pull/2492"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -329,7 +326,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -348,15 +345,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 691e3be",
+          "current": "commit 6d5a899",
           "latest": "v1.3.1005",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2298,
-        "url": "https://github.com/ourostack/ouroboros/pull/2298"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
