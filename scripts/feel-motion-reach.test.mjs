@@ -124,12 +124,13 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       assert.deepEqual(foundPress.incomplete, [], run.output);
       const shownBeside = Object.entries(foundPress.controls).filter(([name]) => name.endsWith(">button:1"));
       assert.ok(shownBeside.length === 1 && shownBeside[0][1].hover === 2 && shownBeside[0][1].click === 3, JSON.stringify(foundPress.controls));
-      // A press that goes to what covers its control, and not to the control or what its own press brought, is not counted,
-      // and skipped names where each went.
+      // A press or a hover that goes to what covers its control, and not to the control or what its own press brought, is not
+      // counted, and skipped names where each went: the first hover reaches the button and draws the card over it, which the
+      // second hover and the presses go to.
       const covered = attempt("CoveredOnHover", "exercise", motion);
       assert.deepEqual(covered.incomplete, [], run.output);
-      assert.deepEqual(Object.values(covered.controls).map((counts) => [counts.hover, counts.click, counts.reversal]), [[2, undefined, undefined]], JSON.stringify(covered.controls));
-      assert.equal((covered.skipped ?? []).filter((entry) => / went to .*, not to it, so it is not counted$/.test(entry)).length, 3, JSON.stringify(covered.skipped));
+      assert.deepEqual(Object.values(covered.controls).map((counts) => [counts.hover, counts.click, counts.reversal]), [[1, undefined, undefined]], JSON.stringify(covered.controls));
+      assert.equal((covered.skipped ?? []).filter((entry) => / went to .*, not to it, so it is not counted$/.test(entry)).length, 4, JSON.stringify(covered.skipped));
       // A visually hidden control is the keyboard's, even where a hit on what holds it and other controls too lies under its
       // 1 px box; one inside its label is hovered and pressed on the label, as a person presses a card, which checks it.
       const row = attempt("HiddenInRow", "exercise", motion);
@@ -281,6 +282,8 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const moves = attempt("MovesBeforePress", "exercise", motion);
       assert.deepEqual(moves.incomplete, [], run.output);
       assert.deepEqual(Object.values(moves.controls).map((counts) => counts.click), [3], JSON.stringify(moves.controls));
+      // Its first hover moves it, and the second is made where it went, so both reach it.
+      assert.deepEqual(Object.values(moves.controls).map((counts) => counts.hover), [2], JSON.stringify(moves.controls));
       // A native button that will not keep focus is incomplete, never skipped.
       assert.ok(attempt("StealsFocus", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: takes focus but did not for Tab")), run.output);
     }
