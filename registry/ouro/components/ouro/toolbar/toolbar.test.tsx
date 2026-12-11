@@ -1028,19 +1028,31 @@ describe("Toolbar overflow", () => {
     }
   });
 
-  it("measures a resize it held for the menu once, when the menu closes, and not again the next time it closes", async () => {
+  it("re-fits a row it held for the menu once, when the menu closes, and not again the next time it closes", async () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
-    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    const { host, more, toolbar } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    // A fit draws every entry in the row for a moment to read More's width, so the row gains children each time it runs.
+    const added = async (change: () => Promise<void>) => {
+      let count = 0;
+      const watch = new MutationObserver((records) => (count += records.reduce((sum, record) => sum + record.addedNodes.length, 0)));
+      watch.observe(toolbar, { childList: true });
+      try {
+        await change();
+        await frames();
+        return count;
+      } finally {
+        watch.disconnect();
+      }
+    };
     await userEvent.click(more!);
     await expect.element(page.getByRole("menu")).toBeVisible();
     host.style.width = "150px";
     await frames();
-    expect(await measuredWhile(() => userEvent.keyboard("{Escape}"))).toBeGreaterThan(0);
+    expect(await added(() => userEvent.keyboard("{Escape}"))).toBeGreaterThan(0);
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
-    const again = host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!;
-    await userEvent.click(again);
+    await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-toolbar-more]")!);
     await expect.element(page.getByRole("menu")).toBeVisible();
-    expect(await measuredWhile(() => userEvent.keyboard("{Escape}"))).toBe(0);
+    expect(await added(() => userEvent.keyboard("{Escape}"))).toBe(0);
   });
 
   it("fits the row it held once the menu closes, with focus on a control in the toolbar", async () => {
