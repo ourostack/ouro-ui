@@ -17,7 +17,7 @@ import type { RunResult } from "./probe/probe.ts";
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
 type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; command?: boolean; popup?: number; moved?: string };
-type Pressed = { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
+type Pressed = { landed: boolean; wentTo?: string; present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -518,21 +518,30 @@ for (const engine of engines) {
              * choice that closed its list, a chip's remove button) leaves alone whatever moved into its place, and
              * `skipped` says so. One that moved since the sweep found it at rest is pressed where it went, and one nothing
              * reaches there is not pressed, and `incomplete` says so. `pointed` says the pointer already rests at `from`, as
-             * the hovers before a press leave it. Returns how many presses it made, and the control's state after them.
+             * the hovers before a press leave it. Each press counts only if it reached the control: it went to the control,
+             * its label or what the control's first press brought, or it changed what the control says about itself (the
+             * fixture's `received`); `skipped` says where any other went. Returns how many presses it made, how many
+             * reached the control, whether one that reached it reversed the one before, and the control's state after them.
              */
-            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; after: Pressed; between: Target[] }> {
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[] }> {
               // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
               // fanned out under it) is as the press finds it.
               if (!pointed) await page.mouse.move(from.x, from.y);
               const at = await call<{ x: number; y: number } | null>(service, "aim", target, from.x, from.y);
               if (!at) {
                 if (record) record.incomplete.push(`${target}: not reachable by pointer: ${outOfReach}`);
-                return { presses: 0, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [] };
+                return { presses: 0, landed: 0, reversed: false, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [] };
               }
+              const judged = (n: number, read: Pressed) => {
+                if (!read.landed && record) (record.skipped ??= []).push(`${target}: its press ${n} went to ${read.wentTo}, not to it, so it is not counted`);
+                return read.landed;
+              };
+              await call(service, "arm", target, true);
               await page.mouse.click(at.x, at.y);
               await paint(page);
               // Read at once, so the reversal follows the press as closely as a person's double press would.
-              const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false);
+              const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false, true);
+              const firstLanded = judged(1, first);
               if (!first.present) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
@@ -542,16 +551,19 @@ for (const engine of engines) {
                 // tooltip that shows there is waited for.
                 await page.mouse.move(at.x, at.y);
                 await call(service, "restingTip", target, at.x, at.y, restingTiming.open);
-                return { presses: 1, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets };
+                return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets };
               }
               // Each press follows a control the one before moved from under the pointer.
               const second = first.movedTo ?? at;
               await page.mouse.click(second.x, second.y);
-              const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false);
+              const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false, true);
+              const secondLanded = judged(2, moved);
               const third = moved.present && moved.movedTo ? moved.movedTo : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
-              return { presses: 3, after: await call<Pressed>(service, "pressed", target, third.x, third.y, true), between: [...first.targets, ...moved.targets] };
+              const after = await call<Pressed>(service, "pressed", target, third.x, third.y, true);
+              const thirdLanded = judged(3, after);
+              return { presses: 3, landed: [firstLanded, secondLanded, thirdLanded].filter(Boolean).length, reversed: (firstLanded && secondLanded) || (secondLanded && thirdLanded), after, between: [...first.targets, ...moved.targets] };
             }
             /**
              * Rests the pointer on a control past the open delay of what a resting pointer shows (a tooltip), with focus
@@ -646,8 +658,11 @@ for (const engine of engines) {
                       else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     } else {
                       const shown = await call<Target[]>(service, "targets");
+                      await call(service, "arm", target.target, true);
                       await page.mouse.click(position.x, position.y);
-                      count("click", target.target);
+                      const got = await call<{ landed: boolean; wentTo?: string }>(service, "received");
+                      if (got.landed) count("click", target.target);
+                      else (attempt.skipped ??= []).push(`${target.target}: its press 1 went to ${got.wentTo}, not to it, so it is not counted`);
                       await paint(page);
                       (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
                       // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
@@ -686,10 +701,10 @@ for (const engine of engines) {
                     }
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
-                    const { presses, after: state, between } = await press(target.target, position, attempt, true);
+                    const { presses, landed, reversed, after: state, between } = await press(target.target, position, attempt, true);
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
-                    for (let i = 0; i < presses; i++) count("click", target.target);
-                    if (presses > 1) count("reversal", target.target);
+                    for (let i = 0; i < landed; i++) count("click", target.target);
+                    if (reversed) count("reversal", target.target);
                     // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
                     // tooltip, opened at once beside one that had just shown), is shown again by a resting pointer, delayed
                     // as a person sees it; what it shows is visited first, while the pointer still holds it open.
@@ -787,6 +802,11 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
+            // A control in a panel hidden until found that nothing showed is left out, as no one can operate it there.
+            for (const name of await call<string[]>(service, "undrawn")) {
+              const note = `${name}: in a panel hidden until found, which the page does not draw, so not hovered, pressed or keyed there`;
+              if (!seen.has(name) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
+            }
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
             attempt.ms = Math.round(performance.now() - started);
@@ -893,9 +913,12 @@ for (const engine of engines) {
                       frequent.incomplete.push(`${target.target}: menu trigger not reachable for repeated open and close: ${why(trigger)}`);
                       break;
                     }
+                    await call(service, "arm", target.target, i === 0);
                     await page.mouse.click(trigger.x, trigger.y);
                     await paint(page);
-                    tally("menu", target.target);
+                    const got = await call<{ landed: boolean; wentTo?: string }>(service, "received");
+                    if (got.landed) tally("menu", target.target);
+                    else (frequent.skipped ??= []).push(`${target.target}: its menu press ${i + 1} went to ${got.wentTo}, not to it, so it is not counted`);
                   }
                 }
               }
