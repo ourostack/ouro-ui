@@ -813,7 +813,7 @@ test("boot jumps are judged only until the boot ends: a block that moves after e
     try {
       const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
       for (const [label, endFirst, expected] of [["before the end", false, 1], ["after the end", true, 0]]) {
-        await page.setContent('<div data-ouro="card"><p>Heading</p><div id="late" style="height:0"></div><p>Following content</p></div>');
+        await page.setContent('<div data-ouro="card" style="height:300px"><p id="late" style="margin:0">Following content</p></div>');
         await page.addScriptTag({ content: feelProbeScript(root) });
         const result = await page.evaluate(async (endFirst) => {
           const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -821,7 +821,7 @@ test("boot jumps are judged only until the boot ends: a block that moves after e
           await watch.ready();
           for (let i = 0; i < 3; i++) await frame();
           if (endFirst) watch.endBoot();
-          document.getElementById("late").style.height = "40px";
+          document.getElementById("late").style.marginTop = "40px";
           for (let i = 0; i < 4; i++) await frame();
           return watch.stop();
         }, endFirst);
