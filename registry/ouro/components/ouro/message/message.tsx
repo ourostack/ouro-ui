@@ -560,12 +560,12 @@ const mutedInk = {
   "--muted-foreground": "var(--ouro-bubble-quiet)",
 } as CSSProperties;
 
-// A framed block (code, a table, pictures, a card or a media tile) that starts or ends a bubble, on its own or as the first or
-// last block of a Markdown reply, sits as far from the bubble's top or bottom edge as from its sides, where text keeps a shorter
-// inset. A status mark is the bubble's last element when it has one, so the bottom rule never meets it.
+// A framed block (code, a table, pictures or a card) that starts or ends a bubble, or code or a table that starts or ends a
+// Markdown reply in it, sits as far from the bubble's top or bottom edge as from its sides, where text keeps a shorter inset. A
+// status mark is the bubble's last element when it has one, so the bottom rule never meets it.
 const framedEdgeClass =
-  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card],[data-ouro=media-tile]):first-child,>[data-ouro=markdown]:first-child>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card],[data-ouro=media-tile]):first-child]:pt-3 " +
-  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card],[data-ouro=media-tile]):last-child,>[data-ouro=markdown]:last-child>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card],[data-ouro=media-tile]):last-child]:pb-3";
+  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):first-child,>[data-ouro=markdown]:first-child>:is([data-ouro=code-block],[data-ouro=table]):first-child]:pt-3 " +
+  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):last-child,>[data-ouro=markdown]:last-child>:is([data-ouro=code-block],[data-ouro=table]):last-child]:pb-3";
 
 // A bubble that holds code or a table takes the whole measure, so a short line of text never squeezes the block. The bubble,
 // the box around it and the message's body widen together.
