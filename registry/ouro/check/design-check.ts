@@ -718,7 +718,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         if (cutOff(a, b) || cutOff(b, a)) continue;
         const [first, second] = a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? [a.el, b.el] : [b.el, a.el];
         paired.add(a.el).add(b.el);
-        issues.push({ ref: ref(second), rule: "doubled-line", element: `${describe(first)} and ${describe(second)}`, detail: `two ${across ? "horizontal" : "vertical"} lines ${Math.round(gap)}px apart where one separates: keep one, or space them apart` });
+        issues.push({ ref: ref(second), rule: "doubled-line", element: `${describe(first)} and ${describe(second)}`, detail: `two ${across ? "horizontal" : "vertical"} lines ${Math.round(gap)}px apart where one separates: keep one, or space them apart PROBE ${JSON.stringify([a, b].map((l) => ({ el: describe(l.el), tag: l.el.getAttribute("data-slot") ?? l.el.getAttribute("data-ouro-time-grid-head"), near: l.near, far: l.far, colour: l.colour, scrollTop: (l.el.closest("[data-scroll-viewport]") as HTMLElement | null)?.scrollTop, winY: scrollY })))}` });
       }
     }
   }
