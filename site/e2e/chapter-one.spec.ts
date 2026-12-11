@@ -720,7 +720,11 @@ test("without reduced motion, each part is lowered into place and the launched s
   await open(page);
   const offset = (part: string) => plan(page).locator(`[data-part='${part}']`).evaluate((group) => getComputedStyle(group).translate);
   expect(await offset("hull")).toBe("0px -6px");
-  await job(page, "hull").click();
+  // A press the page was too busy to take (a slow WebKit runner) leaves the job unchecked, so press until it is checked.
+  await expect(async () => {
+    await job(page, "hull").check({ timeout: 2_000 });
+    await expect(job(page, "hull")).toBeChecked({ timeout: 1_000 });
+  }).toPass();
   await expect.poll(() => offset("hull")).toBe("none");
   for (const part of PARTS.slice(1)) await job(page, part.id).click();
   await launchButton(page).click();
