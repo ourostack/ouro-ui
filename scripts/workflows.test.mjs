@@ -355,6 +355,28 @@ test("every pnpm setup and dependency install in a workflow that reports a requi
 });
 
 /**
+ * A job that sets pnpm up only on a condition (Incumbent's impact check) must run each step that calls pnpm on that
+ * condition too, or a run that skips the setup fails with "pnpm: not found" (#5777).
+ */
+test("a step that calls pnpm runs under the condition its job sets pnpm up on, in every workflow", () => {
+  let guarded = 0;
+  for (const { file, text } of rawWorkflows) {
+    for (const job of text.split(/\n(?= {2}[\w-]+:\n)/)) {
+      const steps = job.split(/\n(?= {6}- )/);
+      const setup = steps.find((step) => pnpmSetup.test(step) && /^ {8}if: (?!steps\.pnpm\.outcome).*$/m.test(step));
+      if (!setup) continue;
+      const condition = setup.match(/^ {8}if: (.*)$/m)[1];
+      for (const step of steps) {
+        if (!/^ {8}run: (?:pnpm|npx pnpm)\b|^ {10}pnpm\b/m.test(step) || /\.outcome == 'failure'/.test(step)) continue;
+        guarded += 1;
+        assert.ok(step.includes(`if: ${condition}`), `${file}: a step calls pnpm without the condition that sets it up (${condition}):\n${step}`);
+      }
+    }
+  }
+  assert.ok(guarded > 0, "Incumbent's install runs under its setup's condition");
+});
+
+/**
  * A setup-node step that restores the pnpm cache can stall once the account is over its egress limit (#2194). Each job
  * that restores it tries it with a three-minute limit, warns, and sets node up once more without the cache.
  */
@@ -1548,7 +1570,7 @@ test("a release checks last that Pages serves the tag's @ouro namespace byte for
 });
 
 /** Runs "Deploy Pages and check the namespace it serves" with stand-ins for gh and node: the dispatched Pages run ends as `conclusion`, and a newer Pages run for main exists when `newer`. */
-function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pagesRun = "") {
+function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pagesRun = "", busyReads = 0) {
   mkdirSync(join(root, ".tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, ".tmp", "ci-pages-"));
   const log = join(dir, "calls.log");
@@ -1561,6 +1583,7 @@ function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pages
     *"--commit"*) case "$*" in *'--created >=2026-12-02T19:51:18Z'*) [ "$PAGES_RUN" = after ] && echo '[{"databaseId":77}]' || echo '[]' ;; *) [ -n "$PAGES_RUN" ] && echo '[{"databaseId":77}]' || echo '[]' ;; esac | jq -r "\${@: -1}" ;;
     "run view"*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
     *"--event workflow_dispatch"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
+    *"--json status"*) n=$(cat "$DIR/settled" 2>/dev/null || echo 0); if [ "$n" -lt "$BUSY_READS" ]; then echo $(( n + 1 )) > "$DIR/settled"; echo '[{"status":"waiting"},{"status":"completed"}]'; else echo '[{"status":"completed"}]'; fi | jq -r "\${@: -1}" ;;
     *"--branch main"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
   esac
 }
@@ -1569,7 +1592,7 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ DIR: dir, LOG: log, CONCLUSION: conclusion, RUNS: runs, TAG: "v9.9.9", EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), PAGES_RUN: pagesRun, LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
+      env: sandboxEnv({ DIR: dir, LOG: log, CONCLUSION: conclusion, RUNS: runs, TAG: "v9.9.9", EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), PAGES_RUN: pagesRun, BUSY_READS: String(busyReads), SETTLE_SECONDS: "0", LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
     });
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
@@ -1585,6 +1608,13 @@ test("a release's Pages step lets the namespace check decide when a newer Pages 
   assert.equal(replaced.status, 0, replaced.output);
   assert.match(replaced.output, /::notice::Pages run 100 was replaced by a newer Pages run for main/);
   assert.match(replaced.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+});
+
+test("a release's Pages step waits until no Pages run for main is running before it compares what Pages serves", () => {
+  const result = runDeployStep("success", false, 0, 0, "", 3);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /Waiting for 1 Pages run\(s\) to finish/);
+  assert.ok(result.calls.indexOf("--json status") < result.calls.indexOf("node scripts/public-registry.mjs verify-live"));
 });
 
 test("a release's Pages step waits for the conclusion when gh run watch ended early, as when the API answered 502 mid-watch", () => {
@@ -2487,11 +2517,12 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   assert.match(jobs["sweep-shard"], /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
 });
 
-test("an install shard's Install test step ends a hang in 12 minutes, after a watchdog names what was running and its report is uploaded", () => {
+test("an install shard's Install test step ends a hang in 12 minutes (25 when it builds the app itself), after a watchdog names what was running and its report is uploaded", () => {
   const block = ciJobs()["install-shard"];
   const step = block.split(/^ {6}- /m).find((part) => part.startsWith("name: Install test"));
-  assert.match(step, /^ {8}timeout-minutes: 12$/m);
-  assert.match(step, /scripts\/watchdog\.sh 660 "\$RUNNER_TEMP\/watchdog\/report\.txt" scripts\/install-test\.sh/);
+  assert.match(step, /^ {8}timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 20 \|\| 12 \}\}$/m);
+  assert.match(step, /WATCHDOG_SECONDS: \$\{\{ steps\.app2\.outcome == 'failure' && 1140 \|\| 660 \}\}/);
+  assert.match(step, /scripts\/watchdog\.sh "\$WATCHDOG_SECONDS" "\$RUNNER_TEMP\/watchdog\/report\.txt" scripts\/install-test\.sh/);
   assert.match(block, /^ {12}\$\{\{ runner\.temp \}\}\/watchdog\/$/m);
 });
 
@@ -2508,14 +2539,23 @@ test("watchdog.sh passes a finished command's status through, and for a hang wri
   assert.match(readFileSync(report, "utf8"), /cpu of each browser and node process[\s\S]*last test started/);
 });
 
-test("the install jobs' artifact downloads try once for a minute and then once more, so a blob read held open by its retry cannot hold the job for three minutes (#4819)", () => {
+test("the install jobs' artifact downloads try once for a minute and then twice more, each bounded, so a stalled blob read cannot hold the job for long and a second stall does not fail it (#4819, #5542)", () => {
   const jobs = ciJobs();
   for (const [job, id] of [["install-shard", "app"], ["install-checks", "app"], ["install-gate", "passed"]]) {
     const block = jobs[job];
     const first = block.match(new RegExp(`^ {6}- id: ${id}\\n(?: {8}if: .*\\n)? {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 1\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
     assert.ok(first, `${job}: the first download has id ${id}, a one-minute limit and continue-on-error`);
-    const again = block.match(new RegExp(`^ {6}- if: steps\\.${id}\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
-    assert.ok(again, `${job}: a failed first download is tried once more, without continue-on-error`);
+    const again = block.match(new RegExp(`^ {6}- id: ${id}2\\n {8}if: steps\\.${id}\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
+    assert.ok(again, `${job}: a failed first download is tried again, bounded, with continue-on-error`);
+    if (job === "install-gate") {
+      const last = block.match(new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
+      assert.ok(last, `${job}: a failed second download is tried a third time, without continue-on-error`);
+      assert.equal(last[1], first[1], `${job}: the third try downloads the same artifact`);
+    } else {
+      assert.doesNotMatch(block, new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact`, "m"), `${job}: no third download: a stalled host falls back to building the app here`);
+      assert.match(block, /name: Restore the prepared app\n {8}if: steps\.app2\.outcome != 'failure'/, `${job}: restores only a downloaded app`);
+      assert.match(block, /name: The prepared app did not download\n {8}if: steps\.app2\.outcome == 'failure'\n {8}run: \|\n {10}echo "::warning::.*does not depend on the download\."\n/, `${job}: says loudly that it builds in place`);
+    }
     assert.equal(again[1], first[1], `${job}: the second try downloads the same artifact`);
   }
 });
@@ -2533,7 +2573,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const scriptWithShow = (env) => {
     const scratch = scratchDir("ouro-install-step-");
     const show = 'show() { if [ -n "${OURO_COMPONENTS+set}" ]; then echo "components=[$OURO_COMPONENTS] $*"; else echo "components=unset $*"; fi; }';
-    const result = spawnSync("bash", ["-e", "-c", `${show}\n${script.replace(/scripts\/watchdog\.sh \d+ \S+ scripts\/install-test\.sh/, "show")}`], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: scratch, PASSED: "install-passed-shadcn-nova-2", OURO_APP: "/tmp/ouro-app" }) });
+    const result = spawnSync("bash", ["-e", "-c", `${show}\n${script.replace(/scripts\/watchdog\.sh \S+ \S+ scripts\/install-test\.sh/, "show")}`], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: scratch, PASSED: "install-passed-shadcn-nova-2", OURO_APP: "/tmp/ouro-app" }) });
     return { ...result, scratch };
   };
   const full = scriptWithShow({ FULL: "true", COMPONENTS: "", VARIANT: "shadcn", REF: "abc" });
@@ -3383,7 +3423,10 @@ test("the plan names the design shards' pages and count: every page in a full ru
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
   const { text } = workflows.find(({ file }) => file === "screens.yml");
   const jobs = Object.fromEntries(text.split(/^jobs:\n/m)[1].split(/\n(?= {2}[\w-]+:\n)/).map((block) => [block.match(/^ {2}([\w-]+):/)[1], block]));
-  assert.deepEqual(Object.keys(jobs), ["screens-shard", "screens"]);
+  assert.deepEqual(Object.keys(jobs), ["yield", "screens-shard", "screens"]);
+  // The queue goes first: the shards start only after the yield job, which waits while main's CI has a job without a runner.
+  assert.match(jobs["screens-shard"], /^ {4}needs: \[yield\]$/m);
+  assert.match(jobs.yield, /yield-to-default-branch\/yield\.mjs/);
   // A pull request starts none of its runners: no pull_request or push trigger, only the daily run and a dispatch.
   assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "[^"]+"\n {2}workflow_dispatch:\npermissions:/m);
   assert.doesNotMatch(text.split(/^permissions:/m)[0], /^ {2}(pull_request|pull_request_target|push|merge_group):/m);
@@ -4824,4 +4867,22 @@ test("each pin workflow leaves a branch that already pins its release or a newer
     const text = readFileSync(join(root, file), "utf8");
     assert.ok(text.includes(`node scripts/branch-holds-pin.mjs ${kind} "$TAG"`), `${file} checks whether the branch already holds the pin before it pushes`);
   }
+});
+
+test("docs-pin.yml folds the merged size raises into their ceilings after it writes the docs, in the pin's own commit", () => {
+  const text = workflow("docs-pin.yml");
+  assert.ok(text.indexOf("pnpm run docs\n") < text.indexOf("node scripts/ceiling-fold.mjs"), "the fold runs after pnpm run docs");
+  assert.ok(text.indexOf("node scripts/ceiling-fold.mjs") < text.indexOf("git add -A"), "the fold is staged with the pin");
+});
+
+test("when every download of the prepared app fails, the install shard builds the app in place and the checks job prepares it there (#5542)", () => {
+  const jobs = ciJobs();
+  const shard = jobs["install-shard"];
+  assert.match(shard, /OURO_REUSE_APP: \$\{\{ steps\.app2\.outcome != 'failure' && '1' \|\| '' \}\}/);
+  assert.match(shard, /timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 20 \|\| 12 \}\}/);
+  assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /workflow_dispatch:\n {4}inputs:\n {6}fail_prepared_app_download:\n {8}description: .*\n {8}type: boolean\n {8}default: false/);
+  for (const job of ["install-shard", "install-checks"]) assert.equal(jobs[job].split("inputs.fail_prepared_app_download && '-forced-missing'").length - 1, 2, `${job}: both tries ask for a missing artifact when the dispatch input forces a failure`);
+  const checks = jobs["install-checks"];
+  assert.match(checks, /OURO_CHECK_ONLY: \$\{\{ steps\.app2\.outcome != 'failure' && '1' \|\| '' \}\}/);
+  assert.match(checks, /OURO_PREPARE_ONLY: \$\{\{ steps\.app2\.outcome == 'failure' && '1' \|\| '' \}\}/);
 });

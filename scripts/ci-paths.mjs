@@ -87,7 +87,7 @@ export const runsAll = {
     "core-bundle.mts", "coverage-merge.mjs", "design-pages.mjs", "design-pages.test.mjs", "design-weights.mjs", "design-weights.test.mjs", "cross-kit/", "docs-summary.mts", "drift/", "feel-gate.mjs", "fixtures/", "form-answer-impact.mjs", "gen-docs.mts", "generate.mjs",
     "generated-files.d.mts", "generated-files.mjs", "git-hooks/", "goto-timeout-reporter.mjs", "gradient-known.json", "headroom-ratchet.mjs", "headroom-reporter.mts", "headroom.d.mts", "headroom.mjs", "images/", "install-check.mjs", "install-folders.mts", "install-hooks.mjs",
     "kit-pin.mjs", "kits/", "latency-quiet.mjs", "latency-retry.mjs", "latest-release.mjs", "local-test-gate.sh", "layout-animation-allowed.json", "links.mjs", "lint/", "mcp-app.mts", "mcp-app/", "mirror/", 
-    "motion-coverage.mts", "motion-reporter.mts", "motion-states.mts", "mutation.mjs", "mutation/", "namespace.sh", "npm-cutoff.mjs", "npm-cutoff/", "ouro-actions/", "parity-matrix.mjs",
+    "motion-actions.mjs", "motion-coverage.mts", "motion-reporter.mts", "motion-states.mts", "mutation.mjs", "mutation/", "namespace.sh", "npm-cutoff.mjs", "npm-cutoff/", "ouro-actions/", "parity-matrix.mjs",
     "parity-rows.d.mts", "parity-rows.mjs", "part-names-baseline.json", "part-names.mts", "pattern-size.json", "pattern-size.mjs", "physical-allowed.json", "pin-only.mjs", "platform-parity.mjs", "platform-versions.mjs",
     "pin-author.sh", "pre-push.mjs", "public-registry.mjs", "push-pin-branch.sh", "quarantine-reporter.mts", "quarantined-files.d.mts", "quarantined-files.mjs", "published-release.mjs", "radius-codemod.mjs", "read-stdin.mjs", "readme-steps.mjs", "real-clock-ratchet.mjs", "registry.mts",
     "sandbox.mjs", "scratch.mjs", "shard.d.mts", "shared-instrumenter.mts", "size-gate.d.mts", "size-gate.mjs", "source-rules.mjs", "sr-classify.mjs", "sr-impact.mjs",
@@ -96,7 +96,7 @@ export const runsAll = {
     "write-atomic.d.mts", "write-atomic.mjs",
   ],
   test: [
-    "__screenshots__/", "check-known.ts", "check-story.ts", "check-sweep.ts", "conformance/", "control-suite.tsx", "controls.ts", "fixtures/", "form-answer-fixture/",
+    "__screenshots__/", "check-known.ts", "check-story.ts", "check-sweep.ts", "conformance/", "control-suite.tsx", "controls.ts", "find-open-frames.ts", "fixtures/", "form-answer-fixture/",
     "form-answer.config.ts", "form-answer.probe.tsx", "incumbent-fixture/", "ax-standalone-fixture/", "install-fixture-next/", "install-fixture-tests/",
     "install-fixture-themes/", "install-fixture-upgrade/", "install-fixture/", "mcp-app/", "motion.ts", "scroll-rest.ts", "shadcn-stock.css", "slice-core.ts", "slice.ts", "stories.tsx",
     "squircle-command.ts", "squircle-fallback.ts", "story-axe.ts", "story-costs.json", "story-selection.ts", "theme-fixtures.ts", "theme-fixtures/", "themes/", "warm-stories.ts",

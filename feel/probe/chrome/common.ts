@@ -31,7 +31,12 @@ export function prepareChromeTokens(): void {
 export function visible(element: Element): boolean {
   const style = getComputedStyle(element);
   const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) > 0;
+  if (rect.width <= 0 || rect.height <= 0 || style.display === "none" || style.visibility === "hidden" || Number(style.opacity) <= 0) return false;
+  if (element.closest("[inert]")) return false;
+  for (let up = element.parentElement; up; up = up.parentElement) {
+    if (Number(getComputedStyle(up).opacity) <= 0) return false;
+  }
+  return true;
 }
 
 export function nodeName(element: Element): string {

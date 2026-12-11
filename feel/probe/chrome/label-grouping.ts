@@ -76,6 +76,30 @@ function visuallyHidden(element: Element): boolean {
   return width <= 2 || height <= 2;
 }
 
+/** Intersects a text box with any overflow-clipping ancestors up to `stop`; null when nothing is painted. */
+function clippedToAncestors(rect: DOMRect, parent: Element, stop: Element): DOMRect | null {
+  let { left, top, right, bottom } = rect;
+  for (let up: Element | null = parent; up; up = up.parentElement) {
+    const style = getComputedStyle(up);
+    const clipsX = style.overflowX !== "visible";
+    const clipsY = style.overflowY !== "visible";
+    if (clipsX || clipsY) {
+      const box = up.getBoundingClientRect();
+      if (clipsX) {
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
+      }
+      if (clipsY) {
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
+      }
+      if (right <= left || bottom <= top) return null;
+    }
+    if (up === stop) break;
+  }
+  return new DOMRect(left, top, right - left, bottom - top);
+}
+
 /** The boxes where an element's words are drawn, however their element is sized. Words in an ellipsized box are skipped: only what fits is drawn. */
 function wordBoxes(label: Element): DOMRect[] {
   const boxes: DOMRect[] = [];
@@ -91,7 +115,10 @@ function wordBoxes(label: Element): DOMRect[] {
     if (cut) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    boxes.push(...range.getClientRects());
+    for (const rect of range.getClientRects()) {
+      const painted = clippedToAncestors(rect, parent, label);
+      if (painted) boxes.push(painted);
+    }
   }
   return boxes;
 }

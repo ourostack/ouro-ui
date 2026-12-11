@@ -1,0 +1,1 @@
+- Fixed: Toaster moves its stack off a control the keyboard focused while the stack's edge was still being read, instead of leaving it covered.

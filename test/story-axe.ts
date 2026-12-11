@@ -17,15 +17,17 @@ export { describeFindings };
  * its own: while it is open, Base UI hides the rest of the page from assistive tech with
  * `aria-hidden` (FloatingFocusManager), so axe would report the page's focusable fields as
  * hidden yet focusable (aria-hidden-focus). Focus stays in the input, and Tab closes the
- * popup and unhides the page; the closed scan covers the page itself.
+ * popup and unhides the page; the closed scan covers the page itself. With `keepPasses`, a text
+ * the scan measured keeps its pass for the next scan that keeps passes too, while nothing painted
+ * around it changes (audit's own option).
  */
-export async function scan(within?: HTMLElement): Promise<GateFinding[]> {
+export async function scan(within?: HTMLElement, { keepPasses = false }: { keepPasses?: boolean } = {}): Promise<GateFinding[]> {
   // Base UI's focus-trap guards are excluded, not a rule (axeExclude, which ships to
   // apps). On Apple platforms' WebKit they take `role="button"` on purpose, with no name,
   // so VoiceOver's virtual cursor fires focus on them and the modal's trap catches it
   // (Base UI utils/FocusGuard). Elsewhere they are aria-hidden. They are visually hidden
   // and never reached by Tab.
-  return audit({ include: [within ?? document.documentElement], exclude: axeExclude.map((selector) => [selector]) });
+  return audit({ include: [within ?? document.documentElement], exclude: axeExclude.map((selector) => [selector]) }, { keepPasses });
 }
 
 /**
@@ -59,11 +61,14 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
     found.push(`${phase}:\n${describeFindings(findings)}`);
     for (const finding of findings) violations.push({ phase, rule: finding.undecided ? `undecided ${finding.rule}` : finding.rule, target: finding.target });
   };
-  record("closed", await scan());
+  // A story with popups is scanned again with each one open, so its scans keep the passes the page still shows; a story
+  // with none is scanned once, and keeping would only cost it the page's paint snapshots.
+  const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host).length > 0;
+  record("closed", await scan(undefined, { keepPasses }));
   for (const opener of overlayOpeners(id, host)) {
     const popup = await openOverlay(opener);
     void popup;
-    record(`with "${opener.name}" open`, [...(await scan()), ...tintsOverLivePage()]);
+    record(`with "${opener.name}" open`, [...(await scan(undefined, { keepPasses })), ...tintsOverLivePage()]);
     await closeOverlay();
   }
   // Found afresh after each one closes: a trigger that mounts only while its row is hovered or focused
@@ -75,7 +80,7 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
       if (!opener.popup()) throw new Error(`${opener.name} opened nothing`);
     }, waitOptions);
     await settle();
-    record(`with ${opener.name} open`, await scan());
+    record(`with ${opener.name} open`, await scan(undefined, { keepPasses }));
     await opener.close();
     await vi.waitFor(() => {
       if (opener.popup()) throw new Error(`${opener.name} did not close`);

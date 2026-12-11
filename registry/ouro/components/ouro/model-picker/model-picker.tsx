@@ -260,13 +260,13 @@ function CopyButtons({ texts }: { texts: Array<string | null> }): JSX.Element {
 function FitSteps({ steps, children, depth = 0 }: { steps: Array<Array<string | null>>; children: ReactNode; depth?: number }): JSX.Element {
   if (depth === steps.length) {
     return (
-      <span data-slot="model-picker-fit-buttons" className={fitClasses.buttons}>
+      <span data-slot="model-picker-fit-buttons" className={fitClasses.buttons} style={{ justifyContent: "var(--ouro-model-picker-align, flex-start)" }}>
         {children}
       </span>
     );
   }
   return (
-    <span data-slot="model-picker-fit" className={fitClasses.row}>
+    <span data-slot="model-picker-fit" className={fitClasses.row} style={{ flexDirection: "var(--ouro-model-picker-flow, row)" as "row" }}>
       <span data-slot="model-picker-fit-room" className={fitClasses.room[depth]}>
         <FitSteps steps={steps} depth={depth + 1}>
           {children}
