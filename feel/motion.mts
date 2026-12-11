@@ -631,7 +631,7 @@ for (const engine of engines) {
               const afterNames = new Set(after.map((item) => item.target));
               const unique = [...after, ...between.filter((item) => !afterNames.has(item.target))]
                 .filter((item, index, all) => all.findIndex((other) => other.target === item.target) === index);
-              return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
+              return unique.filter((item) => !before.has(item.target) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
             async function visit(targets: Target[], ancestors: string[]): Promise<void> {
               for (const { target } of targets) queued.add(target);
