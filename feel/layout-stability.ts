@@ -14,6 +14,8 @@ interface LayoutDetail {
   after?: Box;
   devicePixelRatio?: number;
   physicalPosition?: number;
+  /** For a cut focus ring: each clip around it, nearest first, with its box, overflow and transform. */
+  clippers?: string[];
 }
 
 interface LayoutResult {
@@ -75,6 +77,7 @@ interface FocusIndicator {
   visible: Box | null;
   /** The deepest cut no other element draws the indicator along, or undefined when it is whole or unmeasurable. */
   cut?: { side: Side; px: number };
+  clippers?: string[];
   stroke: number;
 }
 
@@ -370,17 +373,25 @@ function clipPathBox(style: CSSStyleDeclaration, rect: DOMRect): Box | null | un
  * The boxes that clip what an element paints, outline included: its own and every ancestor's `clip-path`, and the padding box
  * of each ancestor on its containing-block chain whose overflow on an axis is not `visible` or that contains paint.
  */
-function clipsOf(element: Element): Box[] {
+function clipsOf(element: Element, who?: string[]): Box[] {
   const clips: Box[] = [];
+  const name = (el: Element, style: CSSStyleDeclaration, box: Box) =>
+    who?.push(`${describe(el)} box=${[box.x, box.y, box.width, box.height].map((n) => n.toFixed(2)).join(",")} overflow=${style.overflowX}/${style.overflowY} transform=${style.transform} scale=${style.scale}`);
   const own = getComputedStyle(element);
   const ownClip = clipPathBox(own, element.getBoundingClientRect());
-  if (ownClip) clips.push(ownClip);
+  if (ownClip) {
+    clips.push(ownClip);
+    name(element, own, ownClip);
+  }
   let position = own.position;
   for (let around = element.parentElement; around && around !== document.body && around !== document.documentElement; around = around.parentElement) {
     const style = getComputedStyle(around);
     const rect = around.getBoundingClientRect();
     const clip = clipPathBox(style, rect);
-    if (clip) clips.push(clip);
+    if (clip) {
+      clips.push(clip);
+      name(around, style, clip);
+    }
     const holdsFixed = [style.transform, style.translate, style.rotate, style.scale, style.perspective, style.filter, style.backdropFilter].some((value) => Boolean(value) && value !== "none") ||
       /paint|layout|strict|content/.test(style.contain) || /transform|perspective|filter/.test(style.willChange);
     const holds = position === "fixed" ? holdsFixed : position === "absolute" ? holdsFixed || style.position !== "static" : true;
@@ -391,12 +402,14 @@ function clipsOf(element: Element): Box[] {
     const clipY = paint || style.overflowY !== "visible";
     if (!clipX && !clipY) continue;
     const border = (side: string) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) || 0;
-    clips.push({
+    const padding = {
       x: clipX ? rect.x + border("left") : -Infinity,
       y: clipY ? rect.y + border("top") : -Infinity,
       width: clipX ? rect.width - border("left") - border("right") : Infinity,
       height: clipY ? rect.height - border("top") - border("bottom") : Infinity,
-    });
+    };
+    clips.push(padding);
+    name(around, style, padding);
   }
   return clips;
 }
@@ -531,9 +544,10 @@ function focusSample(): FocusSample {
     }
     const kind = outline ? "outline" : "field-cue";
     const box = grow(owner.getBoundingClientRect(), outline ? outlineReach(style) : 0);
-    const visible = shown(box, clipsOf(owner));
+    const clippers: string[] = [];
+    const visible = shown(box, clipsOf(owner, clippers));
     const stroke = outline ? Number.parseFloat(style.outlineWidth) : Math.max(...(["Top", "Right", "Bottom", "Left"] as const).map((side) => Number.parseFloat(style[`border${side}Width`]) || 0));
-    const indicator: FocusIndicator = { owner, kind, box, visible, stroke };
+    const indicator: FocusIndicator = { owner, kind, box, visible, stroke, clippers };
     for (const [side, px] of cuts(box, visible).sort((a, b) => b[1] - a[1])) {
       if (px <= FOCUS_CUT_THRESHOLD_PX) break;
       if (redrawn(indicator, side)) continue;
@@ -926,8 +940,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (!now.element || was?.element !== now.element || (!was.indicator && !now.indicator)) return;
     observed.focus += 1;
     if (now.indicator?.cut) {
-      const { owner, kind, box, visible, cut } = now.indicator;
-      record({ measure: "focusRingDrops", phase, element: describe(owner), measurement: `${kind}-cut-${cut.side}`, frame, atMs: Math.round(atMs), valuePx: cut.px, before: box, ...(visible ? { after: visible } : {}) }, owner);
+      const { owner, kind, box, visible, cut, clippers } = now.indicator;
+      record({ measure: "focusRingDrops", phase, element: describe(owner), measurement: `${kind}-cut-${cut.side}`, frame, atMs: Math.round(atMs), valuePx: cut.px, before: box, ...(visible ? { after: visible } : {}), ...(clippers?.length ? { clippers } : {}) }, owner);
     } else if (was.indicator && !now.indicator && !pressSinceSample) {
       const { owner, kind, box, stroke } = was.indicator;
       record({ measure: "focusRingDrops", phase, element: describe(owner), measurement: `${kind}-dropped`, frame, atMs: Math.round(atMs), valuePx: stroke, before: box }, owner);

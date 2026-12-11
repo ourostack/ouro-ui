@@ -66,7 +66,9 @@ export function secondsFrom(reports, components, runs) {
  * only one of them reaches never fails a run. A run whose incomplete entries name a control (a bar gone before its keys)
  * did not count it fully, so it cannot lower the control's count when a run of the same engine counted it fully: the
  * least is taken over the other runs. An engine that names it in every run does so steadily, so its runs count. When every
- * run names it, the count in `previous` (the committed baseline's stories) stays.
+ * run names it, the count in `previous` (the committed baseline's stories) stays. A run that swept a story and recorded no
+ * attempt for it (the story timed out) counted none of it: it lowers nothing, and when every run of an engine that swept
+ * the story recorded none, the story's committed counts stay.
  */
 export function baselineFrom(reports, components, previous = {}) {
   const groups = new Map();
@@ -80,12 +82,21 @@ export function baselineFrom(reports, components, previous = {}) {
     }
   });
   const stories = {};
+  const sweptBy = (story) => new Set(reports.flatMap((report) => (report.selected ?? []).filter((item) => item.story === story).map(({ engine }) => engine)));
+  // A story attempt that no run recorded (each timed out) keeps its committed counts.
+  for (const key of Object.keys(previous)) {
+    if (!groups.has(key) && components.includes(componentOf(key.split(" ")[0])) && sweptBy(key.split(" ")[0]).size > 0) stories[key] = previous[key];
+  }
   for (const [key, byRun] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
     const story = key.split(" ")[0];
-    // Every engine of every report that swept the story must have recorded the attempt.
-    const sweeping = reports.flatMap((report, index) => (report.selected ?? []).filter((item) => item.story === story).map(({ engine }) => `${index} ${engine}`));
-    if (sweeping.some((run) => !byRun.has(run))) continue;
     const all = [...byRun.values()];
+    // An engine that swept the story but recorded the attempt in none of its runs measured nothing of it: the committed
+    // counts stay, rather than the other engine's.
+    const recorded = new Set(all.map((run) => run.engine));
+    if ([...sweptBy(story)].some((engine) => !recorded.has(engine)) && previous[key]) {
+      stories[key] = previous[key];
+      continue;
+    }
     const controls = {};
     for (const control of [...new Set(all.flatMap((run) => Object.keys(run.counts)))].sort()) {
       // A run that marks it is left out only when a run of its own engine counted it fully: an engine that marks it in
@@ -104,7 +115,7 @@ export function baselineFrom(reports, components, previous = {}) {
     }
     if (Object.keys(controls).length > 0) stories[key] = controls;
   }
-  return stories;
+  return Object.fromEntries(Object.keys(stories).sort().map((key) => [key, stories[key]]));
 }
 
 /**

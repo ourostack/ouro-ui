@@ -584,6 +584,7 @@ test("focus ring drops: a clip that cuts the focused field's ring or field cue i
         assert.equal(detail.measurement, measurement, label);
         assert.equal(detail.valuePx, valuePx, label);
         assert.equal(detail.after.y - detail.before.y, valuePx, `${label}: the clip's top is that far into the ring`);
+        assert.ok(detail.clippers?.some((c) => /div#frame[^ ]* box=/.test(c)), `${label}: the finding names the clip that cut the ring`);
       }
       await page.close();
     } finally {
