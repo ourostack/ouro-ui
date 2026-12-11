@@ -9,6 +9,10 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5873: composer/WithContext and lightbox/Fit in WebKit, both motions: the tooltip and the zoom button's presses.
+  "w5873": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine webkit --shard 1/1 --story composer/WithContext --story lightbox/Fit --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/motion-actions.mjs check .tmp/feel/probe/motion-report.json; c=$?; node scripts/w5873-print.mjs .tmp/feel/probe; p=$?; echo check=$c reach=$p; exit $((c | p))"] },
+  // #5873: the TipTakesPlace and MovesBeforePress fixtures in both engines.
+  "w5873fixture": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine chromium --engine webkit --fixtures --story feel-reach-fixture/TipTakesPlace --story feel-reach-fixture/MovesBeforePress --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/w5873-fixture.mjs .tmp/feel/probe"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
@@ -43,7 +47,8 @@ async function loop() {
     const status = result.code === 0 ? "pass" : hung ? "HANG" : "fail";
     console.log(`${target} ${mode} run ${n}/${spec.runs}: ${status} in ${result.seconds.toFixed(1)} s (exit ${result.code})`);
     const lines = result.out.split("\n");
-    if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
+    if (target.startsWith("w5873")) console.log(result.out);
+    else if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
     else console.log(lines.filter((line) => /\b\d+ (passed|failed|flaky)\b/.test(line)).join("\n"));
     results.push({ status, out: result.out });
   }
