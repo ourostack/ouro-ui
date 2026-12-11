@@ -516,6 +516,16 @@ describe("page scroll hold loading", () => {
       .toBe("auto");
   });
 
+  it("imports where there is no animation frame, as on a server, and loads at a press", async () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    try {
+      const hold = await fresh();
+      expect(typeof hold.holdPageScroll).toBe("function");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("loads its code at a first press, which holds nothing yet", async () => {
     const hold = await fresh();
     const event = { button: 0, isPrimary: true, pointerType: "mouse", currentTarget: document.body, nativeEvent: new PointerEvent("pointerdown") };
