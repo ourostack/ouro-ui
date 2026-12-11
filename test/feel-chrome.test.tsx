@@ -464,6 +464,16 @@ describe("chrome check fixtures", () => {
     expect(chromeChecks.labelGrouping()).toEqual([]);
   });
 
+  it("ignores a label's wrapped words clipped by an overflow-hidden ancestor above the label", () => {
+    const host = document.createElement("div");
+    host.innerHTML =
+      `<button type="button" aria-current="true" aria-labelledby="clipped-name" style="display:block;width:80px;height:20px;padding:0;border:0;font:12px/16px system-ui">` +
+      `<span style="display:block;height:16px;overflow:hidden"><span id="clipped-name">Standup platform crew weekly sync</span></span></button>`;
+    document.body.append(host);
+    hosts.push(host);
+    expect(chromeChecks.labelGrouping()).toEqual([]);
+  });
+
   it("skips chrome findings inside an inert or zero-opacity ancestor", () => {
     const host = document.createElement("div");
     host.innerHTML =
