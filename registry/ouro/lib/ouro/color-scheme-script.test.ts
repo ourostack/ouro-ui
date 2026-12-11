@@ -54,14 +54,27 @@ describe("colorSchemeScript", () => {
     expect(root.classList.contains("dark")).toBe(true);
   });
 
-  it("syncs meta[name=theme-color] to --background for the applied scheme", () => {
+  it("syncs meta[name=theme-color] to --background for the applied scheme and on DOMContentLoaded", () => {
     const style = document.createElement("style");
     style.setAttribute("data-test-theme-color", "");
     style.textContent = ":root { --background: #fdfcf9; } .dark { --background: #0d0d10; }";
     document.head.append(style);
+    const staticMeta = document.createElement("meta");
+    staticMeta.name = "theme-color";
+    staticMeta.content = "#ffffff";
+    staticMeta.setAttribute("media", "(prefers-color-scheme: light)");
+    document.head.append(staticMeta);
+
     run(colorSchemeScript({ defaultScheme: "dark" }));
     expect(document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content).toBe("#0d0d10");
+    expect(staticMeta.getAttribute("media")).toBe("not all");
+
+    vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
     run(colorSchemeScript({ defaultScheme: "light" }));
     expect(document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content).toBe("#fdfcf9");
+
+    root.classList.add("dark");
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    expect(document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content).toBe("#0d0d10");
   });
 });

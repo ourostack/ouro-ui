@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { syncThemeColor, THEME_COLOR_SCRIPT } from "@/registry/ouro/lib/ouro/theme-color";
+import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 
 const root = document.documentElement;
 let added: Element[] = [];
@@ -178,22 +178,5 @@ describe("syncThemeColor", () => {
       return style;
     });
     expect(syncThemeColor()).toBeNull();
-  });
-
-  it("runs THEME_COLOR_SCRIPT immediately and again on DOMContentLoaded when loading", () => {
-    const staticMeta = addMeta({ name: "theme-color", content: "#fdfcf9", media: "(prefers-color-scheme: light)" });
-    root.style.setProperty("--background", "oklch(0.145 0 0)");
-    new Function(THEME_COLOR_SCRIPT)();
-    expect(managedMeta()?.content).toBe("#0a0a0a");
-    expect(staticMeta.getAttribute("media")).toBe("not all");
-
-    vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
-    root.style.setProperty("--background", "#112233");
-    new Function(THEME_COLOR_SCRIPT)();
-    expect(managedMeta()?.content).toBe("#112233");
-
-    root.style.setProperty("--background", "#445566");
-    document.dispatchEvent(new Event("DOMContentLoaded"));
-    expect(managedMeta()?.content).toBe("#445566");
   });
 });
