@@ -828,6 +828,23 @@ describe("Message quote", () => {
     expect(quotes[0]!.querySelector(".sr-only")!.textContent).toBe(`Reply to Ana Lind, ${times[0]!.textContent}: `);
   });
 
+  it("writes the quote's day with a formatter it keeps, not one built or read from the date each time", async () => {
+    const at = Date.UTC(2026, 2, 3, 12);
+    const quoted = <Message variant="chat" role="assistant" name="Mara Quill" quote={{ author: "Ana Lind", excerpt: "Lunch?", at }}>One</Message>;
+    await render(quoted);
+    const made = vi.spyOn(Intl, "DateTimeFormat");
+    const read = vi.spyOn(Date.prototype, "toLocaleDateString");
+    try {
+      const { message } = await render(quoted);
+      expect(message.querySelector("[data-ouro-message-quote-day] time")!.textContent).not.toBe("");
+      expect(made).not.toHaveBeenCalled();
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      made.mockRestore();
+      read.mockRestore();
+    }
+  });
+
   it("on a default message's primary bubble, draws the quote in the bubble's text color, with a gap above the text", async () => {
     const { message } = await render(
       <Message role="user" name="Priya Okafor" quote={{ author: "Ana Lind", excerpt: "Lunch on Friday?" }}>
@@ -857,11 +874,8 @@ describe("Message quote", () => {
         One
       </Message>
     );
-    const written = vi.spyOn(Date.prototype, "toLocaleDateString");
     const html = renderToString(node);
-    expect(written.mock.calls).toContainEqual(["en-US", { dateStyle: "medium", timeZone: "UTC" }]);
     expect(html).toContain(`>${new Date(at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" })}</time>`);
-    written.mockClear();
     const host = document.createElement("div");
     host.innerHTML = html;
     document.body.append(host);
@@ -872,8 +886,6 @@ describe("Message quote", () => {
       root = hydrateRoot(host, node, { onRecoverableError: recoverable });
     });
     roots.push(root);
-    expect(written.mock.calls).toContainEqual([undefined, { dateStyle: "medium", timeZone: undefined }]);
-    written.mockRestore();
     expect(recoverable).not.toHaveBeenCalled();
     expect(host.querySelector("[data-ouro-message-quote-day] time")!.textContent).toBe(new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" }));
   });
