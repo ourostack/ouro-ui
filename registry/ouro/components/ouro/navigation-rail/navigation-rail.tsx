@@ -421,7 +421,7 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
       // Focus on More, or still in its closing menu, or dropped to the page, is about to leave with More: hand it to the rail's current stop.
       const active = element.ownerDocument.activeElement;
       const leaving = !active || active === element.ownerDocument.body || active.getAttribute("data-ouro-navigation-rail-stop") === "more" || active.closest('[role="menu"]') !== null;
-      if (next.hidden.length === 0 && leaving) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])"))?.focus();
+      if (next.hidden.length === 0 && leaving) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")!).focus();
       shown.current = next;
       setFit(next);
     };
