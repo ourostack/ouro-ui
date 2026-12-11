@@ -9,4 +9,4 @@ ceiling-raise: list-detail-page JavaScript +134 The same thumb slide, on the lis
 ceiling-raise: settings-page JavaScript +104 The same thumb slide, on the settings page: 108,872 bytes in the same run, 104 over its base.[^pages]
 
 [^home]: https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150372122588 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150372122588) verify:fileLine(registry/ouro/components/ouro/segmented-control/segmented-control.tsx, /scaleX/)
-[^pages]: https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150391480230 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150391480230) verify:fileLine(registry/ouro/components/ouro/segmented-control/segmented-control.tsx, /scaleX/)
+[^pages]: https://github.com/ourostack/ouro-ui/actions/runs/48900764388/job/150391480230 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48900764388/job/150391480230) verify:fileLine(registry/ouro/components/ouro/segmented-control/segmented-control.tsx, /scaleX/)
