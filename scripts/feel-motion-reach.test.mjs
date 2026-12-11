@@ -119,7 +119,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "StealsFocus"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -172,6 +172,18 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       const dones = Object.entries(bar.controls).filter(([name]) => name.endsWith(">button:0"));
       assert.ok(dones.length >= 1 && dones.every(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(bar.controls));
       assert.equal(bar.actions.reset, undefined, JSON.stringify(bar.actions));
+      // Alike choices that close their popup on their press: the first three are exercised in full, and the rest, each of
+      // which would cost reopening the popup for every key, are pressed once, with skipped saying so.
+      const choices = attempt("ClosingChoices", "exercise", motion);
+      const choiceCounts = Object.entries(choices.controls).filter(([name]) => name.includes("[fixture-picker:choice]")).map(([, counts]) => counts);
+      assert.equal(choiceCounts.filter((counts) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).length, 3, JSON.stringify(choices.controls));
+      if (motion === "normal") assert.equal(choiceCounts.filter((counts) => counts.click === 1 && !counts.hover && !counts.Tab).length, 3, JSON.stringify(choices.controls));
+      assert.equal((choices.skipped ?? []).filter((entry) => entry.includes("alike to the 3 of its kind already exercised in full")).length, 3, JSON.stringify(choices.skipped));
+      // A menu's items are each a command of their own, so all six are exercised in full, however each closes the menu.
+      const commands = attempt("ClosingMenu", "exercise", motion);
+      const commandCounts = Object.entries(commands.controls).filter(([name]) => name.includes("[fixture-picker:choice]")).map(([, counts]) => counts);
+      assert.equal(commandCounts.filter((counts) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1).length, 6, JSON.stringify(commands.controls));
+      assert.ok(!(commands.skipped ?? []).some((entry) => entry.includes("alike to the")), JSON.stringify(commands.skipped));
       // A control whose popup left the page while the sweep judged it is not taken for a visually hidden one.
       const closes = attempt("ClosesItself", "exercise", motion);
       assert.ok(!(closes.skipped ?? []).some((entry) => entry.includes("visually hidden")), JSON.stringify(closes.skipped));
