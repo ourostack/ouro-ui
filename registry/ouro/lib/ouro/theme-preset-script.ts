@@ -1,3 +1,5 @@
+import { THEME_COLOR_SCRIPT } from "@/registry/ouro/lib/ouro/theme-color";
+
 export { themePresetScript, THEME_PRESET_DEFAULTS };
 export type { ThemePresetOptions };
 
@@ -17,8 +19,9 @@ const THEME_PRESET_DEFAULTS: { readonly storageKey: string } = { storageKey: "ou
 
 /**
  * The script that sets the page's look before it paints, so a reload does not flash the
- * default look first. It reads the choice `ThemePicker` keeps in `localStorage`, and sets it
- * as `data-theme` on `<html>`, the attribute a preset's CSS keys on (`[data-theme="abyss"]`).
+ * default look first. It reads the choice `ThemePicker` keeps in `localStorage`, sets it as
+ * `data-theme` on `<html>`, the attribute a preset's CSS keys on (`[data-theme="abyss"]`), and
+ * syncs `<meta name="theme-color" data-ouro-theme-color>` to `--background` once styles resolve.
  * A stored name that is not in `presets` is ignored. Put it in `<head>` as an inline script,
  * with the same options as the picker, and add `suppressHydrationWarning` to `<html>`. It is
  * plain text, so a Server Component can call it.
@@ -42,6 +45,7 @@ function themePresetScript(presets: readonly string[], options: ThemePresetOptio
   return (
     `(function(){var s,n=${names};try{s=localStorage.getItem(${key})}catch(e){}` +
     `if(!s||n.indexOf(s)<0)s=${fallback};` +
-    `if(s)document.documentElement.setAttribute("data-theme",s)})()`
+    `if(s)document.documentElement.setAttribute("data-theme",s)})()` +
+    THEME_COLOR_SCRIPT
   );
 }

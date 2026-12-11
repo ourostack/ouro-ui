@@ -7,6 +7,7 @@ import {
   type ColorSchemeOptions,
   type ResolvedColorScheme,
 } from "@/registry/ouro/lib/ouro/color-scheme-script";
+import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 
 export type { ColorScheme, ColorSchemeOptions, ResolvedColorScheme } from "@/registry/ouro/lib/ouro/color-scheme-script";
 
@@ -74,18 +75,20 @@ function subscribeSystem(listener: () => void): () => void {
 const systemDark = () => matchMedia(DARK_QUERY).matches;
 const serverFalse = () => false;
 
-/** Sets the `.dark` class and the `color-scheme` property on `<html>`. */
+/** Sets the `.dark` class, the `color-scheme` property on `<html>` and `<meta name="theme-color">`. */
 function apply(resolved: ResolvedColorScheme): void {
   const root = document.documentElement;
   root.classList.toggle("dark", resolved === "dark");
   root.style.colorScheme = resolved;
+  syncThemeColor();
 }
 
 const resolve = (scheme: ColorScheme, dark: boolean): ResolvedColorScheme => (scheme === "system" ? (dark ? "dark" : "light") : scheme);
 
 /**
  * Keeps the page's color scheme: it applies the person's choice (`light`, `dark` or
- * `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, keeps it in
+ * `system`) as the `.dark` class on `<html>`, which is how shadcn themes switch, syncs
+ * `<meta name="theme-color" data-ouro-theme-color>` to `--background`, keeps it in
  * `localStorage`, and follows the system's setting live while the choice is `system`. Every
  * `ColorSchemeToggle` and `useColorScheme` under it share its options.
  *

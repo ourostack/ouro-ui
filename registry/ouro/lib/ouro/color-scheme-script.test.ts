@@ -7,6 +7,8 @@ const run = (script: string) => new Function(script)() as void;
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
+  for (const style of document.head.querySelectorAll("style[data-test-theme-color]")) style.remove();
   localStorage.removeItem("ouro-color-scheme");
   localStorage.removeItem("app-theme");
   root.classList.remove("dark");
@@ -50,5 +52,16 @@ describe("colorSchemeScript", () => {
     });
     run(colorSchemeScript({ defaultScheme: "dark" }));
     expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("syncs meta[name=theme-color] to --background for the applied scheme", () => {
+    const style = document.createElement("style");
+    style.setAttribute("data-test-theme-color", "");
+    style.textContent = ":root { --background: #fdfcf9; } .dark { --background: #0d0d10; }";
+    document.head.append(style);
+    run(colorSchemeScript({ defaultScheme: "dark" }));
+    expect(document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content).toBe("#0d0d10");
+    run(colorSchemeScript({ defaultScheme: "light" }));
+    expect(document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content).toBe("#fdfcf9");
   });
 });

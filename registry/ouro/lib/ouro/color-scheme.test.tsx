@@ -34,6 +34,7 @@ afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
   mounted = [];
+  for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
   for (const key of ["ouro-color-scheme", "app-theme", "private"]) localStorage.removeItem(key);
   html.classList.remove("dark");
   html.style.colorScheme = "";
@@ -150,6 +151,35 @@ describe("ColorSchemeProvider", () => {
     );
     expect(markup).toBe("<p>Page</p>");
     expect(seen.at(-1)).toMatchObject({ scheme: "dark", resolved: "dark" });
+  });
+
+  it("syncs meta[name=theme-color] to --background across light and dark switches and disables static metas", async () => {
+    const style = document.createElement("style");
+    style.textContent = ":root { --background: #fdfcf9; } .dark { --background: #0d0d10; }";
+    document.head.append(style);
+    mounted.push(style);
+    const staticLight = document.createElement("meta");
+    staticLight.name = "theme-color";
+    staticLight.content = "#ffffff";
+    staticLight.setAttribute("media", "(prefers-color-scheme: light)");
+    document.head.append(staticLight);
+    mounted.push(staticLight);
+
+    const seen: ColorSchemeValue[] = [];
+    await render(
+      <ColorSchemeProvider defaultScheme="light">
+        <Probe seen={seen} />
+      </ColorSchemeProvider>,
+    );
+    const managed = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]');
+    expect(managed()?.content).toBe("#fdfcf9");
+    expect(staticLight.getAttribute("media")).toBe("not all");
+
+    await act(async () => seen.at(-1)!.setScheme("dark"));
+    expect(managed()?.content).toBe("#0d0d10");
+
+    await act(async () => seen.at(-1)!.setScheme("light"));
+    expect(managed()?.content).toBe("#fdfcf9");
   });
 });
 

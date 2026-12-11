@@ -45,6 +45,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   host?.remove();
   looks?.remove();
+  for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
   localStorage.removeItem("ouro-theme-preset");
   html.removeAttribute("data-theme");
   html.classList.remove("dark");
@@ -181,11 +182,15 @@ describe("ThemePicker", () => {
 
   it("previews a look on the page while the pointer rests on it, and puts the choice back as it leaves", async () => {
     const el = await render(<ThemePicker presets={three} />);
+    const themeColor = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content;
+    expect(themeColor()).toBe("#ffffff");
     await userEvent.hover(option(el, "dusk"));
     await expect.poll(() => html.getAttribute("data-theme")).toBe("dusk");
+    expect(themeColor()).toBe("#f6efe0");
     expect(option(el, "pearl").getAttribute("aria-selected")).toBe("true");
     await userEvent.unhover(option(el, "dusk"));
     await expect.poll(() => html.getAttribute("data-theme")).toBe("pearl");
+    expect(themeColor()).toBe("#ffffff");
     expect(localStorage.getItem("ouro-theme-preset")).toBeNull();
   });
 
