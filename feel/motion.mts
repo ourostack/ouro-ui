@@ -621,6 +621,9 @@ for (const engine of engines) {
                     await page.mouse.click(position.x, position.y);
                     count("click", target.target);
                     await paint(page);
+                    // An alike control's press may close its popup (a model picker's option): wait for the popup to finish
+                    // leaving, as after a full press, so the next of its kind is not looked for in a popup on its way out.
+                    if (alike) await call<Pressed>(service, "pressed", target.target, position.x, position.y, true);
                     (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
                     // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
                     await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
