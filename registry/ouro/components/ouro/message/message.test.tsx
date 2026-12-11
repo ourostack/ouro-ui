@@ -1,4 +1,4 @@
-import { createRef, Profiler, useState, type ReactNode } from "react";
+import { createRef, Profiler, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -7,6 +7,8 @@ import { commands, page, server, userEvent } from "vitest/browser";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
+import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
+import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData } from "@/registry/ouro/components/ouro/message/message-parts";
@@ -1118,6 +1120,64 @@ describe("Message chat", () => {
     expect(startingCode.top - startingBubble.top).toBeCloseTo(startingSideGap, 0);
   });
 
+  it("evens its inset around a table or a Markdown reply's code that starts or ends the bubble, and adds none under a post's text", async () => {
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Mara Quill">
+          <Table caption="Tasks" hideCaption columns={[{ key: "task", header: "Task" }]} rows={[{ task: "Launch" }]} />
+        </Message>
+        <Message variant="chat" bubble="raised" role="user" name="Priya Okafor">
+          <Markdown>{"```\necho hi\n```\n\nThen run it again."}</Markdown>
+        </Message>
+        <Message variant="chat" role="user" name="Priya Okafor">
+          <Markdown>{"Run this:\n\n```\necho hi\n```"}</Markdown>
+        </Message>
+        <Message variant="post" role="assistant" name="Jonah Vale">
+          <CodeBlock code="echo hi" />
+        </Message>
+      </>,
+    );
+    const [table, startsWithCode, endsWithCode, post] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+    const gaps = (message: HTMLElement, selector: string) => {
+      const bubble = box(bubbleOf(message));
+      const block = box(message.querySelector(selector)!);
+      return { side: block.left - bubble.left, top: block.top - bubble.top, bottom: bubble.bottom - block.bottom };
+    };
+    const around = gaps(table!, '[data-ouro="table"]');
+    expect(around.top).toBeCloseTo(around.side, 0);
+    expect(around.bottom).toBeCloseTo(around.side, 0);
+    const first = gaps(startsWithCode!, '[data-ouro="code-block"]');
+    expect(first.top).toBeCloseTo(first.side, 0);
+    const last = gaps(endsWithCode!, '[data-ouro="code-block"]');
+    expect(last.bottom).toBeCloseTo(last.side, 0);
+    // A post's text has no bubble, so nothing evens out there.
+    expect(getComputedStyle(bubbleOf(post!)).paddingBottom).toBe("0px");
+  });
+
+  it("rounds pictures that fill a bubble's edges from the bubble's own corner, less the inset they sit at, in both looks", async () => {
+    const image = { src: picture, alt: "The lake beside the venue", width: 1200, height: 800 };
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Mara Quill">
+          <Lightbox label="Photo from Mara Quill" layout="mosaic" framed={false} images={[image]} />
+        </Message>
+        <Message variant="chat" bubble="raised" role="user" name="Priya Okafor">
+          <Lightbox label="Photo from Priya Okafor" layout="mosaic" framed={false} images={[image]} />
+        </Message>
+      </>,
+    );
+    const radius = (element: Element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
+    for (const message of host.querySelectorAll<HTMLElement>('[data-ouro="message"]')) {
+      const bubble = bubbleOf(message);
+      const frame = message.querySelector<HTMLElement>('[data-ouro="lightbox"] ul')!;
+      const inset = box(frame).left - box(bubble).left;
+      expect(box(frame).top - box(bubble).top).toBeCloseTo(inset, 0);
+      expect(box(bubble).bottom - box(frame).bottom).toBeCloseTo(inset, 0);
+      expect(radius(frame)).toBeGreaterThan(0);
+      expect(radius(frame)).toBeCloseTo(radius(bubble) - inset, 0);
+    }
+  });
+
   it("draws a code block in a bubble as one quiet tonal block: no caption band, hairline or border, and a copy button that shows on hover and focus", async () => {
     const { message } = await render(
       <Message variant="chat" role="assistant" name="Mara Quill">
@@ -1930,6 +1990,52 @@ describe("Message rows", () => {
       expect(bubbleOf(message).getBoundingClientRect().width).toBeGreaterThan(30 * rem);
     }
   });
+
+  it("keeps a bubble to 85% of its row and the app's --ouro-message-measure once it sets one", async () => {
+    const { host, message } = await render(
+      <Message variant="chat" role="assistant" name="Mara Quill">
+        {"A long message that goes on and on. ".repeat(20)}
+      </Message>,
+    );
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    host.style.width = "1800px";
+    host.style.setProperty("--ouro-message-measure", "20rem");
+    expect(box(bubbleOf(message)).width).toBeLessThanOrEqual(20 * rem + 1);
+    expect(box(bubbleOf(message)).width).toBeGreaterThan(18 * rem);
+    // In a row narrower than the measure, 85% of the row still wins.
+    host.style.width = "300px";
+    expect(box(bubbleOf(message)).width).toBeLessThanOrEqual(300 * 0.85 + 1);
+  });
+
+  it("widens a bubble that holds a code block or a table to the whole measure, and leaves a reply's text unboxed and its own width", async () => {
+    const { host } = await render(
+      <>
+        <Message variant="chat" role="assistant" name="Mara Quill" actions={actionsFor([])}>
+          Run this:
+          <CodeBlock code="ls" />
+        </Message>
+        <Message variant="chat" bubble="raised" role="user" name="Priya Okafor">
+          <Table caption="Tasks" columns={[{ key: "task", header: "Task" }]} rows={[{ task: "Launch" }]} />
+        </Message>
+        <Message variant="chat" role="user" name="Priya Okafor" time="9:41 AM">
+          Short
+        </Message>
+        <Message variant="reply" role="assistant" name="Theo Brandt" actions={actionsFor([])}>
+          <CodeBlock code="ls" />
+        </Message>
+      </>,
+    );
+    const [code, table, short, reply] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+    const measure = box(host).width * 0.85;
+    expect(box(bubbleOf(code!)).width).toBeCloseTo(measure, 0);
+    expect(box(bubbleOf(table!)).width).toBeCloseTo(measure, 0);
+    expect(box(bubbleOf(table!)).right).toBeCloseTo(box(host).right, 0);
+    // A bubble of words alone keeps to its words.
+    expect(box(bubbleOf(short!)).width).toBeLessThan(120);
+    // A reply's text is on the page, not in a bubble: it keeps its own width, and its bar stays beside it.
+    expect(box(bubbleOf(reply!)).width).toBeLessThan(measure / 2);
+    expect(box(barOf(reply!)).left).toBeCloseTo(box(bubbleOf(reply!)).right + 4, 0);
+  });
 });
 
 describe("Message post", () => {
@@ -2095,6 +2201,38 @@ describe("Message post", () => {
     expect(box(second!.querySelector("[data-ouro-message-header]")!).top - at).toBeCloseTo(12, 0);
   });
 
+  it("caps a post's and a reply's text at --ouro-post-measure, while the hairline still spans the row", async () => {
+    const long = "We will look at the new onboarding flow first, then the settings page. ".repeat(6);
+    const { host } = await render(
+      <div style={{ display: "flex", flexDirection: "column", gap: 16, "--ouro-post-measure": "20rem" } as CSSProperties}>
+        <Message variant="post" role="assistant" name="Jonah Vale" time="7:30 AM">
+          First.
+        </Message>
+        <Message variant="post" role="assistant" name="Mara Quill" time="8:05 AM" subject="Agenda for Friday">
+          {long}
+        </Message>
+        <Message variant="reply" role="assistant" name="Theo Brandt" time="8:10 AM">
+          {long}
+        </Message>
+        <Message variant="chat" role="assistant" name="Ana Lind">
+          {long}
+        </Message>
+      </div>,
+    );
+    const [, post, reply, chat] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    for (const message of [post!, reply!]) {
+      expect(box(bubbleOf(message)).width).toBeLessThanOrEqual(20 * rem + 1);
+      expect(box(bubbleOf(message)).width).toBeGreaterThan(18 * rem);
+    }
+    const body = box(post!.querySelector("[data-ouro-message-body]")!);
+    const hairline = getComputedStyle(post!.querySelector("[data-ouro-message-body]")!, "::before");
+    expect(body.width).toBeGreaterThan(30 * rem);
+    expect(parseFloat(hairline.width)).toBeCloseTo(body.width, 0);
+    // A chat's bubble keeps its own measure.
+    expect(box(bubbleOf(chat!)).width).toBeGreaterThan(30 * rem);
+  });
+
   it("starts a reply's text where a post's text starts", async () => {
     const { host } = await render(
       <>
@@ -2158,6 +2296,19 @@ describe("Message post", () => {
     );
     const shown = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')].map((message) => visible(bubbleOf(message)));
     expect(shown).toEqual([false, false, true, true, true, true]);
+  });
+
+  it("sets the subject a size above the text, its lines balanced, with room under it", async () => {
+    const { message } = await render(
+      <Message variant="post" role="assistant" name="Jonah Vale" time="7:30 AM" subject="Agenda for Friday's design review">
+        We start with onboarding.
+      </Message>,
+    );
+    const subject = message.querySelector<HTMLElement>("[data-ouro-message-subject]")!;
+    const style = getComputedStyle(subject);
+    expect(Number.parseFloat(style.fontSize)).toBeGreaterThan(Number.parseFloat(getComputedStyle(bubbleOf(message)).fontSize));
+    expect(style.textWrapStyle).toBe("balance");
+    expect(style.marginBottom).toBe("6px");
   });
 
   it("shows no subject line without one, and no footer without a footer", async () => {

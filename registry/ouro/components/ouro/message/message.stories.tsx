@@ -450,7 +450,7 @@ function ChannelPosts() {
 }
 
 /**
- * A threaded channel's posts (`variant="post"`): calm rows rather than boxes, each with the
+ * A channel laid out as posts (`variant="post"`), each one starting its own conversation: calm rows rather than boxes, each with the
  * author's picture, name and time, a subject, the text, reactions and the thread's summary under
  * it, and a hairline between posts. A post nobody has answered offers Reply on hover and focus
  * (always on a touch screen), and a picture stays a chat's size until it is opened.
