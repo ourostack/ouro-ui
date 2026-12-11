@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { createRef, type ReactNode } from "react";
+import { createRef, useContext, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -286,5 +286,12 @@ describe("tooltip contexts", () => {
   it("are the same contexts that tooltip-context exports, so code that needs only them can skip portal-container", () => {
     expect(TooltipsGrouped).toBe(GroupedHere);
     expect(TooltipsHidden).toBe(HiddenHere);
+  });
+
+  it("start out as not hidden and not grouped, outside a Toolbar and an OuroProvider", () => {
+    function Read() {
+      return `${useContext(HiddenHere)} ${useContext(GroupedHere)}`;
+    }
+    expect(renderToString(<Read />)).toBe("false false");
   });
 });
