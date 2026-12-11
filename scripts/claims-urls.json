@@ -855,6 +855,22 @@
     "status": 200,
     "checked": "2026-12-11"
   },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48788922815/job/149997029308": {
+    "status": 200,
+    "checked": "2026-12-11"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48788922815/job/149997030457": {
+    "status": 200,
+    "checked": "2026-12-11"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150372121458": {
+    "status": 200,
+    "checked": "2026-12-11"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150372122588": {
+    "status": 200,
+    "checked": "2026-12-11"
+  },
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-11-18"
@@ -1350,13 +1366,5 @@
   "https://www.w3.org/community/design-tokens/2025/10/28/design-tokens-specification-reaches-first-stable-version/": {
     "status": 200,
     "checked": "2026-11-06"
-  },
-  "https://github.com/ourostack/ouro-ui/actions/runs/48788922815/job/149997029308": {
-    "status": 200,
-    "checked": "2026-12-11"
-  },
-  "https://github.com/ourostack/ouro-ui/actions/runs/48788922815/job/149997030457": {
-    "status": 200,
-    "checked": "2026-12-11"
   }
 }
