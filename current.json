@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-11T13:15:01.053Z",
+  "generatedAt": "2026-12-11T13:32:41.227Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -71,7 +71,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -83,22 +83,19 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 08a7a53",
+          "current": "commit 444f0d6",
           "latest": "v1.3.1000",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 08a7a53",
+          "current": "commit 444f0d6",
           "latest": "v1.3.1000",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2482,
-        "url": "https://github.com/ourostack/desk/pull/2482"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -357,20 +354,17 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.999",
+          "current": "v1.3.1000",
           "latest": "v1.3.1000",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 857,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/857"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
