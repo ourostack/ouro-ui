@@ -594,12 +594,24 @@ for (const engine of engines) {
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
+              let shut: string | undefined;
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
                 if (!opener?.reachable) break;
-                await press(ancestor, opener, undefined);
+                const { after } = await press(ancestor, opener, undefined);
+                // A trigger the three presses left shut, as WebKit's menu is when the third press comes while it is still
+                // closing, is pressed once more, as a person presses again when a menu did not open.
+                if (after.present && after.expanded === "false") {
+                  const again = await call<Located | undefined>(service, "locate", ancestor, false);
+                  if (again?.reachable) {
+                    await page.mouse.click(again.x, again.y);
+                    await paint(page);
+                  }
+                  if (await call<string | null>(service, "expanded", ancestor) === "false") shut = ancestor;
+                }
               }
-              return await call<Located | undefined>(service, "locate", target, focus, rest);
+              const found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
             }
             /**
              * What a press revealed: the controls after it, and those it showed for a moment between its presses, that were
