@@ -418,10 +418,10 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
       const moved = !same(last.hidden, next.hidden) || !same(last.truncated, next.truncated);
       // Stryker disable next-line LogicalOperator,ConditionalExpression: a name left in `squeezed` sets no label smaller until a label of that name, as wide, comes back.
       if (!moved && same(last.squeezed, next.squeezed)) return;
-      // Focus on More, or still in its closing menu, is about to leave with More: hand it to the rail's current stop, so it never falls to the page.
-      const active = element.ownerDocument.activeElement;
-      const leaving = !active || active === element.ownerDocument.body || active.getAttribute("data-ouro-navigation-rail-stop") === "more" || active.closest('[role="menu"]') !== null;
-      if (next.hidden.length === 0 && leaving) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])"))?.focus();
+      // Focus on More is about to leave with More: hand it to the rail's current stop, so it never falls to the page.
+      if (next.hidden.length === 0 && element.querySelector('[data-ouro-navigation-rail-stop="more"]:focus')) {
+        (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")!).focus();
+      }
       shown.current = next;
       setFit(next);
     };
@@ -798,12 +798,13 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const list = useRef<HTMLUListElement>(null);
   // Whether More's menu is open; a change measures again, so the fit held while it was open is put right when it closes.
   const [moreOpen, setMoreOpen] = useState(false);
+  // Stryker disable next-line BooleanLiteral: the layout effect below sets it before any measure reads it.
   const openHeld = useRef(false);
   // Set before useFit's effects run, so a measure sees the menu's state from this commit.
   useLayoutEffect(() => {
     openHeld.current = moreOpen;
   });
-  // Stryker disable next-line UnaryOperator: -2 only stands for "no current item"; +2 is as absent from the rail's items.
+  // Stryker disable next-line UnaryOperator,ArithmeticOperator: moreOpen only keeps the two fit inputs from matching across an open and a close, and a constant for the second still differs through the first; -2 only stands for "no current item"; +2 is as absent from the rail's items.
   const fit = useFit(list, items, current, fitInputs(items, current, hideLabels, moreLabel, className) + String(moreOpen), fitInputs(items, -2, hideLabels, moreLabel, className) + String(moreOpen), openHeld);
   // Indexed once per measure, which keeps its last result while nothing moves.
   const { hidden, truncated, squeezed } = useMemo(() => ({ hidden: new Set(fit.hidden), truncated: new Set(fit.truncated), squeezed: new Set(fit.squeezed) }), [fit]);
