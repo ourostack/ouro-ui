@@ -174,6 +174,18 @@ describe("Avatar agent mark", () => {
     expect(two!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(2);
   });
 
+  it("lifts the mark a fifth of its size above the avatar by layout, which draws its edges on whole pixels, not by a transform", async () => {
+    const sizes = ["xs", "sm", "md", "lg", "xl", "2xl", "3xl"] as const;
+    const { host } = await render(<>{sizes.map((size) => <Avatar key={size} name="Ana Lind" agent="own" size={size} />)}</>);
+    for (const [index, avatar] of Array.from(host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')).entries()) {
+      const mark = avatar.querySelector<HTMLElement>("[data-ouro-avatar-agent]")!;
+      const style = getComputedStyle(mark);
+      expect([style.transform, style.translate], sizes[index]).toEqual(["none", "none"]);
+      const box = mark.getBoundingClientRect();
+      expect(avatar.getBoundingClientRect().top - box.top, sizes[index]).toBeCloseTo(box.height * 0.22, 1);
+    }
+  });
+
   it("does not clip the avatar's box where the mark overhangs it", async () => {
     const { host } = await render(
       <>
