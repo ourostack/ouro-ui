@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
-import { forgetRichEditor, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { forgetRichEditor, isApple, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // A file of its own: each box here first draws before Composer's cache holds the rich editor's module, as on a page that
@@ -438,12 +438,12 @@ describe("Composer rich mode, its box before the editor binds", () => {
   });
 
   it("replays early formatting pressed before the editor binds across words typed since, keeping the mark active, and skips read-only boxes", async () => {
-    const mod = /Mac|iPhone|iPad/.test(navigator.platform ?? "") ? { metaKey: true } : { ctrlKey: true };
+    const mod = isApple() ? { metaKey: true } : { ctrlKey: true };
     const seen: string[] = [];
     const host = draw({ onValueChange: (value) => void seen.push(value) });
     const box = boxOf(host);
     box.focus();
-    flushSync(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ...mod, bubbles: true, cancelable: true })));
+    flushSync(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "b", code: "KeyB", ...mod, bubbles: true, cancelable: true })));
     flushSync(() => document.execCommand("insertText", false, "bold"));
     await expect.poll(() => bound(box)).toBe(true);
     await expect.poll(() => seen.at(-1)).toBe("**bold**");
@@ -457,7 +457,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     const toggleBox = boxOf(toggleHost);
     toggleBox.focus();
     toggleBox.setSelectionRange(6, 6);
-    flushSync(() => toggleBox.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ...mod, bubbles: true, cancelable: true })));
+    flushSync(() => toggleBox.dispatchEvent(new KeyboardEvent("keydown", { key: "b", code: "KeyB", ...mod, bubbles: true, cancelable: true })));
     await expect.poll(() => bound(toggleBox)).toBe(true);
     await userEvent.keyboard("c");
     await expect.poll(() => toggleSeen.at(-1)).toBe("**ab**c");
