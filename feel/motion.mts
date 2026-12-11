@@ -16,9 +16,9 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; popup?: number; moved?: string };
+type Target = { target: string; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; command?: boolean; popup?: number; moved?: string };
 type Pressed = { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
  * A catalogue: more than `CATALOGUE` controls that are one Ouro part in one shape inside one instance of a component
@@ -54,6 +54,8 @@ function sample(targets: Target[]): boolean[] {
   });
 }
 const catalogueReason = (target: string) => `${target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: pressed once, not hovered or keyed`;
+/** Why a control alike to `ALIKE` that an earlier step exercised in full (a reaction an emoji added) is pressed once. */
+const alikeReason = (target: string) => `${target}: alike to the ${ALIKE} of its kind already exercised in full: pressed once, not hovered or keyed`;
 /** Why a control a sweep looked for could not be reached. */
 const why = (found: Located | undefined) => found?.absent ?? found?.blocked ?? "absent from the page";
 interface Attempt {
@@ -429,6 +431,13 @@ for (const engine of engines) {
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
           const hoverShownBy = new Map<string, string>();
+          // How many of each kind of alike control (`catalogue`) the attempt has exercised in full. Once a kind has `ALIKE`,
+          // more of it that a later step shows (each reaction a picker's emoji adds) is pressed once, as a catalogue's are.
+          const alikeDone = new Map<string, number>();
+          // How many of each kind the attempt exercised in full were gone after their first press (an emoji its picker
+          // closes after): once `ALIKE` of a kind were, every other of it costs reopening its way for each key, and is
+          // pressed once instead.
+          const alikeGone = new Map<string, number>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -447,6 +456,7 @@ for (const engine of engines) {
             async function locate(target: string, ancestors: string[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
               // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
@@ -457,8 +467,13 @@ for (const engine of engines) {
                 if (await call<boolean>(service, "unhidden", target)) {
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                   if (reached(found)) return found;
+                } else {
+                  stuck = true;
                 }
               }
+              // Still hidden once its close had ended: if nothing else reaches the control, it was never judged, which is
+              // not the same as having no keys.
+              const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) && await call<boolean>(service, "hiddenByModal", target) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
               found = await uncover(target, found, focus, rest);
               if (reached(found)) return found;
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
@@ -467,7 +482,7 @@ for (const engine of engines) {
               if (trigger !== undefined && ancestors.at(-1) === trigger) {
                 const way = await locate(trigger, ancestors.slice(0, -1), false);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
-                return found;
+                return settled(found);
               }
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
@@ -493,7 +508,7 @@ for (const engine of engines) {
               }
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
-              return await reset(target, ancestors, focus, rest);
+              return settled(await reset(target, ancestors, focus, rest));
             }
             /**
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
@@ -580,6 +595,8 @@ for (const engine of engines) {
             }
             async function visit(targets: Target[], ancestors: string[]): Promise<void> {
               const exercised = sample(targets);
+              // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
+              const doneBefore = new Map(alikeDone);
               const parent = ancestors.at(-1);
               for (const [index, target] of targets.entries()) {
                 if (seen.has(target.target)) {
@@ -589,37 +606,47 @@ for (const engine of engines) {
                   if (parent !== undefined && !(attempt.skipped ?? []).includes(again)) (attempt.skipped ??= []).push(again);
                   continue;
                 }
-                if (!exercised[index]) {
+                // A menu's items are each a command of their own (move up, move to the end), not alike choices: none is capped.
+                const alike = exercised[index] && target.catalogue !== undefined && !target.command &&
+                  ((doneBefore.get(target.catalogue) ?? 0) >= ALIKE || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
+                if (!exercised[index] || alike) {
                   seen.add(target.target);
                   // Under reduced motion no settle is judged, so the press that would catch one is not made.
                   if (motion === "reduced") {
-                    (attempt.skipped ??= []).push(`${target.target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: not pressed under reduced motion, where no settle is judged`);
+                    (attempt.skipped ??= []).push(alike
+                      ? `${target.target}: alike to the ${ALIKE} of its kind already exercised in full: not pressed under reduced motion, where no settle is judged`
+                      : `${target.target}: one of a catalogue of more than ${CATALOGUE} alike controls, after the first ${ALIKE}: not pressed under reduced motion, where no settle is judged`);
                     continue;
                   }
+                  // An alike control the quick look does not reach (a model picker's option whose list a press closed) is
+                  // exercised in full instead, as it is without the cap, rather than counted as out of reach.
+                  let unreached = false;
                   try {
                     const position = await locate(target.target, ancestors, false, false);
                     if (!position?.reachable) {
-                      attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
-                      continue;
+                      if (alike) unreached = true;
+                      else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
+                    } else {
+                      const shown = await call<Target[]>(service, "targets");
+                      await page.mouse.click(position.x, position.y);
+                      count("click", target.target);
+                      await paint(page);
+                      (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
+                      // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
+                      await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
                     }
-                    const shown = await call<Target[]>(service, "targets");
-                    await page.mouse.click(position.x, position.y);
-                    count("click", target.target);
-                    await paint(page);
-                    (attempt.skipped ??= []).push(catalogueReason(target.target));
-                    // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
-                    await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
                   } catch (error) {
                     if (controller.signal.aborted) throw error;
                     attempt.incomplete.push(`${target.target}: ${String(error)}`);
                   }
-                  continue;
+                  if (!unreached) continue;
                 }
                 if (seen.size >= 100 || ancestors.length >= 20) {
                   attempt.incomplete.push("control discovery limit reached");
                   return;
                 }
                 seen.add(target.target);
+                if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   const position = await locate(target.target, ancestors, false);
@@ -642,6 +669,7 @@ for (const engine of engines) {
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, after: state, between } = await press(target.target, position, attempt);
+                    if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     for (let i = 0; i < presses; i++) count("click", target.target);
                     if (presses > 1) count("reversal", target.target);
                     // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
@@ -685,6 +713,10 @@ for (const engine of engines) {
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
+                    if (located?.unjudged) {
+                      attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
+                      break;
+                    }
                     if (!located?.focused) {
                       // One that takes no focus at all (an option its listbox's input keeps focus for, a screen reader's
                       // Dismiss) takes none for the next key either.
@@ -694,6 +726,10 @@ for (const engine of engines) {
                       }
                       await paint(page);
                       located = await locate(target.target, ancestors, true);
+                      if (located?.unjudged) {
+                        attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
+                        break;
+                      }
                     }
                     // One that hands focus on (an OTP field's slot to the first empty one) has the key pressed where focus went.
                     if (!located?.focused && located?.focusedOn) {

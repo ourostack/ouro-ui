@@ -57,6 +57,23 @@ test("a run that marks a control incomplete cannot lower its count in a new base
   assert.equal(unpacked(baselineFrom(every, ["menu"])["menu/Items normal exercise"][controlKey("bar")])[at("Tab")], 0);
 });
 
+test("a run in which a story timed out lowers none of its counts; when every run of an engine timed out, the committed counts stay", () => {
+  const full = counts({ hover: 2, click: 3, Tab: 1, Enter: 1 });
+  const timedOut = (engine) => attempt(engine, {}, { error: "story timed out after 120 seconds" });
+  // One WebKit run timed out: the story is measured from the runs that recorded it, not dropped.
+  const one = baselineFrom([report([attempt("chromium", { bar: full }), timedOut("webkit")]), report([attempt("chromium", { bar: full }), attempt("webkit", { bar: full })])], ["menu"]);
+  assert.equal(unpacked(one["menu/Items normal exercise"][controlKey("bar")])[at("Tab")], 1);
+  // Every WebKit run timed out: the committed counts stay, rather than Chromium's alone, and with none committed, so do
+  // the runs that recorded it.
+  const committed = { "menu/Items normal exercise": { [controlKey("bar")]: "2.3" } };
+  const webkitNever = [report([attempt("chromium", { bar: full }), timedOut("webkit")]), report([attempt("chromium", { bar: full }), timedOut("webkit")])];
+  assert.deepEqual(baselineFrom(webkitNever, ["menu"], committed), committed);
+  assert.equal(unpacked(baselineFrom(webkitNever, ["menu"])["menu/Items normal exercise"][controlKey("bar")])[at("Tab")], 1);
+  // Every run timed out: the committed counts stay.
+  const never = [report([timedOut("chromium"), timedOut("webkit")])];
+  assert.deepEqual(baselineFrom(never, ["menu"], committed), committed);
+});
+
 test("a sweep that makes fewer hovers, presses, reversals or keys on a gated control fails, unless an entry names the control or the attempt errored", () => {
   const stories = baselineFrom([report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), item: counts({ hover: 2, click: 1 }) })])], ["menu"]);
   // Clean: the same work, or more.
