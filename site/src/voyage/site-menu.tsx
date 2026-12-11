@@ -166,17 +166,16 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
   const frame = useRef(0);
   const revealToken = useRef(0);
   const cap = useRef(0);
-  const measured = useRef("");
   useSheetShown(list, (on) => {
     cancelAnimationFrame(frame.current);
     clearTimeout(cap.current);
     revealToken.current += 1;
-    measured.current = "";
     const show = (): void => {
       if (list.current) list.current.style.visibility = "";
     };
     if (!on) return show();
     const token = revealToken.current;
+    let measured = "";
     // The menu stays out of sight until it is scrolled to the page you are on, so its first drawn frame is its place.
     if (list.current) list.current.style.visibility = "hidden";
     // Safety net for panels that never arrive: the menu shows as it is, and says so, so a run where this fires fails.
@@ -216,10 +215,10 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
         scroller.scrollTop += by;
       }
       // Rows above the page's row can still be settling (a fold's height, a font); a place measured while they move is a
-      // few pixels off, so it commits only once two frames in a row measure the same place.
+      // few pixels off, so it commits only once consecutive frames measure the same place.
       const place = `${by}:${scroller.scrollHeight}`;
-      const settled = place === measured.current;
-      measured.current = place;
+      const settled = place === measured;
+      measured = place;
       return settled;
     };
     // The panels above the page's list load on demand, so the scroll waits for them, and a frame for them to draw.
