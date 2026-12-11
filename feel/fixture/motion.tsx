@@ -483,7 +483,47 @@ function targetInfo(element: Control) {
   return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
+const diagShort = (el: Element | null) => el ? `${el.tagName.toLowerCase()}${el.getAttribute("data-ouro-part") ? `[${el.getAttribute("data-ouro-control")}:${el.getAttribute("data-ouro-part")}]` : ""}${el.getAttribute("aria-label") ? `"${el.getAttribute("aria-label")}"` : ""}${el.hasAttribute("data-base-ui-tooltip-trigger") ? "{tt}" : ""}${el.getAttribute("aria-disabled") === "true" ? "{ad}" : ""}${el.closest("[data-ending-style]") ? "{end}" : ""}` : "none";
+const diagLog: string[] = [];
+const diagPush = (text: string) => { diagLog.push(`${Math.round(performance.now())} ${text}`); if (diagLog.length > 4000) diagLog.shift(); };
 const calls = {
+  diagInstall() {
+    const w = window as unknown as { __diag?: boolean };
+    if (w.__diag) return;
+    w.__diag = true;
+    for (const type of ["pointerover", "pointerdown", "click"]) document.addEventListener(type, (event) => {
+      const target = event.target as Element;
+      if (type === "pointerover" && !target.closest("[data-ouro-part], [data-base-ui-tooltip-trigger], [role=dialog]")) return;
+      diagPush(`ev ${type} ${diagShort(target)} in ${diagShort(target.closest("[data-ouro-part], [data-base-ui-tooltip-trigger]"))}${"clientX" in event ? ` @${Math.round((event as MouseEvent).clientX)},${Math.round((event as MouseEvent).clientY)}` : ""}`);
+    }, true);
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "childList") {
+          for (const node of record.addedNodes) if (node instanceof Element) diagPush(`body+ ${diagShort(node)} ${node.querySelector("[data-ouro]")?.getAttribute("data-ouro") ?? ""}`);
+          for (const node of record.removedNodes) if (node instanceof Element) diagPush(`body- ${diagShort(node)}`);
+        } else {
+          const el = record.target as Element;
+          diagPush(`attr ${record.attributeName}=${el.getAttribute(record.attributeName!)} on ${diagShort(el)}`);
+        }
+      }
+    }).observe(document.body, { childList: true });
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const el = record.target as Element;
+        diagPush(`attr ${record.attributeName}=${el.getAttribute(record.attributeName!)} on ${diagShort(el)}${el.getAttribute("data-ouro") ? `<${el.getAttribute("data-ouro")}>` : ""}`);
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-popup-open", "data-ending-style", "data-starting-style", "aria-disabled", "data-ouro-off", "data-open", "data-closed", "data-zoomed", "aria-pressed"] });
+  },
+  diagMark: (text: string) => diagPush(`mark ${text}`),
+  diagAt(target: string, x: number, y: number) {
+    const el = find(target) ?? holdersOf.get(target)?.deref();
+    const hit = document.elementFromPoint(x, y);
+    const r = el?.getBoundingClientRect();
+    const text = `${el ? (operable(el) ? "operable" : el.isConnected ? "inoperable" : "detached") : "nofind"} ${diagShort(el ?? null)} rect=${r ? [r.x, r.y, r.width, r.height].map(Math.round).join(",") : "-"} hit@${Math.round(x)},${Math.round(y)}=${diagShort(hit)} in ${diagShort(hit?.closest("[data-ouro-part], [data-base-ui-tooltip-trigger]") ?? null)} open=${[...document.querySelectorAll("[data-popup-open]")].map(diagShort).join("|")} ending=${document.querySelectorAll("[data-ending-style]").length} starting=${document.querySelectorAll("[data-starting-style]").length} running=${document.getAnimations().filter((a) => a.playState === "running").map((a) => ("transitionProperty" in a ? (a as CSSTransition).transitionProperty : "animationName" in a ? (a as CSSAnimation).animationName : "js") + "@" + diagShort((a.effect as KeyframeEffect | null)?.target ?? null)).join(",")} body=${[...document.body.children].map((c) => c === host ? "root" : diagShort(c) + (c.querySelector("[data-ouro]")?.getAttribute("data-ouro") ?? "")).join("|")}`;
+    diagPush(`at ${target.split(">").slice(-2).join(">")}: ${text}`);
+    return text;
+  },
+  diagTake: () => diagLog.splice(0),
   info: () => ({ stories: [...stories.keys()] }),
   async prepare(name: string) {
     const playError = await mount(name);

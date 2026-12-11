@@ -449,6 +449,9 @@ for (const engine of engines) {
             await page.mouse.move(0, 0);
             const prepared = await call<{ playError?: string }>(service, "prepare", story);
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
+            await call(service, "diagInstall");
+            await call(service, "diagTake");
+            const mark = (text: string) => call(service, "diagMark", text);
             /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
@@ -517,10 +520,14 @@ for (const engine of engines) {
              * `skipped` says so. Returns how many presses it made, and the control's state after them.
              */
             async function press(target: string, at: { x: number; y: number }, record: Attempt | undefined): Promise<{ presses: number; after: Pressed; between: Target[] }> {
+              await call(service, "diagAt", target, at.x, at.y);
+              await mark(`press1 ${target.split(">").slice(-2).join(">")}${record ? "" : " (reset way)"}`);
               await page.mouse.click(at.x, at.y);
               await paint(page);
               // Read at once, so the reversal follows the press as closely as a person's double press would.
               const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false);
+              await mark(`pressed1 present=${first.present} under=${first.under} cover=${first.cover} hiddenBy=${first.hiddenBy} movedTo=${JSON.stringify(first.movedTo)}`);
+              await call(service, "diagAt", target, at.x, at.y);
               if (!first.present) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
@@ -531,8 +538,10 @@ for (const engine of engines) {
               await page.mouse.click(second.x, second.y);
               const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false);
               const third = moved.present && moved.movedTo ? moved.movedTo : second;
+              await mark(`pressed2 present=${moved.present} under=${moved.under} cover=${moved.cover}`);
               await page.mouse.click(third.x, third.y);
               await paint(page);
+              await call(service, "diagAt", target, third.x, third.y);
               return { presses: 3, after: await call<Pressed>(service, "pressed", target, third.x, third.y, true), between: [...first.targets, ...moved.targets] };
             }
             /**
@@ -551,6 +560,8 @@ for (const engine of engines) {
               await page.waitForTimeout(restingTiming.open);
               // A slow runner may show the tooltip later than its delay: wait, up to 1.5 s, for its trigger to say it is open.
               await call(service, "tooltipOpen", target);
+              await call(service, "diagAt", target, at.x, at.y);
+              await mark(`restOn ${target.split(">").slice(-2).join(">")}`);
               await paint(page);
               await paint(page);
               return true;
@@ -650,6 +661,7 @@ for (const engine of engines) {
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   const position = await locate(target.target, ancestors, false);
+                  await mark(`located ${target.target.split(">").slice(-2).join(">")} reachable=${position?.reachable} at ${Math.round(position?.x ?? -1)},${Math.round(position?.y ?? -1)} blocked=${position?.blocked} absent=${position?.absent}`);
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {
                     attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
@@ -687,6 +699,8 @@ for (const engine of engines) {
                     const restedNow = (hoverShown || (!!target.tooltip && showedNone)) && await restOn(target.target);
                     if (restedNow) count("hover", target.target);
                     const after = await call<Target[]>(service, "targets");
+                    const plainOf = (list: Target[]) => list.filter((item) => item.plain || item.tooltip).map((item) => `${item.target.split(">").slice(-3).join(">")}${item.plain ? "(plain)" : "(tt)"}`).join(" ");
+                    await mark(`visited ${target.target.split(">").slice(-2).join(">")}: presses=${presses} hoverShown=${hoverShown} showedNone=${showedNone} restedNow=${restedNow} hovered=[${plainOf(hovered)}] pressedAway=[${plainOf(pressedAwayTargets)}] after=[${plainOf(after)}] afterAll=${after.length}`);
                     for (const name of await call<string[]>(service, "closing")) {
                       const note = `${name}: in a popup on its way out, so not visited`;
                       if (!seen.has(name) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
@@ -771,6 +785,7 @@ for (const engine of engines) {
             await visit(first, []);
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
+            (attempt as unknown as { diag: string[] }).diag = await call<string[]>(service, "diagTake");
             attempt.ms = Math.round(performance.now() - started);
             attempts.push(attempt);
             for (const [target, kind] of gestures) {
