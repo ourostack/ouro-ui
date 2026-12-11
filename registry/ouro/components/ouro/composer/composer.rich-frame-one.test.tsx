@@ -430,6 +430,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
       forgetRichEditor();
       const gone = draw();
       const goneRoot = roots.pop()!;
+      await act(async () => {});
       for (let i = 0; i < framesBeforeUnmount; i++) await raf();
       await act(async () => goneRoot.unmount());
       await raf();

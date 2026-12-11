@@ -1449,8 +1449,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       cancelAnimationFrame(inner);
       clearTimeout(timer);
     };
-    // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
-  }, [formatMode, needsRichNow, richRequested]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [formatMode, rich, needsRichNow, richRequested]);
   const richOn = formatMode === "rich" && clientRender;
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
