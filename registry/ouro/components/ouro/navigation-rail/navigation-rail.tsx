@@ -397,6 +397,9 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
   // The fit the last commit showed, so a measure that finds it again renders nothing.
   const shown = useRef(fit);
   const committed = useRef(false);
+  // Whether a measure was held back for an open More menu, so the next one is the first since it closed.
+  // Stryker disable next-line BooleanLiteral: the first measure runs before any hold, and a hold sets it.
+  const wasHeld = useRef(false);
   // What the last effect ran for, and whether its fit came from sizes alone.
   // Stryker disable next-line ObjectLiteral: the first commit only records what it ran for; no branch reads it before a later commit sets it.
   const last = useRef({ others, current });
@@ -409,19 +412,25 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
     shown.current = fit;
     measure.current = () => {
       // An open More keeps the partition it opened on: repartitioning would replace its items under a person's pointer, and could remove its own button.
-      if (held.current) return;
+      if (held.current) {
+        wasHeld.current = true;
+        return;
+      }
       const element = list.current!;
       // Not laid out (hidden by the app): nothing to measure.
       if (element.getClientRects().length === 0) return;
+      const released = wasHeld.current;
+      wasHeld.current = false;
       const next = measureFit(element, items, current, sizes.current);
       const last = shown.current;
       const moved = !same(last.hidden, next.hidden) || !same(last.truncated, next.truncated);
       // Stryker disable next-line LogicalOperator,ConditionalExpression: a name left in `squeezed` sets no label smaller until a label of that name, as wide, comes back.
       if (!moved && same(last.squeezed, next.squeezed)) return;
-      // Focus on More, or still in its closing menu, or dropped to the page, is about to leave with More: hand it to the rail's current stop.
+      // Focus on More is about to leave with More. After a held menu closes, focus still in the menu or dropped to the page leaves with it too. Either way hand it to the rail's current stop.
       const active = element.ownerDocument.activeElement;
-      const leaving = !active || active === element.ownerDocument.body || active.getAttribute("data-ouro-navigation-rail-stop") === "more" || active.closest('[role="menu"]') !== null;
-      if (next.hidden.length === 0 && leaving) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")!).focus();
+      const onMore = active?.getAttribute("data-ouro-navigation-rail-stop") === "more";
+      const dropped = released && (!active || active === element.ownerDocument.body || active.closest('[role="menu"]') !== null);
+      if (next.hidden.length === 0 && (onMore || dropped)) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")!).focus();
       shown.current = next;
       setFit(next);
     };
