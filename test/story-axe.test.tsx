@@ -129,7 +129,7 @@ it("opens a menu again when a re-render replaces its trigger just before the sca
       </Menu>
     );
   };
-  const { phases } = await scanStoryViolations("Menu/Replaced", Replaced);
+  const { phases } = await scanStoryViolations("Menu/Playground", Replaced);
   expect(replaced).toBe(1);
   expect(phases.some((phase) => phase.includes("Actions"))).toBe(true);
 });
