@@ -71,6 +71,8 @@ describe("Popover on a phone", () => {
   });
 
   it("opens as a bottom sheet from a tap with presentation auto, and the sheet scrolls without closing", async () => {
+    // Alone, this is the first call: the sheet's code must be here before the tap, or the popup opens in its popover form.
+    await loadSheet();
     await mount(
       <Popover title="Filters" presentation="auto" trigger={<Button>Filters</Button>}>
         <div style={{ height: 2000 }}>Long list</div>
