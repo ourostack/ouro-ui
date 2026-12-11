@@ -6,7 +6,10 @@ export function gateMode(env?: Record<string, string | undefined>): "pull" | "ma
 export function readBase(check: string, dir?: string): Sizes | null;
 export function writeReport(check: string, sizes: Sizes, dir?: string, raises?: Record<string, number>): void;
 export function exactRaise(env?: Record<string, string | undefined>): boolean;
+export function ownRaises(headRaises: Record<string, number>, baseRaises: Record<string, number>): Record<string, number>;
+export function gitOwnRaises(into: string, run?: (args: string[]) => string): Record<string, number>;
+export function readOwnRaises(dir?: string): Record<string, number> | null;
 export function effectiveCeiling(name: string, ceiling: number, raises?: Record<string, number>): number;
 export function mainBreaches(sizes: Sizes): string[];
-export function judgeSizes(sizes: Sizes, options: { mode: "pull" | "main" | "local"; base: Sizes | null; raises?: Record<string, number>; exact?: boolean }): { ok: boolean; failures: string[]; lines: string[]; tips: string[] };
+export function judgeSizes(sizes: Sizes, options: { mode: "pull" | "main" | "local"; base: Sizes | null; raises?: Record<string, number>; exact?: boolean; own?: Record<string, number> | null }): { ok: boolean; failures: string[]; lines: string[]; tips: string[] };
 export function readZipEntry(zip: Buffer): string;
