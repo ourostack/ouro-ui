@@ -6,4 +6,4 @@ ceiling-raise: home initial JavaScript, gzip bytes +1 The same last-input change
 
 ceiling-raise: nautilus initial JavaScript, gzip bytes +1 The same last-input change, on the nautilus page: 298,194 bytes in the same run, 1 over the 298,193 it measured at its base.[^dash]
 
-[^dash]: job 149790550962 of this pull request's CI run verify:fileLine(registry/ouro/lib/ouro/last-input.ts, /input = event\.pointerType/)
+[^dash]: measured in job 149790550962, for the change in verify:fileLine(registry/ouro/lib/ouro/last-input.ts, /input = event\.pointerType/)
