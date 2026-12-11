@@ -941,11 +941,14 @@ function drawBox(root: HTMLElement, text: string): void {
   );
 }
 
-type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
+type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
+
+type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
   /** The rich editor's module's component, once it has loaded. */
   Editor: typeof RichEditor | undefined;
   /** Asks Composer to bind the rich editor now when a rich-only action (format, link, HTML paste) or interaction lands before the idle bind. */
   onNeedEditor: () => void;
+  handleRef: Ref<RichBoxHandle>;
   label: string;
   placeholder: string | undefined;
   describedBy: string | undefined;
@@ -1393,7 +1396,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     };
   });
   const setRef = useMergedRef(ref, ownTextarea);
-  const richRef = useRef<RichEditorHandle | null>(null);
+  const richRef = useRef<RichBoxHandle | null>(null);
   // Some sequences commit an input method's word as a plain insertText with no compositionend (ourostack/ouro-ui#3843): the rich editor sets this once it sees that happen, so a later Enter whose isComposing still reads true (the browser's own composition session never closed) is trusted as composing only until then.
   const richComposed = useRef(false);
   // In rich mode the client draws the editor's own box from its first render, and the editor's module binds to that same
