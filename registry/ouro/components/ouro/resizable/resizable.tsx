@@ -64,7 +64,7 @@ interface GroupState {
   yielded: boolean[];
   /** Which panels are hidden but still laid out, sliding out. */
   kept: boolean[];
-  /** A hidden panel's slide out has ended: the group lays it out of the row. */
+  /** A kept panel's slide out has ended: the group lays it out of the row. */
   release: (index: number) => void;
   /** Shows sizes during a drag, without reporting or saving them. */
   preview: (sizes: number[]) => void;
@@ -160,22 +160,19 @@ export function ResizableGroupFrame({
   const orientation = orientations.includes(orientationProp as ResizableOrientation) ? (orientationProp as ResizableOrientation) : "horizontal";
   const items = Children.toArray(children);
   const panelElements = items.filter(isPanel);
-  // A panel that hides keeps its room until its slide out ends, so the others reflow once, after it has left (it calls `release`).
-  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
-  const [kept, setKept] = useState<boolean[]>([]);
-  // Stryker disable next-line ArrayDeclaration: only the length and values read from these arrays matter, and a first render reads neither
-  const [asked, setAsked] = useState<boolean[]>([]);
-  const askedNow = panelElements.map(({ props }) => props.hidden === true);
-  // Stryker disable next-line ConditionalExpression: a list that changes length also changes a value or drops a panel nothing reads, so the length test only skips the value test
-  if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
-    setAsked(askedNow);
-    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: a panel kept when it need not be is released by its own effect as soon as no slide runs, so only the panel that hides while motion is allowed is held, and the slide tests prove that one
-    setKept(askedNow.map((h, i) => h && asked[i] === false));
-  }
-  // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: the panel's own effect releases a panel the moment its slide has ended, so a release that does nothing, or one that never narrows the state, shows no difference
-  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
   const [length, setLength] = useState<number | null>(null);
+  // A panel with `keepsRoom` that hides keeps its room until its slide out ends, so the others reflow once, after it has left.
+  const [kept, setKept] = useState<boolean[]>([]);
+  const [asked, setAsked] = useState<boolean[]>([]);
+  const askedNow = panelElements.map(({ props }) => props.hidden === true);
+  if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
+    setAsked(askedNow);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: a panel kept without a slide running is released by the effect in ResizablePanel before it is drawn again.
+    setKept(askedNow.map((h, i) => h && asked[i] === false && panelElements[i]!.props.keepsRoom === true && panelElements[i]!.props.instant !== true));
+  }
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: releasing the other kept panels with this one shows the same layout in a browser, as a test with two panels showed; `setKept` is stable, so the dependencies only decide when the callback is made again.
+  const release = useCallback((index: number) => setKept((now) => now.map((k, i) => k && i !== index)), []);
   const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
     const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
     return {
@@ -450,6 +447,8 @@ export interface ResizablePanelProps {
    * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
+  /** With `hidden`: the panel keeps its room while it slides out, and the others reflow once, after it has left, not in the first frame. */
+  keepsRoom?: boolean | undefined;
   /** Pass it in the render where `hidden` changes because the layout changed (a fold when the room narrows) rather than because the person asked. */
   instant?: boolean | undefined;
   /**
@@ -514,7 +513,9 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
   const { release } = group;
-  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true, () => release(index));
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: when the slide ends, the effect below releases the room too, one frame later at most.
+  const left = useCallback(() => release(index), [release, index]);
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true, props.keepsRoom === true ? left : undefined);
   const kept = group.kept[index] === true;
   useEffect(() => {
     if (kept && !slide.leaving) release(index);
