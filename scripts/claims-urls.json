@@ -843,6 +843,14 @@
     "status": 200,
     "checked": "2026-12-10"
   },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48709507148/job/149729391963": {
+    "status": 200,
+    "checked": "2026-12-10"
+  },
+  "https://github.com/ourostack/ouro-ui/actions/runs/48727732602/job/149790996439": {
+    "status": 200,
+    "checked": "2026-12-10"
+  },
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-11-18"

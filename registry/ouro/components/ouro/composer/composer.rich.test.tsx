@@ -8,6 +8,7 @@ import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/c
 import { forgetRichEditor, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { $getRoot, type ElementNode } from "lexical";
 
 const roots: Root[] = [];
@@ -55,6 +56,38 @@ afterEach(async () => {
 const rich = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message Mia" format="rich" onSend={() => {}} {...props} />;
 
 describe("Composer rich mode", () => {
+  it("rings its frame for the keyboard, and gives it the ring's border tone instead after a press, or a script's focus before any input", async () => {
+    const view = await render(rich());
+    const frame = view.host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+    const probe = document.createElement("i");
+    probe.style.color = "var(--ring)";
+    document.body.append(probe);
+    const tone = getComputedStyle(probe).color;
+    probe.remove();
+    const rest = getComputedStyle(frame).borderTopColor;
+    expect(rest).not.toBe(tone);
+    const look = () => ({ ring: getComputedStyle(frame).outlineStyle !== "none", border: getComputedStyle(frame).borderTopColor });
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    try {
+      root.setAttribute("data-ouro-input-seen", "");
+      await pressTab();
+      expect(document.activeElement).toBe(view.editor);
+      await expect.poll(look).toEqual({ ring: true, border: rest });
+      view.editor.blur();
+      root.removeAttribute("data-ouro-input-seen");
+      view.editor.focus();
+      await expect.poll(look).toEqual({ ring: false, border: tone });
+      view.editor.blur();
+      root.setAttribute("data-ouro-input-seen", "");
+      await userEvent.click(view.editor);
+      expect(document.activeElement).toBe(view.editor);
+      await expect.poll(look).toEqual({ ring: false, border: tone });
+    } finally {
+      if (!seen) root.removeAttribute("data-ouro-input-seen");
+    }
+  });
+
   it("resyncs the editor when a controlled parent re-renders with the same value after an edit", async () => {
     let seen = "";
     const view = await render(rich({ value: "", onValueChange: (v) => { seen = v; } }));

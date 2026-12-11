@@ -48,7 +48,9 @@ export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): 
       // The container resizes with the viewport; its content changes size as
       // children come and go and as text changes (React updates a lone text
       // child through nodeValue, which no box resize reports), so watch the
-      // container, each child, and every mutation below it.
+      // container, each child, and every mutation below it. A child is watched
+      // by its border box, since a change only to its padding resizes no
+      // content box and makes no mutation (#5845).
       //
       // A mutation only observes afresh: the ResizeObserver reports each newly
       // observed box after the next layout, and `update` reads the sizes then.
@@ -67,7 +69,7 @@ export function useKeyboardScrollable<T extends HTMLElement>(enabled: boolean): 
         frame = 0;
         resize.disconnect();
         resize.observe(element);
-        for (const child of element.children) resize.observe(child);
+        for (const child of element.children) resize.observe(child, { box: "border-box" });
       };
       const children = new MutationObserver(() => {
         frame ||= requestAnimationFrame(observe);
