@@ -26,6 +26,7 @@ import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
 import { settled as settledBox } from "@/registry/ouro/lib/ouro/testing/settled";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
 import { isTransparent } from "@/registry/ouro/lib/ouro/testing/color";
@@ -1615,6 +1616,35 @@ describe("Menu anchor", () => {
     expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Elsewhere" }).element());
   });
 
+  it("takes focus in the task that opens it, so keys pressed before the page's next frame reach its items", async () => {
+    const onCopy = vi.fn();
+    await render(<Shared at={(target) => target} onCopy={onCopy} />);
+    page.getByRole("button", { name: "Open" }).element().focus();
+    const frames = holdFrames();
+    // A slow machine holds the frame Base UI focuses the menu on: Enter opens it, and the next keys come before that frame.
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    frames.release();
+    // The keys reached the item, which chose and closed the menu; Enter did not open it again.
+    await expect.poll(() => menu()?.hasAttribute("data-closed") ?? true).toBe(true);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a dropdown's focus to Base UI's frame: held, focus stays on its trigger", async () => {
+    await render(<Menu trigger={<Button>Account</Button>}><MenuItem onClick={() => {}}>Edit</MenuItem></Menu>);
+    const trigger = page.getByRole("button", { name: "Account" }).element() as HTMLElement;
+    trigger.focus();
+    const frames = holdFrames();
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(false);
+    frames.release();
+  });
+
   it("leaves focus where a chosen item moved it once the menu had gone, as a dialog it opens does", async () => {
     const field = () => page.getByRole("textbox", { name: "Elsewhere" }).element() as HTMLElement;
     await render(<Shared at={(target) => target} onChoose={() => setTimeout(() => field().focus())} />);
@@ -2234,6 +2264,33 @@ describe("Menu and the page's scroll", () => {
       });
     }
   }
+
+  it("takes focus without scrolling the page as an anchored menu opens", async () => {
+    let show: (open: boolean) => void = () => {};
+    function Opens() {
+      const [open, setOpen] = useState(false);
+      show = setOpen;
+      return (
+        <div style={{ height: 5000, position: "relative" }}>
+          <div data-testid="spot" style={{ position: "absolute", top: 0, left: 20, width: 10, height: 10 }} />
+          <Menu anchor={document.querySelector("[data-testid=spot]") ?? { getBoundingClientRect: () => new DOMRect(20, 0, 10, 10) }} open={open} onOpenChange={setOpen} aria-label="Actions">
+            {basicItems}
+          </Menu>
+        </div>
+      );
+    }
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      await render(<Opens />);
+      await act(async () => show(true));
+      await expect.poll(() => menu()?.contains(document.activeElement) ?? false).toBe(true);
+      const popupCalls = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === menu());
+      expect(popupCalls.length).toBeGreaterThan(0);
+      for (const call of popupCalls) expect(call[0]).toEqual({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
 
   for (const reduced of [false, true]) {
     it(`stays open and stops the page where it is, pressed mid-scroll${reduced ? ", with reduced motion" : ""}`, async () => {
