@@ -60,14 +60,14 @@ async function render(node: ReactNode) {
 }
 
 // Whole, unless a test asks for windowing: the springs move what is drawn, and these conversations are short.
-function Chat({ count, from = 0, height = 300, springy, windowing = false }: { count: number; from?: number; height?: number; springy?: boolean; windowing?: boolean }) {
+function Chat({ count, from = 0, height = 300, springy, windowing = false, words = 3 }: { count: number; from?: number; height?: number; springy?: boolean; windowing?: boolean; words?: number }) {
   return (
     <div>
       <button type="button">Before</button>
       <MessageList label="Conversation" style={{ height }} springy={springy} windowing={windowing}>
         {Array.from({ length: count }, (_, index) => (
           <Message key={from + index} id={`m-${from + index}`} role={(from + index) % 2 ? "assistant" : "user"} name={(from + index) % 2 ? "Ouro" : "Ana"}>
-            {`Message ${from + index}: ${"rest the dough ".repeat(3)}`}
+            {`Message ${from + index}: ${"rest the dough ".repeat(words)}`}
           </Message>
         ))}
       </MessageList>
@@ -429,7 +429,7 @@ describe("MessageList springs", () => {
   });
 
   it("follows the keys, with the focused message where the scroll starts, and its focus ring moves with it", async () => {
-    const { scroller, messages } = await render(<Chat count={30} />);
+    const { scroller, messages } = await render(<Chat count={30} words={12} />);
     (document.querySelector("button") as HTMLElement).focus();
     await pressTab();
     const frames = holdFrames();
@@ -461,12 +461,7 @@ describe("MessageList springs", () => {
     for (const message of others) expect(shiftOf(message)).toBeLessThan(0);
     // The up arrow at once: the message above, still trailing, stops where the key puts it.
     const above = messages()[messages().indexOf(paged) - 1]!;
-    // Trailing only if its first frame leaves the spring above rest: a short page (the keys land the focused message on a line
-    // boundary) moves the message beside it too little to show.
-    const gap = Math.max(laidOut(paged).top - laidOut(above).bottom, 0);
-    const first = springFor(Math.min(gap / REACH, 1), scroller.scrollTop - top, 0, 16);
-    if (Math.abs(first.value) < 0.25 && Math.abs(first.velocity) < 0.01) expect(above.style.transform).toBe("");
-    else expect(shiftOf(above)).toBeLessThan(0);
+    expect(shiftOf(above)).toBeLessThan(0);
     await userEvent.keyboard("{ArrowUp}");
     // As focus arrives, before the next frame.
     expect(above.style.transform).toBe("");
