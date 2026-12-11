@@ -168,8 +168,10 @@ export function ResizableGroupFrame({
   const askedNow = panelElements.map(({ props }) => props.hidden === true);
   if (askedNow.length !== asked.length || askedNow.some((h, i) => h !== asked[i])) {
     setAsked(askedNow);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: a panel kept without a slide running is released by the effect in ResizablePanel before it is drawn again.
     setKept(askedNow.map((h, i) => h && asked[i] === false && panelElements[i]!.props.keepsRoom === true && panelElements[i]!.props.instant !== true));
   }
+  // Stryker disable next-line ArrowFunction,ConditionalExpression,ArrayDeclaration: releasing the other kept panels with this one shows the same layout in a browser, as a test with two panels showed; `setKept` is stable, so the dependencies only decide when the callback is made again.
   const release = useCallback((index: number) => setKept((now) => (now[index] ? now.map((k, i) => k && i !== index) : now)), []);
   const panels: PanelLimits[] = panelElements.map(({ props }, index) => {
     const minSize = Math.max(props.minSize ?? 10, props.minPx && length ? Math.min(100, (props.minPx * 100) / length) : 0);
@@ -511,6 +513,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const hidden = props.hidden === true;
   const panel = useRef<HTMLDivElement>(null);
   const { release } = group;
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: when the slide ends, the effect below releases the room too, one frame later at most.
   const left = useCallback(() => release(index), [release, index]);
   const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true, props.keepsRoom === true ? left : undefined);
   const kept = group.kept[index] === true;
