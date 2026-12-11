@@ -594,6 +594,8 @@ export async function closeOverlay(): Promise<void> {
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => {
     if (openPopup()) throw new Error("Escape did not close the overlay");
+    // The popup can close before its backdrop unmounts, and a backdrop still open takes the next opener's press (#5738).
+    if (document.querySelector('[data-base-ui-portal] [role="presentation"][data-open]')) throw new Error("the overlay's backdrop stayed open after Escape");
   }, waitOptions);
   await settle();
 }
