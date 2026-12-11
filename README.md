@@ -730,6 +730,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-ouro-provider`,
 `lib-page-direction`,
 `lib-page-scroll-hold`,
+`lib-page-scroll-hold-impl`,
 `lib-parse-markdown`,
 `lib-people-cache`,
 `lib-platform`,

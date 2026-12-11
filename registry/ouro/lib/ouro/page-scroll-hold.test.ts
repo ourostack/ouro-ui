@@ -1,5 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as PageScrollHoldImpl from "@/registry/ouro/lib/ouro/page-scroll-hold-impl";
 import { holdPageAtPress, holdPageScroll, preloadPageScrollHold } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 
 // A tall page scrolled to (40, 2000), and a portal like a Base UI overlay's, its popup open.
@@ -27,7 +28,8 @@ async function scrollTo(left: number, top: number) {
   return at();
 }
 
-beforeAll(() => preloadPageScrollHold());
+// The wrapper loads the implementation these tests exercise.
+beforeAll((): Promise<typeof PageScrollHoldImpl> => preloadPageScrollHold());
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["performance"] });
@@ -519,6 +521,10 @@ describe("page scroll hold loading", () => {
     const event = { button: 0, isPrimary: true, pointerType: "mouse", currentTarget: document.body, nativeEvent: new PointerEvent("pointerdown") };
     hold.holdPageAtPress.button.onPointerDown(event as never);
     expect(scrollBehavior()).toBe("");
+    const second = await fresh();
+    second.holdPageAtPress.button.onKeyDown({ key: "Enter", currentTarget: document.body, nativeEvent: new KeyboardEvent("keydown") } as never);
+    expect(scrollBehavior()).toBe("");
+    await second.preloadPageScrollHold();
     const module = await hold.preloadPageScrollHold();
     expect(await hold.preloadPageScrollHold()).toBe(module);
   });

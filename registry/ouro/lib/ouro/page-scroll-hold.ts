@@ -19,16 +19,10 @@ let loading: Promise<PageScrollHold> | undefined;
  */
 function preloadPageScrollHold(): Promise<PageScrollHold> {
   if (loaded) return Promise.resolve(loaded);
-  return (loading ??= import("@/registry/ouro/lib/ouro/page-scroll-hold-impl").then(
-    (module) => (loaded = module),
-    (error) => {
-      loading = undefined;
-      throw error;
-    },
-  ));
+  return (loading ??= import("@/registry/ouro/lib/ouro/page-scroll-hold-impl").then((module) => (loaded = module)));
 }
 
-const load = (): void => void preloadPageScrollHold().catch(() => {});
+const load = (): void => void preloadPageScrollHold();
 
 function lazyPress(kind: Kind) {
   return {
@@ -68,12 +62,9 @@ function holdPageScroll(portal: HTMLElement): () => void {
   if (loaded) return loaded.holdPageScroll(portal);
   let stopped = false;
   let release: (() => void) | undefined;
-  preloadPageScrollHold().then(
-    (module) => {
-      if (!stopped && portal.isConnected) release = module.holdPageScroll(portal);
-    },
-    () => {},
-  );
+  void preloadPageScrollHold().then((module) => {
+    if (!stopped && portal.isConnected) release = module.holdPageScroll(portal);
+  });
   return () => {
     stopped = true;
     release?.();
