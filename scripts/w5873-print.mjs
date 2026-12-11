@@ -21,7 +21,7 @@ for (const f of readdirSync(dir, { recursive: true }).filter((f) => String(f).en
     } else continue;
     if (!ok) bad++;
     console.log(`W5873 ${ok ? "ok" : "MISS"} ${a.story} ${a.engine} ${a.motion} ms=${a.ms}: ${what}; incomplete ${JSON.stringify(a.incomplete)} error ${a.error ?? "-"}`);
-    if (!ok || a.story === "composer/WithContext") for (const line of a.diag ?? []) console.log(`  D ${line.slice(0, 900)}`);
+    if (!ok && a.story === "lightbox/Fit") for (const line of a.diag ?? []) console.log(`  D ${line.slice(0, 900)}`);
   }
 }
-process.exit(bad ? 1 : 0);
+process.exitCode = bad ? 1 : 0;
