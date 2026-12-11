@@ -705,8 +705,8 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
     work.then(resolve, reject).finally(() => clearInterval(timer));
   });
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
-// Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
-const PAGE_DEADLINE_MS = 280_000;
+// Twice the slowest page with the paint scan in slices (run 48019545280, probe/paint-slices): about 87 s for one size and theme of /docs/message/, so 175 s.
+const PAGE_DEADLINE_MS = 175_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
 /** The count of marks set per slice, which the host compares between polls. */
