@@ -56,43 +56,36 @@ afterEach(async () => {
 const rich = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message Mia" format="rich" onSend={() => {}} {...props} />;
 
 describe("Composer rich mode", () => {
-  it("draws no focus ring on its frame when a script focuses the editor after a press, or before any input", async () => {
+  it("rings its frame for the keyboard, and gives it the ring's border tone instead after a press, or a script's focus before any input", async () => {
     const view = await render(rich());
     const frame = view.host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
-    const ringed = () => {
-      const probe = document.createElement("i");
-      probe.style.borderColor = "var(--ring)";
-      probe.style.borderStyle = "solid";
-      document.body.append(probe);
-      const ring = getComputedStyle(probe).borderTopColor;
-      probe.remove();
-      const look = getComputedStyle(frame);
-      return look.outlineStyle !== "none" || look.borderTopColor === ring;
-    };
+    const probe = document.createElement("i");
+    probe.style.color = "var(--ring)";
+    document.body.append(probe);
+    const tone = getComputedStyle(probe).color;
+    probe.remove();
+    const rest = getComputedStyle(frame).borderTopColor;
+    expect(rest).not.toBe(tone);
+    const look = () => ({ ring: getComputedStyle(frame).outlineStyle !== "none", border: getComputedStyle(frame).borderTopColor });
     const root = document.documentElement;
     const seen = root.hasAttribute("data-ouro-input-seen");
-    root.setAttribute("data-ouro-input-seen", "");
-    await pressTab();
-    expect(document.activeElement).toBe(view.editor);
-    await expect.poll(ringed).toBe(true);
-    frame.setAttribute("data-ouro-pressed-within", "");
-    await expect.poll(ringed).toBe(false);
-    // An app's own active-state rule on the frame (e.g. a resize-edge cue) beats the zero-specificity pressed-focus reset.
-    const edgeStyle = document.createElement("style");
-    edgeStyle.textContent = "[data-ouro-composer-frame][data-edge-cue] { border-color: var(--ring); box-shadow: inset 0 0 0 1px var(--ring); }";
-    document.head.append(edgeStyle);
     try {
-      frame.setAttribute("data-edge-cue", "");
-      await expect.poll(ringed).toBe(true);
-      expect(getComputedStyle(frame).boxShadow).toContain("inset");
-      frame.removeAttribute("data-edge-cue");
+      root.setAttribute("data-ouro-input-seen", "");
+      await pressTab();
+      expect(document.activeElement).toBe(view.editor);
+      await expect.poll(look).toEqual({ ring: true, border: rest });
+      view.editor.blur();
+      root.removeAttribute("data-ouro-input-seen");
+      view.editor.focus();
+      await expect.poll(look).toEqual({ ring: false, border: tone });
+      view.editor.blur();
+      root.setAttribute("data-ouro-input-seen", "");
+      await userEvent.click(view.editor);
+      expect(document.activeElement).toBe(view.editor);
+      await expect.poll(look).toEqual({ ring: false, border: tone });
     } finally {
-      edgeStyle.remove();
+      if (!seen) root.removeAttribute("data-ouro-input-seen");
     }
-    frame.removeAttribute("data-ouro-pressed-within");
-    root.removeAttribute("data-ouro-input-seen");
-    await expect.poll(ringed).toBe(false);
-    if (seen) root.setAttribute("data-ouro-input-seen", "");
   });
 
   it("resyncs the editor when a controlled parent re-renders with the same value after an edit", async () => {
