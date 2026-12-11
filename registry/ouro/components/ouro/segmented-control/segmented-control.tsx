@@ -348,7 +348,6 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     const thumb = thumbRef.current!;
     const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
     const [a, b] = [segments[from]!, segments[index]!];
-    /* istanbul ignore next @preserve -- a collapsed group has no width to scale from */
     if (b.offsetWidth <= 0) return;
     thumb.style.transition = "none";
     thumb.style.transform = `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})`;

@@ -577,6 +577,32 @@ describe("SegmentedControl", () => {
     expect(spills()).toEqual([]);
   });
 
+  it("slides the thumb from the old segment's box: its offset and width ratio, set with no transition, once per change", async () => {
+    const r = await render(<SegmentedControl label="View" items={items} />);
+    const seen: { transform: string; transition: string }[] = [];
+    Object.defineProperty(r.thumb, "offsetWidth", {
+      configurable: true,
+      get: () => (seen.push({ transform: r.thumb.style.transform, transition: r.thumb.style.transition }), 1),
+    });
+    const [a, b] = [r.segments[0]!, r.segments[2]!];
+    await userEvent.click(b);
+    expect(seen).toEqual([
+      { transform: `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})`, transition: "none" },
+    ]);
+    expect([r.thumb.style.transform, r.thumb.style.transition]).toEqual(["", ""]);
+    await userEvent.click(b);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("does not slide a thumb whose group has no width", async () => {
+    const r = await render(<SegmentedControl label="View" items={items} value="grid" onValueChange={() => {}} />);
+    let reads = 0;
+    Object.defineProperty(r.thumb, "offsetWidth", { configurable: true, get: () => (reads++, 1) });
+    r.host.style.display = "none";
+    await r.rerender(<SegmentedControl label="View" items={items} value="map" onValueChange={() => {}} />);
+    expect(reads).toBe(0);
+  });
+
   it("slides the thumb under the pressed segment with a transition", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const thumb = r.thumb;
