@@ -521,6 +521,9 @@ for (const engine of engines) {
              * state after them.
              */
             async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined): Promise<{ presses: number; after: Pressed; between: Target[] }> {
+              // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
+              // fanned out under it) is as the press finds it.
+              await page.mouse.move(from.x, from.y);
               const at = await call<{ x: number; y: number } | null>(service, "aim", target, from.x, from.y);
               if (!at) {
                 if (record) record.incomplete.push(`${target}: not reachable by pointer: ${outOfReach}`);
@@ -678,21 +681,15 @@ for (const engine of engines) {
                     await page.mouse.move(0, 0);
                     await paint(page);
                     const shown = await call<Target[]>(service, "targets");
-                    // Hovered and pressed where it is now, in case it moved since the sweep found it at rest.
-                    const at = await call<{ x: number; y: number } | null>(service, "aim", target.target, position.x, position.y);
-                    if (!at) {
-                      attempt.incomplete.push(`${target.target}: not reachable by pointer: ${outOfReach}`);
-                      continue;
-                    }
                     for (let i = 0; i < 2; i++) {
                       await page.mouse.move(0, 0);
-                      await page.mouse.move(at.x, at.y);
+                      await page.mouse.move(position.x, position.y);
                       await paint(page);
                       count("hover", target.target);
                     }
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
-                    const { presses, after: state, between } = await press(target.target, at, attempt);
+                    const { presses, after: state, between } = await press(target.target, position, attempt);
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     for (let i = 0; i < presses; i++) count("click", target.target);
                     if (presses > 1) count("reversal", target.target);
