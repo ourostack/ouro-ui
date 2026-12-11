@@ -11,7 +11,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
   const work = scratchDir("feel-motion-alike-work-");
   try {
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/TooltipLate", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/TooltipLate", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/UntilFoundPress", "--story", "feel-reach-fixture/CoveredOnHover", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -19,7 +19,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       child.on("close", (status) => resolve({ status, output }));
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
-    assert.equal(report.selected.length, 18, run.output);
+    assert.equal(report.selected.length, 20, run.output);
     const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
     for (const motion of ["normal", "reduced"]) {
       // Fourteen alike controls are a catalogue: three are clicked three times each, and the other eleven, listed, once each in
@@ -85,6 +85,18 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       assert.equal(Object.keys(found.controls).length, 2, JSON.stringify(found.controls));
       assert.ok(Object.values(found.controls).every((counts) => counts.click === 3 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(found.controls));
       assert.ok(found.actions.reset >= 1, JSON.stringify(found.actions));
+      // Nor is a button in a panel hidden until found hovered or pressed through the page around it: the sweep renders the
+      // story again, with the panel open, so its presses reach it and show the button beside it, which is visited too.
+      const foundPress = attempt("UntilFoundPress", "exercise", motion);
+      assert.deepEqual(foundPress.incomplete, [], run.output);
+      const shownBeside = Object.entries(foundPress.controls).filter(([name]) => name.endsWith(">button:1"));
+      assert.ok(shownBeside.length === 1 && shownBeside[0][1].hover === 2 && shownBeside[0][1].click === 3, JSON.stringify(foundPress.controls));
+      // A press that goes to what covers its control, and not to the control or what its own press brought, is not counted,
+      // and skipped names where each went.
+      const covered = attempt("CoveredOnHover", "exercise", motion);
+      assert.deepEqual(covered.incomplete, [], run.output);
+      assert.deepEqual(Object.values(covered.controls).map((counts) => [counts.hover, counts.click, counts.reversal]), [[2, undefined, undefined]], JSON.stringify(covered.controls));
+      assert.equal((covered.skipped ?? []).filter((entry) => / went to .*, not to it, so it is not counted$/.test(entry)).length, 3, JSON.stringify(covered.skipped));
       // A control that takes no focus is tried with one key, not each.
       const noFocus = attempt("NoFocus", "exercise", motion);
       assert.deepEqual(noFocus.skipped.filter((reason) => reason.includes("no focus")).map((reason) => reason.replace(/^.*: takes/, "takes")), ["takes no focus, so no key reaches it"]);
