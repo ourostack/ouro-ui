@@ -430,6 +430,20 @@ describe("drawScrollThumbs", () => {
     expect(host.querySelector("[data-ouro-scroll-affordance]")).toBeNull();
   });
 
+  it("follows a change only to its content's padding, or to its own, that leaves each observed box its size (#5815)", async () => {
+    const { element, inner, y } = await scroller({ width: 100, height: 200 }, "box-sizing: border-box");
+    expect(box(y).height).toBeCloseTo(96 / 2, 0);
+    // As MessageList makes room under its last message for a floating composer that grows as the person types: the
+    // content's own box keeps its size, and only its padding grows.
+    inner.style.boxSizing = "content-box";
+    inner.style.paddingBottom = "120px";
+    await expect.poll(() => box(y).height).toBeCloseTo((96 * 100) / 320, 0);
+    // The scroller's own padding grows what it scrolls inside a border box that keeps its size.
+    element.style.paddingBottom = "60px";
+    expect(element.scrollHeight).toBeGreaterThan(320);
+    await expect.poll(() => box(y).height).toBeCloseTo((96 * 100) / element.scrollHeight, 0);
+  });
+
   it("drops the frames it was waiting for when it is stopped", async () => {
     const { host, element, y } = await scroller({ width: 100, height: 400 });
     // A scroll just before it stops leaves the thumb's move waiting for the frame's callbacks, and a child that comes
