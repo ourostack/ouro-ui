@@ -9,7 +9,7 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
-  "r5846": { runs: 1, command: ["bash", "-c", "R5846_DIAG=1 node feel/motion.mts --engine chromium --story tool-call-group --out .tmp/feel/diag 2>&1 | grep -E 'DIAG|stories' | cut -c1-6000"] },
+  "r5846": { runs: 1, command: ["bash", "-c", "R5846_DIAG=1 node feel/motion.mts --engine chromium --story tool-call-group/InAConversation --out .tmp/feel/diag > .tmp/diag.log 2>&1; tail -3 .tmp/diag.log; node -e 'const r=require(\"./.tmp/feel/diag/motion-report.json\"); for (const a of r.attempts) { if (a.interaction!==\"exercise\"||a.motion!==\"normal\") continue; console.log(\"ERR\", a.error); for (const s of [...(a.skipped||[]), ...a.incomplete.map(x=>\"INC \"+x)]) console.log(s.slice(0,5000)); }'"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the

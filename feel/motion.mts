@@ -629,7 +629,7 @@ for (const engine of engines) {
               return unique.filter((item) => !before.has(item.target) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
             async function visit(targets: Target[], ancestors: string[]): Promise<void> {
-              if (process.env.R5846_DIAG) console.log(`DIAG ${engine} ${motion} VISIT parent=${ancestors.at(-1)} :: ${targets.map((t) => `${t.target}${t.undrawn ? " (U)" : ""}`).join(" || ")}`);
+              if (process.env.R5846_DIAG) (attempt.skipped ??= []).push(`DIAG VISIT parent=${ancestors.at(-1)} :: ${targets.map((t) => `${t.target}${t.undrawn ? " (U)" : ""}`).join(" || ")}`);
               const exercised = sample(targets);
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
               const doneBefore = new Map(alikeDone);
@@ -743,7 +743,7 @@ for (const engine of engines) {
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above.
-                    if (process.env.R5846_DIAG) console.log(`DIAG ${engine} ${motion} PRESSED ${target.target} presses=${presses} landed=${landed} shown=${shown.map((t) => `${t.target}${t.undrawn ? " (U)" : ""}`).join(" || ")} AFTER=${after.map((t) => `${t.target}${t.undrawn ? " (U)" : ""}`).join(" || ")}`);
+                    if (process.env.R5846_DIAG) (attempt.skipped ??= []).push(`DIAG PRESSED ${target.target} presses=${presses} landed=${landed} shown=${shown.map((t) => `${t.target}${t.undrawn ? " (U)" : ""}`).join(" || ")} AFTER=${after.map((t) => `${t.target}${t.undrawn ? " (U)" : ""}`).join(" || ")}`);
                     const revealed = revealedBy(shown, after, [...between, ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
