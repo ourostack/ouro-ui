@@ -368,6 +368,24 @@ async function rests(element: Element): Promise<boolean> {
   return false;
 }
 
+/** Animated properties that change no box's size or place: colours, opacity, paint, and a scale or turn in place. */
+const paintOnly = /^(opacity|color|fill|stroke|strokeDashoffset|boxShadow|textShadow|filter|backdropFilter|visibility|clipPath|scale|rotate|--.*|.*Color)$/;
+
+/**
+ * Whether a running animation outside a control can carry it somewhere else: one that changes a box's size or place (a
+ * row growing in above it), or that moves what holds it (a sheet sliding up). The control's own press feedback, a colour
+ * and what fades or turns beside it carry nothing.
+ */
+function carried(element: Element): boolean {
+  return document.getAnimations().some((animation) => {
+    const effect = animation.effect as KeyframeEffect | null;
+    const target = effect?.target;
+    if (animation.playState !== "running" || !effect || !target || element.contains(target) || effect.getComputedTiming().iterations === Infinity) return false;
+    const properties = effect.getKeyframes().flatMap((keyframe) => Object.keys(keyframe)).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key));
+    return properties.some((property) => (property === "transform" || property === "translate" ? target.contains(element) : !paintOnly.test(property)));
+  });
+}
+
 /** Why a pointer cannot reach a control: what covers its middle, or where its box lies. */
 function blocked(element: Control): string {
   const rect = element.getBoundingClientRect();
@@ -541,8 +559,14 @@ const calls = {
     }
     // What the press revealed for a moment counts too: a menu its first press opened and the next closed.
     const now = wait ? [] : controls().map(targetInfo);
+    let element = find(target);
+    // A control an animation still carries (a row growing in above it pushes it down a little each frame) may be under the
+    // pointer now and gone from under it by the next press: it is judged once it has come to rest, up to `REST_MS`.
+    if (element && !wait && carried(element)) {
+      await rests(element);
+      element = find(target);
+    }
     const hit = document.elementFromPoint(x, y);
-    const element = find(target);
     if (!element) {
       // A control a modal hid from the rest of the page (inert or aria-hidden) is still there, but no one can operate it:
       // what covers it is named, and it is not pressed again.

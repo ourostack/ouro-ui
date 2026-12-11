@@ -2015,10 +2015,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
           const shiftDistance = Math.abs(shiftPhysical - Math.round(shiftPhysical));
           if (!shift || (!shift.reshaped && shiftDistance < 1e-6)) continue;
           if (shift.reshaped && distance < 1e-6) continue;
-          // An edge another element paints over is not seen, as with the far edge of a scaled toast behind the front one.
+          // An edge another element paints over is not seen, as with the far edge of a scaled toast behind the front one: an
+          // element hit above it there, its own or not, whose background is opaque, though what is hit first (the front
+          // toast's content) paints none.
           const probeY = edge.startsWith("top-") ? after.y + 1 : after.y + after.height - 1;
-          const top = document.elementsFromPoint(after.x + after.width / 2, probeY)[0];
-          if (top && top !== element && !element.contains(top) && paintsOpaque(top)) continue;
+          const stack = document.elementsFromPoint(after.x + after.width / 2, probeY);
+          const under = stack.indexOf(element);
+          if (under > 0 && stack.slice(0, under).some((over) => !element.contains(over) && paintsOpaque(over))) continue;
           record({ measure: "restingOffPixelElements", phase, element: describe(element), measurement: `${edge}-off-physical-pixel`, frame, atMs: Math.round(atMs), valuePx: (shift.reshaped ? distance : shiftDistance) / dpr, after, devicePixelRatio: dpr, physicalPosition }, element);
         }
       }
