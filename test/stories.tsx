@@ -426,7 +426,10 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const at = element.ownerDocument.elementFromPoint(box.left + target.x, box.top + target.y);
       pressNote?.(`clickExactly #${clickId} finds at that point ${at === null ? "nothing" : element.contains(at) ? "the opener" : `<${at.localName}${at.getAttribute("data-ouro") ? ` data-ouro="${at.getAttribute("data-ouro")}"` : ""}>`}`);
     }
-    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
+    // Sent once, with no hit-target retry: the press has just been aimed at a point that reaches the opener, and a press that opens
+    // a modal overlay (a Dialog's viewport) leaves the next pointer event on that overlay, which Playwright reads as a cover and retries
+    // against until its timeout, with the overlay already open (#5924, #5943).
+    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position, force: true });
     // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
     press.catch(() => {});
     gone.catch(() => {});
