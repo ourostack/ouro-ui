@@ -20,6 +20,7 @@ import type { FindFold } from "@/registry/ouro/lib/ouro/find-text";
 import { MessageListItemContext } from "@/registry/ouro/lib/ouro/message-list-item";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
+import { dateFormatter, relativeFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useOuro, type OuroMotion } from "@/registry/ouro/lib/ouro/use-ouro";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
@@ -481,14 +482,14 @@ function dividerBefore(all: readonly ReactNode[], index: number, gap: number): J
     : { weekday: "short", month: "short", day: "numeric", year: thisYear ? undefined : "numeric" };
   const day =
     days === 0 || days === 1
-      ? new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day")
-      : date.toLocaleDateString(undefined, format);
+      ? relativeFormatter(undefined, { numeric: "auto" }).format(-days, "day")
+      : dateFormatter(undefined, format).format(date);
   return (
     <time dateTime={date.toISOString()} data-slot="message-list-divider" className="-mb-4 block py-2 text-center text-xs *:font-semibold text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
       <span>
         {day[0]!.toLocaleUpperCase() + day.slice(1)}
       </span>{" "}
-      {date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+      {dateFormatter(undefined, { hour: "numeric", minute: "2-digit" }).format(date)}
     </time>
   );
 }
