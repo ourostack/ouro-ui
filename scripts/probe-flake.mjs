@@ -9,6 +9,10 @@ const perRunSeconds = Number(perRunArgument);
 
 // Each target is one command per run; a run counts as a pass only on exit 0.
 const targets = {
+  // #5940: the SlidingCatalogue, PointerlessClose and MountsClosed fixtures in both engines.
+  "r5940": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine chromium --engine webkit --fixtures --story feel-reach-fixture/SlidingCatalogue --story feel-reach-fixture/PointerlessClose --story feel-reach-fixture/MountsClosed --story feel-reach-fixture/MovesBeforePress --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/r5940-fixture.mjs .tmp/feel/probe"] },
+  // #5940: the motion sweep's reach tests, once.
+  "r5940test": { runs: 1, command: ["node", "--test", "scripts/feel-motion-reach.test.mjs"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
   "4477": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "test/theme-tokens.test.tsx", "-t", "Menu/Playground"] },
   // #4641: a demo's data-site-demo-ready never arrives in WebKit on the local Pages server. One invocation repeats the
@@ -43,7 +47,8 @@ async function loop() {
     const status = result.code === 0 ? "pass" : hung ? "HANG" : "fail";
     console.log(`${target} ${mode} run ${n}/${spec.runs}: ${status} in ${result.seconds.toFixed(1)} s (exit ${result.code})`);
     const lines = result.out.split("\n");
-    if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
+    if (target.startsWith("r5940")) console.log(result.out.split("\n").slice(-400).join("\n"));
+    else if (result.code !== 0) console.log(`--- last 60 lines (run ${n}) ---\n${lines.slice(-60).join("\n")}\n---`);
     else console.log(lines.filter((line) => /\b\d+ (passed|failed|flaky)\b/.test(line)).join("\n"));
     results.push({ status, out: result.out });
   }
