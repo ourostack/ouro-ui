@@ -156,6 +156,9 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
       // The nth trigger of that name, so two alike (each row's "Like") are each opened once.
       const nth = (seen.get(name) ?? 0) + 1;
       seen.set(name, nth);
+      // What shows a hover-only trigger: its nearest Ouro ancestors, outermost last, for bringing the trigger back.
+      const owners: HTMLElement[] = [];
+      for (let owner = element.parentElement?.closest<HTMLElement>("[data-ouro]"); owner; owner = owner.parentElement?.closest<HTMLElement>("[data-ouro]")) owners.push(owner);
       return {
         key: `${name} #${nth}`,
         name,
@@ -167,11 +170,26 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             // extra move came with two tooltips that did not open in CI (Menu IconTrigger's and a MessageList reaction's).
             // Measured once the trigger is in view: off screen, nothing is at its centre, and a trigger below the fold
             // (a MessageList reaction at 390 px) was taken for a covered one and given the extra move.
-            element.scrollIntoView({ block: "nearest", inline: "nearest" });
+            let target = element;
+            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+            // A trigger that mounts only while its owner is hovered is gone once the pointer has moved on; a person
+            // brings it back by pointing at the owner again, and a locator for it would only wait out its timeout.
+            const bringBack = async () => {
+              if (target.isConnected) return;
+              const owner = owners.find((candidate) => candidate.isConnected);
+              if (!owner) return;
+              owner.scrollIntoView({ block: "nearest", inline: "nearest" });
+              await userEvent.hover(owner, { force: true, position: { x: 1, y: 1 } });
+              // The bar mounts a new trigger: a hover on the one from before has no element to find.
+              const again = [...owner.querySelectorAll<HTMLElement>(trigger)].find((candidate) => usable(candidate) && accessibleName(candidate) === accessibleName(element));
+              if (again) target = again;
+            };
             const nudgeIfCovered = async () => {
-              const box = element.getBoundingClientRect();
+              await bringBack();
+              if (!target.isConnected) return;
+              const box = target.getBoundingClientRect();
               const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-              if (!hit || !element.contains(hit)) await userEvent.hover(element, { force: true, position: { x: 1, y: 1 } });
+              if (!hit || !target.contains(hit)) await userEvent.hover(target, { force: true, position: { x: 1, y: 1 } });
             };
             await nudgeIfCovered();
             // A bar auto-hides again while this waits, on a runner slow enough that the real hover below takes longer
@@ -181,7 +199,7 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             const deadline = Date.now() + waitOptions.timeout;
             for (;;) {
               try {
-                await userEvent.hover(element, { timeout: 2_000 });
+                await userEvent.hover(target, { timeout: 2_000 });
                 break;
               }
               catch (error) {
