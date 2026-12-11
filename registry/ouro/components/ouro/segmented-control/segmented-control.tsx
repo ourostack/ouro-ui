@@ -337,37 +337,25 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     segments[target]?.focus();
   };
   const thumbRef = useRef<HTMLSpanElement>(null);
-  const placed = useRef<{ left: number; width: number } | null>(null);
-  // The thumb takes the checked segment's layout box (not its drawn box, which a press shrinks) and
-  // slides there as a transform, from where it was.
+  const before = useRef<number | null>(null);
+  // When the choice changes, the thumb slides from the old segment's layout box to the new one's as
+  // a transform (a layout box, unlike the drawn one, ignores a press's shrink). The first commit
+  // reads nothing: anchor positioning already places the thumb.
   useLayoutEffect(() => {
+    const from = before.current;
+    before.current = index;
+    if (from === null || from === index || from === -1 || index === -1) return;
     const thumb = thumbRef.current!;
-    const group = thumb.parentElement!;
-    const place = (slide: boolean) => {
-      const segment = group.querySelector<HTMLElement>('[data-ouro-segment][aria-checked="true"]');
-      if (!segment) {
-        placed.current = null;
-        return;
-      }
-      const [left, width] = [segment.offsetLeft, segment.offsetWidth];
-      const end = group.clientWidth - left - width;
-      const rtl = getComputedStyle(group).direction === "rtl";
-      thumb.style.setProperty("--ouro-thumb-start", `${rtl ? end : left}px`);
-      thumb.style.setProperty("--ouro-thumb-end", `${rtl ? left : end}px`);
-      const from = placed.current;
-      placed.current = { left, width };
-      if (!slide || !from || /* istanbul ignore next @preserve -- a collapsed group has no width to scale from */ width <= 0) return;
-      thumb.style.transition = "none";
-      thumb.style.transform = `translateX(${from.left - left}px) scaleX(${from.width / width})`;
-      void thumb.offsetWidth;
-      thumb.style.transition = "";
-      thumb.style.transform = "";
-    };
-    place(true);
-    const observer = new ResizeObserver(() => place(false));
-    observer.observe(group);
-    return () => observer.disconnect();
-  }, [selected]);
+    const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
+    const [a, b] = [segments[from]!, segments[index]!];
+    /* istanbul ignore next @preserve -- a collapsed group has no width to scale from */
+    if (b.offsetWidth <= 0) return;
+    thumb.style.transition = "none";
+    thumb.style.transform = `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
+    void thumb.offsetWidth;
+    thumb.style.transition = "";
+    thumb.style.transform = "";
+  }, [index]);
   const thumbStyle = {
     opacity: index === -1 ? 0 : undefined,
   } as CSSProperties;

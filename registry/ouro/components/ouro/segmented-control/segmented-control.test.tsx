@@ -700,19 +700,19 @@ describe("SegmentedControl", () => {
     }
   });
 
-  it("slides the thumb on the ease-in-out token, and moves it at once on an arrow key", async () => {
+  it("slides the thumb on the ease-out token, and moves it at once on an arrow key", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const style = () => getComputedStyle(r.thumb);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
-    expect(style().transitionDuration).toBe("0.2s, 0.2s, 0.15s");
-    expect(style().transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1), cubic-bezier(0.77, 0, 0.175, 1), ease");
+    expect(style().transitionProperty).toBe("transform, opacity");
+    expect(style().transitionDuration).toBe("0.2s, 0.15s");
+    expect(style().transitionTimingFunction).toBe("cubic-bezier(0.23, 1, 0.32, 1), ease");
     r.segments[0]!.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(true);
     expect(style().transitionProperty).toBe("none");
     await userEvent.click(r.segments[2]!);
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(false);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
+    expect(style().transitionProperty).toBe("transform, opacity");
   });
 
   it("moves the thumb without a transition under reduced motion", async () => {
