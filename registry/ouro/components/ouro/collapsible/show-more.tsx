@@ -11,8 +11,6 @@ import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
   foldClass,
-  foldRootClass,
-  foldToggleClass,
   itemClass,
   listClass,
   showMoreHint,
@@ -520,6 +518,39 @@ function observeFit(element: Element, fit: Fit): () => void {
 
 const clampClass = "line-clamp-(--ouro-show-more-lines)";
 
+// The height fold's own classes live here rather than in collapsible-styles.ts, so a page that shows only Collapsible
+// does not load them.
+
+/**
+ * While folded, a paragraph marked `data-ouro-fold-clamp` ends on its `--ouro-fold-lines` lines with an ellipsis.
+ *
+ * @claim "While folded, a paragraph marked" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > ends a paragraph marked data-ouro-fold-clamp on its lines with an ellipsis while folded, and shows it whole unfolded)
+ */
+const foldClampClass = "data-folded:[&_[data-ouro-fold-clamp]]:line-clamp-(--ouro-fold-lines)";
+
+/**
+ * The height fold's root: its toggle sits 4px below the fold.
+ *
+ * @claim "its toggle sits 4px below the" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > puts its toggle one line tall, 4px below the fold and flush with the content's start edge)
+ */
+const foldRootClass = "box-border grid min-w-0 justify-items-start gap-1";
+
+/**
+ * The height fold's toggle: one line of text, flush with the content's start edge, underlined while a mouse hovers it.
+ * Its hit area reaches past the text, 6px above and below its line and 8px past either end, and on a coarse pointer
+ * `TouchTarget` makes it 44px.
+ *
+ * @claim "Its hit area reaches past the text" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > takes a press 6px above and below its line, and 8px past either end)
+ * @claim "Its hit area reaches past the text" registry/ouro/components/ouro/collapsible/collapsible.touch.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/collapsible.touch.test.tsx::gives the height fold's one-line Show more a 44px hit area on a coarse pointer, with 16px text)
+ */
+const foldToggleClass =
+  "press relative m-0 box-border inline-flex max-w-full cursor-pointer items-center p-0 border-0 bg-transparent text-start " +
+  "font-[inherit] text-base font-medium text-primary sm:pointer-fine:text-sm " +
+  "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
+  "underline-offset-4 pointer-fine:hover:underline forced-colors:underline active:opacity-70 motion-safe:active:scale-(--ouro-press-scale) " +
+  "rounded-ouro-sm outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
+  "before:absolute before:-inset-x-2 before:-inset-y-1.5";
+
 function ShowMoreText({
   open,
   onOpenChange,
@@ -673,7 +704,7 @@ function ShowMoreHeight({
         data-ouro-allow="clipped-text"
         data-ouro-allow-why="Folded to its height on purpose; Show more shows the rest"
         onFocus={reveal}
-        className={cn(foldClass, folded && "max-h-(--ouro-show-more-height) overflow-hidden")}
+        className={cn(foldClass, foldClampClass, folded && "max-h-(--ouro-show-more-height) overflow-hidden")}
         style={{ "--ouro-show-more-height": `${maxHeight}px` } as CSSProperties}
       >
         <div ref={contentRef} className="flow-root">
@@ -684,6 +715,7 @@ function ShowMoreHeight({
         <BaseButton
           ref={buttonRef}
           type="button"
+          data-slot="show-more-toggle"
           className={foldToggleClass}
           data-ouro-show-more-toggle=""
           data-ouro-control="show-more"

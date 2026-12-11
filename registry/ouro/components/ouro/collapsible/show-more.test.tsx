@@ -794,6 +794,8 @@ describe("ShowMore with maxHeight", () => {
     label.selectNodeContents(button.lastChild!);
     expect(label.getBoundingClientRect().left).toBeCloseTo(foldBox.left, 0);
     expect(getComputedStyle(button).backgroundImage).toBe("none");
+    // Its part name, which a stylesheet can select.
+    expect(button.getAttribute("data-slot")).toBe("show-more-toggle");
   });
 
   it("takes a press 6px above and below its line, and 8px past either end", async () => {
