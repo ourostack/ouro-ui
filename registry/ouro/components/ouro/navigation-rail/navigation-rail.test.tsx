@@ -559,6 +559,24 @@ describe("NavigationRail overflow", () => {
     expect(document.activeElement!.getAttribute("data-ouro-navigation-rail-stop")).toBe("1");
   });
 
+  it("leaves focus on a visible rail item, or on a control outside the rail, when the rail grows", async () => {
+    const { host, nav } = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, 200);
+    const item = nav.querySelector<HTMLElement>('[data-ouro-navigation-rail-stop="0"]')!;
+    item.focus();
+    host.style.height = "1000px";
+    await expect.poll(() => host.querySelector('[data-ouro-part="more"]')).toBeNull();
+    expect(document.activeElement).toBe(item);
+    const outside = document.createElement("button");
+    host.after(outside);
+    outside.focus();
+    host.style.height = "200px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    host.style.height = "1000px";
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
   it("brings items back from More as the rail grows, and moves them again as it shrinks", async () => {
     const { host, nav } = await render(<NavigationRail label="Main" items={many} />, 200);
     const labels = () => [...nav.querySelectorAll<HTMLElement>("[data-ouro-navigation-rail-stop]")].filter((item) => item.getClientRects().length > 0).map(labelOf);
