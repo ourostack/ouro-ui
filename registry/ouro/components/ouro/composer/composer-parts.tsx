@@ -497,10 +497,38 @@ const safeHref = (text: string): string | undefined => {
 
 const htmlFormats: Record<string, TextFormatType> = { B: "bold", STRONG: "bold", I: "italic", EM: "italic", U: "underline", S: "strikethrough", DEL: "strikethrough", STRIKE: "strikethrough", CODE: "code" };
 const htmlBlocks = new Set(["P", "DIV", "LI", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "TR"]);
+const htmlRichBlocks = new Set(["LI", "UL", "OL", "BLOCKQUOTE", "PRE"]);
 const htmlSkipped = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "IFRAME", "OBJECT", "NOEMBED", "NOFRAMES", "TITLE", "SVG"]);
+const normalizeLineBreaks = (text: string) => text.replace(/\r\n?|\u2028|\u2029/g, "\n");
+
+type HtmlWhiteSpace = "normal" | "pre" | "pre-line";
+
+function htmlWhiteSpace(element: Element, inherited: HtmlWhiteSpace): HtmlWhiteSpace {
+  const style = element.getAttribute("style");
+  if (!style) return inherited;
+  let mode = inherited;
+  for (const m of style.matchAll(/(?:^|;)\s*white-space\s*:\s*([a-z-]+)/gi)) {
+    const v = m[1]!.toLowerCase();
+    if (v === "pre" || v === "pre-wrap" || v === "break-spaces") mode = "pre";
+    else if (v === "pre-line") mode = "pre-line";
+    else if (v === "normal" || v === "nowrap" || v === "collapse") mode = "normal";
+  }
+  return mode;
+}
+
+function hasRichHtml(root: Element): boolean {
+  for (const child of root.children) {
+    const tag = child.tagName.toUpperCase();
+    if (htmlSkipped.has(tag)) continue;
+    if (tag in htmlFormats || htmlRichBlocks.has(tag)) return true;
+    if (tag === "A" && safeHref(child.getAttribute("href") ?? "")) return true;
+    if (hasRichHtml(child)) return true;
+  }
+  return false;
+}
 
 // The allowlist for a formatted paste: bold, italic, underline, strikethrough, code, links to http, https and mailto addresses, line breaks and paragraphs. A list item, quote or heading comes in as a line, a list item and a quote with the Markdown that starts them; every other tag, style and attribute is dropped, keeping its text.
-function $nodesFromHtml(html: string): LexicalNode[][] {
+function $nodesFromHtml(html: string, fallbackPlain = ""): LexicalNode[][] {
   const lines: LexicalNode[][] = [];
   let line: LexicalNode[] = [];
   let pending = "";
@@ -517,9 +545,10 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     }
     line = [];
   };
-  const walk = (node: Node, formats: TextFormatType[], inPre: boolean): LexicalNode[] => {
+  const walk = (node: Node, formats: TextFormatType[], ws: HtmlWhiteSpace): LexicalNode[] => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = inPre ? node.textContent! : node.textContent!.replace(/\s+/g, " ");
+      const raw = node.textContent!;
+      const text = ws === "normal" ? raw.replace(/\s+/g, " ") : ws === "pre-line" ? normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " ") : normalizeLineBreaks(raw);
       return text.split("\n").flatMap((part, index) => {
         const out = $createTextNode(part);
         formats.forEach((format) => out.toggleFormat(format));
@@ -533,6 +562,7 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     if (tag === "BR") return [$createLineBreakNode()];
     const format = htmlFormats[tag];
     const next = format && !formats.includes(format) ? [...formats, format] : formats;
+    const nextWs: HtmlWhiteSpace = tag === "PRE" ? "pre" : htmlWhiteSpace(element, ws);
     const block = htmlBlocks.has(tag);
     if (block) endLine();
     if (tag === "LI") {
@@ -542,7 +572,7 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     }
     if (tag === "BLOCKQUOTE") pending = "> ";
     const children = [...element.childNodes].flatMap((child) => {
-      const made = walk(child, next, inPre || tag === "PRE");
+      const made = walk(child, next, nextWs);
       if (block) line.push(...made);
       // Stryker disable next-line ArrayDeclaration: a block's children are never read, so what it returns here is unused.
       return block ? [] : made;
@@ -559,8 +589,10 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     return [link];
   };
   const body = new DOMParser().parseFromString(html, "text/html").body;
+  // Unformatted HTML (spans/divs/paragraphs with no allowlisted marks or links) yields to text/plain so exact line breaks and blank lines survive.
+  if (fallbackPlain && !hasRichHtml(body)) return [];
   // Stryker disable next-line ArrayDeclaration: an unknown format name toggles nothing.
-  body.childNodes.forEach((child) => void line.push(...walk(child, [], false)));
+  body.childNodes.forEach((child) => void line.push(...walk(child, [], "normal")));
   endLine();
   return lines;
 }
@@ -1110,11 +1142,12 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           // native event instead, and is left to Lexical's own insertion, which this line's test covers.
           const selection = $getSelection();
           if (typeof payload !== "string" || !$isRangeSelection(selection)) return false;
-          const hasEmoji = emoji.current ? splitEmojiText(payload, emoji.current).some((part) => typeof part !== "string") : false;
+          const normalized = normalizeLineBreaks(payload);
+          const hasEmoji = emoji.current ? splitEmojiText(normalized, emoji.current).some((part) => typeof part !== "string") : false;
           // Plain typing (no emoji, no line break) is handed back to Lexical, whose own insertion of the same text is identical.
-          if (!hasEmoji && !payload.includes("\n")) return false;
+          if (!hasEmoji && !normalized.includes("\n")) return false;
           // A line dictation or an input method delivers whole, unlike a key at a time, keeps its line break the way a plain-text paste does: as raw text, not spliced into a text node where it would be lost to whitespace collapsing.
-          $insertWithEmoji(selection, payload, emoji.current, (run) => selection.insertRawText(run));
+          $insertWithEmoji(selection, normalized, emoji.current, (run) => selection.insertRawText(run));
           return true;
         },
         COMMAND_PRIORITY_HIGH,
@@ -1191,7 +1224,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
             void addPictures(files);
             return true;
           }
-          const given = pasting.current?.(data);
+          const given = plain ? undefined : pasting.current?.(data);
           if (given !== undefined) {
             // The Markdown goes in once this update has ended, as the editorRef's setRangeText puts it in.
             queueMicrotask(() => {
@@ -1200,14 +1233,14 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
             });
             return true;
           }
-          const text = data.getData("text/plain");
+          const text = normalizeLineBreaks(data.getData("text/plain"));
           const html = plain ? "" : data.getData("text/html");
           const href = safeHref(text);
           if (!selection.isCollapsed() && href && !/\s/.test(text.trim())) {
             $toggleLink(href);
             return true;
           }
-          const lines = html ? $nodesFromHtml(html) : [];
+          const lines = html ? $nodesFromHtml(html, text) : [];
           if (lines.length === 0) {
             $insertWithEmoji(selection, text, emoji.current, (run) => selection.insertRawText(run));
             return true;
