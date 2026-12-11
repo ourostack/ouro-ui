@@ -306,6 +306,7 @@ export function ResizableGroupFrame({
           // Flushed in the observer's frame: a render queued from it is painted a frame late, with the old share.
           const sizes = hold.sizes;
           flushSync(() => {
+            // Stryker disable next-line ConditionalExpression: setOwn renders the group in this same flush, so a length no panel reads changes nothing observable
             if (hold.usesLength) setLength(next);
             setOwn(sizes);
           });
