@@ -50,6 +50,11 @@ afterEach(async () => {
 });
 
 describe("Toggle", () => {
+  it("draws its touch target once, as its first child, in place", async () => {
+    const { toggle } = await render(<Toggle label="Bold" />);
+    expect(toggle.querySelectorAll("[data-ouro-touch-target]")).toHaveLength(1);
+    expect(toggle.firstElementChild?.hasAttribute("data-ouro-touch-target")).toBe(true);
+  });
   it("is a button with a fixed name that reports its state with aria-pressed", async () => {
     const onPressedChange = vi.fn();
     const { toggle } = await render(<Toggle label="Bold" onPressedChange={onPressedChange} />);

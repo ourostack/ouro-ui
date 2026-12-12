@@ -40,6 +40,29 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
   } finally { await page.close(); }
 });
 
+test("Feel motion leaves the period and easing of a loop that never ends to the loop, and still measures its properties", async () => {
+  const page = await pageWithProbe();
+  try {
+    const result = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      ouroFeel.watchMotion({ case: "spinner" });
+      el.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.equal(result.measures.motionDurations, 0);
+    assert.equal(result.measures.motionEasing, 0);
+    assert.equal(result.measures.motionProperties, 0);
+    const moving = await page.evaluate(async () => {
+      ouroFeel.watchMotion({ case: "looping-left" });
+      document.querySelector("#item").animate([{ left: "0px" }, { left: "10px" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.ok(moving.measures.motionProperties > 0);
+  } finally { await page.close(); }
+});
+
 test("Feel motion counts multiple effects once per element and action, then counts a second action", async () => {
   const page = await pageWithProbe();
   try {
@@ -122,6 +145,31 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
     assert.equal(results[3].measures.motionFrequent, 1);
     assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /350ms.*200ms/);
     assert.equal(results[0].unmeasured.motionTokenSource, undefined);
+  } finally { await page.close(); }
+});
+
+test("Feel motion lets a frequent press scale last the press token, and holds opacity to the fast token", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      document.documentElement.style.setProperty("--ouro-duration-press", "250ms");
+      const run = async (property, from, to, duration) => {
+        el.style.transition = "none";
+        el.style[property] = from;
+        el.getBoundingClientRect();
+        ouroFeel.watchMotion({ case: property, frequent: true });
+        el.style.transition = `${property} ${duration}ms cubic-bezier(0.23, 1, 0.32, 1)`;
+        el.style[property] = to;
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        el.style.transition = "none";
+        return result;
+      };
+      return [await run("scale", "1", "0.97", 250), await run("opacity", "1", "0.5", 250)];
+    });
+    assert.equal(results[0].measures.motionFrequent, 0);
+    assert.equal(results[1].measures.motionFrequent, 1);
   } finally { await page.close(); }
 });
 

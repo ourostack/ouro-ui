@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import { Collapsible, type CollapsibleProps } from "@/registry/ouro/components/ouro/collapsible/collapsible";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
@@ -233,6 +233,34 @@ describe("Collapsible", () => {
       expect(r.panel.getAttribute("hidden")).toBe("");
       expect(r.panel.getBoundingClientRect().height).toBe(0);
     }
+  });
+
+  it("names a closing panel from its trigger until the panel leaves the page, and again from the frame it returns", async () => {
+    const { host } = await render(<Collapsible title="Nutrition facts" defaultOpen>{facts}</Collapsible>);
+    const trigger = host.querySelector<HTMLElement>("button[aria-expanded]")!;
+    const panel = host.querySelector<HTMLElement>("[data-ouro-collapsible-panel]")!;
+    const disagreements: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (panel.hasAttribute("hidden") === trigger.hasAttribute("aria-controls")) disagreements.push(`hidden=${panel.getAttribute("hidden")} aria-controls=${trigger.getAttribute("aria-controls")}`);
+    });
+    observer.observe(host, { attributes: true, subtree: true, attributeFilter: ["aria-controls", "hidden"] });
+    onTestFinished(() => observer.disconnect());
+    panel.style.transitionDuration = "60s";
+    await userEvent.click(trigger);
+    await expect.poll(() => panel.getAnimations().length).toBeGreaterThan(0);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(panel);
+    for (const animation of panel.getAnimations()) animation.finish();
+    await expect.poll(() => panel.hasAttribute("hidden")).toBe(true);
+    expect(trigger.hasAttribute("aria-controls")).toBe(false);
+    panel.style.transitionDuration = "";
+    await userEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(panel);
+    await expect.poll(() => panel.getAnimations().length).toBe(0);
+    expect(disagreements).toEqual([]);
   });
 
   it("marks its state on the trigger and panel, hides again once closed, and ignores a page search after unmount", async () => {

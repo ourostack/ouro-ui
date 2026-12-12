@@ -199,6 +199,30 @@ describe("keepFocusClear", () => {
       expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
     });
 
+    it("moves the stack for a covered control once the edge reads bottom, when it read top as focus landed", async () => {
+      const bar = setup({ edge: "top" });
+      control("covered", COVERED);
+      await tab("covered");
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBeNull();
+      bar.setAttribute("data-edge", "bottom");
+      await frames();
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBe("top");
+    });
+
+    it("stops watching the edge once released", async () => {
+      const bar = setup({ edge: "top" });
+      control("covered", COVERED);
+      await tab("covered");
+      advance(FADE_MS);
+      handle!.release();
+      bar.setAttribute("data-edge", "bottom");
+      await frames();
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBeNull();
+    });
+
     it("leaves a toaster at the top edge alone, and keeps the page's own padding for it", async () => {
       document.documentElement.style.scrollPaddingBottom = "7px";
       const bar = setup({ edge: "top" });
@@ -500,6 +524,45 @@ describe("keepFocusClear", () => {
       late.scrollBack();
       await frames(3);
       expect(stateOf(bar).fading).toBe(true);
+    });
+
+    it("waits out the focus turn when an earlier scroll arrives on the first frame and this control's scroll arrives a quiet frame later (#5896)", async () => {
+      const bar = setup();
+      // Mirrors a two-Tab jump on a tall page: 834px down after the earlier focus's scroll to 964 (clear), then 820px after this control's scroll to 978 (covered).
+      const foot = scrolledAway("foot", "the window", 1798);
+      await frames();
+      scrollTo(0, 964);
+      await frames();
+      foot.node.focus({ preventScroll: true });
+      // Frame 1: the earlier focus's scroll event arrives while the page is still at 964 (uncovered).
+      document.dispatchEvent(new Event("scroll"));
+      // Frame 1 and a quiet Frame 2 pass before the browser scrolls the newly focused control on Frame 3.
+      await frames(2);
+      scrollTo(0, 978);
+      await frames(3);
+      expect(stateOf(bar).fading).toBe(true);
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBe("top");
+    });
+
+    it("keeps watching across a single quiet frame when a scroll arrives on the second frame and continues on the fourth (#5896)", async () => {
+      const bar = setup();
+      const foot = scrolledAway("foot", "the window", 1798);
+      await frames();
+      scrollTo(0, 964);
+      await frames();
+      foot.node.focus({ preventScroll: true });
+      // Frame 1: no scroll yet.
+      await frame();
+      // Frame 2: the earlier focus's scroll event arrives while the page is still at 964 (uncovered).
+      document.dispatchEvent(new Event("scroll"));
+      // Frame 2 and a quiet Frame 3 pass before the browser scrolls the newly focused control on Frame 4.
+      await frames(2);
+      scrollTo(0, 978);
+      await frames(3);
+      expect(stateOf(bar).fading).toBe(true);
+      advance(FADE_MS);
+      expect(stateOf(bar).moved).toBe("top");
     });
 
     it("waits for a scroll that lasts several frames to stop before it looks", async () => {

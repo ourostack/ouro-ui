@@ -194,7 +194,6 @@ it.each(["success", "context", "draw", "read"] as const)("releases decoded PNG r
     else await expect(findSquirclePaint()).rejects.toThrow(stage === "context"
       ? "squircle-paint needs a 2D context to decode its PNG captures"
       : failure);
-    await Promise.all(pending);
     expect(images.size).toBeGreaterThanOrEqual(1);
     expect(canvases.size).toBeLessThanOrEqual(images.size);
     for (const canvas of canvases) expect(canvas.width * canvas.height).toBe(0);
@@ -238,6 +237,18 @@ it("finds inset descendant paint outside a transparent squircle", async () => {
   for (const [width, height] of [[48, 12], [12, 48]]) {
     child.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;background:#f40`;
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  }
+}, paintTimeout);
+
+it("judges a squircle on the box the browser snaps, at a fractional offset", async () => {
+  const root = render('<div id="surface" style="position:relative;isolation:isolate;overflow:hidden;width:435px;height:193px;background:#fff;border-radius:25.2px;corner-shape:squircle;--sq-tl:25.2px;--sq-tr:25.2px;--sq-br:25.2px;--sq-bl:25.2px"><div style="position:absolute;inset:0;background:linear-gradient(#724,#412)"></div><span id="ring" style="position:absolute;inset:0;z-index:1;border-radius:inherit;corner-shape:squircle;box-shadow:inset 0 0 0 3px #44c,inset 0 0 0 4px #fff"></span></div>');
+  root.style.left = "40px";
+  root.style.top = "40.65625px";
+  expect(await findSquirclePaint()).toEqual([]);
+  if (CSS.supports("corner-shape: squircle")) {
+    root.querySelector<HTMLElement>("#surface")!.style.overflow = "visible";
+    root.querySelector<HTMLElement>("#ring")!.style.borderRadius = "12px";
+    expect((await findSquirclePaint()).length).toBeGreaterThan(0);
   }
 }, paintTimeout);
 
@@ -2512,12 +2523,12 @@ it("restores the native-shadow probe when its capture fails or changes size", as
     return canvas.toDataURL("image/png");
   };
   try {
-    let captures = [0, 0, 0, -1];
+    let captures = [0, -1];
     state.__ouroPaintCapture = async (clip) => image(clip, captures.shift()!);
     await expect(findSquirclePaint()).rejects.toThrow("screenshots changed size");
     expect(surface.getAttribute("style")).toBe(original);
     expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
-    captures = [0, 0, 0];
+    captures = [0];
     state.__ouroPaintCapture = async (clip) => {
       if (captures.length === 0) throw new Error("probe failed");
       return image(clip, captures.shift()!);
@@ -2841,4 +2852,51 @@ it("stops a surface that runs past its budget, naming the surface and the step",
     return capture(clip);
   };
   await expect(findSquirclePaint({ surfaceMs: 20 })).rejects.toThrow(/one surface took over 0\.02 s, at surface 1 of 1 \(.+\), step \d+: /);
+}, paintTimeout);
+
+it("skips redundant hidden and masked captures on clean surfaces while still catching a stale shadowed first frame", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const capture = state.__ouroPaintCapture!;
+  let count = 0;
+  state.__ouroPaintCapture = async (clip) => {
+    count++;
+    return capture(clip);
+  };
+  try {
+    render('<div style="width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"></div>');
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(count).toBe(3);
+    host.remove();
+
+    count = 0;
+    render('<div style="width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;box-shadow:0 4px 12px #0008"></div>');
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(count).toBe(3);
+    host.remove();
+
+    const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;box-shadow:0 4px 12px #0008"><div style="position:absolute;inset:0;background:#f40"></div></div>');
+    const child = root.querySelector<HTMLElement>("#surface > div")!;
+    let first = true;
+    state.__ouroPaintCapture = async (clip) => {
+      if (!first) return capture(clip);
+      first = false;
+      child.style.visibility = "hidden";
+      try {
+        return await capture(clip);
+      } finally {
+        child.style.removeProperty("visibility");
+      }
+    };
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("checks a shadowed native border-image surface and restores container scroll after an off-screen surface", async () => {
+  const root = render('<div id="scroller" style="width:240px;height:200px;overflow:auto"><div style="height:600px"></div><div id="surface" style="margin:24px;width:160px;height:120px;box-sizing:border-box;overflow:hidden;border:8px solid transparent;border-image:linear-gradient(red, red) 8;border-radius:18px;corner-shape:squircle;box-shadow:0 4px 12px #0008"></div></div>');
+  const scroller = root.querySelector<HTMLElement>("#scroller")!;
+  expect(scroller.scrollTop).toBe(0);
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  expect(scroller.scrollTop).toBe(0);
 }, paintTimeout);

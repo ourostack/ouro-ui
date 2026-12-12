@@ -406,7 +406,7 @@ function gh(args, { allowFail = false } = {}) {
  */
 export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log = console.log, sleep = wait } = {}) {
   for (let attempt = 1; attempt <= tries; attempt++) {
-    const text = read(["run", "view", "--job", String(job.id), "--log"]);
+    const text = read(job);
     const seen = failedTests(text ?? "");
     if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0)) return text;
     log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}.`);
@@ -424,7 +424,9 @@ async function buildRun(repo, id) {
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   for (const job of jobs) {
-    if (job.conclusion === "failure") job.log = await readJobLog(job, (args) => gh([args[0], args[1], "--repo", repo, ...args.slice(2)], { allowFail: true }));
+    // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
+    // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
+    if (job.conclusion === "failure") job.log = await readJobLog(job, () => gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`], { allowFail: true }));
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }

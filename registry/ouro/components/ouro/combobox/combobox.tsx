@@ -24,6 +24,7 @@ import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import {
   chipClass,
   chipRemoveClass,
@@ -499,6 +500,7 @@ const ChevronIcon = () => (
  * keyboard does not cover the list until people tap the search (as Base UI does for touch).
  * In a right-to-left page (`dir="rtl"` on `<html>`) the arrow keys move between chips from the right: ArrowRight goes from the input to the last chip.
  * There, End also scrolls long typed text to its end, on the left.
+ * Escape over a closed list keeps what is picked and reaches the popover or dialog around the field, which closes; with nothing picked it clears the typed text.
  *
  * Use `Select` instead for a short list people don't need to search, and `TextField` for
  * free text with no suggestions.
@@ -517,6 +519,8 @@ const ChevronIcon = () => (
  * @claim "With `multiple` and `allowCustomValue`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple allowCustomValue > picks the item that typed text matches ignoring case, so no duplicate chip appears)
  * @claim "On a phone (below 640px with" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > is a button in the field that opens a sheet titled with the label)
  * @claim "In a right-to-left page" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple > moves between its chips with the arrow keys of a right-to-left page, where the last chip sits right of the input)
+ * @claim "Escape over a closed list keeps what is picked" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox in a Dialog > keeps its pick on Escape over a closed list, and the dialog around it closes)
+ * @claim "with nothing picked it clears the typed text" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox in a Dialog > clears what was typed on Escape over a closed list when nothing is picked)
  * @claim "There, End also scrolls long" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox allowCustomValue > shows the end of long text on End in a right-to-left page, where the end is on the left)
  * @claim "On a phone (below 640px with" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > clears a single pick with a clear button beside the field, by tap or from the keyboard)
  */
@@ -690,13 +694,15 @@ export function Combobox(props: ComboboxProps): JSX.Element {
 /**
  * The input's press and key handlers: the page hold's, with the app's `onInputKeyDown` ahead of
  * it. Base UI merges handlers so the last runs first; a key the app prevents skips the rest, the
- * page hold's and Base UI's own.
+ * page hold's and Base UI's own. `keepsPick` says whether Escape should leave the value alone:
+ * Base UI's Escape over a closed list clears a committed pick and stops the key there, so the
+ * popover or dialog around the field stays open.
  */
-function inputHandlers(onInputKeyDown: ((event: KeyboardEvent<HTMLInputElement>) => void) | undefined) {
+function inputHandlers(onInputKeyDown: ((event: KeyboardEvent<HTMLInputElement>) => void) | undefined, keepsPick?: () => boolean) {
   return mergeProps<"input">(holdPageAtPress.listInput, {
     onKeyDown: (event) => {
       onInputKeyDown?.(event);
-      if (event.defaultPrevented) event.preventBaseUIHandler();
+      if (event.defaultPrevented || (event.key === "Escape" && keepsPick?.())) event.preventBaseUIHandler();
     },
   });
 }
@@ -773,7 +779,7 @@ function ListBody({
         )}
       </BaseCombobox.Status>
       <BaseCombobox.Empty className={emptyClass}>{!loading && showEmpty && (empty ?? emptyLabel)}</BaseCombobox.Empty>
-      <BaseCombobox.List className={className}>{renderItem}</BaseCombobox.List>
+      <BaseCombobox.List ref={scrollThumbsRef} className={className}>{renderItem}</BaseCombobox.List>
     </>
   );
 }
@@ -1020,6 +1026,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
   // Stryker disable next-line BooleanLiteral: every pointer press on a clear action sets this before the click reads it
   const searchFocusedBeforeClear = useRef(false);
+  // Stryker disable next-line BooleanLiteral: a pointer press on the input resets this before any mousedown it ends in, so the starting value never decides the guard
+  const dismissedSincePress = useRef(false);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
@@ -1295,8 +1303,9 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const input = (className: string, extra: { "aria-label"?: string } = {}) => (
     <BaseCombobox.Input
       {...extra}
-      {...inputHandlers(tokenHandlers.onKeyDown)}
+      {...inputHandlers(tokenHandlers.onKeyDown, () => !open && (Array.isArray(baseValue) ? baseValue.length > 0 : baseValue !== null))}
       onPaste={tokenHandlers.onPaste}
+      onPointerDownCapture={() => { dismissedSincePress.current = false; }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
@@ -1360,6 +1369,13 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           // Stryker disable next-line OptionalChaining: outside a sheet the input is mounted, so its ref is never empty
           resetInputRef.current?.focus();
         }
+        // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
+        // No `next` test: input-press only opens. No event type test: Base UI's click handling for it is mousedown-only. No pointer type test: a real mouse press has its own pointerdown, which clears the flag first.
+        if (details.reason === "input-press" && dismissedSincePress.current) {
+          // The list is controlled, so leaving it unchanged is enough.
+          return;
+        }
+        dismissedSincePress.current = !next;
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
         if (!sheet || details.reason !== "trigger-press") changeOpen(next);
       }}

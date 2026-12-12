@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { composerDrafts, composerShortcuts, formatEdit, isApple, loadRich, markFormats, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { composerDrafts, composerShortcuts, drawPicture, formatEdit, isApple, loadRich, markFormats, pictureMarkdown, pressed, readPictureSource, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -103,7 +103,7 @@ export interface ComposerEditor {
 export interface ComposerPicture {
   /** Names the picture while it is in the box; it does not reach the Markdown. */
   id: string;
-  /** The address the picture draws from and the Markdown writes. */
+  /** The address the picture draws from and the Markdown writes, without the Markdown's size hint (`#ouro=1200x800`). */
   src: string;
   /** What a screen reader says of the picture; empty reads as "picture". */
   alt: string;
@@ -156,6 +156,14 @@ export interface ComposerOwnProps {
   sendLabel?: string | undefined;
   /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
   showSendLabel?: boolean | undefined;
+  /** The send button's icon, for a box whose button doesn't send a new message (an edit's Save takes a check mark). @default a paper plane */
+  sendIcon?: ReactNode | undefined;
+  /** An answer is streaming: the button becomes Stop, enabled, and a press calls this. Enter still sends the next message. */
+  onStop?: (() => void) | undefined;
+  /** The Stop button's name, which its tooltip shows too. @default "Stop" */
+  stopLabel?: string | undefined;
+  /** The `aria-keyshortcuts` value of the Stop button, for a key the caller binds to the same stop. */
+  stopKeys?: string | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
@@ -366,6 +374,14 @@ export interface ComposerOwnProps {
    * `selectionEnd` over the text without its marks, and an input method's composition does not pick.
    * Attachments show as they do on the plain box. In rich mode `onPaste`
    * does not apply (`catalogue`, `highlights` and `pasteText` do: see their notes), and ⌘⇧X is strikethrough rather than expanding the box. Use `"plain"` (the default) for text only.
+   * Tab moves focus on and Shift+Tab back, as in a plain box, except in a list, where Tab nests an item under the one before it and Shift+Tab brings a nested one back out,
+   * and in a code block, where Tab indents the line and Shift+Tab takes the indent off. Where there is nothing to nest or take off, focus moves; after Escape, Tab moves focus wherever the caret is.
+   *
+   * @claim "Tab moves focus on and Shift+Tab back, as in a plain box" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on with Tab and back with Shift+Tab in plain text, leaving the words as they were)
+   * @claim "in a list, where Tab nests an item under the one before it" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > nests a list item under the one before it with Tab, keeping focus, and brings it back out with Shift+Tab)
+   * @claim "in a code block, where Tab indents the line" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > indents a code line with Tab and takes the indent back off with Shift+Tab, then moves focus back once there is none)
+   * @claim "Where there is nothing to nest or take off, focus moves" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > moves focus on from a list item that has nothing to nest under, and back from one at the outer level)
+   * @claim "after Escape, Tab moves focus wherever the caret is" registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tab.test.tsx::Composer rich Tab > after Escape, Tab moves focus on even where it would nest, and the next key gives Tab back to the list)
    *
    * @claim "`value`, `defaultValue` and `onSend` stay Markdown text" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > shows Markdown marks as formatting, and writes formatting back out as the same Markdown)
    * @claim "over words that aren't an address it asks for one in its own popover, never the browser's prompt" registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx::Composer rich paste > asks for an address in its own popover, never the browser's prompt, and links the words it was asked over)
@@ -425,8 +441,16 @@ export interface ComposerOwnProps {
   acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
   /**
    * Told the pictures in the text, with the file that was pasted or dropped, whenever they
-   * change. The Markdown writes a picture as `![alt](src)`.
+   * change. The Markdown writes a picture as `![alt](src)`. A pasted or dropped picture's Markdown
+   * also carries its size, as a hint at the end of its address (`![](blob:…#ouro=1200x800)`), so the
+   * box draws it in its own shape, uncropped, when the text loads again; a picture without one fills a
+   * thumbnail's slot. Renderers ignore the hint, since a browser leaves an address's fragment off when
+   * it fetches it, and `src` here never has it.
    *
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > writes a pasted picture's size into its Markdown as a hint, and leaves the hint off the address it reports)
+   * @claim "A pasted or dropped picture's Markdown also carries its size" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > draws a picture whose Markdown gives its size in a slot of its own shape, uncropped)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" https://www.rfc-editor.org/rfc/rfc3986#section-3.5 verify:urlOk(https://www.rfc-editor.org/rfc/rfc3986#section-3.5)
+   * @claim "Renderers ignore the hint, since a browser leaves an address's fragment off" registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-picture.test.tsx::Composer pictures > reads a signed address with its own query string and a data address back out unchanged apart from the size hint)
    * @example
    * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
    */
@@ -457,15 +481,19 @@ const sendKeys = ["enter", "mod-enter"] as const;
 const draftLimit = 50;
 
 // One frame for the whole composer, with the field's border and one focus outline while the
-// text has focus; the textarea inside draws neither.
+// text has focus; the textarea inside draws neither. An app sets the border (--ouro-composer-border), a shadow
+// (--ouro-composer-shadow, none by default) and the focus outline's colour (--ouro-composer-focus-stroke).
 const frameClass =
-  "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-input bg-card text-card-foreground " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-(--ouro-composer-border,var(--input)) bg-card text-card-foreground [box-shadow:var(--ouro-composer-shadow,none)] " +
+  "ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
   "[&_textarea:focus-visible]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
   // set, mid-flight reversal included, which the turned-round-mid-way tests below measure directly.
   // The clip itself (moveClip) is set inline while a move runs, and only with motion.
+  // The frame's layout height eases with the clip: its top margin pulls the margin box up by the
+  // hidden part, so what sits around it moves with the visible edge rather than in one frame.
+  "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
@@ -783,6 +811,15 @@ function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
   );
 }
 
+/** A rounded square, for Stop. */
+function StopIcon(): JSX.Element {
+  return (
+    <svg aria-hidden="true" data-slot="composer-stop-icon" viewBox="0 0 20 20" fill="currentColor" className="size-ouro-5 shrink-0">
+      <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
+    </svg>
+  );
+}
+
 /** A paper plane. */
 function SendIcon(): JSX.Element {
   return (
@@ -836,6 +873,7 @@ function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: stri
       if (child === stop && child instanceof Text) at = text.length + stopAt;
       if (child instanceof Text) text += child.data;
       else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      else if (child instanceof HTMLElement && child.dataset.ouroMarkdown !== undefined) text += child.dataset.ouroMarkdown;
       else visit(child, false);
     });
     if (node === stop && at < 0) at = text.length;
@@ -854,7 +892,15 @@ function boxPoint(root: Node, offset: number): [Node, number] {
       if (text.length <= offset) point = [node, Math.min(offset - text.length, node.data.length)];
       text += node.data;
     } else if (node.nodeName === "BR") text += node.nextSibling ? "\n" : "";
-    else node.childNodes.forEach(visit);
+    else if (node instanceof HTMLElement && node.dataset.ouroMarkdown !== undefined) {
+      // A picture is one unit: an offset inside its Markdown is the caret before it, its end the caret after.
+      const markdown = node.dataset.ouroMarkdown;
+      const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);
+      const side = offset < text.length + markdown.length ? index : index + 1;
+      // Stryker disable next-line EqualityOperator: at the offset where the picture starts, the caret before it and the caret at the end of the text before it are one place.
+      if (text.length <= offset) point = [node.parentNode!, side];
+      text += markdown;
+    } else node.childNodes.forEach(visit);
   };
   root.childNodes.forEach((block, i) => {
     if (i > 0) text += "\n";
@@ -864,23 +910,46 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   return point;
 }
 
-/** Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. */
+/**
+ * Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. A
+ * picture's Markdown draws as the editor draws the picture, in its slot, and reads back as that Markdown, so a line with a
+ * picture is as tall before the editor binds as after.
+ */
 function drawBox(root: HTMLElement, text: string): void {
   root.replaceChildren(
     ...text.split("\n").map((line) => {
       const paragraph = document.createElement("p");
-      const run = document.createElement(line ? "span" : "br");
-      if (line) run.setAttribute("data-lexical-text", "true");
-      run.textContent = line || null;
-      paragraph.append(run);
+      if (!line) paragraph.append(document.createElement("br"));
+      const run = (words: string) => {
+        if (!words) return;
+        const span = document.createElement("span");
+        span.setAttribute("data-lexical-text", "true");
+        span.textContent = words;
+        paragraph.append(span);
+      };
+      let at = 0;
+      for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
+        run(line.slice(at, match.index));
+        const { src, size } = readPictureSource(match[2]!);
+        const picture = drawPicture(src, match[1]!, size);
+        picture.dataset.ouroMarkdown = match[0];
+        paragraph.append(picture);
+        at = match.index + match[0].length;
+      }
+      run(line.slice(at));
       return paragraph;
     }),
   );
 }
 
-type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
+type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
+
+type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
   /** The rich editor's module's component, once it has loaded. */
   Editor: typeof RichEditor | undefined;
+  /** Asks Composer to bind the rich editor now when a rich-only action (format, link, HTML paste) or interaction lands before the idle bind. */
+  onNeedEditor: () => void;
+  handleRef: Ref<RichBoxHandle>;
   label: string;
   placeholder: string | undefined;
   describedBy: string | undefined;
@@ -912,12 +981,16 @@ type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "
  * so nothing is swapped. Until then the box takes plain typing, answers value and selection as the editor will, and hands
  * the editor its words, caret and focus.
  */
-function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
+function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<RichEditorHandle | null>(null);
   // The editor's own key and press handlers, there once it has bound to the box.
   const keysRef = useRef<RichKeys | null>(null);
+  // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
+  const pendingRef = useRef<(() => void)[]>([]);
+  // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone; shared with RichEditor in case it binds between keydown and paste.
+  const plainPasteRef = useRef(false);
   const held = useRef(value);
   const [empty, setEmpty] = useState(value === "");
   // A mount that has the editor already points at the marks' description from its first render, so the editor's report of
@@ -995,10 +1068,31 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
     document.execCommand("insertText", false, text);
   };
+  useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
+    if (Editor) for (const run of pendingRef.current.splice(0)) run();
+  }, [Editor]);
   useImperativeHandle(handleRef, () => ({
-    format: (kind) => editorRef.current?.format(kind),
-    insert: (text) => (editorRef.current ? editorRef.current.insert(text) : readOnly || insertPlain(text)),
-    focus: () => (editorRef.current ? editorRef.current.focus() : focusEnd()),
+    format: (kind) => {
+      if (keysRef.current) return editorRef.current!.format(kind);
+      if (readOnly) return;
+      const root = rootRef.current! as HTMLDivElement & { selectionStart: number; selectionEnd: number };
+      const at = document.activeElement === root && root.selectionStart === root.selectionEnd ? { offset: root.selectionStart, before: readBox(root).text.slice(0, root.selectionStart) } : null;
+      pendingRef.current.push(() => {
+        const ed = editorRef.current!;
+        const el = rootRef.current! as HTMLDivElement & { value: string; selectionStart: number; selectionEnd: number };
+        // If a format toggle like Mod+B landed at a collapsed caret and the person kept typing before Lexical bound,
+        // apply the format across what they typed since and keep it active at the caret.
+        if (at !== null && el.selectionStart === el.selectionEnd && el.selectionStart > at.offset && el.value.slice(0, at.offset) === at.before) {
+          ed.format(kind, { start: at.offset, end: el.selectionStart });
+          return;
+        }
+        ed.format(kind);
+      });
+      onNeedEditor();
+    },
+    insert: (text) => (keysRef.current ? editorRef.current!.insert(text) : readOnly || insertPlain(text)),
+    focus: () => (keysRef.current ? editorRef.current!.focus() : focusEnd()),
   }));
   return (
     <div ref={frameRef} data-slot={slot} className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
@@ -1017,11 +1111,25 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         onSelect={onSelect}
         onFocus={onFocus}
         onBlur={onBlur}
-        // Until the editor binds, a paste goes in as plain text, as the editor's allowlist would read it.
+        // Until the editor binds, plain text (and pasteText Markdown) goes in at once; HTML without pasteText replays once Lexical binds.
         onPaste={(event) => {
           if (keysRef.current || event.defaultPrevented) return;
+          const plain = plainPasteRef.current;
+          plainPasteRef.current = false;
           event.preventDefault();
-          insertPlain(pasteText?.(event.clipboardData) ?? event.clipboardData.getData("text/plain"));
+          const given = pasteText?.(event.clipboardData);
+          if (given !== undefined) {
+            insertPlain(given);
+            return;
+          }
+          const html = plain ? "" : event.clipboardData.getData("text/html");
+          if (html) {
+            const fallback = event.clipboardData.getData("text/plain");
+            pendingRef.current.push(() => editorRef.current!.pasteHtml(html, fallback));
+            onNeedEditor();
+            return;
+          }
+          insertPlain(event.clipboardData.getData("text/plain"));
         }}
         role="textbox"
         aria-multiline={comboboxProps.role === "combobox" ? undefined : "true"}
@@ -1044,13 +1152,23 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
         style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll }}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
-        onPointerDownCapture={() => keysRef.current?.pointerDown()}
-        // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
-        // editor binds, a mark's key does nothing, rather than the browser's own bold or italic.
+        onPointerDownCapture={() => (keysRef.current ? keysRef.current.pointerDown() : onNeedEditor())}
+        // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Before the
+        // editor binds, Mod+Shift+V marks plain paste, Mod+K queues the link popover, and any editing key triggers bind.
         onKeyDownCapture={(event) => {
           if (keysRef.current) return keysRef.current.keyDown(event);
+          const mod = event.metaKey || event.ctrlKey;
+          if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPasteRef.current = true;
+          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !readOnly) {
+            event.preventDefault();
+            event.stopPropagation();
+            pendingRef.current.push(() => editorRef.current!.openLink());
+            onNeedEditor();
+            return;
+          }
           onKeyDown(event);
           if (event.defaultPrevented) event.stopPropagation();
+          else if (event.key !== "Escape" && event.key !== "Tab") onNeedEditor();
         }}
         className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
       />
@@ -1059,7 +1177,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
           {placeholder}
         </span>
       )}
-      {Editor && <Editor {...editorProps} highlights={highlights} pasteText={pasteText} value={value} onValueChange={onValueChange} disabled={disabled} readOnly={readOnly} onKeyDown={onKeyDown} handleRef={editorRef} rootRef={rootRef} frameRef={frameRef} keysRef={keysRef} marksId={marksId} onEmptyChange={setEmpty} onDescribedChange={setDescribed} />}
+      {Editor && <Editor {...editorProps} highlights={highlights} pasteText={pasteText} value={value} onValueChange={onValueChange} disabled={disabled} readOnly={readOnly} onKeyDown={onKeyDown} handleRef={editorRef} rootRef={rootRef} frameRef={frameRef} keysRef={keysRef} plainPasteRef={plainPasteRef} marksId={marksId} onEmptyChange={setEmpty} onDescribedChange={setDescribed} />}
     </div>
   );
 }
@@ -1143,6 +1261,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
     showSendLabel = false,
+    sendIcon,
+    onStop,
+    stopLabel = "Stop",
+    stopKeys,
     sending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
@@ -1275,7 +1397,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     };
   });
   const setRef = useMergedRef(ref, ownTextarea);
-  const richRef = useRef<RichEditorHandle | null>(null);
+  const richRef = useRef<RichBoxHandle | null>(null);
   // Some sequences commit an input method's word as a plain insertText with no compositionend (ourostack/ouro-ui#3843): the rich editor sets this once it sees that happen, so a later Enter whose isComposing still reads true (the browser's own composition session never closed) is trusted as composing only until then.
   const richComposed = useRef(false);
   // In rich mode the client draws the editor's own box from its first render, and the editor's module binds to that same
@@ -1283,24 +1405,55 @@ export function Composer(props: ComposerProps): JSX.Element {
   // words, caret and focus: nothing is swapped. A mount that hydrates server HTML draws the plain box the server drew (the
   // server snapshot is false), then the editor's box; the plain box's focus goes with it, as it does when an app turns rich on.
   const clientRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
+  const needsRichNow = text !== "";
   const [rich, setRich] = useState<{ Editor: typeof RichEditor } | undefined>(() => {
+    if (!needsRichNow) return undefined;
     const warm = richEditorModule();
     return warm ? { Editor: warm.RichEditor } : undefined;
   });
+  const [richRequested, setRichRequested] = useState(false);
+  const needRich = () => {
+    const warm = richEditorModule();
+    // Stryker disable next-line ConditionalExpression: fast path sets the cached module in one render instead of an extra richRequested effect pass.
+    if (warm) return setRich({ Editor: warm.RichEditor });
+    setRichRequested(true);
+  };
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: loading the editor in plain mode changes nothing a person or a test can read, as the box below also needs the rich format.
     if (formatMode !== "rich" || rich !== undefined) return;
     let live = true;
-    void loadRich().then(({ RichEditor: Editor }) => {
-      // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
-      if (live) setRich({ Editor });
-    });
+    let outer = 0;
+    let inner = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bind = () => {
+      const warm = richEditorModule();
+      // Stryker disable next-line ConditionalExpression: fast path avoids one resolved-Promise microtask when the module is already cached.
+      if (warm) return setRich({ Editor: warm.RichEditor });
+      void loadRich().then(({ RichEditor: Editor }) => {
+        // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
+        if (live) setRich({ Editor });
+      });
+    };
+    if (needsRichNow || richRequested) bind();
+    else {
+      // Wait past the painted frames and settle window before binding Lexical to an idle empty box; any pointer or key interaction binds immediately.
+      outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => {
+          timer = setTimeout(bind, 450);
+        });
+      });
+    }
     return () => {
       // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
       live = false;
+      // Stryker disable next-line CallExpression: cancelling the pending animation frame on unmount only stops scheduling an idle bind for a box that is gone.
+      cancelAnimationFrame(outer);
+      // Stryker disable next-line CallExpression: cancelling the pending animation frame on unmount only stops scheduling an idle bind for a box that is gone.
+      cancelAnimationFrame(inner);
+      // Stryker disable next-line CallExpression: cancelling the pending idle timer on unmount only stops scheduling an idle bind for a box that is gone.
+      clearTimeout(timer);
     };
-    // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
-  }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [formatMode, rich, needsRichNow, richRequested]);
   const richOn = formatMode === "rich" && clientRender;
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
@@ -1480,8 +1633,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     // A render before the first frame has measured the box, in the mode it mounted in, has nothing to move from and reads no height.
     if (Number.isNaN(height.current.px) && height.current.expanded === expanded) return;
-    // An expand or collapse measures the box at its natural height, so a line's easing still running stops first.
-    if (height.current.expanded !== expanded) growthRef.current!.stop();
+    // A render that changes nothing about the box reads no layout in its commit: the height it would read
+    // is taken in the next frame, where the browser has laid out anyway.
+    if (!running && height.current.expanded === expanded) {
+      const settled = height.current;
+      requestAnimationFrame(() => {
+        if (height.current === settled) settled.px = frame.offsetHeight;
+      });
+      return;
+    }
+    // Only an expand or collapse gets here, which measures the box at its natural height, so a line's easing still running stops first.
+    growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
@@ -1492,7 +1654,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (toolbarElement) toolbarElement.style.display = "";
     const before = height.current;
     height.current = { expanded, px };
-    if (before.expanded === expanded || Number.isNaN(before.px)) return;
+    if (Number.isNaN(before.px)) return;
     const reduced = matchMedia(reducedQuery).matches;
     if (reduced && !expanded) return;
     const from = running ? shown : before.px;
@@ -1504,6 +1666,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const full = expanded ? px : Math.max(from, px);
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
+    frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
     if (!reduced) {
       ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
       // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
@@ -1554,6 +1717,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
       frame.style.removeProperty("--ouro-composer-gap");
+      frame.style.removeProperty("--ouro-composer-margin");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
@@ -1662,7 +1826,31 @@ export function Composer(props: ComposerProps): JSX.Element {
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
   return (
-    <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("relative box-border flex min-w-0 flex-col gap-2", className)}>
+    <div
+      data-ouro="composer"
+      data-expanded={expanded ? "" : undefined}
+      data-sending={sending ? "" : undefined}
+      data-send-disabled={sendDisabledReason !== undefined ? "" : undefined}
+      className={cn("relative box-border flex min-w-0 flex-col gap-2", className)}
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: attaching onPointerEnter only while richOn and unbound only avoids redundant setRich calls once bound or in plain mode.
+      onPointerEnter={richOn && rich === undefined ? needRich : undefined}
+      // A press anywhere in the composer that isn't on a control of its own (the editor, a button, the resize
+      // edge, a quote's link) still means "put the caret here", as a press on the text itself does — including a
+      // consumer's own padding added through `className`, since that padding sits in this same box. Neither this
+      // box nor the frame it wraps is itself focusable, so its own mousedown default action would otherwise blur
+      // whatever's focused and focus nothing: block that default, then focus the editor.
+      onMouseDown={(event) => {
+        const target = event.target as HTMLElement;
+        // A press in a portaled popup (an action's menu) reaches here through React but isn't in this box: focusing
+        // the editor would close the menu before its item's click.
+        if (!event.currentTarget.contains(target)) return;
+        // Only a control inside this box counts: a scrolling panel around the composer is a control too, and must not swallow the press.
+        const control = target.closest("textarea, [data-ouro-composer-editor], button, a, [role=button], [role=menuitem], [data-ouro-control]");
+        if (control && event.currentTarget.contains(control)) return;
+        event.preventDefault();
+        focusText();
+      }}
+    >
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
@@ -1709,6 +1897,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           {richOn ? (
             <RichBox
               Editor={rich?.Editor}
+              onNeedEditor={needRich}
               handleRef={richRef}
               catalogue={catalogue}
               highlights={highlights}
@@ -1805,30 +1994,28 @@ export function Composer(props: ComposerProps): JSX.Element {
             )}
             {actions}
             {(() => {
+              const askFirst = !(onStop || ready || sending) && !disabled && sendDisabledReason === undefined;
+              const icon = onStop ? <StopIcon /> : sendIcon ?? <SendIcon />;
               const sendButton = (
                 <Button
                   data-ouro-control="composer"
-                  data-ouro-part="send"
+                  data-ouro-part={onStop ? "stop" : "send"}
                   size={actions || showSendLabel ? "md" : "sm"}
-                  variant={showSendLabel ? undefined : "plain"}
-                  aria-label={sendLabel}
+                  {...(showSendLabel && !onStop ? {} : { variant: "plain" as const })}
+                  aria-label={onStop ? stopLabel : sendLabel}
+                  {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
                   aria-describedby={notes[0]}
-                  disabled={!ready && !sending}
-                  loading={sending}
+                  {...(onStop || ready || sending ? {} : askFirst ? { disabledReason: "Write a message first" } : { disabled: true })}
+                  loading={onStop ? false : sending}
                   loadingLabel={sendingLabel}
-                  onClick={send}
+                  onClick={onStop ?? send}
                 >
-                  {showSendLabel ? (
-                    <>
-                      <SendIcon />
-                      {sendLabel}
-                    </>
-                  ) : (
-                    <SendIcon />
-                  )}
+                  {/* One child when icon-only: Button reads a single element as square. */}
+                  {showSendLabel && !onStop ? <>{icon}{sendLabel}</> : icon}
                 </Button>
               );
-              return showSendLabel ? sendButton : <Tooltip content={sendLabel}>{sendButton}</Tooltip>;
+              // An empty Send says why through its own tooltip; a second "Send" one over it would overlap.
+              return (showSendLabel && !onStop) || askFirst ? sendButton : <Tooltip content={onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
             })()}
           </div>
         </div>

@@ -228,11 +228,17 @@ export interface CommandRecent {
 /** Props shared by both ways of opening a Command palette. */
 export interface CommandBaseProps {
   /**
-   * Names the palette for screen readers; it is not shown. It is always required.
+   * Names the palette for screen readers; it is shown only with `showTitle`. It is always required.
    *
    * @claim "It is always required" registry/ouro/components/ouro/command/command.test-d.ts verify:fileLine(registry/ouro/components/ouro/command/command.test-d.ts, /\{\strigger:\sReactElement;\sitems:\sCommandEntry\[\]\s\}>\(\)\.not\.toExtend<CommandProps>/)
    */
   title: string;
+  /**
+   * Shows `title` above the search input instead of hiding it for screen readers only, for a
+   * one-off palette that needs to say what it is for. Omit it for an ordinary command palette,
+   * where the placeholder alone is enough.
+   */
+  showTitle?: boolean | undefined;
   /** The commands: groups (`{ label: "Recipes", items: [...] }`), single commands, or both. */
   items: readonly CommandEntry[];
   /**
@@ -396,7 +402,6 @@ type TriggerProps = {
   "aria-haspopup"?: string;
   "aria-expanded"?: boolean;
   "aria-busy"?: boolean | undefined;
-  "data-ouro-waiting"?: string | undefined;
 };
 
 /**
@@ -538,6 +543,7 @@ export function Command(props: CommandProps): JSX.Element {
   const platform = usePlatform();
   const {
     title,
+    showTitle,
     items,
     searchLabel: givenSearchLabel,
     placeholder = givenSearchLabel === undefined ? "Type a command or search…" : `${givenSearchLabel}…`,
@@ -698,7 +704,6 @@ export function Command(props: CommandProps): JSX.Element {
       "aria-haspopup": "dialog",
       "aria-expanded": isOpenNow,
       "aria-busy": waiting || undefined,
-      "data-ouro-waiting": waiting ? "" : undefined,
     });
   // Focus returns to the trigger on close; Safari does not focus a button on click.
   // A command with restoreFocus: false, or one that navigates and says nothing else, leaves focus where its onSelect put it.
@@ -1073,7 +1078,7 @@ export function Command(props: CommandProps): JSX.Element {
       {sheet && SheetFrame ? (
         <SheetFrame
           title={title}
-          hideTitle
+          hideTitle={!showTitle}
           closeLabel={closeLabel}
           side="bottom"
           // Sized to the commands it opens with, or full height (see `phone`): the sheet keeps that height as results filter,
@@ -1117,7 +1122,14 @@ export function Command(props: CommandProps): JSX.Element {
                 {...(keepMounted && !isOpenNow ? { role: "presentation" } : {})}
                 {...finalFocus}
               >
-                <DialogTitle visuallyHidden>{title}</DialogTitle>
+                {showTitle ? (
+                  // The popup has no padding of its own, so a shown title is given the dialog header's.
+                  <div data-slot="command-header" className="box-border px-4 pt-4 pb-2">
+                    <DialogTitle data-ouro-command-heading="">{title}</DialogTitle>
+                  </div>
+                ) : (
+                  <DialogTitle visuallyHidden>{title}</DialogTitle>
+                )}
                 {palette(false)}
                 <DialogClose data-ouro-command-close="" className={commandCloseClass}>
                   {closeLabel}
