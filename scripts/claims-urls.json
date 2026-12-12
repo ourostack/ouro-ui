@@ -863,21 +863,13 @@
     "status": 200,
     "checked": "2026-12-11"
   },
-  "https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150372121458": {
-    "status": 200,
-    "checked": "2026-12-11"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150372122588": {
     "status": 200,
-    "checked": "2026-12-11"
+    "checked": "2026-12-12"
   },
-  "https://github.com/ourostack/ouro-ui/actions/runs/48895041849/job/150391480230": {
-    "status": 404,
-    "checked": "2026-12-11"
-  },
-  "https://github.com/ourostack/ouro-ui/actions/runs/48900764388/job/150391480230": {
+  "https://github.com/ourostack/ouro-ui/actions/runs/48902355133/job/150399227497": {
     "status": 200,
-    "checked": "2026-12-11"
+    "checked": "2026-12-12"
   },
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
