@@ -86,31 +86,38 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
     let prev = "";
     let pauseWatch: MutationObserver | null = null;
     let deferredCheck = false;
+    let frame = 0;
+    let frameCheck = false;
     const stopPauseWatch = () => {
       pauseWatch?.disconnect();
       pauseWatch = null;
+    };
+    const schedule = (check = true) => {
+      frameCheck ||= check;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        const c = frameCheck;
+        frameCheck = false;
+        update(c);
+      });
+    };
+    const watchHost = (host: Element) => {
+      stopPauseWatch();
+      pauseWatch = new MutationObserver(() => {
+        const still = viewport.closest?.("[inert], [data-ouro-resizing]");
+        if (still) return void (still !== host && watchHost(still));
+        const wantCheck = deferredCheck;
+        deferredCheck = false;
+        stopPauseWatch();
+        schedule(wantCheck);
+      });
+      pauseWatch.observe(host, { attributes: true, attributeFilter: ["inert", "data-ouro-resizing"] });
     };
     const update = (check = true) => {
       const pausedHost = prev ? viewport.closest?.("[inert], [data-ouro-resizing]") : null;
       if (pausedHost) {
         deferredCheck ||= check;
-        if (!pauseWatch) {
-          pauseWatch = new MutationObserver(() => {
-            const still = viewport.closest?.("[inert], [data-ouro-resizing]");
-            if (still) {
-              if (still !== pausedHost) {
-                stopPauseWatch();
-                update(deferredCheck);
-              }
-              return;
-            }
-            const wantCheck = deferredCheck;
-            deferredCheck = false;
-            stopPauseWatch();
-            update(wantCheck);
-          });
-          pauseWatch.observe(pausedHost, { attributes: true, attributeFilter: ["inert", "data-ouro-resizing"] });
-        }
+        if (!pauseWatch) watchHost(pausedHost);
         return;
       }
       const checkFocusable = check || deferredCheck;
@@ -152,13 +159,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
     // Content can gain or lose focusable elements with no resize (a disabled button turning
     // enabled), which changes whether the viewport itself still needs the tab stop.
     // A burst of changes (a list mounting its rows) reads sizes once, in the next frame, not after each commit.
-    let frame = 0;
-    const content = new MutationObserver(() => {
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        update();
-      });
-    });
+    const content = new MutationObserver(() => schedule());
     content.observe(viewport, { childList: true, subtree: true, attributes: true, attributeFilter: ["tabindex", "disabled", "href"] });
     const stopThumbs = drawScrollThumbs(viewport);
     // Stryker disable next-line BlockStatement,CallExpression,StringLiteral: cleanup only releases listeners on an element that is going away, which nothing can observe

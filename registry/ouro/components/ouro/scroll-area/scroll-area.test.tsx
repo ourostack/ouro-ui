@@ -368,6 +368,50 @@ describe("ScrollArea", () => {
     expect(reads).toHaveBeenCalledTimes(1);
   });
 
+  it("pauses layout reads while inside [inert] or [data-ouro-resizing], hands off nested blockers, and defers release flush to the next frame", async () => {
+    const { viewport, area } = await render(
+      <div data-testid="outer">
+        <div data-testid="inner">
+          <ScrollArea className="h-40">
+            <button disabled>Go</button>
+            {tall}
+          </ScrollArea>
+        </div>
+      </div>,
+    );
+    await expect.poll(() => viewport.tabIndex).toBe(0);
+    const outer = area.closest('[data-testid="outer"]') as HTMLElement;
+    const inner = area.closest('[data-testid="inner"]') as HTMLElement;
+    const button = area.querySelector("button")!;
+    const reads = vi.spyOn(viewport, "querySelector");
+
+    // Pause under nested blockers: outer resizing + inner inert.
+    outer.setAttribute("data-ouro-resizing", "");
+    inner.setAttribute("inert", "");
+    button.disabled = false;
+    area.style.height = "140px";
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(reads).not.toHaveBeenCalled();
+
+    // Toggling the attribute on the same blocker keeps watching it without flushing.
+    inner.setAttribute("inert", "");
+    await Promise.resolve();
+    expect(reads).not.toHaveBeenCalled();
+
+    // Removing the inner blocker hands off observation to the outer blocker without flushing yet.
+    inner.removeAttribute("inert");
+    await Promise.resolve();
+    expect(reads).not.toHaveBeenCalled();
+
+    // Removing the outer blocker schedules the flush into the next animation frame (never synchronous in the mutation microtask).
+    outer.removeAttribute("data-ouro-resizing");
+    await Promise.resolve();
+    expect(reads).not.toHaveBeenCalled();
+
+    await expect.poll(() => viewport.tabIndex).toBe(-1);
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
   it("follows a disabled button turning enabled, with no resize", async () => {
     const { viewport, area } = await render(
       <ScrollArea className="h-40">
