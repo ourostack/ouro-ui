@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
+import { scheduleThemeColor, syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { THEME_PRESET_DEFAULTS, type ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset-script";
 
 export type { ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset-script";
@@ -76,6 +76,8 @@ export function useThemePreset(presets: readonly string[], options: ThemePresetO
       } catch {
         memory.set(key, next);
       }
+      document.documentElement.setAttribute("data-theme", next);
+      syncThemeColor();
       for (const listener of listeners) listener();
     },
     [key, list],
@@ -83,7 +85,7 @@ export function useThemePreset(presets: readonly string[], options: ThemePresetO
   // Runs for a change from another tab too, so the page follows the picker.
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", preset);
-    syncThemeColor();
+    return scheduleThemeColor();
   }, [preset]);
   return { preset, setPreset };
 }

@@ -73,6 +73,7 @@ describe("ItemGroup", () => {
       </ItemGroup>,
     );
     const items = [...group.querySelectorAll("li")];
+    expect(items.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "0px"]);
     expect(getComputedStyle(items[0]!).borderBottomWidth).toBe("1px");
     expect(getComputedStyle(items[1]!).borderBottomWidth).toBe("1px");
     expect(getComputedStyle(items[2]!).borderBottomWidth).toBe("0px");
@@ -250,6 +251,7 @@ describe("ItemGroup", () => {
     );
     const twoList = twoCol.querySelector("ul")!;
     expect(getComputedStyle(twoList).display).toBe("grid");
+    expect(getComputedStyle(twoList).borderTopWidth).toBe("0px");
     expect(getComputedStyle(twoList).gridTemplateColumns.split(" ")).toHaveLength(2);
     expect(parseFloat(getComputedStyle(twoList).columnGap)).toBeGreaterThan(0);
     const twoItems = [...twoCol.querySelectorAll("li")];
@@ -311,6 +313,11 @@ describe("ItemGroup", () => {
     expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(2);
     expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "1px", "1px"]);
 
+    // Between sm (640px) and md (768px), an unset sm breakpoint keeps base's column count.
+    await page.viewport(680, 800);
+    expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(2);
+    expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "1px", "1px"]);
+
     await page.viewport(800, 800);
     expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(3);
     expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px", "0px", "1px"]);
@@ -318,6 +325,17 @@ describe("ItemGroup", () => {
     await page.viewport(1280, 800);
     expect(getComputedStyle(mdList).gridTemplateColumns.split(" ")).toHaveLength(1);
     expect(mdItems.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "1px", "1px", "1px"]);
+
+    // An unset lg breakpoint keeps its lower column count at lg widths.
+    const { host: fixedHost, group: fixedGroup } = await render(
+      <ItemGroup aria-label="Fixed at lg" columns={2}>
+        {names.map((name) => (
+          <Item key={name} title={name} />
+        ))}
+      </ItemGroup>,
+    );
+    fixedHost.style.width = "100%";
+    expect(getComputedStyle(fixedGroup.querySelector("ul")!).gridTemplateColumns.split(" ")).toHaveLength(2);
   });
 
   it("frames multi-column outline lists and leaves plain multi-column lists without lines", async () => {
@@ -358,6 +376,7 @@ describe("ItemGroup", () => {
       const list = group.querySelector("ul")!;
       expect(getComputedStyle(list).display).toBe("flex");
       const items = [...group.querySelectorAll("li")];
+      expect(items.map((item) => getComputedStyle(item).borderTopWidth)).toEqual(["0px", "0px"]);
       expect(getComputedStyle(items[0]!).borderBottomWidth).toBe("1px");
       expect(getComputedStyle(items[1]!).borderBottomWidth).toBe("0px");
     }

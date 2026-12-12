@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, isValidElement, type HTMLAttributes, type JSX, type ReactNode, type Ref, useId } from "react";
+import { Children, isValidElement, type CSSProperties, type HTMLAttributes, type JSX, type ReactNode, type Ref, useId } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -92,63 +92,44 @@ const plain =
 const outlineEnds =
   "[&>li:first-child]:overflow-clip [&>li:first-child]:rounded-t-[calc(var(--radius-ouro-xl)-1px)] " +
   "[&>li:last-child]:overflow-clip [&>li:last-child]:rounded-b-[calc(var(--radius-ouro-xl)-1px)]";
+const outlineSurfaceClass =
+  "rounded-ouro-xl border border-border bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] text-card-foreground ";
 const variants = {
   divided: "[&>li:not(:last-child)]:border-b [&>li]:border-border " + plain,
   outline:
-    "rounded-ouro-xl border border-border bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] text-card-foreground [&>li:not(:last-child)]:border-b [&>li]:border-border " +
+    outlineSurfaceClass +
+    "[&>li:not(:last-child)]:border-b [&>li]:border-border " +
     outlineEnds +
     " [&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item]]:px-4",
-  plain,
-} as const;
-
-const gridDividerBaseClass =
-  "[&>li]:border-border [&>li:nth-child(2)]:border-t-[length:clamp(0px,calc((2-var(--ouro-ig-c))*1px),1px)] [&>li:nth-child(3)]:border-t-[length:clamp(0px,calc((3-var(--ouro-ig-c))*1px),1px)] [&>li:nth-child(n+4)]:border-t ";
-
-const gridVariantClasses = {
-  divided: gridDividerBaseClass + plain,
-  outline:
-    "rounded-ouro-xl border border-border bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] text-card-foreground px-4 py-1 " +
-    gridDividerBaseClass +
-    plain,
   plain,
 } as const;
 
 const columnBreakpoints = ["base", "sm", "md", "lg"] as const;
 type ColumnBreakpoint = (typeof columnBreakpoints)[number];
 
-// One custom property (--ouro-ig-c) per breakpoint drives both the grid track count and the
-// row-2+ hairline widths for items 2 and 3, keeping the generated CSS compact.
-const columnClasses: Record<ColumnBreakpoint, Record<ItemGroupColumnCount, string>> = {
-  base: { 1: "[--ouro-ig-c:1]", 2: "[--ouro-ig-c:2]", 3: "[--ouro-ig-c:3]" },
-  sm: { 1: "sm:[--ouro-ig-c:1]", 2: "sm:[--ouro-ig-c:2]", 3: "sm:[--ouro-ig-c:3]" },
-  md: { 1: "md:[--ouro-ig-c:1]", 2: "md:[--ouro-ig-c:2]", 3: "md:[--ouro-ig-c:3]" },
-  lg: { 1: "lg:[--ouro-ig-c:1]", 2: "lg:[--ouro-ig-c:2]", 3: "lg:[--ouro-ig-c:3]" },
-};
-
 function isColumnCount(value: unknown): value is ItemGroupColumnCount {
   return value === 1 || value === 2 || value === 3;
 }
 
-function resolveColumns(columnsProp: ItemGroupColumns | undefined): {
-  multiColumn: boolean;
-  counts: Partial<Record<ColumnBreakpoint, ItemGroupColumnCount>>;
-} {
+function resolveColumns(columnsProp: ItemGroupColumns | undefined): Partial<Record<ColumnBreakpoint, ItemGroupColumnCount>> | null {
   if (typeof columnsProp === "number") {
-    return isColumnCount(columnsProp) && columnsProp > 1
-      ? { multiColumn: true, counts: { base: columnsProp } }
-      : { multiColumn: false, counts: {} };
+    return isColumnCount(columnsProp) && columnsProp > 1 ? { base: columnsProp } : null;
   }
   if (typeof columnsProp === "object" && columnsProp !== null) {
     const counts: Partial<Record<ColumnBreakpoint, ItemGroupColumnCount>> = {};
+    let multi = false;
     for (const bp of columnBreakpoints) {
       const value = columnsProp[bp];
-      if (isColumnCount(value)) counts[bp] = value;
+      if (isColumnCount(value)) {
+        counts[bp] = value;
+        if (value > 1) multi = true;
+      }
     }
-    if (!Object.values(counts).some((count) => count > 1)) return { multiColumn: false, counts: {} };
-    if (counts.base === undefined) counts.base = 1;
-    return { multiColumn: true, counts };
+    if (!multi) return null;
+    counts.base ??= 1;
+    return counts;
   }
-  return { multiColumn: false, counts: {} };
+  return null;
 }
 
 function columnWarnings(columnsProp: ItemGroupColumns | undefined): DevWarning[] {
@@ -196,7 +177,8 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
   const { label, children, empty, variant: variantProp = "divided", columns: columnsProp, ordered, className, title, items, divided, ...rest } = props;
   const labelId = useId();
   const variant = Object.hasOwn(variants, variantProp) ? (variantProp as keyof typeof variants) : "divided";
-  const { multiColumn, counts } = resolveColumns(columnsProp);
+  const counts = resolveColumns(columnsProp);
+  const gridHairlines = counts !== null && variant !== "plain";
   const rows = Children.toArray(children);
   useAppearanceClassNameCheck(
     "ItemGroup",
@@ -245,22 +227,36 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
         <List
           aria-label={ariaLabel}
           aria-labelledby={label ? labelId : ariaLabelledBy}
+          style={
+            counts
+              ? ({
+                  gridTemplateColumns: "repeat(var(--ouro-ig-c,var(--ouro-ig-b)),minmax(0,1fr))",
+                  "--ouro-ig-b": counts.base,
+                  "--ouro-ig-s": counts.sm,
+                  "--ouro-ig-m": counts.md,
+                  "--ouro-ig-l": counts.lg,
+                } as CSSProperties)
+              : undefined
+          }
           className={cn(
             "m-0 list-none p-0",
-            multiColumn
+            counts
               ? [
-                  "grid gap-x-6 grid-cols-[repeat(var(--ouro-ig-c),minmax(0,1fr))]",
-                  gridVariantClasses[variant],
-                  columnBreakpoints.flatMap((bp) => {
-                    const count = counts[bp];
-                    return count ? [columnClasses[bp][count]] : [];
-                  }),
+                  "grid gap-x-6",
+                  counts.sm && "sm:[--ouro-ig-c:var(--ouro-ig-s)]",
+                  counts.md && "md:[--ouro-ig-c:var(--ouro-ig-m)]",
+                  counts.lg && "lg:[--ouro-ig-c:var(--ouro-ig-l)]",
+                  variant === "outline" ? `${outlineSurfaceClass}px-4 py-1 ${plain}` : plain,
                 ]
               : ["flex flex-col", variants[variant]],
           )}
         >
           {rows.map((row, index) => (
-            <li key={isValidElement(row) ? row.key : index} className="m-0 min-w-0 p-0">
+            <li
+              key={isValidElement(row) ? row.key : index}
+              className={gridHairlines ? "m-0 min-w-0 border-t border-border p-0" : "m-0 min-w-0 p-0"}
+              style={gridHairlines ? { borderTopWidth: `clamp(0px,calc((${index + 1} - var(--ouro-ig-c,var(--ouro-ig-b))) * 1px),1px)` } : undefined}
+            >
               {row}
             </li>
           ))}
