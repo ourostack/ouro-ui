@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defineCli } from "#ouro-ax/ax-command.ts";
 import { runCli } from "#ouro-ax/cli.ts";
-import { feedbackCommand, feedbackText, feedbackToken } from "#ouro-ax/feedback.ts";
+import { feedbackCommand, feedbackText, feedbackToken } from "#ouro-ax/feedback-command.ts";
 import { commandManifest } from "#ouro-ax/help.ts";
 
 const facts = () => ({ runtime: "Node 24", lastError: "watch-timeout, exit 5" });

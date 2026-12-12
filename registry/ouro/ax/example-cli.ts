@@ -6,7 +6,7 @@ export { exampleCli, exits, postMessage, resetRooms, rooms, setClock };
 import { defineCli, defineCommand } from "./ax-command.ts";
 import { privateResult } from "./effects.ts";
 import { AxError } from "./problem.ts";
-import { feedbackCommand } from "./feedback.ts";
+import { feedbackCommand } from "./feedback-command.ts";
 import { BASE_EXIT_CODES, defineExitCodes } from "./exit-codes.ts";
 import { nextStep, outcome } from "./outcome.ts";
 import { formatDuration, parseDuration, WAIT_FLAGS, waitFor, type AxEvent } from "./wait.ts";

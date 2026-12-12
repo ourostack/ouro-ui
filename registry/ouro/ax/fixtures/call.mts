@@ -12,7 +12,7 @@ import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand, type CommandDef, type Input } from "#ouro-ax/ax-command.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
-import { feedbackCommand } from "#ouro-ax/feedback.ts";
+import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 
 const faults = new Set((process.env["CALL_FAULTS"] ?? "").split(","));
 const file = process.env["CALL_STATE"];

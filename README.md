@@ -660,7 +660,7 @@ Ouro AX, for the interfaces agents use ([Ouro AX](#ouro-ax)): the example tool `
 `ax-doctor`,
 `ax-effects`,
 `ax-exit-codes`,
-`ax-feedback`,
+`ax-feedback-command`,
 `ax-flows`,
 `ax-lint`,
 `ax-mcp`,

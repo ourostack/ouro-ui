@@ -6,7 +6,7 @@ import { doctorReport } from "#ouro-ax/doctor.ts";
 import { dispatch, isEmptyResult, printResult, quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { checkOwner, defineCli, defineCommand, parse, switchStatus, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
 import { commandManifest } from "#ouro-ax/help.ts";
-import { feedbackCommand } from "#ouro-ax/feedback.ts";
+import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 import { exampleCli as cli, exits, postMessage, resetRooms, rooms, setClock } from "#ouro-ax/example-cli.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
 import { wait } from "#ouro-ax/wait.ts";

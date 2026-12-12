@@ -2,7 +2,7 @@ import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand } from "#ouro-ax/ax-command.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { outcome } from "#ouro-ax/outcome.ts";
-import { feedbackCommand } from "#ouro-ax/feedback.ts";
+import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 
 const tasks = new Map([["t1", { title: "Book the room", owner: "Jo" }]]);
 const team = { only: false, who: "the team" };

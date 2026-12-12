@@ -27,7 +27,7 @@ import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand } from "#ouro-ax/ax-command.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { outcome } from "#ouro-ax/outcome.ts";
-import { feedbackCommand } from "#ouro-ax/feedback.ts";
+import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 
 const tasks = new Map([["t1", { title: "Book the room", owner: "Jo" }]]);
 const team = { only: false, who: "the team" };
@@ -118,7 +118,7 @@ A tool can also define `command` beside `commands`. That default [runs when no c
 | [`ax-probe`](../ax/ax-probe.md) | Tells a local process's state from outside it: an endpoint that answers is up, one that never answers is stuck, one that refuses is down; and whether a pid runs.[^doctor-probe] |
 | [`ax-redact`](../ax/ax-redact.md) | Redacts text, log lines and JSON before they leave the computer: tokens, cookies, ids, email addresses, user folders and what anyone wrote become their category, and `leaks` finds any left. |
 | [`ax-bundle`](../ax/ax-bundle.md) | A doctor's diagnostics file, for an agent to read or attach: the tool's facts and its logs' last lines, redacted, and refused when anything shaped like a secret is left. |
-| [`ax-feedback`](../ax/ax-feedback.md) | The one `feedback` command a stranger's agent uses to tell the people who make the tool what went wrong: a filled-in issue the person sends, or, to the tool's own intake, only what its preview showed. |
+| [`ax-feedback-command`](../ax/ax-feedback-command.md) | The one `feedback` command a stranger's agent uses to tell the people who make the tool what went wrong: a filled-in issue the person sends, or, to the tool's own intake, only what its preview showed. |
 | [`ax-terminal`](../ax/ax-terminal.md) | Colour, status marks, times, next steps and a progress line for a person at a terminal, with plain words in a pipe, in CI or under `NO_COLOR`. |
 | [`ax-voice`](../ax/ax-voice.md) | An optional line of character for a person at a terminal, after the facts, kept out of what an agent parses. |
 | [`ax-flows`](../ax/ax-flows.md) | Your agent flows as data, run in CI without a model: the calls a good agent makes for a task, checked. |
@@ -317,7 +317,7 @@ When an agent drives a surface better than a person does, make it agent-first. L
 - Shrink the person's screen to a prompt: one line to tell their agent, with a copy button. Keep the full form one press away, labelled with the task ("Report it myself"), for when no agent is at hand.
 - Write the prompt in the person's words, as they would say it to their agent, never as a command line.
 
-Take a problem report as the example. The kit's report command is `feedback` (ax-feedback): add `feedbackCommand({ tool, version, to })` to your commands, and an error your tool did not expect names it as the fix. When the person tells their inbox-agent "something is off with the calendar: it's blank", have the inbox-agent run the app's one report command with `--why "<the person's words>"` and `--dry-run`. Gather the person's words, where the window was, the recent log and the app's own state. Include a performance trace only once it has passed the app's privacy screen. When the trace is missing, write that plainly in the summary. Return a `planned` outcome whose audience names the app's issue tracker and who reads it. Have the inbox-agent show the person that preview and run the command again without `--dry-run` only once they say yes. In the app, show "Tell your agent: something is off with …" with Copy, and "Report it myself" for the full form.
+Take a problem report as the example. The kit's report command is `feedback` (ax-feedback-command): add `feedbackCommand({ tool, version, to })` to your commands, and an error your tool did not expect names it as the fix. When the person tells their inbox-agent "something is off with the calendar: it's blank", have the inbox-agent run the app's one report command with `--why "<the person's words>"` and `--dry-run`. Gather the person's words, where the window was, the recent log and the app's own state. Include a performance trace only once it has passed the app's privacy screen. When the trace is missing, write that plainly in the summary. Return a `planned` outcome whose audience names the app's issue tracker and who reads it. Have the inbox-agent show the person that preview and run the command again without `--dry-run` only once they say yes. In the app, show "Tell your agent: something is off with …" with Copy, and "Report it myself" for the full form.
 
 ## Agent flows in CI
 
