@@ -583,6 +583,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const setRef = useMergedRef(ref, rootRef);
   const widths = useRef<readonly number[] | null>(null);
   const moreWidth = useRef(0);
+  const lastRoom = useRef<number | null>(null);
   const inputs = widthInputs(items);
   // Counts the times the entries' text changed under them (a font loading, a zoom), which measures them again.
   const [epoch, setEpoch] = useState(0);
@@ -642,6 +643,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // Whether every entry fits; when not, More is drawn next to read its width.
     const plan = (): boolean => {
       pending.current = false;
+      lastRoom.current = roomFor(root);
       known.current = labelWidths(root, labels.current);
       widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map(outerWidth);
       return rowFits(root, widths.current, alwaysMoreRef.current);
@@ -714,8 +716,13 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // An entry that left the row has no size to report; observed on, it would report 0 by 0 from outside the page, a
     // shallower depth than the row's own, and the browser would raise a "ResizeObserver loop" error.
     for (const element of watched.current) if (!now.has(element)) entries.current!.unobserve(element);
-    for (const element of now) entries.current!.observe(element);
     watched.current = now;
+    // WebKit raises a "ResizeObserver loop" error when a target is registered while a delivery is running.
+    const frame = requestAnimationFrame(() => {
+      const observer = entries.current;
+      if (observer) for (const element of now) observer.observe(element);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   const shown = measuring ? items.length : layout.shown;
@@ -773,6 +780,10 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
           resizeHeld.current = true;
           return;
         }
+        // A change in height alone leaves the fit as it was.
+        const room = roomFor(root);
+        if (lastRoom.current === room) return;
+        lastRoom.current = room;
         // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
         flushSync(refit);
       });

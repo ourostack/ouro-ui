@@ -857,6 +857,29 @@ describe("Toolbar overflow", () => {
     }
   });
 
+  it("does not fit the row again when only its height changes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 260);
+    await frames();
+    const taller = await measuredWhile(() => void (view.toolbar.style.minHeight = "80px"));
+    // The observer reads the room once to see it is the same; a refit reads the row's style again.
+    expect(taller).toBe(1);
+  });
+
+  it("starts watching a new entry in the next frame, not in the commit that draws it", async () => {
+    const view = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }]} />, 600);
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    const entries = () => observe.mock.calls.filter(([target]) => (target as Element).hasAttribute("data-ouro-toolbar-entry")).length;
+    try {
+      view.commit(<Toolbar label="Formatting" items={[{ label: "Bold" }, { label: "Italic" }]} />);
+      expect(entries()).toBe(0);
+      await frames();
+      expect(entries()).toBeGreaterThan(0);
+    } finally {
+      observe.mockRestore();
+    }
+  });
+
   it("measures again for each face that changes the widths of labels no button shows, so a menu entry's room follows the font", async () => {
     const wide = fontFace("OuroToolbarLabelWide", "300%");
     const narrow = fontFace("OuroToolbarLabelNarrow", "50%");
