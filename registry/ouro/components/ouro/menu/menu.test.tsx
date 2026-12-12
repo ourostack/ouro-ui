@@ -1785,6 +1785,18 @@ describe("Menu anchor", () => {
     expect(onCopy).toHaveBeenCalledOnce();
   });
 
+  it("follows a point that moves while it is open", async () => {
+    const at = (x: number, y: number) => (
+      <Menu anchor={{ x, y }} open onOpenChange={() => {}} aria-label="Actions">
+        <MenuItem>Reply</MenuItem>
+      </Menu>
+    );
+    const { rerender } = await render(at(20, 20));
+    const before = (await settled()).getBoundingClientRect();
+    await rerender(at(20, 220));
+    await expect.poll(() => menu()!.getBoundingClientRect().top - before.top).toBeGreaterThan(150);
+  });
+
   it("throws the exact fix without open or aria-label", () => {
     const fix = `<Menu anchor={row} open={open} onOpenChange={setOpen} aria-label="Actions for Ana's message">`;
     const point = { x: 0, y: 0 };
