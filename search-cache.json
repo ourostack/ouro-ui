@@ -286,38 +286,10 @@
     },
     "OuroBanner": {
       "commit": "5617eaf697b17accc674c282448c00ae8d4ed720",
-      "at": "2026-12-11T02:26:25.949Z",
+      "at": "2026-12-12T03:20:29.979Z",
       "total": 1,
       "paths": [
         "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroSheet": {
-      "commit": "5617eaf697b17accc674c282448c00ae8d4ed720",
-      "at": "2026-12-11T02:26:32.398Z",
-      "total": 0,
-      "paths": []
-    },
-    "OuroEmptyState": {
-      "commit": "5617eaf697b17accc674c282448c00ae8d4ed720",
-      "at": "2026-12-11T02:26:38.976Z",
-      "total": 1,
-      "paths": [
-        "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroHX": {
-      "commit": "5617eaf697b17accc674c282448c00ae8d4ed720",
-      "at": "2026-12-11T02:26:45.508Z",
-      "total": 7,
-      "paths": [
-        "Package.swift",
-        "Sources/OuroMD/Themes.swift",
-        "Sources/OuroMD/Sidebar.swift",
-        "Sources/OuroMD/EditorWebView.swift",
-        "Sources/OuroMD/ChangeHighlightTest.swift",
-        "Tests/OuroMDTests/EditorWebViewTests.swift",
-        "Tests/OuroMDTests/NativeAccessibilityPreferenceTests.swift"
       ]
     },
     "\"import OuroAX\"": {
