@@ -27,6 +27,7 @@ import type { MessageActionBar, MessageBarData } from "@/registry/ouro/component
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { dateFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { RowLayerContext } from "@/registry/ouro/lib/ouro/row-hover";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -1273,7 +1274,7 @@ function QuoteDay({ date }: { date: Date }): JSX.Element {
   const browser = useSyncExternalStore(subscribeNever, () => true, () => false);
   return (
     <time dateTime={date.toISOString()} suppressHydrationWarning>
-      {date.toLocaleDateString(browser ? undefined : "en-US", { dateStyle: "medium", timeZone: browser ? undefined : "UTC" })}
+      {dateFormatter(browser ? undefined : "en-US", { dateStyle: "medium", timeZone: browser ? undefined : "UTC" }).format(date)}
     </time>
   );
 }
