@@ -746,6 +746,95 @@ function UntilFound() {
 }
 
 /**
+ * A toggle and, last on the page, the panel it opens and closes, hidden until found while closed, holding a button whose
+ * press shows another beside it: a hover or press on the page around the closed panel shows nothing, as a press on a
+ * code block in a closed tool call's output does nothing.
+ */
+function UntilFoundPress() {
+  const [open, setOpen] = useState(true);
+  const [shown, setShown] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) panel.current!.removeAttribute("hidden");
+    else panel.current!.setAttribute("hidden", "until-found");
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Toggle</button>
+      <div ref={panel}>
+        <button type="button" onClick={() => setShown(!shown)}>Show</button>
+        {shown && <button type="button">Shown</button>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A toggle whose panel starts hidden until found, as a collapsed section of a list does, and below it a panel that stays
+ * hidden until found, which nothing on the page opens: the first panel's button is visited once its toggle has opened it,
+ * and the second's is left out, as no one can operate it there.
+ */
+function ClosedUntilFound() {
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const shut = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) panel.current!.removeAttribute("hidden");
+    else panel.current!.setAttribute("hidden", "until-found");
+    shut.current!.setAttribute("hidden", "until-found");
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Toggle</button>
+      <div ref={panel}>
+        <button type="button">Opened</button>
+      </div>
+      <div ref={shut}>
+        <button type="button">Never shown</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A button that, once the pointer comes onto it, is covered by a card drawn over it, as a hover card can cover its own
+ * trigger: the button's box still holds the pointer, but a press there goes to the card, and the button never gets it.
+ */
+function CoveredOnHover() {
+  const [covered, setCovered] = useState(false);
+  return (
+    <div style={{ position: "relative", width: 160, height: 40 }}>
+      <button type="button" style={{ width: 160, height: 40 }} onPointerEnter={() => setCovered(true)}>Covered</button>
+      {covered && <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} />}
+    </div>
+  );
+}
+
+/** Visually hidden, as Tailwind's `sr-only` is: a box of 1 CSS px, clipped. */
+const srOnly = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
+
+/**
+ * A row with a visually hidden close button between two others, as a popover's close for screen readers sits in its
+ * popup, so the row is what lies under its 1 px box; and a card whose own checkbox is visually hidden at its corner, just
+ * outside its border, as a choice card's radio rounds onto the gap beside the card. Checked, the card shows a button
+ * beside it, so only presses on the card, its label, show it.
+ */
+function HiddenInRow() {
+  const [checked, setChecked] = useState(false);
+  return (
+    <div style={{ position: "relative", display: "flex", gap: 16 }}>
+      <button type="button" style={{ width: 80 }}>Before</button>
+      <button type="button" style={{ ...srOnly, insetInlineStart: 110, insetBlockStart: 8 }}>Close</button>
+      <label style={{ position: "relative", display: "block", marginInlineStart: 60, padding: 12, border: "1px solid var(--border)" }}>
+        <input type="checkbox" checked={checked} onChange={() => setChecked(!checked)} style={{ ...srOnly, insetInlineStart: -1, insetBlockStart: -1 }} />
+        Card
+      </label>
+      {checked && <button type="button">Checked</button>}
+    </div>
+  );
+}
+
+/**
  * Two triggers whose panels are drawn in one spot, one at a time, each trigger naming its own with `aria-controls`; a
  * panel's link closes it, as a link that navigates does.
  */
@@ -885,6 +974,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/UntilFound": UntilFound,
+  "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
+  "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
+  "feel-reach-fixture/HiddenInRow": HiddenInRow,
+  "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,

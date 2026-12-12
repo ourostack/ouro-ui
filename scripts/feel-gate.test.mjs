@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { engines, feelGatePlan, fullShards, gatedMeasures, gatedMotion, gatedStability, motionNotCovered, motionShare, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, stabilityNotCovered, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
+import { engines, feelGatePlan, fullShards, shardsForPlan, gatedMeasures, gatedMotion, gatedStability, motionNotCovered, motionShare, motionSweepArgs, notCoveredSummary, outputsFor, shardsFor, stabilityNotCovered, storiesPerShard, sweepArgs } from "./feel-gate.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -40,6 +40,27 @@ test("the Feel gate sweeps a changed component's stories and those of every comp
   const wide = await feelGatePlan(["registry/ouro/components/ouro/button/button.tsx"]);
   assert.equal(wide.full, false);
   assert.ok(wide.shards > 1 && wide.shards <= fullShards, String(wide.shards));
+});
+
+test("the Feel gate gives a pull request's slow components the jobs their measured motion sweep needs, not only their story count", async () => {
+  const gated = Object.values(gatedMotion).flat();
+  const seconds = Object.fromEntries(gated.map((component) => [component, 10]));
+  const perJob = (gated.length * 10) / fullShards;
+  // A few stories, but a motion sweep that takes three jobs' time.
+  seconds.composer = Math.round(perJob * 2.5);
+  assert.deepEqual(shardsForPlan(3, ["composer"], seconds).shards, 3);
+  // A story file the motion sweep does not gate costs only its stories.
+  assert.deepEqual(shardsForPlan(3, ["not-gated"], { ...seconds, "not-gated": perJob * 9 }).shards, 1);
+  // Many fast stories still take the jobs their count needs.
+  assert.deepEqual(shardsForPlan(storiesPerShard * 2 + 1, ["composer"], { ...seconds, composer: 1 }).shards, 3);
+  // Never more jobs than a full sweep's.
+  assert.deepEqual(shardsForPlan(1, ["composer"], { ...seconds, composer: perJob * 1000 }).shards, fullShards);
+  // A component not measured yet costs the median.
+  assert.deepEqual(shardsForPlan(1, ["composer"], Object.fromEntries(gated.filter((component) => component !== "composer").map((component) => [component, 10]))).shards, 1);
+  // Toolbar renders in Composer and the layouts: their sweep is more than one job's time.
+  const toolbar = await feelGatePlan(["registry/ouro/components/ouro/toolbar/toolbar.tsx"]);
+  assert.ok(toolbar.shards > 1, String(toolbar.shards));
+  assert.ok(toolbar.reasons.some((reason) => / s of motion sweep at \d+ s a job$/.test(reason)), toolbar.reasons.join("; "));
 });
 
 test("the Feel gate does not run for a change no story renders", async () => {
