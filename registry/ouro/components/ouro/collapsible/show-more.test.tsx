@@ -823,10 +823,10 @@ describe("ShowMore with maxHeight", () => {
 describe("ShowMore toggle semantics", () => {
   it("names the list, the text or the fold it opens and says whether it is open, in every mode that folds", async () => {
     const cases: [ReactElement, string][] = [
-      [<ShowMore items={recipes} />, "ul"],
-      [<ShowMore lines={2}>{longText}</ShowMore>, "[data-ouro-show-more-text]"],
+      [<ShowMore key="k1" items={recipes} />, "ul"],
+      [<ShowMore key="k2" lines={2}>{longText}</ShowMore>, "[data-ouro-show-more-text]"],
       [
-        <ShowMore maxHeight={120}>
+        <ShowMore key="k3" maxHeight={120}>
           <div style={{ height: 400 }} />
         </ShowMore>,
         "[data-ouro-show-more-fold]",
@@ -1055,13 +1055,13 @@ describe("ShowMore in its first frame", () => {
   const textOf = (host: Element) => host.querySelector<HTMLElement>("[data-ouro-show-more-text]")!;
 
   it.each([
-    ["long text", <ShowMore lines={2}>{longText}</ShowMore>],
-    ["short text", <ShowMore lines={4}>Hi</ShowMore>],
-    ["tall content", <ShowMore maxHeight={120}><Opaque /></ShowMore>],
-    ["short content", <ShowMore maxHeight={120}><Opaque height={20} /></ShowMore>],
-    ["content an estimate calls short", <ShowMore maxHeight={120} estimate={{ text: "Hi" }}><Opaque /></ShowMore>],
-    ["text an estimate calls long", <ShowMore lines={4} estimate={{ text: "word ".repeat(100) }}>Hi</ShowMore>],
-    ["text shown whole from the start", <ShowMore lines={2} open>{longText}</ShowMore>],
+    ["long text", <ShowMore key="k4" lines={2}>{longText}</ShowMore>],
+    ["short text", <ShowMore key="k5" lines={4}>Hi</ShowMore>],
+    ["tall content", <ShowMore key="k6" maxHeight={120}><Opaque /></ShowMore>],
+    ["short content", <ShowMore key="k7" maxHeight={120}><Opaque height={20} /></ShowMore>],
+    ["content an estimate calls short", <ShowMore key="k8" maxHeight={120} estimate={{ text: "Hi" }}><Opaque /></ShowMore>],
+    ["text an estimate calls long", <ShowMore key="k9" lines={4} estimate={{ text: "word ".repeat(100) }}>Hi</ShowMore>],
+    ["text shown whole from the start", <ShowMore key="k10" lines={2} open>{longText}</ShowMore>],
   ])("with %s, has no button as React commits it, because it guesses nothing about overflow", (_, node) => {
     expect(toggle(committed(node))).toBeNull();
   });
@@ -1079,10 +1079,10 @@ describe("ShowMore in its first frame", () => {
   it("does not move short content or the box of long content when the browser has measured it", async () => {
     const boxes = (host: Element) => [...host.querySelectorAll("[data-ouro-show-more-text],[data-ouro-show-more-fold]")].map((box) => box.getBoundingClientRect().toJSON());
     for (const node of [
-      <ShowMore lines={4}>{"Lunch at noon?"}</ShowMore>,
-      <ShowMore lines={2}>{longText}</ShowMore>,
-      <ShowMore maxHeight={120}><Opaque height={20} /></ShowMore>,
-      <ShowMore maxHeight={120}><Opaque /></ShowMore>,
+      <ShowMore key="k11" lines={4}>{"Lunch at noon?"}</ShowMore>,
+      <ShowMore key="k12" lines={2}>{longText}</ShowMore>,
+      <ShowMore key="k13" maxHeight={120}><Opaque height={20} /></ShowMore>,
+      <ShowMore key="k14" maxHeight={120}><Opaque /></ShowMore>,
     ]) {
       const host = committed(node);
       const before = boxes(host);

@@ -184,13 +184,13 @@ describe("useFocusHandoff", () => {
 
   it("gives React nothing to undo for a detached element", () => {
     let ref!: ReturnType<typeof useFocusHandoff>;
-    function Probe() {
-      ref = useFocusHandoff();
+    function Probe({ report }: { report: (handoff: ReturnType<typeof useFocusHandoff>) => void }) {
+      report(useFocusHandoff());
       return null;
     }
     const host = page("");
     const root = createRoot(host);
     roots.push(root);
-    return act(async () => root.render(<Probe />)).then(() => expect(ref(null)).toBeUndefined());
+    return act(async () => root.render(<Probe report={(handoff) => (ref = handoff)} />)).then(() => expect(ref(null)).toBeUndefined());
   });
 });

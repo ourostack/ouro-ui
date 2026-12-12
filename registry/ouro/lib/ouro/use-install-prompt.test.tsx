@@ -153,11 +153,11 @@ describe("useInstallPrompt", () => {
 
   it("offers nothing on the server", () => {
     let seen: InstallPromptState | undefined;
-    function Probe() {
-      seen = useInstallPrompt();
+    function Probe({ report }: { report: (state: InstallPromptState) => void }) {
+      report(useInstallPrompt());
       return null;
     }
-    renderToString(<Probe />);
+    renderToString(<Probe report={(state) => (seen = state)} />);
     expect(seen).toMatchObject({ available: false, installed: false });
   });
 });

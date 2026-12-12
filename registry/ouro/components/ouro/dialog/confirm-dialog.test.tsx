@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -208,7 +208,9 @@ describe("ConfirmDialog", () => {
     function Page() {
       const [openState, setOpen] = useState(false);
       const headingRef = useRef<HTMLHeadingElement>(null);
-      setOpenFromApp = setOpen;
+      useLayoutEffect(() => {
+        setOpenFromApp = setOpen;
+      }, [setOpen]);
       return (
         <main>
           <h1 ref={headingRef} tabIndex={-1}>
