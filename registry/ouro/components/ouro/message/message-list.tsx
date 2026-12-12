@@ -158,15 +158,15 @@ export interface MessageListOwnProps {
   /**
    * Whether the messages spring as the reader scrolls, as in a phone's messages app: each one
    * trails the scroll a little, the farther from where the reader scrolls (the finger, the
-   * pointer, the focused message) the more, and catches up on a spring. A fling, or a push past
-   * either end, spreads the messages apart and they settle back. It draws with `transform` alone:
+   * pointer, the focused message) the more, and catches up on a spring. A fling spreads the messages apart and they settle back. A push past either end moves the whole conversation, as a phone's rubber band does, each message trailing it a little, so none runs into the next. It draws with `transform` alone:
    * the list's scroll position never moves for it, and at rest, once the reader's scroll has ended, no message has a transform. Only the
    * messages in or near view move, so a long conversation costs what a short one does. It runs for
    * the reader's own wheel, trackpad, touch and keys, never for scrolling the list or your code
    * does (following new messages, setting `scrollTop`), and never with reduced motion (`prefers-reduced-motion: reduce`, or `OuroProvider`'s `motion`).
    * @default true
    * @claim "each one trails the scroll a little" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform)
-   * @claim "A fling, or a push past" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > spreads the messages apart on a push past either end, and draws them back)
+   * @claim "A fling spreads the messages apart" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform)
+   * @claim "A push past either end moves the whole conversation" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back) verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves a conversation shorter than the list as one on a push, so no message runs into the next)
    * @claim "the list's scroll position never moves" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > never changes the scroll position, and keeps the reader's place by where messages are laid out)
    * @claim "Only the messages in or near" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves only the messages in or near view, reading as few in a thousand as in fifty, on one frame loop)
    * @claim "It runs for the reader's own" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > follows the keys, with the focused message where the scroll starts, and its focus ring moves with it)
@@ -724,7 +724,10 @@ const REACH = 400;
  * @claim "The most a message trails by" registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /SPREAD\s\*\sMath\.tanh\(value\s\/\sSPREAD\)/)
  */
 const SPREAD = 20;
-/** The share of a push past either end (a wheel or finger with nowhere left to scroll) that the messages follow. */
+/**
+ * The share of a push past either end (a wheel or finger with nowhere left to scroll) that the conversation follows, every message with it.
+ * @claim "The share of a push past either end" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back) verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves a conversation shorter than the list as one on a push, so no message runs into the next)
+ */
 const STRETCH = 0.25;
 /**
  * How long a scroll counts as the reader's after their last wheel, touch, key or scroll, in ms: momentum keeps it going.
@@ -953,7 +956,9 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
         // Stryker disable next-line EqualityOperator: of two neighbours exactly as near, either is as near.
         const neighbour = seen.has(item) ? undefined : known.reduce<(typeof known)[number] | undefined>((best, other) => (best === undefined || Math.abs(other.at - at) < Math.abs(best.at - at) ? other : best), undefined);
         const state = moving.get(item) ?? neighbour?.state ?? { value: 0, velocity: 0 };
-        const value = state.value + kick * LAG * reach - push * (1 - reach);
+        // A push moves every message, as a phone's rubber band moves the whole list, and each trails it as it trails a scroll.
+        // Moving only the messages near the pointer ran them into the ones that held still.
+        const value = state.value + kick * LAG * reach - push * (1 - LAG * reach);
         moving.set(item, { value: SPREAD * Math.tanh(value / SPREAD), velocity: state.velocity });
       }
     }
@@ -1159,8 +1164,8 @@ interface Spoken {
  * that selects the list's direct children selects those elements, in a list of any length.
  *
  * The messages spring as the reader scrolls, as in a phone's messages app: each trails the scroll a
- * little and catches up, the farther from the pointer, finger or focused message the more, and a
- * fling or a push past either end spreads them apart for a moment. The scroll position never moves
+ * little and catches up, the farther from the pointer, finger or focused message the more. A fling
+ * spreads them apart for a moment, and a push past either end moves the whole conversation, each message trailing it a little. The scroll position never moves
  * for it, and at rest, once the reader's scroll has ended, no message has a transform. `springy={false}` turns it off, and it is off with
  * reduced motion.
  *
@@ -1239,7 +1244,8 @@ interface Spoken {
  * @claim "Every message re-keyed at once is held that way in a named conversation" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > holds the reader's place through a full re-key of a named conversation, with its rows not yet measured, in messages of varied heights)
  * @claim "a full re-key is taken for a switch" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > opens the newest message when every message gets a new key with no conversation named, as another conversation's messages would)
  * @claim "The messages spring as the reader" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform)
- * @claim "The messages spring as the reader" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > spreads the messages apart on a push past either end, and draws them back)
+ * @claim "The messages spring as the reader" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back)
+ * @claim "A fling spreads them apart for a moment" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > trails the wheel the more the farther a message is from the pointer, and settles back to no transform) verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves the whole conversation on a push past either end, each message trailing it a little, and draws it back)
  * @claim "The scroll position never moves" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > never changes the scroll position, and keeps the reader's place by where messages are laid out)
  * @claim "`springy={false}` turns it off" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > moves nothing with reduced motion, or with springy={false})
  * @claim "the list keeps room above" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps room above the first message while hasOlder, so loading older messages covers no message or focus ring and moves nothing)
