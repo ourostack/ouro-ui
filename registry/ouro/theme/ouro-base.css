@@ -544,6 +544,20 @@
       --ouro-state-duration: 0s;
     }
   }
+  /* --sf is the box's far edge rounded to one device pixel, which the squircle stroke's far edges use. */
+  :root {
+    --sf: round(100%, 1px);
+  }
+  @media (min-resolution: 2dppx) {
+    :root {
+      --sf: round(100%, 0.5px);
+    }
+  }
+  @media (min-resolution: 3dppx) {
+    :root {
+      --sf: round(100%, calc(1px / 3));
+    }
+  }
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
