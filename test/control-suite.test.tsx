@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openReopened, reopener } from "./control-suite.tsx";
-import { cleanupStories, OpenerGoneError, renderStory } from "./stories.tsx";
+import { cleanupStories, OpenerGoneError, overlayOpeners, renderStory } from "./stories.tsx";
 
 // Regression for #2948: a MessageList moves its one shared action bar to whichever row is
 // current, so the trigger a first overlayOpeners() query found can be briefly gone from the page
@@ -101,5 +101,46 @@ describe("openReopened", () => {
     const started = performance.now();
     await expect(opener.open()).rejects.toBeInstanceOf(OpenerGoneError);
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("marks each opener press with a module-scoped test id so an abandoned press cannot hit another file's opener", async () => {
+    const host = await renderStory(() => <div />);
+    const button = nativeButton("Scoped opener");
+    host.append(button);
+    let seenId: string | null = null;
+    const watch = new MutationObserver(() => {
+      const value = button.getAttribute("data-testid");
+      if (value?.startsWith("ouro-opener-")) seenId = value;
+    });
+    watch.observe(button, { attributes: true, attributeFilter: ["data-testid"] });
+    const opener = await reopener("control-suite-reopener-spec", host, "Scoped opener", {});
+    try {
+      await opener.open();
+      expect(seenId).toMatch(/^ouro-opener-[0-9a-z]+-\d+$/);
+    } finally {
+      watch.disconnect();
+    }
+  });
+
+  it("skips a trigger inside a closing [data-ending-style] subtree instead of routing it to the keyboard", async () => {
+    const host = await renderStory(() => (
+      <div data-ending-style="" style={{ pointerEvents: "none", opacity: 0 }}>
+        <button type="button" aria-haspopup="menu">
+          More actions
+        </button>
+      </div>
+    ));
+    expect(overlayOpeners("control-suite-reopener-spec", host, {})).toEqual([]);
+  });
+
+  it("names a detached pointer-events:none opener at once instead of pressing Enter on the page", async () => {
+    const host = await renderStory(() => (
+      <button type="button" aria-haspopup="menu" style={{ pointerEvents: "none" }}>
+        More actions
+      </button>
+    ));
+    const opener = overlayOpeners("control-suite-reopener-spec", host, {})[0]!;
+    opener.trigger?.remove();
+    await expect(opener.open()).rejects.toBeInstanceOf(OpenerGoneError);
   });
 });
