@@ -218,7 +218,6 @@ export function sweepArgs({ engine, shard, stories, out }) {
 export const motionNotCovered = {
   motionSettleJumps: {
     "conversation-find": "#5667", "message-list": "#5667",
-    combobox: "#5671",
   },
 };
 
