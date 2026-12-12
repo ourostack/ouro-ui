@@ -1200,6 +1200,17 @@ test("CI's containers pull the ghcr.io mirror, which the mirror workflow copies 
   assert.match(mirror, /\[ "\$got" = "\$digest" \]/);
 });
 
+test("the Feel motion and stability sweeps pull CI's ghcr.io mirror of the Playwright image, at CI's digest", () => {
+  const pinned = workflow("ci.yml").match(/^ {6}image: (ghcr\.io\/ourostack\/ouro-ui-playwright@sha256:[0-9a-f]{64}) # /m)[1];
+  for (const name of ["feel-motion.yml", "feel-stability.yml"]) {
+    const text = workflow(name);
+    assert.ok(text.includes(`image: ${pinned} #`), name);
+    assert.doesNotMatch(text, /image: mcr\.microsoft\.com/, name);
+    assert.match(text, /^permissions:\n {2}contents: read\n {2}packages: read/m, name);
+    assert.match(text, /credentials:\n {8}username: \$\{\{ github\.actor \}\}\n {8}password: \$\{\{ github\.token \}\}/, name);
+  }
+});
+
 test("the skeleton frame probe runs in the image the e2e shards run in, and CI pins that image", () => {
   // The same image by its digest and tag, from mcr.microsoft.com or CI's ghcr.io mirror of it.
   const image = (text) => text.match(/^ {6}image: (?:mcr\.microsoft\.com\/playwright|ghcr\.io\/ourostack\/ouro-ui-playwright)(@sha256:[0-9a-f]{64} # v[\w.-]+)$/m)?.[1];
