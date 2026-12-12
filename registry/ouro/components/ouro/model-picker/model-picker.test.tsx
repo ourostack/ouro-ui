@@ -1277,6 +1277,60 @@ describe("ModelPicker fitting", () => {
   });
 });
 
+describe("ModelPicker footer", () => {
+  const note = () => popup()!.querySelector<HTMLElement>('[data-slot="model-picker-footer"]');
+
+  it.each([
+    ["a short list", models],
+    ["a list with a search", providers],
+  ])("draws the footer under the rows of %s, outside the scrolling list and out of the tab order", async (_name, list) => {
+    const { trigger } = await render(<ModelPicker label="Model" models={list} defaultValue={list === models ? "haiku-5" : "sonnet"} footer="~12k of ~200k tokens, estimated" />);
+    await open(trigger());
+    const line = note()!;
+    const rows = popup()!.querySelector<HTMLElement>('[data-slot="model-picker-list"]')!;
+    expect(line.textContent).toBe("~12k of ~200k tokens, estimated");
+    expect(rows.contains(line)).toBe(false);
+    expect(line.getBoundingClientRect().top).toBeGreaterThanOrEqual(rows.getBoundingClientRect().bottom - 0.5);
+    expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(popup()!.getBoundingClientRect().bottom + 0.5);
+    expect(line.querySelector("[tabindex], button, a, input")).toBeNull();
+    expect(line.tabIndex).toBe(-1);
+  });
+
+  it("keeps the keys on the rows: the arrows and Enter choose as they do without a footer", async () => {
+    const picked = vi.fn();
+    const { trigger } = await render(<Kept models={models} start="gpt-6-mini" footer={<span>Context: 4%</span>} onPick={picked} />);
+    await open(trigger());
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await closed();
+    expect(picked).toHaveBeenCalledWith("haiku-5", null);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("follows the footer the app passes while the list is open, and draws nothing for an empty one", async () => {
+    const { trigger, rerender } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" footer="One" />);
+    await open(trigger());
+    expect(note()!.textContent).toBe("One");
+    await rerender(<ModelPicker label="Model" models={models} defaultValue="haiku-5" footer="Two" />);
+    expect(note()!.textContent).toBe("Two");
+    for (const empty of [undefined, null, false, ""]) {
+      await rerender(<ModelPicker label="Model" models={models} defaultValue="haiku-5" footer={empty} />);
+      expect(note()).toBeNull();
+    }
+  });
+
+  it("draws a footer of 0, a number the app computed", async () => {
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" footer={0} />);
+    await open(trigger());
+    expect(note()!.textContent).toBe("0");
+  });
+
+  it("leaves the effort's list without it", async () => {
+    const { effort } = await render(<ModelPicker label="Model" models={models} defaultValue="sonnet-5" footer="Context: 4%" />);
+    await open(effort()!);
+    expect(note()).toBeNull();
+  });
+});
+
 describe("ModelPicker dev messages", () => {
   it("names the fix for a value no model has", async () => {
     await render(<ModelPicker label="Model" models={models} value="gpt-4" />);

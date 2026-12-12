@@ -28,7 +28,7 @@ async function useTheTools(client) {
   assert.ok(client.getServerCapabilities()?.tools);
   assert.match(client.getInstructions() ?? "", /Every error has a fix/);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name), ["rooms", "note", "post", "watch"]);
+  assert.deepEqual(tools.map((tool) => tool.name), ["rooms", "read", "note", "post", "watch"]);
   assert.deepEqual(tools.find((tool) => tool.name === "post")?.annotations, { title: "notes post", readOnlyHint: false, destructiveHint: true, openWorldHint: true });
   const rooms = await client.callTool({ name: "rooms", arguments: {} });
   assert.equal(rooms.isError, false);
