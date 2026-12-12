@@ -161,7 +161,7 @@ test("the kit's example tool conforms, and the X-ray acts on nothing", async () 
   // A second room, so the X-ray has two conversations to wait on at once.
   writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));
   const inventory = join(scratch, "inventory.json");
-  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch"] }));
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch", "feedback"] }));
   const report = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"], inventory, conformance: true, commit: "abc1234" }));
   const failing = report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`);
   assert.deepEqual(failing, []);
@@ -441,7 +441,7 @@ test("the kit answers help, an unknown flag is one line with its fix, and repeat
 
 test("the guide's tool conforms", async () => {
   const inventory = join(scratch, "inv-tasks.json");
-  writeFileSync(inventory, JSON.stringify({ cli: ["list", "assign"] }));
+  writeFileSync(inventory, JSON.stringify({ cli: ["list", "assign", "feedback"] }));
   const report = await xray(base({ cli: fixture("tasks.mts"), inventory, conformance: true, samples: { task: "t1", person: "Ana" }, state: ["list --json"] }));
   assert.deepEqual(report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`), []);
   assert.equal(report.conformant, true);
@@ -610,7 +610,7 @@ test("a mock check that answers text, a key path through a value that is not an 
   assert.equal(await main(["--cli", "x", "--timeout", "-1"], t.io), 2);
   assert.match(t.o.err, /^ax-xray: --timeout: takes a positive number, not "-1"\. Fix: ax-xray --timeout 20000\.\n$/);
   const inventory = join(scratch, "inv-notes-full.json");
-  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch"] }));
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch", "feedback"] }));
   const good = io();
   assert.equal(await main(["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--inventory", inventory, "--conformance", "--state", "state", "--env", `NOTES_STATE=${join(scratch, "notes-main.json")}`], good.io), 0);
   assert.match(good.o.out, /Conforms: every applicable must claim holds.*\nConforming is the floor, not the bar: .*design-craft\/#the-ax-gate\)\.\n/);
@@ -674,7 +674,7 @@ test("a tool a closed pipe ends with SIGPIPE, as a native binary is, still has i
   assert.deepEqual(closed, []);
 });
 
-const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "pin", "mute", "leave", "raise-hand", "lower-hand"];
+const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "pin", "mute", "leave", "raise-hand", "lower-hand", "feedback"];
 const callInventory = (name: string, ui: unknown[] = callUi, cli: string[] = callCommands) => {
   const path = join(scratch, `${name}.json`);
   writeFileSync(path, JSON.stringify({ cli, ui }));

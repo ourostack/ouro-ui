@@ -6,6 +6,7 @@ import { doctorReport } from "#ouro-ax/doctor.ts";
 import { dispatch, isEmptyResult, printResult, quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { checkOwner, defineCli, defineCommand, parse, switchStatus, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
 import { commandManifest } from "#ouro-ax/help.ts";
+import { feedbackCommand } from "#ouro-ax/feedback.ts";
 import { exampleCli as cli, exits, postMessage, resetRooms, rooms, setClock } from "#ouro-ax/example-cli.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
 import { wait } from "#ouro-ax/wait.ts";
@@ -67,6 +68,18 @@ test("a failure that is already a whole `<tool>: ...` line prints as it is, not 
   assert.deepEqual(await once("desk: sync: the lock is held.\nFix: wait."), { code: 1, err: "desk: sync: the lock is held. Fix: wait.\n" });
   assert.equal((await once("ENOENT: no such file")).err, "notes: ENOENT: no such file.\n");
   assert.equal((await once("plain")).err, "notes: plain.\n");
+});
+
+test("an error the tool did not expect names its feedback command as the fix, when it has one", async () => {
+  const broken = defineCommand({ name: "go", summary: "Fail.", effect: "private", run: () => { throw new Error("the cache is unreadable"); } });
+  const feedback = feedbackCommand({ tool: "notes", version: "1", to: { issues: "https://github.com/acme/notes" } });
+  const err = async (commands: Parameters<typeof defineCli>[0]["commands"] & object) => {
+    let text = "";
+    await runCli(defineCli({ name: "notes", about: ["a toy"], commands }), ["go"], { stdout: { write: () => undefined }, stderr: { write: (s) => (text += s) } });
+    return text;
+  };
+  assert.equal(await err([broken, feedback]), 'notes: the cache is unreadable. Fix: notes feedback "<what you were doing when it failed>".\n');
+  assert.equal(await err([broken]), "notes: the cache is unreadable.\n");
 });
 
 test("help: the overview, a command, a topic, as text and --json; an unknown topic is usage", async () => {
