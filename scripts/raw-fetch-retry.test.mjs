@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
 import { withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
+import { scratchDir } from "./scratch.mjs";
 
 const { AbortController, DOMException, ReadableStream, Response, TextEncoder } = globalThis;
 
@@ -233,4 +234,23 @@ test("only a 422 on a GitHub branch lookup is answered by the tag lookup; other 
   const branch = scripted([ok]);
   assert.equal((await withTagFallback(branch.fetchImpl)(BRANCH_LOOKUP)).status, 200);
   assert.equal(branch.calls.length, 1);
+});
+
+test("shadcn_add reruns an add whose npm install hit a registry flake, once logged, and leaves any other failure red", () => {
+  const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
+  const fn = script.match(/^shadcn_add\(\) \{\n[\s\S]*?^\}$/m)[0];
+  const run = (failure) => {
+    const dir = scratchDir("shadcn-add-");
+    const fake = `${dir}/fake.sh`;
+    writeFileSync(fake, `#!/bin/bash\nn=$(cat "${dir}/n" 2>/dev/null || echo 0); echo $((n + 1)) > "${dir}/n"\nif [ "$n" = 0 ]; then echo "Command failed with exit code 1: npm install -D x"; echo "${failure}"; exit 1; fi\necho added\n`, { mode: 0o755 });
+    const result = spawnSync("bash", ["-c", `set -euo pipefail; sleep() { :; }; shadcn=("${fake}"); ${fn}\nshadcn_add a b`], { encoding: "utf8" });
+    return { ...result, attempts: Number(readFileSync(`${dir}/n`, "utf8")) };
+  };
+  const flaky = run("npm error Found: storybook@undefined");
+  assert.equal(flaky.status, 0);
+  assert.equal(flaky.attempts, 2);
+  assert.match(flaky.stdout, /::warning::npm could not read the registry/);
+  const real = run("npm error code E404 no such version");
+  assert.notEqual(real.status, 0);
+  assert.equal(real.attempts, 1);
 });
