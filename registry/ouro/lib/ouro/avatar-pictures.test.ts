@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPictureReady, markPicturesReady, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
+import { forgetPicture, isPictureKnown, isPictureReady, markPicturesReady, READY_PICTURES, rememberPicture, trimReadyPictures } from "@/registry/ouro/lib/ouro/avatar-pictures";
 
 // A 1x1 PNG that always loads, and an address that never does.
 const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -24,14 +24,26 @@ describe("avatar pictures", () => {
     const bare = new Image();
     markPicturesReady([loaded, failed, bare]);
     expect(isPictureReady(src)).toBe(true);
+    expect(isPictureKnown(src)).toBe(true);
     expect(isPictureReady("data:image/png;base64,broken")).toBe(false);
   });
 
-  it("drops the oldest picture it keeps once it holds more than a few hundred", async () => {
-    const image = await settledImage();
-    rememberPicture("first", image);
-    for (let index = 0; index < 256; index++) rememberPicture(`later-${index}`, image);
+  it("evicts detached images past READY_PICTURES by LRU while keeping the URL known-drawable until forgotten or trimmed", async () => {
+    trimReadyPictures(new Set());
+    const first = await settledImage();
+    rememberPicture("first", first);
+    for (let index = 0; index < READY_PICTURES; index++) rememberPicture(`later-${index}`, await settledImage());
     expect(isPictureReady("first")).toBe(false);
-    expect(isPictureReady("later-255")).toBe(true);
+    expect(first.getAttribute("src")).toBeNull();
+    expect(isPictureKnown("first")).toBe(true);
+    expect(isPictureReady(`later-${READY_PICTURES - 1}`)).toBe(true);
+
+    forgetPicture("first");
+    expect(isPictureKnown("first")).toBe(false);
+
+    const dropped = trimReadyPictures(new Set([`later-${READY_PICTURES - 1}`]));
+    expect(dropped).toBe(READY_PICTURES - 1);
+    expect(isPictureReady(`later-${READY_PICTURES - 1}`)).toBe(true);
+    expect(isPictureKnown("later-0")).toBe(false);
   });
 });
