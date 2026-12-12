@@ -1,0 +1,1 @@
+- Changed: An Alert with a title, a description and an action sets the title and the description on one line when they fit, with the action level at the end, in a band about one control tall.
