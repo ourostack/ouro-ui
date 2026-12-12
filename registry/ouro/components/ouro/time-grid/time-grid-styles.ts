@@ -459,7 +459,7 @@ const toneFillClass: Record<TimeGridTone, string> = {
 
 /**
  * The page-coloured fill of every status but busy. A hovered event takes `--ouro-time-grid-hover` and a pressed one
- * `--ouro-time-grid-event-active-bg`, each falling back to the accent colour.
+ * `--ouro-time-grid-event-active-bg`, falling back to the accent colour.
  *
  * @claim "The page-coloured fill of" registry/ouro/components/ouro/time-grid/time-grid.tsx verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid.tsx, /status === "busy" \? toneFillClass\[tone\] : plainFillClass/)
  */
