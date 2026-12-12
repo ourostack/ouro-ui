@@ -26,7 +26,7 @@ const componentsDir = "registry/ouro/components/ouro";
  * mark by layout, which left main's sweep at 0 (it counted 17 before them, run 48677284947).
  * capsuleOverflows joined once #5913, #5914 and #5916 cleared its last findings.
  */
-export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows"];
+export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "pinnedControlDrift"];
 
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
