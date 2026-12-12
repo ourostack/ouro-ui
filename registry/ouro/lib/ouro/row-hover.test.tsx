@@ -1571,4 +1571,75 @@ describe("useRowHover", () => {
     await render(<Harness />);
     expect(probe.hover.row).toBeNull();
   });
+
+  it("skips elementFromPoint on mount when the pointer is outside the list or keyboard focus already owns a row", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Sidebar";
+    outside.style.cssText = "position:fixed;top:0;left:0;width:80px;height:40px";
+    document.body.append(outside);
+    try {
+      await userEvent.hover(outside);
+      const hitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await render(
+          <div style={{ marginLeft: 120 }}>
+            <List count={2} />
+          </div>,
+        );
+        expect(hitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBeNull();
+      } finally {
+        hitTest.mockRestore();
+      }
+      await act(async () => roots.pop()!.unmount());
+
+      // Keyboard focus on a row as the layer arrives skips elementFromPoint even while the pointer rests over the list.
+      const layer = createRowLayer<string>();
+      function FocusedWithPointer({ ready }: { ready: boolean }) {
+        const listRef = useRef<HTMLDivElement>(null);
+        const rowRef = useRef<HTMLDivElement>(null);
+        useLayoutEffect(() => {
+          layer.set(rowRef.current!, "r0");
+        }, []);
+        return (
+          <div ref={listRef} style={{ marginTop: 60 }}>
+            <div ref={rowRef} id="r0" tabIndex={-1} style={{ height: 40 }}>
+              Row
+            </div>
+            {ready ? <Layer list={listRef} /> : null}
+          </div>
+        );
+      }
+      function Layer({ list: listRef }: { list: RefObject<HTMLDivElement | null> }) {
+        const hover = useRowHover(listRef, layer);
+        useLayoutEffect(() => {
+          probe.hover = hover;
+        });
+        return null;
+      }
+      const view = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      await userEvent.keyboard("{Shift}");
+      await act(async () => row("r0").focus());
+      const keyboardHitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await view.rerender(<FocusedWithPointer ready />);
+        expect(keyboardHitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBe(row("r0"));
+        expect(probe.hover.via).toBe("focus");
+      } finally {
+        keyboardHitTest.mockRestore();
+      }
+      await act(async () => roots.pop()!.unmount());
+
+      // When root is physically hovered but pointerAt is off-screen, elementFromPoint returns null cleanly without throwing.
+      const offscreen = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: -1000, clientY: -1000 }));
+      await offscreen.rerender(<FocusedWithPointer ready />);
+      expect(probe.hover.row).toBeNull();
+    } finally {
+      outside.remove();
+    }
+  });
 });

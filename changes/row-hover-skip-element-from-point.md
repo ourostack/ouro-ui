@@ -1,0 +1,1 @@
+- Fixed: `useRowHover` skips calling `document.elementFromPoint` on mount when the pointer is outside the list or keyboard focus already owns a row, avoiding synchronous layout and hit-testing on newly mounted lists.
