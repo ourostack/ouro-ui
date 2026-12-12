@@ -220,7 +220,7 @@ function useOpaqueStripCheck(viewportRef: { current: HTMLDivElement | null }, he
         const shelf =
           column.display.endsWith("flex") && column.flexDirection === "column" &&
           !/rgba|\//.test(look.backgroundColor) && look.backdropFilter === "none" && look.borderBottomWidth === "0px" &&
-          strip.getBoundingClientRect().height <= 120;
+          strip.getBoundingClientRect().height > 0 && strip.getBoundingClientRect().height <= 120;
         if (shelf) {
           devWarn("ScrollArea", "an opaque strip above the area cuts its content off at a hard edge", "<ScrollArea header={<PaneHeader flush title=\"Inbox\" />}>", key.current);
         }
@@ -324,7 +324,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
       >
         <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>
           {held ? (
-            <div ref={headerRef} data-slot="scroll-area-header" data-ouro-allow="overlap" data-ouro-allow-why="content scrolls under the held header by design" className="sticky top-0 z-10">
+            <div ref={headerRef} data-slot="scroll-area-header" data-ouro-allow={scrolledUnder ? "overlap" : undefined} data-ouro-allow-why={scrolledUnder ? "content scrolls under the held header by design" : undefined} className="sticky top-0 z-10">
               <ScrollHeaderContext.Provider value={scrolledUnder}>{header}</ScrollHeaderContext.Provider>
             </div>
           ) : null}

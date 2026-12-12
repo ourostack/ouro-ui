@@ -571,6 +571,12 @@ describe("ScrollArea header slot with plain elements", () => {
     await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
   });
 
+  it("is quiet for an empty strip with no height", async () => {
+    await render(strip({ height: 0 }));
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+  });
+
   it("is quiet with no strip above, and treats header={false} and null as no header", async () => {
     const { host } = await render(
       <div style={{ display: "flex", flexDirection: "column", height: 240 }}>
