@@ -21,7 +21,7 @@ import type { PageIssue } from "./size-check.ts";
 // An element opts out with data-ouro-allow="hard-corner" and a reason in data-ouro-allow-why, as the other rules do.
 
 interface HardCornerOptions {
-  /** The least corner radius, in CSS pixels, a rounded theme draws a control or a popup with. */
+  /** The corner radius, in CSS pixels, under which a control's or a popup's corner reads hard. */
   min?: number;
 }
 
