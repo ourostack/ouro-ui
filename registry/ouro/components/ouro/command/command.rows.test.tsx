@@ -300,4 +300,23 @@ describe("Command rows", () => {
         .toBe(false);
     }
   });
+
+  it("refits the cut when a heading grows after it, as when a font arrives", async () => {
+    await page.viewport(1280, 600);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const before = box.style.maxHeight;
+    for (const heading of box.querySelectorAll<HTMLElement>("[data-ouro-command-group-label]")) heading.style.paddingBlock = "14px";
+    await expect.poll(() => box.style.maxHeight).not.toBe(before);
+    await expect
+      .poll(() => {
+        const bottom = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom);
+        return edges().filter((edge) => {
+          const rect = edge.getBoundingClientRect();
+          return rect.top < bottom - 0.5 && rect.bottom > bottom + 0.5;
+        }).length;
+      })
+      .toBe(0);
+  });
 });
