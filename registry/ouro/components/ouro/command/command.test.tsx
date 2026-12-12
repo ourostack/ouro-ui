@@ -598,6 +598,20 @@ describe("Command search focus", () => {
     await act(async () => input().element().focus());
     expect(line()).toBe(getComputedStyle(ring).borderTopColor);
   });
+
+  it("tints the magnifier and the caret the primary colour while the search input has keyboard focus", async () => {
+    const element = await openPalette();
+    const primary = document.createElement("i");
+    primary.className = "text-primary";
+    document.body.append(primary);
+    mounted.push(primary);
+    const icon = () => getComputedStyle(element.querySelector("[data-ouro-command-search] > svg")!).color;
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    expect(icon()).toBe(getComputedStyle(primary).color);
+    expect(getComputedStyle(input().element()).caretColor).toBe(getComputedStyle(primary).color);
+    (input().element() as HTMLElement).blur();
+    await expect.poll(icon).not.toBe(getComputedStyle(primary).color);
+  });
 });
 
 describe("Command results that stream in", () => {
