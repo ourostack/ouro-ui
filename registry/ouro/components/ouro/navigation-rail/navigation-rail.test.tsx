@@ -935,12 +935,14 @@ describe("NavigationRail fit", () => {
       document.fonts.dispatchEvent(new Event("loading"));
       await document.fonts.ready;
     });
-    // The first report reads the widths the rail keeps; a later one that finds them the same reads nothing more.
-    await report();
     const spy = vi.spyOn(HTMLElement.prototype, "getClientRects");
     try {
       await report();
       await report();
+      for (const count of [0, 10]) {
+        rail.renderNow(<NavigationRail label="Main" items={items.map((entry) => (entry.type !== "separator" && entry.label === "Activity" ? { ...entry, count } : entry))} />);
+        await report();
+      }
       expect(spy.mock.contexts.filter((element) => element === list)).toHaveLength(0);
     } finally {
       spy.mockRestore();
