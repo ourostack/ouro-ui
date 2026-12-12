@@ -332,6 +332,9 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
+// Each test file is its own copy of this module, and Vitest finds a locator in whichever test frame is on the page: a press
+// one file left behind must never match the id another file gives its opener (#5924), so the ids carry this copy's token.
+const clickToken = crypto.randomUUID().slice(0, 8);
 /** Where clickExactly writes what it does while an openOverlay keeps its log (#5738: who sent a second press). */
 let pressNote: ((text: string) => void) | undefined;
 /**
@@ -341,7 +344,7 @@ let pressNote: ((text: string) => void) | undefined;
  */
 async function clickExactly(element: HTMLElement): Promise<void> {
   clickId += 1;
-  const id = `ouro-opener-${clickId}`;
+  const id = `ouro-opener-${clickToken}-${clickId}`;
   pressNote?.(`clickExactly #${clickId} called on ${element.getAttribute("aria-label") ?? element.localName}`);
   // A test id the story gave the opener is put back after the click.
   const own = element.getAttribute("data-testid");
@@ -426,7 +429,7 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       const at = element.ownerDocument.elementFromPoint(box.left + target.x, box.top + target.y);
       pressNote?.(`clickExactly #${clickId} finds at that point ${at === null ? "nothing" : element.contains(at) ? "the opener" : `<${at.localName}${at.getAttribute("data-ouro") ? ` data-ouro="${at.getAttribute("data-ouro")}"` : ""}>`}`);
     }
-    const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
+    const press = userEvent.click(page.getByTestId(id), { ...(position === undefined ? {} : { position }), timeout: waitOptions.timeout });
     // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
     press.catch(() => {});
     gone.catch(() => {});

@@ -103,3 +103,50 @@ describe("openReopened", () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 });
+
+// Regression for #5924: each test file is its own instance of stories.tsx, and Vitest finds a locator in whichever test frame
+// is on the page. A press a file left behind (its opener left the page while the press was on the way) went on looking for
+// its test id, and the next file's press that gave its own opener that id had the opener clicked twice.
+describe("a press left behind", () => {
+  it("never takes another file's opener", async () => {
+    type Stories = typeof import("./stories.tsx");
+    const fresh = async (name: string) => (await import(/* @vite-ignore */ `./stories.tsx?instance=${name}`)) as Stories;
+    const left = await fresh("left");
+    const host = await renderStory(() => <div />);
+    const first = nativeButton("Left behind");
+    host.append(first);
+    const hitTest = document.elementFromPoint.bind(document);
+    let swapped = false;
+    const spy = vi.spyOn(document, "elementFromPoint").mockImplementation((x, y) => {
+      const hit = hitTest(x, y);
+      if (!swapped && hit === first) {
+        swapped = true;
+        queueMicrotask(() => first.remove());
+      }
+      return hit;
+    });
+    try {
+      await expect(left.overlayOpeners("control-suite-left-behind", host, {}, false)[0]!.open()).rejects.toBeInstanceOf(left.OpenerGoneError);
+    } finally {
+      spy.mockRestore();
+    }
+    const next = await fresh("next");
+    const opener = nativeButton("Next file's opener");
+    let presses = 0;
+    opener.addEventListener("click", () => {
+      presses++;
+      if (host.querySelector('[role="dialog"]')) return;
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("data-open", "");
+      host.append(dialog);
+    });
+    host.append(opener);
+    await next.overlayOpeners("control-suite-left-behind", host, {}, false)[0]!.open();
+    await vi.waitFor(() => {
+      if (!host.querySelector('[role="dialog"]')) throw new Error("the press opened nothing");
+    });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(presses).toBe(1);
+  });
+});
