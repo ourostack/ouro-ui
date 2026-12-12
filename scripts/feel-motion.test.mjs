@@ -40,6 +40,29 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
   } finally { await page.close(); }
 });
 
+test("Feel motion leaves the period and easing of a loop that never ends to the loop, and still measures its properties", async () => {
+  const page = await pageWithProbe();
+  try {
+    const result = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      ouroFeel.watchMotion({ case: "spinner" });
+      el.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.equal(result.measures.motionDurations, 0);
+    assert.equal(result.measures.motionEasing, 0);
+    assert.equal(result.measures.motionProperties, 0);
+    const moving = await page.evaluate(async () => {
+      ouroFeel.watchMotion({ case: "looping-left" });
+      document.querySelector("#item").animate([{ left: "0px" }, { left: "10px" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.ok(moving.measures.motionProperties > 0);
+  } finally { await page.close(); }
+});
+
 test("Feel motion counts multiple effects once per element and action, then counts a second action", async () => {
   const page = await pageWithProbe();
   try {

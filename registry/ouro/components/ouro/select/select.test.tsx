@@ -553,6 +553,16 @@ describe("Select popup motion", () => {
   });
 });
 
+describe("Select list frame", () => {
+  it("pads the list rather than the popup, so the scroll area meets the popup's edge", async () => {
+    const { trigger } = await render(<Select label="Course" options={courses} />);
+    await open(trigger);
+    const list = document.querySelector<HTMLElement>('[data-slot="select-list"]')!;
+    expect(getComputedStyle(popup()!).paddingTop).toBe("0px");
+    expect(parseFloat(getComputedStyle(list).paddingTop)).toBeGreaterThan(0);
+  });
+});
+
 describe("Select in a Form with server errors (review fix round 1, finding 7)", () => {
   it("gets focus when the errors arrive, and drops its error once the user picks another option", async () => {
     function Page() {
