@@ -605,7 +605,7 @@ export function Button(props: ButtonProps): JSX.Element {
   const fade = cn("isolate transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out)", loading && "opacity-0");
   const content = (
     <>
-      <TouchTarget />
+      {TouchTarget({})}
       <span
         data-slot="button-label"
         data-ouro-label=""

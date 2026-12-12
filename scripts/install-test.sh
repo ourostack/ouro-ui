@@ -109,6 +109,10 @@ export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_con
 # published minutes ago can name a dependency version the registry doesn't serve yet (ETARGET), and the day is a minimum
 # release age for what an add installs. So SHADCN_VERSION=latest is the newest shadcn published a day or more ago.
 export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+# A cutoff can fall inside a family's publish window, where a parent is out and the exact version it names is not yet: every
+# npm and npx, the ones the CLIs start too, runs through scripts/npm-cutoff.mjs, which steps the cutoff back past it (#5129) and
+# keeps the stepped cutoff for the rest of the run.
+export PATH="$root/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$(mktemp)}"
 ref=${3:-$(git -C "$root" rev-parse HEAD)}
 # The pinned CLI, or SHADCN_VERSION (CI's install-latest job sets "latest" on a release branch,
 # so a release is tagged only when every item also installs with the newest shadcn).
@@ -952,7 +956,20 @@ if [ -n "${OURO_TIMINGS_DIR:-}" ] && [ -n "${OURO_SHARD:-}" ]; then
   timings+=(--reporter=json "--outputFile.json=$OURO_TIMINGS_DIR/install-vitest.json")
   export PLAYWRIGHT_JSON_OUTPUT_FILE="$OURO_TIMINGS_DIR/install-playwright.json"
 fi
-npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"}
+# A shard whose run failed only on quarantined tests passes, as a browser shard does (scripts/quarantine.mjs shard): the
+# reporter writes the run's failures under this app's .tmp/quarantine, and the judge maps the installed copy's path
+# (src/<path>) back to the registry path an entry names. Anything that failed unnamed, or unquarantined, still fails.
+judge=()
+if [ -n "${CI:-}" ] && [ -n "${OURO_SHARD:-}" ] && [ -f "$root/scripts/quarantine-reporter.mts" ]; then
+  [ "${#stall[@]}" -gt 0 ] || [ "${#timings[@]}" -gt 0 ] || judge+=(--reporter=default)
+  judge+=("--reporter=$root/scripts/quarantine-reporter.mts")
+fi
+vitest_status=0
+npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${judge[@]+"${judge[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"} || vitest_status=$?
+if [ "$vitest_status" -ne 0 ]; then
+  [ "${#judge[@]}" -gt 0 ] || exit "$vitest_status"
+  node "$root/scripts/quarantine.mjs" shard || exit "$vitest_status"
+fi
 echo "::endgroup::"
 
 echo "::group::Shipped Playwright specs"

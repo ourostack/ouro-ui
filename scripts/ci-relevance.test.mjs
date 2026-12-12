@@ -136,6 +136,14 @@ function namedPaths(file, text) {
  * a claim's source or check is read by the claims check, not by the site or the tests.
  */
 const namedButUnread = {
+  check: {
+    "scripts/check/check-command.test.mts docs/**": "a page glob the test parses, not a file",
+    "scripts/check/check-rules.test.mts docs/**": "a page glob the test parses, not a file",
+    "scripts/check/check-rules.test.mts docs/Old/index.html": "a page the test writes into its own scratch site",
+    "scripts/check/check-rules.test.mts docs/a.css": "a file the test writes into its own scratch site",
+    "scripts/check/check-rules.test.mts docs/deep/x.html": "a page the test writes into its own scratch site",
+    "scripts/check/check-rules.test.mts docs/index.html": "a page the test writes into its own scratch site",
+  },
   installs: {},
   heavy: {},
   browser: {
@@ -152,7 +160,7 @@ const namedButUnread = {
     "site/scripts/family-drift.mjs site/scripts/brand.test.mjs": "the canonical drift check, which the family policy test reads but the site build does not",
     "site/scripts/family-drift.mjs site/scripts/family-drift.test.mjs": "the family policy regression test, which the site build does not run",
     ...Object.fromEntries(
-      ["registry/ouro/e2e/ouro/", "registry/ouro/e2e/screen-reader/", "registry/ouro/lib/ouro/testing/", "registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx"].map((path) => [
+      ["registry/ouro/e2e/ouro/", "registry/ouro/e2e/screen-reader/", "registry/ouro/lib/ouro/testing/", "registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx"].map((path) => [
         `scripts/registry.mts ${path}`,
         "which item ships a test file, in registry.json's -tests items, whose files no page shows",
       ]),
@@ -208,7 +216,7 @@ test("the command writes run=false only when it read the diff and every file is 
   const unknown = run(["storybook", "HEAD^", "HEAD"]);
   assert.equal(unknown.status, 1);
   assert.equal(unknown.output, "run=true\n");
-  assert.match(unknown.out, /^\[ouro-ui\] ci-relevance: unknown target or missing commits \(storybook HEAD\^ HEAD\)\. Fix: node scripts\/ci-relevance\.mjs <installs\|heavy\|browser\|screens> <base> <head>\.$/m);
+  assert.match(unknown.out, /^\[ouro-ui\] ci-relevance: unknown target or missing commits \(storybook HEAD\^ HEAD\)\. Fix: node scripts\/ci-relevance\.mjs <installs\|heavy\|browser\|screens\|check> <base> <head>\.$/m);
 });
 
 test("the install test and the heavy tier run for every risky path, and skip only prose, fragments and script tests", () => {
@@ -237,6 +245,7 @@ test("the install test and the heavy tier run for every risky path, and skip onl
     assert.equal(runs(target, ["changes/x.md", risky[0]]), true, `${target} runs when any file is risky`);
     assert.equal(runs(target, []), true, `${target} runs on an empty diff`);
     assert.equal(runs(target, ["changes/x.md", "AGENTS.md", "scripts/ci-budget.test.mjs", ".github/workflows/pages.yml"]), false, `${target} skips a quiet change`);
+    assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md", "scripts/layout-animation-allowed.json"]), false, `${target} skips a ceiling raise and the layout-animation allowances`);
   }
 });
 
@@ -308,4 +317,20 @@ test("the heavy tier skips a docs pin and runs for a pin that changes anything e
   writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.2.0", ouro: { latestRelease: "v1.2.0" }, scripts: { a: "b" } }));
   git("commit", "-q", "-am", "pin plus script");
   assert.equal(heavy("HEAD~1", "HEAD"), "run=true\n", "a pin that also changes package.json's other fields runs the heavy tier");
+});
+
+test("a ceiling raise reaches no tier, so a pull request that only raises a ceiling skips them all", () => {
+  for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md"]), false, target);
+});
+
+test("Ouro check's Node tests run for what they load or run under, and skip a component, a site page, a spec and a test elsewhere", () => {
+  const runs = (files) => relevance("check", files).run;
+  for (const file of ["registry/ouro/check/run.ts", "scripts/check/check.test.mts", "scripts/check-node-coverage.mjs", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/ax/exit-codes.ts", "site/public/fonts/geist-mono-5.3.0.woff2", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".github/workflows/ci.yml", "scripts/scratch.mjs", "unlisted/new-file.ts"]) {
+    assert.equal(runs([file]), true, file);
+  }
+  assert.equal(runs([]), true);
+  for (const file of ["registry/ouro/components/ouro/button/button.tsx", "registry/ouro/components/ouro/button/button.test.tsx", "registry/ouro/lib/ouro/dev.test.tsx", "site/src/voyage/home.tsx", "registry/ouro/e2e/ouro/button.spec.ts", "test/stories.tsx", "changes/x.md"]) {
+    assert.equal(runs([file]), false, file);
+  }
+  assert.equal(runs(["changes/x.md", "registry/ouro/check/run.ts"]), true);
 });

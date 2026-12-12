@@ -209,6 +209,17 @@ test("a release of a commit whose workflows main has moved past pushes nothing",
   assert.equal(branchPushed(f), false);
 });
 
+test("a superseded release leaves its output new false, and pages, publish, attest and the jobs that follow the tag skip", () => {
+  const text = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
+  assert.match(text, /new: \$\{\{ steps\.push\.outputs\.superseded == 'true' && 'false' \|\| steps\.check\.outputs\.new \}\}/);
+  const job = (name) => text.split(new RegExp(`^ {2}${name}:$`, "m"))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? "";
+  for (const name of ["pages", "attest"]) assert.match(job(name), /needs\.release\.outputs\.new != 'false'/, `${name} runs for a release that pushed no tag`);
+  const followers = text.split(/^ {2}(?=[a-z-]+:$)/m).filter((block) => /needs\.release\.result == 'success'/.test(block));
+  assert.ok(followers.length >= 3);
+  for (const block of followers) assert.match(block, /needs\.release\.outputs\.new != 'false'/, `${block.split("\n")[0]} runs for a release that pushed no tag`);
+  assert.match(job("publish"), /needs: \[release, pages\]/, "publish skips with pages, which it needs");
+});
+
 test("a workflow change main makes while the release commit is made ends superseded, with nothing pushed", () => {
   const f = fixture();
   write(f.mover, ".github/workflows/ci.yml", "ci: moved\n");
@@ -272,4 +283,48 @@ test("a release that has waited over an hour opens the Release waiting issue and
   const calls = readFileSync(join(bin, "calls.log"), "utf8");
   assert.match(calls, /^issue create --title Release waiting --body .*has waited 120 minutes, over an hour/m);
   assert.doesNotMatch(calls, /proceeds/);
+});
+
+test("a batched commit whose CommitDate predates the last release uses its PR merged_at instead of alerting", () => {
+  // CommitDate is 6 hours ago (even older than v1.0.0^ at 3 hours ago), while PR merged_at is 10 minutes ago.
+  const f = ageFixture({ ageMinutes: 360 });
+  const tip = git(f.origin, "rev-parse", "main");
+  const mergedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+  const bin = scratchDir("ouro-release-wait-bin-");
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+echo "$*" >> "${join(bin, "calls.log")}"
+case "$*" in
+  "api repos/ourostack/ouro-ui/commits/${tip}/pulls")
+    printf '[{"base":{"ref":"main"},"merged_at":"%s","merge_commit_sha":"%s"}]\n' "${mergedAt}" "${tip}" ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = readFileSync(join(bin, "calls.log"), "utf8");
+  assert.doesNotMatch(calls, /^issue create/m);
+});
+
+test("release auto does not alert when an in-progress Release run is already releasing the pending commit", () => {
+  const f = ageFixture({ ageMinutes: 120 });
+  const tip = git(f.origin, "rev-parse", "main");
+  const bin = scratchDir("ouro-release-wait-bin-");
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+echo "$*" >> "${join(bin, "calls.log")}"
+case "$*" in
+  "run list --workflow release.yml --status in_progress"*)
+    printf '[{"databaseId":999,"displayTitle":"Release v1.0.1 (%s)","headSha":"%s"}]\n' "${tip}" "${tip}" ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = readFileSync(join(bin, "calls.log"), "utf8");
+  assert.doesNotMatch(calls, /^issue create/m);
 });

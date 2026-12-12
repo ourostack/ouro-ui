@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { chromeFindings, chromeMeasures, type ChromeMeasure } from "../feel/checks/chrome/index.ts";
 import { knownChrome } from "../feel/checks/chrome/known.ts";
-import { cleanupStories, renderStory, selectedStories, settle } from "./stories.tsx";
+import { sliced } from "./slice.ts";
+import { cleanupStories, renderStory, selectedStories, settle, stories } from "./stories.tsx";
 
 // Ouro Feel's chrome measures: pane edges that disagree, a surface inside a surface, a label nearer another control's
 // icon than its own, sibling surfaces with different elevation, a generic title and a badge that sits differently from its
-// siblings (feel/checks/chrome/). Each reads 0 when the page is clean.
-
-const found = new Set<string>();
+// siblings (feel/checks/chrome/). Each reads 0 when the page is clean. Each CI browser shard checks its own slice of the
+// stories (test/slice.ts), so each story checks its own known findings: one that no longer shows fails that story.
 
 describe("chrome measures in every story", () => {
   beforeEach(async () => {
@@ -16,21 +16,23 @@ describe("chrome measures in every story", () => {
   });
   afterEach(cleanupStories);
 
-  it.each(selectedStories)("$id has no chrome finding", async ({ id, Story }) => {
+  it.each(sliced(selectedStories, "feel: chrome craft"))("$id has no chrome finding", async ({ id, Story }) => {
     await renderStory(Story);
     await settle();
     const problems: string[] = [];
-    for (const [measure, list] of Object.entries(chromeFindings())) {
+    const known = knownChrome.filter((entry) => entry.story === id);
+    const findings: Record<string, { element: string; measurements: unknown }[]> = chromeFindings();
+    for (const [measure, list] of Object.entries(findings)) {
       if (list.length === 0) continue;
-      if (knownChrome.some((entry) => entry.story === id && entry.measure === measure)) found.add(`${id}|${measure}`);
-      else problems.push(`${measure}: ${list.map((item) => `${item.element} ${JSON.stringify(item.measurements)}`).join("; ")}`);
+      if (!known.some((entry) => entry.measure === measure)) problems.push(`${measure}: ${list.map((item) => `${item.element} ${JSON.stringify(item.measurements)}`).join("; ")}`);
     }
+    for (const entry of known) if (!findings[entry.measure]?.length) problems.push(`a known finding that no longer shows: remove ${id} / ${entry.measure} from feel/checks/chrome/known.ts`);
     expect(problems.join("\n")).toBe("");
   });
 
-  it("lists no known finding that no story shows any more", () => {
-    if (selectedStories.length < 100) return;
-    expect(knownChrome.filter((entry) => !found.has(`${entry.story}|${entry.measure}`)).map((entry) => `${entry.story} / ${entry.measure}`)).toEqual([]);
+  it("names only stories that exist", () => {
+    const ids = stories.map((entry) => entry.id);
+    for (const { story: id, measure } of knownChrome) expect(ids, `${id} (${measure})`).toContain(id);
   });
 
   it("gives every known finding an open issue and a reason", () => {
@@ -105,5 +107,23 @@ describe("chrome measures prove they can fail", () => {
     const avatar = `<span data-ouro="avatar" style="position:relative;display:inline-block;width:40px;height:40px"><span data-ouro-avatar-presence="" style="position:absolute;right:0;bottom:0;width:10px;height:10px;background:green"></span></span>`;
     mount(`<div>${avatar}${avatar}</div>`);
     expect(chromeMeasures().badgeInconsistent).toBe(0);
+  });
+
+  it("faults an opaque top shelf with no visual separator above a scrollable pane", () => {
+    mount(`<div style="display:flex;flex-direction:column;width:360px;height:300px;background:#fff"><div style="height:48px;flex-shrink:0;background:#fff;padding:12px">Design review</div><div style="flex:1;min-height:0;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div>`);
+    expect(only("opaqueScrollShelf")).toBe(1);
+  });
+
+  it("faults a top chrome strip pushing floating glass header pills down", () => {
+    mount(`<div style="display:flex;flex-direction:column;width:360px;height:300px;background:#fff"><div style="height:48px;flex-shrink:0;background:#fff;border-bottom:1px solid #d4d4d8;padding:12px">Sidebar bar</div><div style="position:relative;flex:1;min-height:0"><header style="position:absolute;inset:0 0 auto 0;display:flex;padding:12px"><div style="height:44px;padding:0 16px;border-radius:9999px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);background:rgba(255,255,255,.72)">Design review</div></header><div style="height:100%;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div></div>`);
+    expect(only("opaqueScrollShelf")).toBe(1);
+  });
+
+  it("passes separated shelves and unpushed floating glass pills over a full-bleed scrollport", () => {
+    mount(`<div style="display:flex;flex-direction:column;width:360px;height:300px;background:#fff"><div style="height:48px;flex-shrink:0;background:#fff;border-bottom:1px solid #d4d4d8;padding:12px">Toolbar</div><div style="flex:1;min-height:0;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div>`);
+    expect(chromeMeasures().opaqueScrollShelf).toBe(0);
+    document.body.replaceChildren();
+    mount(`<div style="position:relative;width:360px;height:300px;background:#fff"><header style="position:absolute;inset:0 0 auto 0;display:flex;padding:12px"><div style="height:44px;padding:0 16px;border-radius:9999px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);background:rgba(255,255,255,.72)">Design review</div></header><div style="height:100%;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div>`);
+    expect(chromeMeasures().opaqueScrollShelf).toBe(0);
   });
 });

@@ -2,30 +2,33 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { modalBodyProblems, modalSelector } from "../feel/checks/modal-body.ts";
 import { knownModalBodies } from "../feel/checks/modal-body-known.ts";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
+import { sliced } from "./slice.ts";
+import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, settle, stories } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
 
 // Ouro Feel's modal-body check: every open Dialog, ConfirmDialog, Sheet, EditSheet and Popover in a story shows a body with
-// rendered content, and no loading or error placeholder unless the story declares it (feel/checks/modal-body.ts).
-
-const found = new Set<string>();
+// rendered content, and no loading or error placeholder unless the story declares it (feel/checks/modal-body.ts). Each CI
+// browser shard checks its own slice of the stories (test/slice.ts), so each story checks its own known findings: one that no
+// longer shows fails that story.
 
 async function problemsOf({ id, Story, parameters }: StoryEntry): Promise<string[]> {
   const host = await renderStory(Story);
   await settle();
   const problems: string[] = [];
+  const known = knownModalBodies.filter((entry) => entry.story === id);
+  const shown = new Set<string>();
   for (const opener of overlayOpeners(id, host, parameters)) {
     const popup = await openOverlay(opener);
     const modal = popup.matches(modalSelector) ? popup : popup.querySelector<HTMLElement>(modalSelector);
     if (modal !== null) {
       for (const problem of modalBodyProblems(modal, parameters.conformance?.placeholderBody)) {
-        const known = knownModalBodies.find((entry) => entry.story === id && entry.opener === opener.name);
-        if (known) found.add(`${id}|${opener.name}`);
+        if (known.some((entry) => entry.opener === opener.name)) shown.add(opener.name);
         else problems.push(`"${opener.name}": ${problem}`);
       }
     }
     await closeOverlay();
   }
+  for (const entry of known) if (!shown.has(entry.opener)) problems.push(`a known finding that no longer shows: remove ${id} / ${entry.opener} from feel/checks/modal-body-known.ts`);
   return problems;
 }
 
@@ -35,14 +38,13 @@ describe("modal bodies", () => {
   });
   afterEach(cleanupStories);
 
-  it.each(selectedStories)("$id opens every modal onto rendered content", async (entry) => {
+  it.each(sliced(selectedStories, "feel: modal bodies"))("$id opens every modal onto rendered content", async (entry) => {
     expect((await problemsOf(entry)).join("\n")).toBe("");
   });
 
-  it("lists no known finding that no story shows any more", () => {
-    if (selectedStories.length < 100) return;
-    const stale = knownModalBodies.filter((entry) => !found.has(`${entry.story}|${entry.opener}`));
-    expect(stale.map((entry) => `${entry.story} / ${entry.opener}`)).toEqual([]);
+  it("names only stories that exist", () => {
+    const ids = stories.map((entry) => entry.id);
+    for (const { story: id, opener } of knownModalBodies) expect(ids, `${id} (${opener})`).toContain(id);
   });
 
   it("gives every known finding an open issue and a reason", () => {

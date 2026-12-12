@@ -1662,6 +1662,18 @@ describe("Dialog and the page's scroll", () => {
     });
     await userEvent.keyboard("{ArrowDown}");
     if (await scrollStarted) await arrowScroll;
+    // scrollend is not always the last word on a loaded runner: the arrow's scroll is over once the
+    // page holds the same position across two frames.
+    let last = -1;
+    await expect
+      .poll(async () => {
+        await frame();
+        await frame();
+        const settled = window.scrollY === last;
+        last = window.scrollY;
+        return settled;
+      })
+      .toBe(true);
     window.scrollTo({ top: 1500, behavior: "instant" });
     await frame();
     await frame();

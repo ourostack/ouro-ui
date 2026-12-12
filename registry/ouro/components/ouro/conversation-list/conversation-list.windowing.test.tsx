@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { ConversationList, type ConversationListItem, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -332,6 +332,16 @@ describe("ConversationList windowing", () => {
         return row.bottom > box.top && row.top < box.bottom;
       })
       .toBe(true);
+  });
+
+  it("draws nothing for a closed section out of the window, even when it holds the open conversation", async () => {
+    // The open conversation's row is kept drawn wherever it is, but a closed section shows none of its rows, so with its
+    // header outside the window the section draws nothing at all, not an empty item.
+    const sections: ConversationListSection[] = [{ id: "late", title: "Late", defaultOpen: false }];
+    const items = many(300, (index) => (index === 299 ? { section: "late" } : {}));
+    const view = await render(<ConversationList label="Chats" items={items} sections={sections} selectedId="c299" onSelect={() => {}} />);
+    expect(view.rows().length).toBeGreaterThan(0);
+    expect(view.pane.querySelector('[data-ouro-conversation-section="late"]')).toBeNull();
   });
 
   it("never shows a list with no items for an open section whose rows are all outside the window", async () => {
@@ -784,6 +794,21 @@ describe("ConversationList windowing", () => {
     expect(titleOf(rows()[0]!)).toBe("newer");
   });
 
+  it("holds the rows in view to the pixel when a section and its row join above them, with rows of mixed heights not yet measured", async () => {
+    // Rows of two heights give the estimate for a slot not measured yet a fraction; a whole-pixel estimate keeps the scroll that holds the view exact.
+    const items = many(500, (index) => ({ section: "old", ...(index % 7 === 0 ? { subtitle: "A second line" } : {}) }));
+    const sections = (titles: string[]) => titles.map((id) => ({ id, title: id }));
+    const list = (rows: ConversationListItem[], titles: string[]) => <ConversationList label="Conversations" items={rows} sections={sections(titles)} onSelect={() => {}} />;
+    const { pane, rows, rerender } = await render(list(items, ["old"]));
+    await scrollPane(pane, 15000);
+    const first = () => rows().find((element) => element.getBoundingClientRect().top >= pane.getBoundingClientRect().top - 0.5)!;
+    const id = titleOf(first());
+    const top = () => rows().find((element) => titleOf(element) === id)!.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const before = top();
+    await rerender(list([{ ...items[0]!, id: "new", title: "new", section: "new" }, ...items], ["new", "old"]));
+    expect(Math.abs(top() - before)).toBeLessThan(0.25);
+  });
+
   it("holds the first row in view where it shows when the row before it leaves, and when that row itself moves to the top", async () => {
     const nameOf = (element: Element) => titleOf(element)!;
     const items = many(500);
@@ -1220,6 +1245,23 @@ describe("ConversationList windowing with sections", () => {
     expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 64));
     expect(count({ estimatedRowHeight: 1 })).toBe(200);
   });
+  it("mounts the rows of the lines' height on the first frame, a small gap taller when tight, and the compact density's rows over the lines'", () => {
+    const count = (props: Partial<ConversationListProps>) => {
+      const pane = document.createElement("div");
+      pane.style.cssText = "width: 360px; height: 400px; overflow-y: auto";
+      document.body.append(pane);
+      const root = createRoot(pane);
+      flushSync(() => root.render(<ConversationList label="Chats" items={many(200)} firstViewHeight={780} onSelect={() => {}} {...props} />));
+      const rows = pane.querySelectorAll('[data-ouro-part="row"]').length;
+      flushSync(() => root.unmount());
+      pane.remove();
+      return rows;
+    };
+    expect(count({ lines: "three-line" })).toBe(Math.ceil(780 / CONVERSATION_ROW_HEIGHT["three-line"]));
+    expect(count({ lines: "three-line", spacing: "tight" })).toBe(Math.ceil(780 / (CONVERSATION_ROW_HEIGHT_TIGHT["three-line"] + 2)));
+    expect(count({ lines: "three-line", density: "compact" })).toBe(Math.ceil(780 / 40));
+  });
+
   it("renders exactly the rows that start inside the first view on a short list's first commit", () => {
     const count = (density: "comfortable" | "compact") =>
       renderToString(<ConversationList label="Chats" items={many(50)} density={density} onSelect={() => {}} />).split('data-ouro-part="row"').length - 1;

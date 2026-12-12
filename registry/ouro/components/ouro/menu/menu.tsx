@@ -5,9 +5,11 @@ import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Menubar } from "@base-ui/react/menubar";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type HTMLAttributes,
@@ -182,6 +184,19 @@ export interface MenuBaseProps {
    * switch users, who cannot swipe or tap the backdrop. Default "Close".
    */
   closeLabel?: string | undefined;
+  /**
+   * The area the popup is confined to, in place of its clipping ancestors (the default):
+   * an element such as the pane it opens in, so a long item stays short of that
+   * element's own edge even where the element itself does not clip (a `position: fixed`
+   * popup is not confined by an ancestor's `overflow: hidden` alone).
+   * @default 'clipping-ancestors'
+   */
+  collisionBoundary?: Element | Element[] | DOMRect | undefined;
+  /**
+   * Space to keep between the popup and the edge of `collisionBoundary` (or the viewport,
+   * with the default boundary). @default 8
+   */
+  collisionPadding?: number | undefined;
 
   /** Not a prop. Ouro UI uses `open` with `onOpenChange`: `<Menu open={open} onOpenChange={setOpen} trigger={…}>`. */
   isOpen?: { 'Use <Menu open={open} onOpenChange={setOpen} trigger={...}>': never };
@@ -408,7 +423,7 @@ function renderEntries(entries: readonly MenuEntry[]): ReactNode {
             shortcut={entry.shortcut}
             tone={entry.tone}
             disabled={entry.disabled}
-            {...("disabledReason" in entry ? { disabledReason: entry.disabledReason } : {})}
+            disabledReason={entry.disabledReason}
             axAction={entry.axAction}
           >
             <MenuIcon icon={entry.icon} />
@@ -446,6 +461,8 @@ function MenuSurface({
   point,
   label,
   finalFocus,
+  collisionBoundary,
+  collisionPadding = 8,
 }: {
   sheet: boolean;
   context: boolean;
@@ -463,9 +480,23 @@ function MenuSurface({
   label?: string | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
+  /** See {@link MenuBaseProps.collisionBoundary} and {@link MenuBaseProps.collisionPadding}. */
+  collisionBoundary?: MenuBaseProps["collisionBoundary"];
+  collisionPadding?: MenuBaseProps["collisionPadding"];
 }): JSX.Element {
   const Positioner = context ? ContextMenu.Positioner : BaseMenu.Positioner;
   const portal = usePortalContainer("Menu", true);
+  // A menu the app opens at an anchor takes focus in the task its popup attaches. Base UI focuses it a frame later, and
+  // a frame can take 300 ms on a slow machine: keys pressed meanwhile went to the trigger, and Enter reopened the menu.
+  const anchored = anchor !== undefined;
+  const takeFocus = useCallback(
+    (popup: HTMLDivElement | null) => {
+      if (!popup) return;
+      if (anchored) popup.focus({ preventScroll: true });
+    },
+    // Stryker disable next-line ArrayDeclaration: a menu does not gain or lose its anchor while it is open, so the callback is only ever made once.
+    [anchored],
+  );
   // An open menu leaves two focus guards beside its trigger (Base UI's FloatingPortal): a menubar's menu leaves them in
   // the bar, a submenu in its menu. In WebKit on Apple platforms they are role="button", so that VoiceOver's cursor
   // lands on them and is sent into the popup (Base UI utils/FocusGuard), and a menubar or a menu may hold no buttons
@@ -504,15 +535,17 @@ function MenuSurface({
           data-ouro="menu-positioner"
           className={sheet ? menuSheetPositionerClass : menuPositionerClass}
           sideOffset={context || point ? 0 : 4}
-          collisionPadding={8}
+          collisionBoundary={collisionBoundary}
+          collisionPadding={collisionPadding}
           anchor={anchor}
           // Placed fixed from its first frame, as every floating layer is (see floatingPositionMethod): placed absolutely, a
           // popup's first frame could be drawn offset by where the portal layer sits on the page, then corrected a frame later.
           positionMethod={floatingPositionMethod}
-          {...(side ? { side } : {})}
-          {...(align ? { align } : {})}
+          side={side}
+          align={align}
         >
           <BaseMenu.Popup
+            ref={takeFocus}
             data-ouro="menu"
             data-ouro-presentation={sheet ? "sheet" : "menu"}
             aria-label={label}
@@ -612,6 +645,8 @@ export function Menu(props: MenuProps): JSX.Element {
     placement,
     asChild,
     options,
+    collisionBoundary,
+    collisionPadding,
   } = props as MenuBaseProps &
     MenuPlacementProps & {
       trigger?: ReactElement;
@@ -734,8 +769,14 @@ export function Menu(props: MenuProps): JSX.Element {
   // Stryker disable next-line ConditionalExpression: Base UI reads an `open` of undefined as uncontrolled, as it reads none.
   const control = open !== undefined ? { open, onOpenChange: changed } : { onOpenChange: changed };
 
+  // One object per point: a new one each render makes Base UI set its position reference again, which renders again.
+  const pointX = point?.x;
+  const pointY = point?.y;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: past the point's own check this only runs for a menu without a point, whose place is read from its anchor instead, so a guard that passes or fails on it changes nothing read.
+  const pointPlace = useMemo(() => (pointX === undefined || pointY === undefined ? undefined : { getBoundingClientRect: () => new DOMRect(pointX, pointY, 0, 0) }), [pointX, pointY]);
+
   if (anchor !== undefined) {
-    const place = point === undefined ? (anchor as Exclude<MenuAnchor, { x: number }>) : { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) };
+    const place = point === undefined ? (anchor as Exclude<MenuAnchor, { x: number }>) : pointPlace!;
     // Focus goes back in `changed`, once the closing event is over and any chosen item has run.
     // Stryker disable next-line ArrowFunction: with no trigger, Base UI has no focus of its own to give back, so a finalFocus that says nothing does as false does.
     const finalFocus = () => false;
@@ -752,6 +793,8 @@ export function Menu(props: MenuProps): JSX.Element {
           point={point !== undefined}
           label={ariaLabel}
           finalFocus={finalFocus}
+          collisionBoundary={collisionBoundary}
+          collisionPadding={collisionPadding}
         >
           {body}
         </MenuSurface>
@@ -801,6 +844,8 @@ export function Menu(props: MenuProps): JSX.Element {
         className={className}
         closeLabel={closeLabel}
         finalFocus={backToTrigger}
+        collisionBoundary={collisionBoundary}
+          collisionPadding={collisionPadding}
       >
         {body}
       </MenuSurface>

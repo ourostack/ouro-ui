@@ -223,7 +223,8 @@ it("does not ask for another widening frame after the far-jump band widens", asy
   const request = window.requestAnimationFrame;
   let requests = 0;
   window.requestAnimationFrame = (callback) => {
-    requests++;
+    // Only the list's own: the scroll thumbs beside it ask for frames of theirs as it scrolls.
+    if (!new Error().stack?.includes("scroll-thumb")) requests++;
     return request(callback);
   };
   try {

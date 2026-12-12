@@ -1,0 +1,1 @@
+- Fixed: a Toolbar row with separators that does not fit now folds into More instead of drawing its last control past its own edge; the fit counts the separators' margins.

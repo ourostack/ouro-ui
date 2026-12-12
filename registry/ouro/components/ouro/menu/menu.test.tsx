@@ -26,6 +26,7 @@ import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
 import { settled as settledBox } from "@/registry/ouro/lib/ouro/testing/settled";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
 import { isTransparent } from "@/registry/ouro/lib/ouro/testing/color";
@@ -208,6 +209,18 @@ describe("Menu dropdown", () => {
     expect(Math.abs(box.top - anchor.bottom - 4)).toBeLessThanOrEqual(1);
     expect(Math.abs(box.left - anchor.left)).toBeLessThanOrEqual(1);
     expect(document.querySelector('[data-ouro="menu-backdrop"]')).toBeNull();
+  });
+
+  it("keeps the popup inside collisionBoundary, short of its edge by collisionPadding, where the viewport would let it reach further", async () => {
+    const free = (await openDropdown({ className: "w-[320px]" })).getBoundingClientRect();
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted) node.remove();
+    mounted = [];
+    const element = await openDropdown({ className: "w-[320px]", collisionBoundary: new DOMRect(0, 0, 700, 800), collisionPadding: 40 });
+    const box = element.getBoundingClientRect();
+    expect(free.right).toBeGreaterThan(660);
+    expect(box.right).toBeLessThanOrEqual(660 + 1);
+    expect(box.left).toBeGreaterThanOrEqual(40 - 1);
   });
 
   it("runs an item's onClick, closes and returns focus to the trigger after a mouse open", async () => {
@@ -1563,6 +1576,8 @@ describe("Menu anchor", () => {
     expect(element.getAttribute("data-ouro-presentation")).toBe("menu");
     // Focus moves into the menu on the frame after it opens (Base UI's), so Escape comes once it is there.
     await expect.poll(() => element.contains(document.activeElement)).toBe(true);
+    // Focus can land in the task the popup attaches, before any frame runs: wait for a frame that drew it.
+    await expect.poll(() => drawn.length).toBeGreaterThan(0);
     watching = false;
     const at = { left: row().getBoundingClientRect().left + 40, top: row().getBoundingClientRect().top + 20 };
     expect(drawn.length).toBeGreaterThan(0);
@@ -1601,6 +1616,35 @@ describe("Menu anchor", () => {
     await userEvent.click(item("Choose"));
     await expect.poll(menu).toBeNull();
     expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Elsewhere" }).element());
+  });
+
+  it("takes focus in the task that opens it, so keys pressed before the page's next frame reach its items", async () => {
+    const onCopy = vi.fn();
+    await render(<Shared at={(target) => target} onCopy={onCopy} />);
+    page.getByRole("button", { name: "Open" }).element().focus();
+    const frames = holdFrames();
+    // A slow machine holds the frame Base UI focuses the menu on: Enter opens it, and the next keys come before that frame.
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    frames.release();
+    // The keys reached the item, which chose and closed the menu; Enter did not open it again.
+    await expect.poll(() => menu()?.hasAttribute("data-closed") ?? true).toBe(true);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a dropdown's focus to Base UI's frame: held, focus stays on its trigger", async () => {
+    await render(<Menu trigger={<Button>Account</Button>}><MenuItem onClick={() => {}}>Edit</MenuItem></Menu>);
+    const trigger = page.getByRole("button", { name: "Account" }).element() as HTMLElement;
+    trigger.focus();
+    const frames = holdFrames();
+    await userEvent.keyboard("{Enter}");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(menu()).not.toBeNull();
+    expect(menu()!.contains(document.activeElement)).toBe(false);
+    frames.release();
   });
 
   it("leaves focus where a chosen item moved it once the menu had gone, as a dialog it opens does", async () => {
@@ -1739,6 +1783,18 @@ describe("Menu anchor", () => {
     expect(element.querySelectorAll("[role=separator]")).toHaveLength(2);
     await userEvent.click(item("Copy"));
     expect(onCopy).toHaveBeenCalledOnce();
+  });
+
+  it("follows a point that moves while it is open", async () => {
+    const at = (x: number, y: number) => (
+      <Menu anchor={{ x, y }} open onOpenChange={() => {}} aria-label="Actions">
+        <MenuItem>Reply</MenuItem>
+      </Menu>
+    );
+    const { rerender } = await render(at(20, 20));
+    const before = (await settled()).getBoundingClientRect();
+    await rerender(at(20, 220));
+    await expect.poll(() => menu()!.getBoundingClientRect().top - before.top).toBeGreaterThan(150);
   });
 
   it("throws the exact fix without open or aria-label", () => {
@@ -2222,6 +2278,33 @@ describe("Menu and the page's scroll", () => {
       });
     }
   }
+
+  it("takes focus without scrolling the page as an anchored menu opens", async () => {
+    let show: (open: boolean) => void = () => {};
+    function Opens() {
+      const [open, setOpen] = useState(false);
+      show = setOpen;
+      return (
+        <div style={{ height: 5000, position: "relative" }}>
+          <div data-testid="spot" style={{ position: "absolute", top: 0, left: 20, width: 10, height: 10 }} />
+          <Menu anchor={document.querySelector("[data-testid=spot]") ?? { getBoundingClientRect: () => new DOMRect(20, 0, 10, 10) }} open={open} onOpenChange={setOpen} aria-label="Actions">
+            {basicItems}
+          </Menu>
+        </div>
+      );
+    }
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      await render(<Opens />);
+      await act(async () => show(true));
+      await expect.poll(() => menu()?.contains(document.activeElement) ?? false).toBe(true);
+      const popupCalls = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === menu());
+      expect(popupCalls.length).toBeGreaterThan(0);
+      for (const call of popupCalls) expect(call[0]).toEqual({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
 
   for (const reduced of [false, true]) {
     it(`stays open and stops the page where it is, pressed mid-scroll${reduced ? ", with reduced motion" : ""}`, async () => {
