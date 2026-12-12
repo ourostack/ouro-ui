@@ -302,7 +302,7 @@ describe("ConversationList actions", () => {
     const time = row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
     expect(bar.getAttribute("role")).toBe("toolbar");
     expect(bar.getAttribute("aria-label")).toBe("Actions for Alex Rivera");
-    expect([style(bar).opacity, style(bar).pointerEvents]).toEqual(["0", "none"]);
+    expect(style(bar).opacity).toBe("0");
     const before = [box(row), box(time), box(rowOf(host, "Jordan Lee"))];
     await userEvent.hover(row);
     await expect.poll(() => style(bar).opacity).toBe("1");
@@ -324,6 +324,17 @@ describe("ConversationList actions", () => {
     expect(document.activeElement).toBe(row);
     await expect.poll(() => style(bar).opacity).toBe("1");
     await expect.poll(() => style(time).opacity).toBe("0");
+  });
+
+  it("keeps a clicked row's time, with no bar, once the mouse has left it", async () => {
+    const host = await render(<ConversationList label="Mail" items={mail({ menu: [{ label: "Mark as read", onClick: () => {} }] })} onSelect={() => {}} />);
+    const row = rowOf(host, "Jordan Lee");
+    const time = row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
+    await userEvent.click(row, { position: { x: 20, y: 20 } });
+    expect(document.activeElement).toBe(row);
+    await userEvent.unhover(row);
+    await expect.poll(() => style(barOf(row)).opacity).toBe("0");
+    await expect.poll(() => style(time).opacity).toBe("1");
   });
 
   it("fades the row's other end marks under the bar", async () => {

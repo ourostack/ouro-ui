@@ -392,12 +392,11 @@ const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foregr
 // full touch target on a coarse pointer. The focus outline sits inside the row, so a list
 // in a scrolling pane never clips it. Forced colours rule each row's bottom edge, with no box
 // around the list or the row, so a container the app draws is never doubled. A hovered row takes
-// a quiet fill and no edge, so hover, the open row's fill and the focus ring stay three looks apart;
-// under more contrast a hovered row also draws the theme's hover edge, the open row excepted.
+// a quiet fill and no edge, so hover, the open row's fill and the focus ring stay three looks apart.
 const controlClass =
   "press relative box-border flex w-full min-w-0 cursor-pointer items-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent px-3 forced-colors:border-b forced-colors:border-solid " +
   "text-start text-foreground select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11 pointer-fine:group-hover/row:bg-[color:var(--ouro-row-hover,color-mix(in_oklab,var(--muted)_60%,var(--background)))] contrast-more:pointer-fine:group-hover/row:not-aria-[current=true]:shadow-(--ouro-row-hover-shadow,0_0_0_1px_var(--border)) forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-hover/row:border-[Highlight] active:bg-[color:var(--ouro-row-pressed,var(--muted))] pointer-fine:hover:active:bg-[color:var(--ouro-row-pressed,var(--muted))]";
+  "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11 pointer-fine:group-hover/row:bg-[color:var(--ouro-row-hover,color-mix(in_oklab,var(--muted)_60%,var(--background)))] forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-hover/row:border-[Highlight] active:bg-[color:var(--ouro-row-pressed,var(--muted))] pointer-fine:hover:active:bg-[color:var(--ouro-row-pressed,var(--muted))]";
 // A row opens and closes at once (`press` eases no colour): the open row is drawn in its accent on the first frame after
 // it becomes current, and the row that closes drops it on that frame. Forced colours show the open row
 // with the system's selected-item look (Highlight, with HighlightText for its text) rather than a plain border.
@@ -405,6 +404,8 @@ const rowClass =
   "gap-3 aria-[current=true]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] aria-[current=true]:text-accent-foreground " +
   "data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground " +
   "forced-colors:aria-[current=true]:forced-color-adjust-none forced-colors:aria-[current=true]:bg-[Highlight] forced-colors:aria-[current=true]:text-[HighlightText]";
+// Under more contrast a hovered row and header also draw the theme's hover edge; the open row does not (#3477).
+const hoverEdge = "contrast-more:pointer-fine:group-hover/row:shadow-(--ouro-row-hover-shadow,0_0_0_1px_var(--border))";
 // The open row keeps its highlight under the pointer and while pressed: the plain rows' muted
 // hover would make it look closed (#3477). These replace controlClass's hover and press colours,
 // so the open row is marked by its selected fill alone.
@@ -431,17 +432,16 @@ const shown = (node: ReactNode): boolean => node !== undefined && node !== null 
 const hasActions = (item: { actions?: ReactNode }) => shown(item.actions);
 
 // A row's quick actions float in a raised bar at its end, as a message's action bar does, shown while a mouse rests on
-// the row, keyboard focus is on it or among them, and while a menu of theirs is open. Hidden, the bar lets a press
-// through to the row, so a tap never lands on an action no one sees. Opacity alone moves, so reduced motion keeps it.
+// the row, keyboard focus is on it or among them, and while a menu of theirs is open: the row says which in one variable
+// the bar and the marks under it read. Opacity alone moves, so reduced motion keeps it. To a finger the hidden bar lets
+// a tap through to the row, so a tap never lands on an action no one sees; a mouse over the bar is over the row, which
+// shows it.
+const withActionsClass = "pointer-fine:hover:[--ouro-row-actions:1] has-focus-visible:[--ouro-row-actions:1] has-aria-expanded:[--ouro-row-actions:1]";
 const actionsClass =
-  "absolute end-3 flex -translate-y-1/2 items-center gap-0.5 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-sm) forced-colors:border forced-colors:border-solid contrast-more:ring-border " +
-  "pointer-events-none opacity-0 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
-  "pointer-fine:group-hover/row:pointer-events-auto pointer-fine:group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 " +
-  "focus-within:pointer-events-auto focus-within:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100";
+  "absolute end-3 flex -translate-y-1/2 items-center gap-1 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-sm) forced-colors:border forced-colors:border-solid " +
+  "[opacity:var(--ouro-row-actions,0)] transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-coarse:not-focus-within:pointer-events-none";
 // The time and the row's other end marks fade under the bar as it shows, so nothing peeks past it and nothing moves.
-const underActions =
-  "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0 " +
-  "group-has-[[data-ouro-conversation-actions]:focus-within]/row:opacity-0 group-has-[[data-ouro-conversation-actions]_[aria-expanded=true]]/row:opacity-0";
+const underActions = "[opacity:calc(1-var(--ouro-row-actions,0))] transition-opacity duration-(--ouro-duration-fast) ease-[ease]";
 // What can take focus among the actions an app passes: the list keeps them out of the Tab order.
 const focusable = "a[href], button, input, select, textarea, [contenteditable], [tabindex]";
 // What a row's arrow keys reach after it: its actions, then its more button, as they are drawn now (a pointer leaves one
@@ -478,7 +478,7 @@ function RowActions({ label, top, children }: { label: string; top: string; chil
     for (const control of bar.current!.querySelectorAll<HTMLElement>(focusable)) control.tabIndex = -1;
   });
   return (
-    <div ref={bar} role="toolbar" aria-label={label} data-ouro-conversation-actions="" onKeyDown={onTrailingKey} style={{ top }} className={actionsClass}>
+    <div ref={bar} role="toolbar" aria-label={label} data-slot="conversation-list-actions" data-ouro-conversation-actions="" onKeyDown={onTrailingKey} style={{ top }} className={actionsClass}>
       {children}
     </div>
   );
@@ -605,7 +605,7 @@ export function ConversationListSectionHeader({ title, note, open, onOpenChange,
           onOpenChange(!open);
         }
       }}
-      className={cn(controlClass, headerClass)}
+      className={cn(controlClass, hoverEdge, headerClass)}
     >
       <Chevron open={open} />
       <span data-slot="conversation-list-section-title" data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
@@ -681,7 +681,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       data-ouro-conversation-time=""
       className={cn(
         "shrink-0 text-xs tabular-nums transition-opacity duration-(--ouro-duration-fast) ease-[ease]",
-        hasMenu(item) && !timeOnLastLine && "pointer-fine:group-hover/row:opacity-0 pointer-fine:group-focus-within/row:opacity-0",
+        hasMenu(item) && !withActions && !timeOnLastLine && "pointer-fine:group-hover/row:opacity-0 pointer-fine:group-focus-within/row:opacity-0",
         fade,
         quiet,
       )}
@@ -713,7 +713,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       // Focus on the row or among its actions keeps the row the list's Tab stop, and keeps it drawn in a long list.
       onFocus={() => onActive(key)}
       {...(windowed && { style: { top, paddingTop }, "aria-posinset": position, "aria-setsize": count })}
-      className={cn("group/row relative m-0 p-0", onGrab && liftedClass, windowed && slotClass)}
+      className={cn("group/row relative m-0 p-0", withActions && withActionsClass, onGrab && liftedClass, windowed && slotClass)}
     >
       <button
         ref={(node) => register(key, node)}
@@ -728,7 +728,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         onKeyDown={(event) => onKey(event, key)}
         onPointerDown={onGrab}
         // A row with a menu opens it on a long press, in place of the phone's own callout.
-        className={cn(controlClass, rowClass, selected && currentClass, density === "compact" ? "py-1.5" : "py-2", hasMenu(item) && "[-webkit-touch-callout:none]")}
+        className={cn(controlClass, rowClass, selected ? currentClass : hoverEdge, density === "compact" ? "py-1.5" : "py-2", hasMenu(item) && "[-webkit-touch-callout:none]")}
         aria-labelledby={avatarIsElement ? `${contentId} ${avatarId}` : undefined}
       >
         {item.avatar === false ? null : typeof item.avatar === "object" ? (
@@ -1872,7 +1872,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                   }}
                   onFocus={() => setActive(key)}
                   {...(reorderable ? { ...headerDrag, "data-ouro-reorder": section.id } : undefined)}
-                  className={cn(controlClass, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
+                  className={cn(controlClass, hoverEdge, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
                 >
                   <Chevron open={open} />
                   <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">

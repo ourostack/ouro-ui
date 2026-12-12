@@ -1,6 +1,6 @@
 "use client";
 
-import type { HTMLAttributes, JSX } from "react";
+import type { CSSProperties, HTMLAttributes, JSX } from "react";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 
 /** The props UnreadDot adds to the `<span>` attributes it passes through. */
@@ -10,6 +10,10 @@ export interface UnreadDotOwnProps {
   /** Draws the dot. Pass `false` where a mark takes the dot's place: screen readers still hear `label`, and nothing is drawn. @default true */
   dot?: boolean | undefined;
 }
+
+// A circle by its own inline radius, not rounded-full, which an app may draw as a squircle capsule: at this size a
+// squircle reads as a square. No class names "rounded", so no rule gives it a corner shape, and it adds no CSS.
+const circle: CSSProperties = { borderRadius: "50%" };
 
 /** Props for {@link UnreadDot}: its own props and the `<span>` attributes it passes through. */
 export type UnreadDotProps = Omit<HTMLAttributes<HTMLSpanElement>, keyof UnreadDotOwnProps> & UnreadDotOwnProps;
@@ -40,8 +44,7 @@ export function UnreadDot(props: UnreadDotProps): JSX.Element {
     );
   return (
     <span {...rest} data-ouro="unread-dot" className={cn("flex shrink-0 items-center", className)}>
-      {/* A circle by its own radius, not rounded-full, which an app may draw as a squircle capsule: at this size a squircle reads as a square. */}
-      <span aria-hidden="true" className="size-ouro-2 rounded-[50%] bg-primary [--corner-shape:round] [corner-shape:round]" />
+      <span aria-hidden="true" className="size-ouro-2 bg-primary" style={circle} />
       <span className="sr-only">{label}</span>
     </span>
   );
