@@ -211,6 +211,14 @@ interface Mock {
 }
 ```
 
+### `nextWaitFinding`
+
+The check every action a flow runs gets when the tool has a wait (`watch` or `wait`): an outcome other people see, done or queued, names that wait in `next` on the action's target and from a `--cursor`, so an answer that lands before the agent starts waiting is still new to it. Null when the call printed no such outcome.
+
+```ts
+function nextWaitFinding(flow: Pick<Flow, "id" | "surface">, step: Pick<StepBase, "id" | "known">, ran: Ran, options: { tool: string; wait: string; }): Finding | null
+```
+
 ### `Ran`
 
 What a call gave: its exit code (or HTTP status), stdout, stderr and how long it took.
