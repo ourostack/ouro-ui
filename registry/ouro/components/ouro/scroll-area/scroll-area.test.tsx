@@ -499,19 +499,19 @@ const plainHeader = <div style={{ height: 52 }}>Inbox</div>;
 describe("ScrollArea header part", () => {
   it("scrolls focus clear of the header with scroll-padding-top, and drops it with the header", async () => {
     const { host, viewport } = await render(<ScrollArea className="h-40" header={plainHeader}><button type="button" style={{ marginTop: 600 }}>Far</button></ScrollArea>);
-    const part = host.querySelector<HTMLElement>('[data-ouro-part="header"]')!;
+    const part = host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
     await expect.poll(() => viewport.style.scrollPaddingTop).toBe(`${part.offsetHeight}px`);
     host.querySelector("button")!.focus();
     await expect.poll(() => host.querySelector("button")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(part.getBoundingClientRect().bottom);
     const root = roots[roots.length - 1]!;
     await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
-    expect(host.querySelector('[data-ouro-part="header"]')).toBeNull();
+    expect(host.querySelector('[data-slot="scroll-area-header"]')).toBeNull();
     expect(viewport.style.scrollPaddingTop).toBe("");
   });
 
   it("renders no header part without a header", async () => {
     const { host } = await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
-    expect(host.querySelector('[data-ouro-part="header"]')).toBeNull();
+    expect(host.querySelector('[data-slot="scroll-area-header"]')).toBeNull();
   });
 });
 
@@ -561,5 +561,26 @@ describe("ScrollArea header slot with plain elements", () => {
     );
     await frames();
     expect(warn).not.toHaveBeenCalledWith(message);
+  });
+
+  it("judges a strip by its height: 120px is a shelf, 121px is not", async () => {
+    await render(strip({ height: 121 }));
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+    await render(strip({ height: 120 }));
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
+  });
+
+  it("is quiet with no strip above, and treats header={false} and null as no header", async () => {
+    const { host } = await render(
+      <div style={{ display: "flex", flexDirection: "column", height: 240 }}>
+        <ScrollArea className="min-h-0 flex-1" header={false}>{headerRows}</ScrollArea>
+      </div>,
+    );
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+    expect(host.querySelector('[data-slot="scroll-area-header"]')).toBeNull();
+    await render(<ScrollArea className="h-40" header={null}>{headerRows}</ScrollArea>);
+    expect(document.querySelectorAll('[data-slot="scroll-area-header"]')).toHaveLength(0);
   });
 });

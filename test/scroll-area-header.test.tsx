@@ -39,7 +39,7 @@ const paneHeader = (host: Element) => host.querySelector<HTMLElement>('[data-our
 describe("ScrollArea header", () => {
   it("holds the header at the top of the scroller, with content scrolling under it from the first frame", async () => {
     const { host, viewport } = await render(<ScrollArea className="h-40" header={header()}>{rows}</ScrollArea>);
-    const part = host.querySelector<HTMLElement>('[data-ouro-part="header"]')!;
+    const part = host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
     expect(getComputedStyle(part).position).toBe("sticky");
     expect(part.getBoundingClientRect().top).toBe(viewport.getBoundingClientRect().top);
     viewport.scrollTop = 200;
@@ -67,7 +67,7 @@ describe("ScrollArea header", () => {
 
   it("holds floating pills the same way, over the content", async () => {
     const { host, viewport } = await render(<ScrollArea className="h-40" header={<PaneHeader floating title="Inbox" actions="New" />}>{rows}</ScrollArea>);
-    const part = host.querySelector<HTMLElement>('[data-ouro-part="header"]')!;
+    const part = host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
     viewport.scrollTop = 100;
     await expect.poll(() => part.getBoundingClientRect().top).toBe(viewport.getBoundingClientRect().top);
     expect(paneHeader(host).hasAttribute("data-floating")).toBe(true);
