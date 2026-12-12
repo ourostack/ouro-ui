@@ -71,7 +71,7 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
 }
 
 /** Slides the panel between its place and past the row's start, with the others; `out` leaves, otherwise returns. Returns the way to stop it. */
-function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, own: SlideTiming, done?: () => void, from?: Keyframe): () => void {
+function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, own: SlideTiming, done?: () => void, from?: Keyframe, drawn?: (at: Keyframe) => void): () => void {
   const timing = timingOf(element, own);
   const travel = travelOf(element, own);
   const was = { position: row.style.position, overflow: row.style.overflow };
@@ -111,6 +111,8 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
     // Stryker disable next-line BooleanLiteral: same as the stale done above.
     live.on = false;
     Object.assign(row.style, was);
+    // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
+    if (travel !== undefined && element.getAnimations().length) drawn?.({ transform: getComputedStyle(element).transform, opacity: getComputedStyle(element).opacity });
     end();
   };
 }
@@ -145,12 +147,11 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   const lefts = useRef<Map<Element, number>>(new Map());
   const caught = useRef<Keyframe | null>(null);
   const told = useRef(onHidden);
-  told.current = onHidden;
+  useLayoutEffect(() => {
+    told.current = onHidden;
+  });
   if (seen !== hidden) {
     setSeen(hidden);
-    // A settling panel changed mid-move goes back from where it is drawn.
-    const drawn = own.travel !== undefined && panel.current?.getAnimations().length ? getComputedStyle(panel.current!) : null;
-    caught.current = drawn ? { transform: drawn.transform, opacity: drawn.opacity } : null;
     setLeaving(hidden && box !== null && !instant && !!panel.current!.getClientRects().length);
   }
   // A fold the layout makes while a hide is sliding out ends the slide, so the group takes the panel at once.
@@ -171,6 +172,9 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const at = boxRef.current;
     const timing = { duration, ease, travel };
     const from = caught.current ?? undefined;
+    const keep = (at: Keyframe) => {
+      caught.current = at;
+    };
     caught.current = null;
     if (reduced()) {
       // Under reduced motion a panel fades, with no travel; the others reflow once, after a hidden one has faded out.
@@ -203,8 +207,8 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
         // The group lays the others out in the same commit that drops the slide, so no frame shows the panel back in place.
         setLeaving(false);
         onLeft?.();
-      }, from);
-    if (!hidden && (wasHidden.current || from)) return slide(element, row, at, lefts.current, false, timing, undefined, from);
+      }, from, keep);
+    if (!hidden && (wasHidden.current || from)) return slide(element, row, at, lefts.current, false, timing, undefined, from, keep);
   }, [hidden, leaving, panel, duration, ease, travel, instant, onLeft]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.

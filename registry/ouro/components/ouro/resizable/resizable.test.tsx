@@ -1929,6 +1929,14 @@ describe("Resizable slide", () => {
         </Resizable>
       </div>
     );
+    // Hidden for good: shown first so the panel has a place, then hidden and let run to its end.
+    const hideFirst = async (screen: Awaited<ReturnType<typeof render>>, travel = "24px") => {
+      await settle();
+      await screen.rerender(settling(true, travel));
+      screen.panels[1]!.getAnimations().forEach((animation) => animation.finish());
+      await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
+      await settle();
+    };
     const frames = (target: Element) => (target.getAnimations()[0]!.effect as KeyframeEffect).getKeyframes();
 
     it("fades a hiding panel out where it is, with its handle and the one before it staying put", async () => {
@@ -1945,8 +1953,8 @@ describe("Resizable slide", () => {
     });
 
     it("settles a showing panel in from the travel, drawn there from the first frame, and leaves it untouched when it has arrived", async () => {
-      const screen = await render(settling(true));
-      await settle();
+      const screen = await render(settling(false));
+      await hideFirst(screen);
       const middle = screen.panels[1]!;
       await screen.rerender(settling(false));
       // Drawn where it comes in from before the motion's first frame.
@@ -1960,13 +1968,13 @@ describe("Resizable slide", () => {
     });
 
     it("reads the travel from a token, and a travel that does not read keeps the panel's slide past the row's edge", async () => {
-      const screen = await render(settling(true, "var(--travel)"));
-      await settle();
+      const screen = await render(settling(false, "var(--travel)"));
+      await hideFirst(screen, "var(--travel)");
       await screen.rerender(settling(false, "var(--travel)"));
       expect(frames(screen.panels[1]!)[0]!.transform).toBe("translateX(-30px)");
       await screen.unmount();
-      const plain = await render(settling(true, "far"));
-      await settle();
+      const plain = await render(settling(false, "far"));
+      await hideFirst(plain, "far");
       await plain.rerender(settling(false, "far"));
       expect(frames(plain.panels[1]!)[0]!.opacity).toBeUndefined();
       expect(String(frames(plain.panels[1]!)[0]!.transform)).not.toBe("translateX(-24px)");
@@ -1974,8 +1982,8 @@ describe("Resizable slide", () => {
     });
 
     it("goes back from where the panel is drawn when hidden or shown again mid-move", async () => {
-      const screen = await render(settling(true));
-      await settle();
+      const screen = await render(settling(false));
+      await hideFirst(screen);
       const middle = screen.panels[1]!;
       await screen.rerender(settling(false));
       await settle();
