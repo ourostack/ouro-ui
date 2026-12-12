@@ -2,7 +2,7 @@
   "today": [
     {
       "command": "notes --help",
-      "output": "notes: a toy tool built from Ouro AX definitions.\n\nOnly you see these\n  rooms   The rooms, with their short ids.\n  note    Add a private note to a room.\n  watch   Wait for the next message in a room, then print it.\n\nOther people see these\n  post    Post a message everyone in the room sees.\n\nOutput: --json on every command. Exit codes: 0 ok, 1 error, 2 usage, 3 unavailable. Errors: one line\nthat says what to do instead.\nDetails: notes help <command>"
+      "output": "notes: a toy tool built from Ouro AX definitions.\n\nOnly you see these\n  rooms   The rooms, with their short ids.\n  read    The messages in a room, oldest first.\n  note    Add a private note to a room.\n  watch   Wait for the next message in a room, then print it.\n\nOther people see these\n  post    Post a message everyone in the room sees.\n\nOutput: --json on every command. Exit codes: 0 ok, 1 error, 2 usage, 3 unavailable. Errors: one line\nthat says what to do instead.\nDetails: notes help <command>"
     },
     {
       "command": "notes rooms",
