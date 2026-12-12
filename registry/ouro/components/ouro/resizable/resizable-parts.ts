@@ -85,7 +85,6 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const away = `translateX(${toEnd ? (travel ?? row.clientWidth - box.left) : -(travel ?? box.left + box.width)}px)`;
   // A settling panel stays where it is, so the handle beside it stays too.
   const handle = out && travel === undefined ? (toEnd ? element.previousElementSibling : element.nextElementSibling) : null;
-  // Stryker disable next-line ArrayDeclaration,ObjectLiteral,StringLiteral: the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
   // `from` is where an interrupted move had drawn the panel, so the new one starts there.
   const frames: Keyframe[] =
     travel === undefined
@@ -94,6 +93,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   // A settling panel is drawn where it comes in from until its first frame, so a frame drawn before the motion starts shows it arriving, not already in place.
   const held = !out && travel !== undefined;
   if (held) Object.assign(element.style, frames[0]);
+  // Stryker disable next-line ArrayDeclaration,ObjectLiteral,StringLiteral: the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
   const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
   const end = () => {
     // Stryker disable next-line ConditionalExpression: a panel that was not held has no inline transform or opacity of its own to clear.

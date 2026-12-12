@@ -1982,12 +1982,30 @@ describe("Resizable slide", () => {
       await plain.unmount();
     });
 
-    it("reads a travel written as a bare number and not one with other text around it", async () => {
+    it("draws a hiding panel, and a panel shown without a travel, from their own style", async () => {
+      const screen = await render(settling(false));
+      await settle();
+      await screen.rerender(settling(true));
+      expect(screen.panels[1]!.style.opacity).toBe("");
+      expect(screen.panels[1]!.style.transform).toBe("");
+      await screen.unmount();
+      const plain = await render(settling(true, ""));
+      await hideFirst(plain, "");
+      await plain.rerender(settling(false, ""));
+      expect(plain.panels[1]!.style.transform).toBe("");
+      expect(plain.panels[1]!.style.opacity).toBe("");
+      await plain.unmount();
+    });
+
+    it("reads a travel written as a bare number", async () => {
       const bare = await render(settling(false, "18"));
       await hideFirst(bare, "18");
       await bare.rerender(settling(false, "18"));
       expect(frames(bare.panels[1]!)[0]!.transform).toBe("translateX(-18px)");
       await bare.unmount();
+    });
+
+    it("keeps the panel's own slide for a travel with other text around it", async () => {
       for (const travel of ["x18px", "18pxx", "18em"]) {
         const screen = await render(settling(false, travel));
         await hideFirst(screen, travel);
