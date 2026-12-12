@@ -1042,6 +1042,24 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
     touchTop = readTop(scroller);
     arm();
   };
+  // Whether a key press is moving focus right now: cleared once its task ends or on any pointer press,
+  // so clicking a message or focusing it in code keeps it springing instead of snapping in one frame.
+  let keyFocus = false;
+  let keyTimer: ReturnType<typeof setTimeout> | undefined;
+  const doc = scroller.ownerDocument;
+  const onDocKey = () => {
+    keyFocus = true;
+    // Stryker disable next-line CallExpression: clearing an earlier key's timer only matters when two keys land in the same task before its timer runs.
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => {
+      keyFocus = false;
+    });
+  };
+  const onDocPointerDown = () => {
+    // Stryker disable next-line CallExpression: a pending key timer only clears keyFocus again to false.
+    clearTimeout(keyTimer);
+    keyFocus = false;
+  };
   const onKey = () => {
     finger = null;
     arm();
@@ -1049,7 +1067,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   // A message the keys move focus to lands where they put it at once, its ring with it.
   const onFocus = (event: FocusEvent) => {
     const item = (event.target as Element).closest<HTMLElement>(items);
-    if (finger === null && item !== null) rest(item);
+    if (keyFocus && item !== null) rest(item);
   };
   const observer = new MutationObserver((records) => {
     // Stryker disable next-line ConditionalExpression: finding the messages again when none came or went finds the same ones.
@@ -1065,8 +1083,10 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   scroller.addEventListener("touchmove", onTouchMove, passive);
   scroller.addEventListener("keydown", onKey);
   scroller.addEventListener("focusin", onFocus);
+  doc.addEventListener("keydown", onDocKey, true);
+  doc.addEventListener("pointerdown", onDocPointerDown, true);
   // Stryker disable next-line all: with the scroll, wheel and touchmove listeners gone, nothing reads what these change, and stop() rests every message first, so a scrollend left behind finds none moving and asks for no frame; removing them frees memory only.
-  const forget = () => (clearTimeout(quiet), observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus));
+  const forget = () => (clearTimeout(quiet), clearTimeout(keyTimer), observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus), doc.removeEventListener("keydown", onDocKey, true), doc.removeEventListener("pointerdown", onDocPointerDown, true));
   return {
     moved(by) {
       top += by;
