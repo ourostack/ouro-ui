@@ -3217,6 +3217,36 @@ describe("TimeGrid", () => {
   });
 });
 
+describe("TimeGrid event redraws", () => {
+  it("redraws only the events a selection change touches, and still hands a click to the latest onEventSelect", async () => {
+    let titleReads = 0;
+    const events = Array.from({ length: 12 }, (_, index) => {
+      const event: TimeGridEvent = { id: `e${index}`, title: `Event ${index}`, start: at(12, `${String(8 + (index % 8)).padStart(2, "0")}:00`), end: at(12, `${String(9 + (index % 8)).padStart(2, "0")}:00`) };
+      return Object.defineProperty({ ...event }, "title", { get: () => (titleReads++, event.title), enumerable: true }) as TimeGridEvent;
+    });
+    const view = await render({ events, selectedId: "e0" });
+    const opened = titleReads;
+    expect(opened).toBeGreaterThan(0);
+    titleReads = 0;
+    await view.rerender({ events, selectedId: "e1" });
+    expect([...view.grid.querySelectorAll('[aria-current="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e1")]);
+    expect(titleReads).toBeLessThanOrEqual((opened / events.length) * 2 + 2);
+    await view.rerender({ events, selectedId: "e1", expandedId: "e2" });
+    expect([...view.grid.querySelectorAll('[aria-expanded="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e2")]);
+    await view.rerender({ events, selectedId: "e1", expandedId: "e4" });
+    expect([...view.grid.querySelectorAll('[aria-expanded="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e4")]);
+    await view.rerender({ events, selectedId: "e1" });
+    const picked: string[] = [];
+    await view.rerender({ events, selectedId: "e1", onEventSelect: (event) => void picked.push(event.id) });
+    await userEvent.click(view.grid.querySelector<HTMLElement>('[data-ouro-event-key*="e3"]')!);
+    expect(picked).toEqual(["e3"]);
+    expect([...view.grid.querySelectorAll('[tabindex="0"][data-ouro-event-key]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e3")]);
+    // With the tab stop held by the click, only the selection itself moves aria-current.
+    await view.rerender({ events, selectedId: "e5" });
+    expect([...view.grid.querySelectorAll('[aria-current="true"]')].map((element) => element.getAttribute("data-ouro-event-key"))).toEqual([expect.stringContaining("e5")]);
+  });
+});
+
 describe("TimeGrid plain event hover", () => {
   it("fills a hovered free or tentative event with --ouro-time-grid-hover, and with the accent colour where the theme sets none", async () => {
     const { host, grid } = await render({
