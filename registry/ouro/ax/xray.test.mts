@@ -482,6 +482,7 @@ test("help JSON only from --help --json, a state that moves on its own, a read t
   assert.deepEqual([named("look")?.verdict, named("draft show")?.verdict], ["fail", "fail"]);
   assert.match(named("look")!.note, /the wait it names is not a wait\/1 that validates$/);
   assert.match(named("draft show")!.note, /names legacy watch c1 --cursor 6, not watch c1 --cursor 7$/);
+  assert.match(named("history")!.note, /names legacy watch c1 --cursor, not watch c1 --cursor 7$/);
   assert.match(unstable.results.find((r) => r.claim === "cli.reads-stay-reads")!.note, /answer differently with nothing run between them/);
   assert.equal(verdictOf(unstable, "cli.work-events", "events object"), "pass");
   const writes = await xray(legacy({ env: { LEGACY_MODE: "writes,nostreams", LEGACY_STATE: join(scratch, "legacy-3.json") }, events: "events bad" }));

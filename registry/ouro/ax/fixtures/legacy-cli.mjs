@@ -95,7 +95,7 @@ switch (cmd) {
   }
   case "history":
   case "draft show":
-    out(JSON.stringify({ draft: null, ...(mode.includes("nextwait") && cmd === "draft show" ? { cursor: "7", next: [{ command: "legacy watch c1 --cursor 6", why: "wait" }] } : {}) }));
+    out(JSON.stringify({ draft: null, ...(mode.includes("nextwait") ? { cursor: "7", next: [{ command: cmd === "draft show" ? "legacy watch c1 --cursor 6" : "legacy watch c1 --cursor", why: "wait" }] } : {}) }));
     break;
   case "look":
     if (flags.some((f) => f !== "json")) fail("something failed", 1);

@@ -954,12 +954,11 @@ async function checkCli(ctx: Context) {
       const doc = parseJson(r.stdout);
       const value = doc.ok && isRecord(doc.value) ? doc.value : {};
       const cursor = typeof value["cursor"] === "string" ? value["cursor"] : null;
-      const steps = (Array.isArray(value["next"]) ? value["next"] : []).filter(isRecord).map((n) => String(n["command"] ?? ""));
+      const steps = (Array.isArray(value["next"]) ? value["next"] : []).filter(isRecord).map((n) => String(n["command"]));
       const named = steps
-        .map((command) => {
-          const w = splitCommand(command);
-          return w[0] === name ? w.slice(1) : w;
-        })
+        .map((command) => splitCommand(command))
+        .filter((w) => w[0] === name)
+        .map((w) => w.slice(1))
         .find((w) => {
           const at = w.indexOf("--cursor");
           const given = w[at + 1] ?? "";
