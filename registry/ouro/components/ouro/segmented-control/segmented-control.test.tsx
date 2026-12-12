@@ -895,4 +895,46 @@ describe("SegmentedControl revealOnHover", () => {
     );
     for (const root of screen.host.querySelectorAll('[data-ouro="segmented-control"]')) expect(getComputedStyle(root).opacity).toBe("1");
   });
+
+  it("reports a right-click, the context-menu key and ⇧F10 on a segment, and a double-click", async () => {
+    const menu = vi.fn();
+    const twice = vi.fn();
+    const icon = <svg width="16" height="16" />;
+    const screen = await render(
+      <SegmentedControl
+        label="Places"
+        hideLabel
+        glass
+        defaultValue="a"
+        items={[
+          { value: "a", label: "A", icon },
+          { value: "b", label: "B", icon, onContextMenu: menu, onDoubleClick: twice },
+          { value: "c", label: "C", icon },
+        ]}
+      />,
+    );
+    const [a, b] = screen.segments;
+    const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 11, clientY: 12 });
+    await act(async () => void b!.dispatchEvent(right));
+    expect(right.defaultPrevented).toBe(true);
+    expect(menu).toHaveBeenLastCalledWith({ x: 11, y: 12 });
+    await act(async () => void b!.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
+    expect(menu).toHaveBeenLastCalledWith(b);
+    const key = new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true });
+    await act(async () => void b!.dispatchEvent(key));
+    expect(key.defaultPrevented).toBe(true);
+    expect(menu).toHaveBeenCalledTimes(3);
+    // Neither F10 alone, nor Shift with another key, nor any other key opens the menu or keeps its default.
+    for (const init of [{ key: "F10" }, { key: "x", shiftKey: true }, { key: "x" }]) {
+      const other = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+      await act(async () => void b!.dispatchEvent(other));
+      expect(other.defaultPrevented, init.key).toBe(false);
+    }
+    expect(menu).toHaveBeenCalledTimes(3);
+    await act(async () => void b!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(twice).toHaveBeenCalledTimes(1);
+    const plain = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => void a!.dispatchEvent(plain));
+    expect(plain.defaultPrevented).toBe(false);
+  });
 });
