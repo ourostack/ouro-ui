@@ -3,18 +3,38 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { ScrollArea } from "@base-ui/react/scroll-area";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { useOuro } from "@/registry/ouro/lib/ouro/use-ouro";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const baseTooltip = vi.hoisted(() => ({ providerRenders: 0 }));
+
+// Counts Base UI's Tooltip.Provider renders, which still pass their children through.
+vi.mock("@base-ui/react/tooltip", async (original) => {
+  const actual = await original<typeof import("@base-ui/react/tooltip")>();
+  return {
+    ...actual,
+    Tooltip: {
+      ...actual.Tooltip,
+      Provider: (props: { children?: ReactNode }) => {
+        baseTooltip.providerRenders += 1;
+        return props.children;
+      },
+    },
+  };
+});
 
 const roots: ReturnType<typeof createRoot>[] = [];
 afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  baseTooltip.providerRenders = 0;
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 
@@ -414,5 +434,29 @@ describe("OuroProvider quiet", () => {
     const supports = vi.spyOn(CSS, "supports");
     await mount(<OuroProvider>content</OuroProvider>);
     expect([mutationObserve.mock.calls, resizeObserve.mock.calls, supports.mock.calls.filter(([prop]) => prop === "corner-shape")]).toEqual([[], [], []]);
+  });
+});
+
+const tooltip = () => document.querySelector<HTMLElement>('[data-ouro="tooltip"]');
+
+describe("OuroProvider tooltips", () => {
+  it("renders no Base UI Tooltip.Provider, and tooltips still group, so a neighbour opens at once", async () => {
+    await mount(
+      <OuroProvider>
+        <Tooltip content="First">
+          <Button>One</Button>
+        </Tooltip>
+        <Tooltip content="Second">
+          <Button>Two</Button>
+        </Tooltip>
+      </OuroProvider>,
+    );
+    expect(baseTooltip.providerRenders).toBe(0);
+    const [one, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+    await userEvent.hover(one!);
+    await expect.poll(() => tooltip()?.textContent).toBe("First");
+    await userEvent.hover(two!);
+    await expect.poll(() => tooltip()?.textContent).toBe("Second");
+    expect(tooltip()!.getAttribute("data-instant")).not.toBeNull();
   });
 });
