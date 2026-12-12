@@ -3,7 +3,8 @@
 // harvest, text on stdin, actions other people see with and without a preview, and a few faults. State lives in
 // $LEGACY_STATE. $LEGACY_MODE names variants, comma-separated: "second" (help JSON only from --help --json), "unstable"
 // (the state moves on its own), "writes" (a read writes), "nousage" (no usage exit code), "badwait" (watch refuses
-// conversations), "nostreams" (no command streams, so a run takes less time).
+// conversations), "nostreams" (no command streams, so a run takes less time), "nextwait" (its conversation reads name a
+// wait: look's from its cursor, draft show's from another).
 import fs from "node:fs";
 
 const argv = process.argv.slice(2);
@@ -94,11 +95,11 @@ switch (cmd) {
   }
   case "history":
   case "draft show":
-    out(JSON.stringify({ draft: null }));
+    out(JSON.stringify({ draft: null, ...(mode.includes("nextwait") ? { cursor: "7", next: [{ command: cmd === "draft show" ? "legacy watch c1 --cursor 6" : "legacy watch c1 --cursor", why: "wait" }] } : {}) }));
     break;
   case "look":
     if (flags.some((f) => f !== "json")) fail("something failed", 1);
-    out(JSON.stringify({ messages: [] }));
+    out(JSON.stringify({ messages: [], ...(mode.includes("nextwait") ? { cursor: "7", next: [{ command: "legacy watch c1 --cursor 7", why: "wait for the next message" }] } : {}) }));
     break;
   case "tail":
     out(JSON.stringify({ event: 1 }));
