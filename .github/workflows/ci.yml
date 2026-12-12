@@ -1297,6 +1297,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read # pull the Playwright image from ghcr.io
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
@@ -1346,10 +1350,10 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: check-coverage-*
-          path: .tmp/check-coverage-all
+      - name: Download the pieces' coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs check-coverage- .tmp/check-coverage-all
       - name: Merge and hold to 100%
         run: |
           mkdir -p .tmp/check-coverage
@@ -1744,6 +1748,90 @@ jobs:
             merge_group) node "$guard/check.mjs" "$QUEUE_BASE..$QUEUE_HEAD" || status=1 ;;
           esac
           exit "$status"
+  site-build:
+    # The site, built once for the design shards: each used to run pnpm site:build itself, the same build in every
+    # shard. The artifact's name is the commit's tree, so a shard downloads the dist this tree builds and nothing
+    # can use another tree's.
+    needs: [plan, yield]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # In Playwright's image (see the note above jobs:), the same one the shards read the dist in.
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      # Its checkout needs the base commit (HEAD^1), which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it merges into.
+          fetch-depth: 2
+      - *checkout-stalled
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it merges into.
+          fetch-depth: 2
+      - *checkout-stalled-again
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and its first parent, the base it merges into.
+          fetch-depth: 2
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - *pnpm-stalled
+      - *pnpm-retry
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      # Leave time for the existing retry and the check if an install stops making progress (#5040).
+      - id: install
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - *pnpm-install-stalled
+      - if: steps.install.outcome == 'failure'
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
+      - id: tree
+        run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: site/dist
+          retention-days: 1
+          overwrite: true
   design:
     # Ouro check (registry/ouro/check/, through .github/actions/check) on the site as it builds, at a
     # phone's, a laptop's and a 4K screen's size, light and dark, in shards side by side: the design
@@ -1752,7 +1840,7 @@ jobs:
     # finding fails it, and it is part of the ci check. Screens runs the same check at every size, on
     # main daily, and only reports. A pull request that changes nothing the site build or the check reads starts none
     # of its runners (the plan's `design`, scripts/ci-relevance.mjs screens), and the ci check passes that skip.
-    needs: [plan, yield]
+    needs: [plan, yield, site-build]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1828,7 +1916,12 @@ jobs:
       - if: steps.install.outcome == 'failure'
         timeout-minutes: 5
         run: pnpm i --frozen-lockfile
-      - run: pnpm site:build
+      - id: tree
+        run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: site/dist
       - uses: ./.github/actions/check
         with:
           targets: site/dist
@@ -2027,7 +2120,7 @@ jobs:
         run: |
           mkdir -p scripts .github/workflows
           for path in .github/workflows/ci.yml scripts/quarantine.mjs scripts/ci-budget.mjs scripts/run-jobs.mjs .github/quarantine.json; do
-            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+            gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
           done
       - if: steps.parts.outcome == 'failure'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -2678,6 +2771,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     env:
       RESULT: ${{ needs.mutation-shard.result }}
       COUNT: ${{ needs.mutation-plan.outputs.count }}
@@ -2726,10 +2822,10 @@ jobs:
           node-version: 24
       - if: env.KEY != ''
         continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: stryker-incremental-*
-          path: .tmp/shards
+        name: Download the shards' results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs stryker-incremental- .tmp/shards
       - if: env.KEY != ''
         continue-on-error: true
         name: One result file from the shards
@@ -3210,6 +3306,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     steps:
       # The sweeps comparison (scripts/sweeps-compare.mjs, #2527) runs here, in the gate, so no job waits for a runner between the last sweeps shard and the verdict.
       # It imports site/e2e/looks.ts, which needs the installed packages only: no build and no browser.
@@ -3263,11 +3362,10 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: sweeps-looks-*
-          path: .tmp/looks
-          merge-multiple: true
+        name: Download every shard's looks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs --flat sweeps-looks- .tmp/looks
       - id: compare
         name: Compare every part's looks
         if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
@@ -4089,29 +4187,38 @@ jobs:
       # One minute for the first try, as the app download above (#4819).
       - id: passed
         if: needs.plan.outputs.installs != 'skip'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 1
         continue-on-error: true
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - id: passed2
         if: steps.passed.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
         continue-on-error: true
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - if: steps.passed2.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - id: parts
         name: Every shard passed
         continue-on-error: true
@@ -4163,7 +4270,7 @@ jobs:
         run: |
           mkdir -p scripts .github/workflows
           for path in .github/workflows/ci.yml scripts/quarantine.mjs scripts/ci-budget.mjs scripts/run-jobs.mjs .github/quarantine.json; do
-            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+            gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
           done
       - if: steps.parts.outcome == 'failure'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -4683,6 +4790,7 @@ jobs:
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-stalled
@@ -4702,6 +4810,7 @@ jobs:
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-stalled-again
@@ -4721,6 +4830,7 @@ jobs:
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-tarball
@@ -4728,10 +4838,10 @@ jobs:
         with:
           node-version: 24
       - if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: timings-sweeps-*
-          path: .tmp/sweep-waivers
+        name: Download the sweeps' timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs timings-sweeps- .tmp/sweep-waivers
       - name: No sweep waiver is stale
         if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
         run: node scripts/waivers.mjs .tmp/sweep-waivers
