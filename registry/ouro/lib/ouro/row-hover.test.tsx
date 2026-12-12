@@ -1630,6 +1630,14 @@ describe("useRowHover", () => {
       } finally {
         keyboardHitTest.mockRestore();
       }
+      await act(async () => roots.pop()!.unmount());
+
+      // When root is physically hovered but pointerAt is off-screen, elementFromPoint returns null cleanly without throwing.
+      const offscreen = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: -1000, clientY: -1000 }));
+      await offscreen.rerender(<FocusedWithPointer ready />);
+      expect(probe.hover.row).toBeNull();
     } finally {
       outside.remove();
     }
