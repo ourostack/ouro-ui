@@ -677,8 +677,8 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   const fade = withActions && underActions;
   const name = item.name ?? (item.title as string);
   const leave = useCallback(
-    // Stryker disable next-line ConditionalExpression: React 19 calls the cleanup this returns in place of a null ref, so the null branch only keeps an older React from passing null on.
-    (slot: HTMLLIElement | null) => (slot === null ? undefined : () => onLeave(key, slot)),
+    // React 19 calls the cleanup a ref returns where it would pass null, so the slot is always the row's.
+    (slot: HTMLLIElement | null) => () => onLeave(key, slot!),
     // Stryker disable next-line ArrayDeclaration: a row's key is its id, which also keys the row, and onLeave never changes, so the callback is the same either way.
     [key, onLeave],
   );
