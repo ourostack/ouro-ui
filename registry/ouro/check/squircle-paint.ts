@@ -258,14 +258,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     }).join(" ");
     return `path("${path}")`;
   };
-  const pixels = async (data: string) => {
+  const decoded = new Map<string, Promise<{ width: number; height: number; data: Uint8ClampedArray }>>();
+  const decodePixels = async (data: string) => {
     const comma = data.indexOf(",");
     const url = data.startsWith("data:");
     const content = url ? data.slice(comma + 1) : data;
     const binary = url && !/;base64$/i.test(data.slice(0, comma))
       ? content.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
       : atob(content);
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     let timer: ReturnType<typeof setTimeout> | undefined;
     // A decode that never settles is named with the surface instead of holding the page to its deadline.
     const lost = new Promise<never>((_, reject) => {
@@ -287,6 +289,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       canvas.width = canvas.height = 0;
     }
   };
+  const pixels = (data: string) => {
+    let pending = decoded.get(data);
+    if (!pending) {
+      pending = decodePixels(data);
+      decoded.set(data, pending);
+    }
+    return pending;
+  };
   // Promise.all rejects while the other decodes are still running, so a failed read would return with images and canvases yet to be released.
   const together = async <T extends readonly unknown[]>(work: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> => {
     const done = await Promise.allSettled(work);
@@ -304,6 +314,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     )) {
       throw new Error(`squircle-paint capture must cover the requested clip at CSS or device pixel scale: requested ${clip.width}x${clip.height} at ${window.devicePixelRatio}x, received ${a.width}x${a.height}`);
     }
+    if (!fragmented && !own && a === b) return null;
     const guardX = Math.max(1, Math.ceil(a.width / clip.width * 0.75));
     const guardY = Math.max(1, Math.ceil(a.height / clip.height * 0.75));
     const difference = (first: Uint8ClampedArray, second: Uint8ClampedArray, index: number) => Math.max(
@@ -562,6 +573,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     surfaceStart = Date.now();
     steps = 0;
     mark(surfaceAt);
+    // Confirm once per slice that the tab is painting frames so a dead or hidden tab still fails by name.
+    if (position === 0) await nextFrame(1);
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -723,6 +736,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const scroll = [...function* () { for (let n = el.parentElement; n; n = n.parentElement) yield n; }()]
       .map((node) => ({ node, left: node.scrollLeft, top: node.scrollTop }));
     const windowScroll = { x: scrollX, y: scrollY };
+    const scrollState = () => scroll.map(({ node }) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
+    const initialScroll = scrollState();
     let found: { corner: number; x: number; y: number } | null = null;
     try {
       for (const layer of layers) layer.el.style.setProperty("transition", "none", "important");
@@ -730,11 +745,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const inlines: ScrollLogicalPosition[] = el.getBoundingClientRect().width > innerWidth ? ["start", "end"] : ["nearest"];
       for (const block of blocks) {
         for (const inline of inlines) {
-          const scrolledFrom = scroll.map(({ node }) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
+          const scrolledFrom = scrollState();
           el.scrollIntoView({ block, inline, behavior: "instant" });
-          const scrolledTo = scroll.map(({ node }) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
           // A scroll that moved nothing paints nothing new, so the frames it would wait for are skipped.
-          if (scrolledFrom !== scrolledTo) await nextFrame(2);
+          if (scrollState() !== scrolledFrom) await nextFrame(2);
           const r = el.getBoundingClientRect();
           const margin = 32;
           // Screenshots round fractional clips; integral bounds keep their pixels aligned to the viewport.
@@ -1012,32 +1026,40 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             const actual = await captureFrame();
             // A mask can change how a browser composites the restored shadow, so take this reference first.
             let solo = ownEffects ? await captureSolo() : null;
-            for (const layer of active) {
-              const layerRect = layer.el.getBoundingClientRect();
-              const layerStyle = getComputedStyle(layer.el);
-              const { width: layerWidth, height: layerHeight } = layer.el instanceof HTMLElement
-                ? dimensions(layer.el, layerStyle) : { width: parseFloat(layerStyle.width), height: parseFloat(layerStyle.height) };
-              const layerScaleX = layerRect.width / layerWidth;
-              const layerScaleY = layerRect.height / layerHeight;
-              const regions = fragments.map((fragment) => {
-                const x = scaleX / layerScaleX;
-                const y = scaleY / layerScaleY;
-                return {
-                  width: fragment.width * x, height: fragment.height * y,
-                  corners: fragment.corners.map((corner) => ({ ...corner, x: corner.x * x, y: corner.y * y })),
-                  offsetX: (fragment.rect.left - layerRect.left) / layerScaleX,
-                  offsetY: (fragment.rect.top - layerRect.top) / layerScaleY,
-                };
-              });
-              layer.el.style.setProperty("clip-path", clipPath(regions), "important");
-            }
-            const masked = await captureFrame();
-            for (const layer of active) layer.el.style.setProperty("opacity", "0", "important");
-            const hidden = await captureFrame();
-            for (const layer of active) {
-              restore(layer.el, "opacity", layer.saved.get("opacity")!);
-              restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
-            }
+            let masked: string | null = null;
+            let hidden: string | null = null;
+            const captureMasked = async () => {
+              for (const layer of active) {
+                const layerRect = layer.el.getBoundingClientRect();
+                const layerStyle = getComputedStyle(layer.el);
+                const { width: layerWidth, height: layerHeight } = layer.el instanceof HTMLElement
+                  ? dimensions(layer.el, layerStyle) : { width: parseFloat(layerStyle.width), height: parseFloat(layerStyle.height) };
+                const layerScaleX = layerRect.width / layerWidth;
+                const layerScaleY = layerRect.height / layerHeight;
+                const regions = fragments.map((fragment) => {
+                  const x = scaleX / layerScaleX;
+                  const y = scaleY / layerScaleY;
+                  return {
+                    width: fragment.width * x, height: fragment.height * y,
+                    corners: fragment.corners.map((corner) => ({ ...corner, x: corner.x * x, y: corner.y * y })),
+                    offsetX: (fragment.rect.left - layerRect.left) / layerScaleX,
+                    offsetY: (fragment.rect.top - layerRect.top) / layerScaleY,
+                  };
+                });
+                layer.el.style.setProperty("clip-path", clipPath(regions), "important");
+              }
+              masked = await captureFrame();
+            };
+            const captureHidden = async () => {
+              for (const layer of active) layer.el.style.setProperty("opacity", "0", "important");
+              hidden = await captureFrame();
+            };
+            const restoreLayers = () => {
+              for (const layer of active) {
+                restore(layer.el, "opacity", layer.saved.get("opacity")!);
+                restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
+              }
+            };
             let clippedEffects: boolean[] = [];
             let withoutLines: string | null = null;
             let clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined;
@@ -1045,7 +1067,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -1054,7 +1076,31 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 stopHit = undefined;
               }
             };
-            let differs = await compare(null, [], null);
+            // On a clean surface, `differences` skips every pixel whose delta against `solo` (native shadowed) or
+            // `masked` (unfragmented plain) is < 2, so `hidden` (and `masked` for native `solo`) is only needed when a
+            // corner pixel actually differs.
+            let differs: { corner: number; x: number; y: number } | null;
+            if (solo && initial.native && !ownBorderImage) {
+              differs = await compare(null, [], null);
+              if (differs) {
+                await captureMasked();
+                await captureHidden();
+                restoreLayers();
+                differs = await compare(null, [], null);
+              }
+            } else {
+              await captureMasked();
+              if (!solo && !fragmented) {
+                differs = await compare(null, [], null);
+                if (differs) await captureHidden();
+                restoreLayers();
+                if (differs) differs = await compare(null, [], null);
+              } else {
+                await captureHidden();
+                restoreLayers();
+                differs = await compare(null, [], null);
+              }
+            }
             if (differs && !solo) {
               solo = await captureSolo();
               differs = await compare(null, [], null);
@@ -1379,7 +1425,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             }
             let changed = false;
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
-            await nextFrame(2);
+            if (composited) await nextFrame(2);
             if (differs) {
               const restored = await captureFrame();
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
@@ -1388,6 +1434,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               const restored = await captureFrame();
               if (restored !== actual) {
                 let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
+                if (restoredDifference && !hidden) {
+                  if (!masked) await captureMasked();
+                  await captureHidden();
+                  restoreLayers();
+                  restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
+                }
                 if (restoredDifference && !solo) {
                   solo = await captureSolo();
                   differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
@@ -1405,11 +1457,18 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         if (found) break;
       }
     } finally {
-      for (const layer of layers) for (const [property, value] of layer.saved) restore(layer.el, property, value);
-      for (const position of scroll) position.node.scrollTo({ left: position.left, top: position.top, behavior: "instant" });
-      window.scrollTo({ left: windowScroll.x, top: windowScroll.y, behavior: "instant" });
-      await nextFrame(2);
+      for (const layer of layers) {
+        for (const [property, value] of layer.saved) if (property !== "transition") restore(layer.el, property, value);
+        void getComputedStyle(layer.el).opacity;
+        restore(layer.el, "transition", layer.saved.get("transition")!);
+      }
+      if (scrollState() !== initialScroll) {
+        for (const position of scroll) position.node.scrollTo({ left: position.left, top: position.top, behavior: "instant" });
+        window.scrollTo({ left: windowScroll.x, top: windowScroll.y, behavior: "instant" });
+        await nextFrame(2);
+      }
       for (const layer of layers) restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
+      decoded.clear();
     }
     if (found) {
       const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
