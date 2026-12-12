@@ -52,6 +52,8 @@ interface Snapshot {
   animated: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
+  /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
+  layoutFiniteAnimated: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
   borderAnimated: Set<Element>;
   /** Targets of running or pending border-colour transitions, which fade a border in or out without moving it. */
@@ -1077,6 +1079,7 @@ function snapshot(): Snapshot {
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
   const finiteAnimated = new Set<Element>();
+  const layoutFiniteAnimated = new Set<Element>();
   const borderAnimated = new Set<Element>();
   const borderColorAnimated = new Set<Element>();
   const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
@@ -1144,6 +1147,7 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
+    if (properties.some((property) => !/Color$|^(?:offset|computedOffset|easing|composite)$/.test(property))) layoutFiniteAnimated.add(target);
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
@@ -1356,7 +1360,7 @@ function snapshot(): Snapshot {
   }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, finiteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, finiteAnimated, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips,
   };
@@ -1877,7 +1881,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     // 1. Evaluate active post-settle watch windows before opening new ones.
     for (const [element, watch] of postSettleWatches) {
-      if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.finiteAnimated)) {
+      if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.layoutFiniteAnimated)) {
         postSettleWatches.delete(element);
         continue;
       }
