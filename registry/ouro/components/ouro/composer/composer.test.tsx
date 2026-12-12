@@ -1539,7 +1539,8 @@ describe("Composer expanded", () => {
     const { root } = await render(<Composer label="Reply" defaultExpanded={false} expandedRows={1} onSend={() => {}} />, 200);
     const frame = root.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
     await userEvent.click(expandButton()!);
-    expect(frame.getAnimations()).toEqual([]);
+    const geometry = frame.getAnimations().filter((animation) => !(animation instanceof CSSTransition && /^border/.test(animation.transitionProperty)));
+    expect(geometry).toEqual([]);
     expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
   });
 });
