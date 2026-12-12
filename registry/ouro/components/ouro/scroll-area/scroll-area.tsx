@@ -208,21 +208,26 @@ function useOpaqueStripCheck(viewportRef: { current: HTMLDivElement | null }, he
     /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
     if (process.env.NODE_ENV !== "production") {
       const root = viewportRef.current!.parentElement!;
-      const strip = root.previousElementSibling;
-      if (held || !strip || !root.parentElement) return;
-      const column = getComputedStyle(root.parentElement);
-      const look = getComputedStyle(strip);
-      const rootWidth = root.getBoundingClientRect().width;
-      const box = strip.getBoundingClientRect();
-      const alphaOf = look.backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)$/) ?? look.backgroundColor.match(/^rgba\(.*,\s*([\d.]+)()\)$/);
-      const opaque = (alphaOf ? parseFloat(alphaOf[1]!) / (alphaOf[2] ? 100 : 1) : 1) === 1;
-      const shelf =
-        column.display.endsWith("flex") && column.flexDirection === "column" &&
-        opaque && look.backdropFilter === "none" && parseFloat(look.borderBottomWidth) === 0 &&
-        box.width >= rootWidth - 1 && box.height > 0 && box.height <= 120;
-      if (shelf) {
-        devWarn("ScrollArea", "an opaque strip above the area cuts its content off at a hard edge", "<ScrollArea header={<PaneHeader flush title=\"Inbox\" />}>", key.current);
-      }
+      if (held) return;
+      // Read after the frame that draws the area, so the check adds no layout read to the mount.
+      const frame = requestAnimationFrame(() => {
+        const strip = root.previousElementSibling;
+        if (!strip || !root.parentElement) return;
+        const column = getComputedStyle(root.parentElement);
+        const look = getComputedStyle(strip);
+        const rootWidth = root.getBoundingClientRect().width;
+        const box = strip.getBoundingClientRect();
+        const alphaOf = look.backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)$/) ?? look.backgroundColor.match(/^rgba\(.*,\s*([\d.]+)()\)$/);
+        const opaque = (alphaOf ? parseFloat(alphaOf[1]!) / (alphaOf[2] ? 100 : 1) : 1) === 1;
+        const shelf =
+          column.display.endsWith("flex") && column.flexDirection === "column" &&
+          opaque && look.backdropFilter === "none" && parseFloat(look.borderBottomWidth) === 0 &&
+          box.width >= rootWidth - 1 && box.height > 0 && box.height <= 120;
+        if (shelf) {
+          devWarn("ScrollArea", "an opaque strip above the area cuts its content off at a hard edge", "<ScrollArea header={<PaneHeader flush title=\"Inbox\" />}>", key.current);
+        }
+      });
+      return () => cancelAnimationFrame(frame);
     }
   }, [viewportRef, held]);
 }

@@ -96,6 +96,7 @@ describe("ScrollArea header", () => {
 });
 
 describe("ScrollArea opaque strip message", () => {
+  const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
   const strip = (extra: object = {}) => (
     <div style={{ display: "flex", flexDirection: "column", height: 240, ...extra }}>
       <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)", ...extra }}>Actions</div>
@@ -106,7 +107,7 @@ describe("ScrollArea opaque strip message", () => {
 
   it("names the header slot when an opaque borderless strip sits above the area in a column", async () => {
     await render(strip());
-    expect(warn).toHaveBeenCalledWith(message);
+    await expect.poll(() => warn.mock.calls.some(([text]) => text === message)).toBe(true);
   });
 
   it.each([
@@ -121,6 +122,7 @@ describe("ScrollArea opaque strip message", () => {
         <ScrollArea className="min-h-0 flex-1" label="List">{rows}</ScrollArea>
       </div>,
     );
+    await frames();
     expect(warn).not.toHaveBeenCalledWith(message);
   });
 
@@ -137,6 +139,7 @@ describe("ScrollArea opaque strip message", () => {
         <ScrollArea className="min-h-0 flex-1" label="List">{rows}</ScrollArea>
       </div>,
     );
+    await frames();
     expect(warn).not.toHaveBeenCalledWith(message);
   });
 });
