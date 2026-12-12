@@ -37,6 +37,15 @@ const scene = () => document.querySelector<HTMLElement>(".stage-scene")!;
 // The log's lines, oldest first, as its fold holds them; the newest is also the crew's line under the porthole.
 const logText = () => [...document.querySelectorAll(".stage-log-fold [data-ouro='message']")].map((message) => message.textContent ?? "");
 const TANK_NAMES = TANKS.map((tank) => tank.name);
+// The stage's own intersection observer reports a scroll a frame or more after it, and its report renders the stage. A second
+// observer made after it is told in the same pass, after it: once this one has reported, the stage's report has landed.
+const intersectionSettled = async (element: Element) => {
+  await new Promise<void>((done) => {
+    const observer = new IntersectionObserver(() => (observer.disconnect(), done()));
+    observer.observe(element);
+  });
+  await act(() => Promise.resolve());
+};
 const lastLog = () => document.querySelector("[data-stage-crew] .stage-crew-words")?.textContent ?? "";
 
 beforeEach(async () => {
@@ -384,12 +393,14 @@ describe("the stage's controls", () => {
     // from its own task: wait for both, or the later lands inside the window below and reads as a render the press caused.
     await expect.poll(lastLog).toContain(LOG.allFull.text);
     await expect.poll(() => scene().dataset.tanks).toBe("3");
+    await intersectionSettled(stage);
     vi.mocked(bandAt).mockClear();
     await act(() => stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
     expect(bandAt).not.toHaveBeenCalled();
     await userEvent.click(page.getByRole("switch", { name: STAGE_COPY.lights }));
     await expect.poll(lastLog).toContain(LOG.lightsOn.text);
     await expect.poll(() => scene().hasAttribute("data-lights")).toBe(true);
+    await intersectionSettled(stage);
     vi.mocked(bandAt).mockClear();
     await act(() => stage.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })));
     expect(bandAt).not.toHaveBeenCalled();
