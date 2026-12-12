@@ -1275,7 +1275,7 @@ test("Pages deploys on every push to main from that commit, never after main's C
   const pages = workflow("pages.yml");
   assert.match(pages, /\non:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:/);
   assert.doesNotMatch(pages, /workflow_run/);
-  assert.match(pages, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(pages, /ref: \$\{\{ startsWith\(github\.ref, 'refs\/tags\/'\) && 'main' \|\| github\.sha \}\}/);
   assert.match(pages, /\$tip" = "\$HEAD_SHA"/);
 });
 
@@ -1379,7 +1379,7 @@ test("Release takes main's CI from main's runs on its commit: a push, a dispatch
 
 test("Release deploys Pages itself and fails when the published llms.txt or README names another release", () => {
   const release = workflow("release.yml");
-  const deploy = release.indexOf("gh workflow run pages.yml --ref main");
+  const deploy = release.indexOf('gh workflow run pages.yml --ref "$TAG"');
   const check = release.indexOf('node scripts/published-release.mjs "$TAG" --wait');
   assert.ok(deploy > release.indexOf('git tag "$TAG"'), "Pages is deployed once the tag is out, in a job of its own");
   assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: release$/m, "which does not wait for the pull request that prepares main");
@@ -1569,22 +1569,34 @@ test("a release checks last that Pages serves the tag's @ouro namespace byte for
   assert.doesNotMatch(deploy, /--exit-status/, "the dispatched run's conclusion decides, not gh run watch's exit status");
 });
 
-/** Runs "Deploy Pages and check the namespace it serves" with stand-ins for gh and node: the dispatched Pages run ends as `conclusion`, and a newer Pages run for main exists when `newer`. */
-function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pagesRun = "", busyReads = 0) {
+/** Runs "Deploy Pages and check the namespace it serves" with stand-ins for gh and node: the dispatched Pages run ends as `conclusion`, and a newer replacing push run exists when `newer`. */
+function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pagesRun = "") {
   mkdirSync(join(root, ".tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, ".tmp", "ci-pages-"));
   const log = join(dir, "calls.log");
-  const runs = newer ? '[{"databaseId":101},{"databaseId":100},{"databaseId":99}]' : '[{"databaseId":100},{"databaseId":99}]';
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const tagSha = "1".repeat(40);
+  const runs = newer
+    ? JSON.stringify([{ databaseId: 101, event: "push", headSha: "2".repeat(40) }, { databaseId: 100, event: "workflow_dispatch", headSha: tagSha }])
+    : JSON.stringify([{ databaseId: 100, event: "workflow_dispatch", headSha: tagSha }, { databaseId: 99, event: "push", headSha: head }]);
+  const doneList = pagesRun === "tag"
+    ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: tagSha }])
+    : pagesRun === "push-after"
+      ? JSON.stringify([{ databaseId: 77, event: "push", headSha: head }])
+      : pagesRun === "dispatch-main"
+        ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: head }])
+        : "[]";
   const stub = `gh() {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
-    "workflow run pages.yml --ref main") : > "$DIR/dispatched" ;;
+    "api repos/ourostack/ouro-ui/commits/v9.9.9 --jq .sha") echo "$TAG_SHA" ;;
+    "workflow run pages.yml --ref v9.9.9") : > "$DIR/dispatched" ;;
     "release view"*) echo '{"publishedAt":"2026-12-02T19:51:18Z"}' | jq -r "\${@: -1}" ;;
-    *"--commit"*) case "$*" in *'--created >=2026-12-02T19:51:18Z'*) [ "$PAGES_RUN" = after ] && echo '[{"databaseId":77}]' || echo '[]' ;; *) [ -n "$PAGES_RUN" ] && echo '[{"databaseId":77}]' || echo '[]' ;; esac | jq -r "\${@: -1}" ;;
-    "run view"*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
-    *"--event workflow_dispatch"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
-    *"--json status"*) n=$(cat "$DIR/settled" 2>/dev/null || echo 0); if [ "$n" -lt "$BUSY_READS" ]; then echo $(( n + 1 )) > "$DIR/settled"; echo '[{"status":"waiting"},{"status":"completed"}]'; else echo '[{"status":"completed"}]'; fi | jq -r "\${@: -1}" ;;
-    *"--branch main"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
+    *"--status success --created >=2026-12-02T19:51:18Z"*) printf '%s' "$DONE_LIST" | jq -r "\${@: -1}" ;;
+    "run view 101 "*) echo '{"conclusion":"success"}' | jq -r "\${@: -1}" ;;
+    "run view 100 "*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
+    *"--event workflow_dispatch --commit $TAG_SHA"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
+    *"--json databaseId,event,headSha"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
   esac
 }
 node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
@@ -1592,7 +1604,7 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ DIR: dir, LOG: log, CONCLUSION: conclusion, RUNS: runs, TAG: "v9.9.9", EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), PAGES_RUN: pagesRun, BUSY_READS: String(busyReads), SETTLE_SECONDS: "0", LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
+      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: runs, DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
     });
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
@@ -1603,18 +1615,14 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
 test("a release's Pages step lets the namespace check decide when a newer Pages run replaced the dispatched one", () => {
   const deployed = runDeployStep("success", false);
   assert.equal(deployed.status, 0, deployed.output);
+  assert.match(deployed.calls, /^gh workflow run pages\.yml --ref v9\.9\.9$/m);
   assert.match(deployed.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
   const replaced = runDeployStep("cancelled", true);
   assert.equal(replaced.status, 0, replaced.output);
-  assert.match(replaced.output, /::notice::Pages run 100 was replaced by a newer Pages run for main/);
+  assert.match(replaced.output, /::notice::Pages run 100 was replaced by Pages run 101/);
+  assert.match(replaced.calls, /^gh run watch 101 --interval 30$/m);
+  assert.ok(replaced.calls.indexOf("gh run watch 101 --interval 30") < replaced.calls.indexOf("node scripts/public-registry.mjs verify-live"));
   assert.match(replaced.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
-});
-
-test("a release's Pages step waits until no Pages run for main is running before it compares what Pages serves", () => {
-  const result = runDeployStep("success", false, 0, 0, "", 3);
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Waiting for 1 Pages run\(s\) to finish/);
-  assert.ok(result.calls.indexOf("--json status") < result.calls.indexOf("node scripts/public-registry.mjs verify-live"));
 });
 
 test("a release's Pages step waits for the conclusion when gh run watch ended early, as when the API answered 502 mid-watch", () => {
@@ -1630,30 +1638,32 @@ test("a release's Pages step waits for a dispatched run GitHub lists late, and f
   assert.match(late.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
   const never = runDeployStep("success", false, 0, 99);
   assert.equal(never.status, 1, never.output);
-  assert.match(never.output, /::error::Pages did not start\. Run it by hand/);
+  assert.match(never.output, /::error::Pages did not start\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/);
   assert.doesNotMatch(never.calls, /verify-live/);
 });
 
-test("a release's Pages step counts a Pages run started after the release, and dispatches nothing", () => {
-  const result = runDeployStep("failure", false, 0, 99, "after");
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /::notice::Pages run 77 started after v9\.9\.9 was published/);
-  assert.doesNotMatch(result.calls, /workflow run/);
-  assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+test("a release's Pages step counts a Pages run for the tag or a post-release push, and dispatches nothing", () => {
+  for (const mode of ["tag", "push-after"]) {
+    const result = runDeployStep("failure", false, 0, 99, mode);
+    assert.equal(result.status, 0, `${mode}: ${result.output}`);
+    assert.match(result.output, /::notice::Pages run 77 started after v9\.9\.9 was published/);
+    assert.doesNotMatch(result.calls, /workflow run/);
+    assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+  }
 });
 
-test("a release's Pages step does not count an earlier successful Pages run for the same SHA, and dispatches one", () => {
-  const result = runDeployStep("success", false, 0, 0, "before");
+test("a release's Pages step does not count a main workflow_dispatch run on the already-deployed SHA, and dispatches on the tag", () => {
+  const result = runDeployStep("success", false, 0, 0, "dispatch-main");
   assert.equal(result.status, 0, result.output);
-  assert.match(result.calls, /^gh workflow run pages\.yml --ref main$/m);
+  assert.match(result.calls, /^gh workflow run pages\.yml --ref v9\.9\.9$/m);
   assert.doesNotMatch(result.output, /started after/);
   assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
 });
 
 test("a release's Pages step fails when the dispatched Pages run failed, or was cancelled with no newer run", () => {
   for (const [conclusion, newer, message] of [
-    ["failure", false, /::error::Pages run 100 ended failure\. Run it by hand/],
-    ["cancelled", false, /::error::Pages run 100 was cancelled, and no newer Pages run replaced it\. Run it by hand/],
+    ["failure", false, /::error::Pages run 100 ended failure\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
+    ["cancelled", false, /::error::Pages run 100 was cancelled, and no newer Pages run replaced it\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
   ]) {
     const result = runDeployStep(conclusion, newer);
     assert.equal(result.status, 1, result.output);
@@ -3252,7 +3262,7 @@ test("a release gives each job its own permissions, and none may write commit st
     issues: "write",
     "pull-requests": "read",
   });
-  assert.deepEqual(permissions(jobs.pages), { actions: "write" });
+  assert.deepEqual(permissions(jobs.pages), { actions: "write", contents: "read" });
   assert.deepEqual(permissions(jobs.publish), {});
   assert.deepEqual(permissions(jobs.finish), { contents: "read", issues: "write" });
   assert.deepEqual(permissions(jobs.next), { actions: "write" });
