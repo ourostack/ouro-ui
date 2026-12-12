@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type HTMLAttributes,
@@ -768,8 +769,14 @@ export function Menu(props: MenuProps): JSX.Element {
   // Stryker disable next-line ConditionalExpression: Base UI reads an `open` of undefined as uncontrolled, as it reads none.
   const control = open !== undefined ? { open, onOpenChange: changed } : { onOpenChange: changed };
 
+  // One object per point: a new one each render makes Base UI set its position reference again, which renders again.
+  const pointX = point?.x;
+  const pointY = point?.y;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: past the point's own check this only runs for a menu without a point, whose place is read from its anchor instead, so a guard that passes or fails on it changes nothing read.
+  const pointPlace = useMemo(() => (pointX === undefined || pointY === undefined ? undefined : { getBoundingClientRect: () => new DOMRect(pointX, pointY, 0, 0) }), [pointX, pointY]);
+
   if (anchor !== undefined) {
-    const place = point === undefined ? (anchor as Exclude<MenuAnchor, { x: number }>) : { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) };
+    const place = point === undefined ? (anchor as Exclude<MenuAnchor, { x: number }>) : pointPlace!;
     // Focus goes back in `changed`, once the closing event is over and any chosen item has run.
     // Stryker disable next-line ArrowFunction: with no trigger, Base UI has no focus of its own to give back, so a finalFocus that says nothing does as false does.
     const finalFocus = () => false;
