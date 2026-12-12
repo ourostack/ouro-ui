@@ -84,14 +84,13 @@ describe("Ouro check", () => {
     const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
     const lines: string[] = [];
     try {
-      const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 1500, chromium, log: (line) => lines.push(line) });
+      const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 5000, chromium, log: (line) => lines.push(line) });
       const hung = result.findings.filter((f) => f.page === "/hang");
-      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 1.5 s, in opening the page"]]);
+      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 5 s, in opening the page"]]);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
-      // /fine's own scan runs under the same short deadline, so on a loaded runner it may time out too: the test holds only that it was reached.
-      assert.ok(lines.some((l) => (l.startsWith("✓") || l.startsWith("✗")) && l.includes("/fine")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
       assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);
     } finally {
       for (const response of open) response.destroy();
