@@ -98,6 +98,50 @@ describe("Ouro check", () => {
     }
   });
 
+  test("records a page whose screenshot times out as a named not-ready finding with diagnosis and goes on to the next page", async () => {
+    const folder = site("stalled-shot", { "stalled.html": page("<h1>Stalled</h1>"), "fine.html": page("<h1>Fine</h1>") });
+    const stalledChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await chromium.launch(opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const ctx = await realNewContext(...args);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async (...pageArgs: Parameters<typeof ctx.newPage>) => {
+              const tab = await realNewPage(...pageArgs);
+              const realShot = tab.screenshot.bind(tab);
+              tab.screenshot = (async (shotOpts?: Parameters<typeof tab.screenshot>[0]) => {
+                if (tab.url().includes("/stalled.html") && shotOpts?.type === "jpeg") {
+                  throw Object.assign(
+                    new Error("page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded"),
+                    { name: "TimeoutError" },
+                  );
+                }
+                return realShot(shotOpts);
+              }) as typeof tab.screenshot;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const out = dir("stalled-shot-out");
+    const lines: string[] = [];
+    const result = await check({ targets: [folder], out, sizes: [[390, 844]], themes: ["light"], chromium: stalledChromium, log: (line) => lines.push(line) });
+    assert.ok(existsSync(join(out, "report.json")), "report.json was written");
+    const stalled = result.findings.filter((f) => f.page === "/stalled.html");
+    assert.deepEqual(stalled.map((f) => [f.rule, f.gated]), [["not-ready", true]]);
+    assert.match(
+      stalled[0]!.detail,
+      /^stopped in taking a screenshot: page\.screenshot: Timeout 30000ms exceeded\. The page had \d+ running: .*\(eval=frame, cpu=\[[^\]]*renderer:.*, \d+ MB of memory free\)\.$/,
+    );
+    assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine.html")), lines.join("\n"));
+    assert.ok(result.shots.some((s) => s.page === "/fine.html"), "fine page completed and recorded its shot");
+  });
+
   test("draws a screen wider than 3072px at density 1, holds its pictures to that, and records the density of each finding", async () => {
     const wide = site("wide", { "page.html": page('<h1>Wide</h1><img src="picture-960.png" alt="A picture" style="width:900px;height:auto">') });
     copyFileSync(join(fixtures, "picture-960.png"), join(wide, "picture-960.png"));
