@@ -110,6 +110,8 @@ jobs:
       components: ${{ steps.plan.outputs.components }}
       rendered: ${{ steps.plan.outputs.rendered }}
       conformance_shards: ${{ steps.plan.outputs.conformance_shards }}
+      browser_shards: ${{ steps.plan.outputs.browser_shards }}
+      browser_shard_count: ${{ steps.plan.outputs.browser_shard_count }}
       tested: ${{ steps.tested.outputs.tested }}
       tree: ${{ steps.tree.outputs.tree }}
       design: ${{ steps.design.outputs.run }}
@@ -122,6 +124,7 @@ jobs:
       feel_gate_matrix: ${{ steps.feel-gate.outputs.matrix }}
       installs: ${{ steps.tiers.outputs.installs }}
       heavy: ${{ steps.tiers.outputs.heavy }}
+      check_node: ${{ steps.check-node.outputs.run }}
       browser: ${{ steps.browser.outputs.run }}
       changed: ${{ steps.changed.outputs.files }}
       screen_reader: ${{ steps.lane.outputs.screen_reader }}
@@ -322,6 +325,23 @@ jobs:
                 echo "$tier=skip" >> "$GITHUB_OUTPUT"
               fi
             done
+          fi
+      # Whether Ouro check's Node tests run (scripts/ci-relevance.mjs check): a pull request into main that
+      # changes nothing they load or run under (a component, a site page, a spec, a change fragment)
+      # starts none of check-node's runners. The ci check passes their skip only when this said so.
+      - id: check-node
+        name: Can the change reach Ouro check's Node tests?
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+            out=$(mktemp)
+            if GITHUB_OUTPUT="$out" node scripts/ci-relevance.mjs check HEAD^1 HEAD && grep -qx "run=false" "$out"; then
+              echo "run=false" >> "$GITHUB_OUTPUT"
+            fi
           fi
       # Whether the browser shards run at all (scripts/ci-relevance.mjs browser): a pull request into
       # main whose every changed file is one the browser tests never read (a change fragment, a
@@ -688,12 +708,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
-    name: browser (${{ matrix.shard }}/18)
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]' || needs.plan.outputs.browser_shards || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]') }}
+    name: browser (${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }})
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/18
+      SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
@@ -1191,7 +1211,7 @@ jobs:
     # Playwright's image. Each piece keeps V8's raw coverage; check-node-merge holds the merge to 100%. Part of
     # the ci check.
     needs: [plan]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -1274,7 +1294,7 @@ jobs:
     # functions the single run of all twelve files was held to. Same image and workspace path as the pieces, since
     # V8's coverage names files by absolute path. Part of the ci check.
     needs: [plan, check-node]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
@@ -1357,7 +1377,7 @@ jobs:
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      BROWSER_SHARDS: 18
+      BROWSER_SHARDS: ${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
     steps:
       # A failed shard decides the ci check whatever the full suite would do, so it runs only after every shard passed.
@@ -1479,7 +1499,7 @@ jobs:
       - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
         name: Motion coverage
         env:
-          MOTION_PARTITIONS: ouro-chromium:18,ouro-webkit:18,ouro-touch:18,site:18
+          MOTION_PARTITIONS: ouro-chromium:${{ env.BROWSER_SHARDS }},ouro-webkit:${{ env.BROWSER_SHARDS }},ouro-touch:${{ env.BROWSER_SHARDS }},site:${{ env.BROWSER_SHARDS }}
           REDUCED: ${{ steps.tests.outputs.reduced }}
           STEMS: ${{ steps.tests.outputs.stems }}
         run: |
@@ -1939,6 +1959,7 @@ jobs:
       DESIGN_RUN: ${{ needs.plan.outputs.design != 'false' }}
       FEEL_GATE_RUN: ${{ needs.plan.outputs.feel_gate != 'false' }}
       SCREEN_READER_RUN: ${{ needs.plan.outputs.screen_reader != 'none' }}
+      CHECK_NODE_RUN: ${{ needs.plan.outputs.check_node != 'false' }}
     steps:
       - id: parts
         name: Every part passed
@@ -1966,6 +1987,9 @@ jobs:
           if [ "$DESIGN_RUN" = false ] && [ "$DESIGN" = skipped ]; then DESIGN=success; fi
           # And the Feel gate, which the plan skipped when no story can render differently.
           if [ "$FEEL_GATE_RUN" = false ] && [ "$FEEL_GATE" = skipped ]; then FEEL_GATE=success; fi
+          # And Ouro check's Node tests, skipped by the plan when nothing they load or run under changed.
+          if [ "$CHECK_NODE_RUN" = false ] && [ "$CHECK_NODE" = skipped ]; then CHECK_NODE=success; fi
+          if [ "$CHECK_NODE_RUN" = false ] && [ "$CHECK_NODE_MERGE" = skipped ]; then CHECK_NODE_MERGE=success; fi
           # And the screen-reader lane, which the plan skipped when no screen-reader spec can see the change, or for a fork.
           if [ "$SCREEN_READER_RUN" = false ] && [ "$SCREEN_READER" = skipped ]; then SCREEN_READER=success; fi
           for part in "checks=$CHECKS" "attribution=$ATTRIBUTION" "design=$DESIGN" "feel-gate=$FEEL_GATE" "browser=$BROWSER" "subsets=$SUBSETS" "scripts=$SCRIPTS" "scripts-browser=$SCRIPTS_BROWSER" "check-node=$CHECK_NODE" "check-node-merge=$CHECK_NODE_MERGE" "coverage=$COVERAGE" "screen-reader=$SCREEN_READER"; do

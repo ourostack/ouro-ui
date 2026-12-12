@@ -51,6 +51,8 @@ export interface ChatHeaderOwnProps {
   members: readonly ChatMember[];
   /** The group's own picture, in place of its members' faces once it loads. Read only for a group chat. */
   avatar?: string | undefined;
+  /** The avatar's size: `"md"` for a header of its own, `"sm"` for a compact floating bar. @default "md" */
+  size?: "sm" | "md" | undefined;
   /** The line under the title, in place of the presence or "Captain Nemo and 3 others", such as "Ned Land is writing…". */
   subtitle?: ReactNode;
   /** Buttons at the end of the header, such as a call button or a menu. */
@@ -118,6 +120,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
     title,
     members,
     avatar,
+    size = "md",
     subtitle,
     actions,
     onBack,
@@ -186,6 +189,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
         icon={person?.icon}
         color={person?.color}
         members={group ? members : undefined}
+        size={size}
         alt=""
         aria-hidden={quiet || undefined}
         {...dotOf(person)}
