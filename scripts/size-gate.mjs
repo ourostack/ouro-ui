@@ -16,9 +16,17 @@
 // request is the first to cross it" from "this pull request's base was already over" in its own message. With no base
 // measurement within LOOKBACK commits, the ceiling decides, as it does on a run by hand.
 //
+// On a pull request's own run (not in the merge queue, where a pull request ahead in the group can shrink a size), a
+// raise must be exact: a size whose ceiling this pull request raised fails when its measurement sits under that ceiling,
+// naming the raise this run measured, so a raise with slack never waits for a person to spot it. The base's report
+// records the raises it carried, so only this pull request's own raise is judged. When the base's report cannot say (it
+// predates raise recording, or was measured commits back), the raise files the pull request adds or edits since the
+// commit it merges into say its own raise instead: the base step reads them with git and writes .tmp/size/own-raises.json.
+//
 //   node scripts/size-gate.mjs base <check>   fetch the base commit's report (CI, on a pull request or in the merge queue)
 //   node scripts/size-gate.mjs main <check>…  list the sizes over their ceilings in this commit's tree (CI, on main)
 import { Buffer } from "node:buffer";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,10 +55,15 @@ export function gateMode(env = process.env) {
  * order, where absolute ceilings made whichever sat behind measure the sum against one pull request's number.
  */
 export function readRaises(dir = join(repo, "ceiling-raises")) {
+  if (!existsSync(dir)) return {};
+  return sumRaises(readdirSync(dir).filter((f) => f.endsWith(".md")).sort().map((file) => [file, readFileSync(join(dir, file), "utf8")]));
+}
+
+/** The raises a set of ceiling-raises files hold, each `[file name, text]`, summed by size. */
+function sumRaises(files) {
   const raises = {};
-  if (!existsSync(dir)) return raises;
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
-    for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
+  for (const [file, text] of files) {
+    for (const line of text.split("\n")) {
       if (!line.startsWith("ceiling-raise:")) continue;
       const bad = badRaise(line);
       if (bad) throw new Error(`ceiling-raises/${file}: "${line}": ${bad}`);
@@ -59,6 +72,60 @@ export function readRaises(dir = join(repo, "ceiling-raises")) {
     }
   }
   return raises;
+}
+
+/** A pull request's own raises: each size's raises at its head less those at the commit it merges into, where it added some. */
+export function ownRaises(headRaises, baseRaises) {
+  return Object.fromEntries(Object.entries(headRaises).filter(([name, bytes]) => bytes > (baseRaises[name] ?? 0)).map(([name, bytes]) => [name, bytes - (baseRaises[name] ?? 0)]));
+}
+
+const git = (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/**
+ * The raises the checkout's HEAD adds over `into`, the commit it merges into, read from the raise files it adds or edits.
+ * CI checks out one commit, so this fetches `into` when it is missing; in a shallow checkout of the merge commit, which has
+ * no history to find a merge base in, `into` is its first parent and so is the merge base.
+ */
+export function gitOwnRaises(into, run = git) {
+  try {
+    run(["cat-file", "-e", `${into}^{commit}`]);
+  } catch {
+    run(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", into]);
+  }
+  let base;
+  try {
+    base = run(["merge-base", "HEAD", into]).trim();
+  } catch {
+    const parents = run(["cat-file", "-p", "HEAD"]).split("\n\n")[0].split("\n").filter((l) => l.startsWith("parent ")).map((l) => l.slice(7));
+    if (parents[0] !== into) throw new Error(`no merge base of HEAD and ${into} in this checkout`);
+    base = into;
+  }
+  const files = run(["diff", "--name-only", base, "HEAD", "--", "ceiling-raises/"]).split("\n").filter((f) => f.endsWith(".md"));
+  const at = (commit) =>
+    sumRaises(
+      files.flatMap((f) => {
+        try {
+          return [[f.slice("ceiling-raises/".length), run(["show", `${commit}:${f}`])]];
+        } catch {
+          return [];
+        }
+      }),
+    );
+  return ownRaises(at("HEAD"), at(base));
+}
+
+/** The pull request's own raises the base step wrote, or null when it wrote none. */
+export function readOwnRaises(dir = reportDir) {
+  const file = join(dir, "own-raises.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+}
+
+/**
+ * Whether a run judges a raise as exact: on a pull request's own run only. In a merge group the run measures the pull
+ * request on top of those ahead of it, which can shrink a size, so a raise its own run measured exactly reads as slack.
+ */
+export function exactRaise(env = process.env) {
+  return env.GITHUB_EVENT_NAME === "pull_request";
 }
 
 /** How many commits of main's first-parent history the base step looks through for a report. */
@@ -77,10 +144,14 @@ export function readBase(check, dir = reportDir) {
   return base;
 }
 
-/** Writes a check's report: each size's name, its bytes, its ceiling and the most a pull request may add to it. */
-export function writeReport(check, sizes, dir = reportDir) {
+/**
+ * Writes a check's report: each size's name, its bytes, its ceiling, the most a pull request may add to it, and the
+ * raises its ceiling carries, which the next pull request's base reads to tell its own raise from those before it.
+ */
+export function writeReport(check, sizes, dir = reportDir, raises = readRaises()) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${check}.json`), `${JSON.stringify(sizes, null, 2)}\n`);
+  const report = Object.fromEntries(Object.entries(sizes).map(([name, size]) => [name, { ...size, raise: raises[name] ?? 0 }]));
+  writeFileSync(join(dir, `${check}.json`), `${JSON.stringify(report, null, 2)}\n`);
 }
 
 /** A size's ceiling as the gate judges it: its constant plus every delta the raises name for it. */
@@ -100,9 +171,11 @@ export function mainBreaches(sizes, raises = readRaises()) {
  * Judges a run's sizes. Each size is `{ bytes, ceiling, budget }`; `base` is the base commit's report, or null when
  * there is none. Returns `ok`, the failures (which, for a pull request, include a size over its ceiling whatever its
  * base, not only its own growth over budget), a tip naming the failures where this change is the first to carry a
- * size past its ceiling (its base was still under), and a line for every size for the job's log.
+ * size past its ceiling (its base was still under), and a line for every size for the job's log. With `exact` (a pull
+ * request's own run, `exactRaise()`), a size whose ceiling this pull request raised also fails when it measures under it.
+ * Its own raise is what its base's report says, or else what `own` (its raise files, `readOwnRaises()`) says.
  */
-export function judgeSizes(rawSizes, { mode, base, raises = readRaises() }) {
+export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact = exactRaise(), own = readOwnRaises() }) {
   const sizes = Object.fromEntries(Object.entries(rawSizes).map(([name, size]) => [name, { ...size, ceiling: size.ceiling + (raises[name] ?? 0) }]));
   const lines = [];
   const failures = [];
@@ -115,6 +188,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises() }) {
       const allowed = size.budget + Math.max(0, size.ceiling - was.ceiling);
       const behind = base.origin?.behind > 0 ? base.origin : null;
       const where = behind ? ` (measured at ${behind.commit.slice(0, 7)}, ${behind.behind} commit${behind.behind === 1 ? "" : "s"} before the commit this merges into; the growth includes theirs)` : "";
+      const raised = raisedBy(name, size, was, behind, own);
       const growth = `${grew >= 0 ? `${grew} more` : `${-grew} less`} than its base's ${was.bytes}${where}`;
       if (grew > allowed) {
         failures.push(`${name}: ${size.bytes} bytes, ${growth}, over the ${allowed} a pull request may add. Make it smaller, or raise its ceiling with the new measurement and why`);
@@ -125,6 +199,12 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises() }) {
         failures.push(failure);
         if (first) tips.push(failure);
         lines.push(failure);
+      } else if (exact && raised > 0 && size.bytes < size.ceiling) {
+        const before = size.ceiling - raised;
+        const needed = size.bytes - before;
+        const fix = needed > 0 ? `Set the raise to +${needed}, the exact figure this run measured` : "Drop the raise: this run measured it under the ceiling without one";
+        failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${size.ceiling - before}: ${size.ceiling - size.bytes} bytes of slack. ${fix}`);
+        lines.push(failures.at(-1));
       } else {
         lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, under its ceiling of ${size.ceiling}`);
       }
@@ -135,6 +215,12 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises() }) {
     if (over && mode !== "main") failures.push(line);
   }
   return { ok: failures.length === 0, failures, lines, tips };
+}
+
+/** How much this pull request raised a size's ceiling: from its base's report when that says, else from its raise files. */
+function raisedBy(name, size, was, behind, own) {
+  if (!behind && was.raise !== undefined) return size.ceiling - (was.ceiling + was.raise);
+  return own?.[name] ?? 0;
 }
 
 /**
@@ -227,6 +313,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const github = { repo: process.env.GITHUB_REPOSITORY, api: process.env.GITHUB_API_URL ?? "https://api.github.com", token: process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN, sha: process.env.SIZE_SHA || process.env.GITHUB_SHA };
   if (command === "base") {
     // Never fails the job: without a base, the size check falls back to its ceilings and says so.
+    if (exactRaise()) {
+      try {
+        const { parent: into } = await commitOf({ fetch: globalThis.fetch, ...github }, github.sha);
+        const own = gitOwnRaises(into);
+        mkdirSync(reportDir, { recursive: true });
+        writeFileSync(join(reportDir, "own-raises.json"), `${JSON.stringify(own, null, 2)}\n`);
+        console.log(`This pull request's own raises, from its raise files since ${into}: ${JSON.stringify(own)}`);
+      } catch (error) {
+        console.log(`::notice title=No own raises read::${String(error.message ?? error).split("\n")[0]}. A raise is judged exact only where the base's report says the pull request's own raise.`);
+      }
+    }
     for (const check of checks) {
       const found = await baseReport({ check, ...github });
       if (found.report) {

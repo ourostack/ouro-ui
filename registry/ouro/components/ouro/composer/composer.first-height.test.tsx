@@ -83,4 +83,42 @@ describe("Composer first height", () => {
       host.remove();
     }
   });
+
+  it("reads an unchanged box in the next frame, and not at all once a mode change has replaced its height", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    const getHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+    let reads = 0;
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute("data-ouro-composer-frame")) reads++;
+      return getHeight.call(this) as number;
+    });
+    const render = (expanded: boolean, placeholder: string) => flushSync(() => root.render(<Composer label="Reply" expanded={expanded} placeholder={placeholder} onSend={() => {}} />));
+    const run = async () => act(async () => frames.splice(0).forEach((callback) => callback(performance.now())));
+    try {
+      render(true, "a");
+      await run();
+      reads = 0;
+      render(true, "b");
+      expect(reads).toBe(0);
+      await run();
+      expect(reads).toBe(1);
+
+      render(true, "c");
+      render(false, "c");
+      reads = 0;
+      await run();
+      expect(reads).toBe(0);
+    } finally {
+      raf.mockRestore();
+      media.mockRestore();
+      height.mockRestore();
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
 });

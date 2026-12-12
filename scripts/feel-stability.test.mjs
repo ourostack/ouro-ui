@@ -25,7 +25,7 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
     const run = await sweep(["--all", "--fixtures", "--out", out], work);
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
-    assert.equal(report.selected, 30);
+    assert.equal(report.selected, 34);
     assert.deepEqual(report.errors, []);
     assert.deepEqual(report.unsettled, []);
     assert.equal(report.unmeasuredRequired.length, browserEngines.length * 3);
@@ -50,6 +50,8 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
         ["feel-fixture/StreamRise", "boot", "bootGeometryJumps"],
         // A box that moves into the viewport is seen arriving.
         ["feel-fixture/OffscreenShown", "boot", "bootGeometryJumps"],
+        // A box on the screen whose end comes into view is seen ending.
+        ["feel-fixture/TallEndShown", "boot", "bootGeometryJumps"],
         ["feel-fixture/PanelShift", "panel-toggle", "panelToggleGeometryJumps"],
         ["feel-fixture/Split", "split", "splitContentMotion"],
       ]) {
@@ -63,6 +65,9 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
       // A box that changes outside the viewport, before and after, moves where no one sees it.
       assert.deepEqual(report.findings.filter((f) => f.engine === engine && f.story === "feel-fixture/OffscreenHidden"), []);
       assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/OffscreenHidden" && r.phase === "boot" && r.result.measures.bootGeometryJumps === 0));
+      // A box on the screen whose end moves only below the viewport, before and after, changes where no one sees it.
+      assert.deepEqual(report.findings.filter((f) => f.engine === engine && f.story === "feel-fixture/TallEndHidden"), []);
+      assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/TallEndHidden" && r.phase === "boot" && r.result.measures.bootGeometryJumps === 0));
       assert.ok(report.runs.some((r) => r.engine === engine && r.story === "feel-fixture/PanelShift" && r.target));
     }
   } finally {
@@ -83,8 +88,8 @@ test("layout stability shards the selected stories and rejects malformed shard s
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
     assert.deepEqual(report.errors, []);
-    assert.equal(report.selected, 7);
-    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut", "feel-fixture/StreamStable", "feel-fixture/StreamRewrap", "feel-fixture/OffscreenShown"]);
+    assert.equal(report.selected, 8);
+    assert.deepEqual([...new Set(report.runs.map((r) => r.story))], ["feel-fixture/BootStable", "feel-fixture/PanelStable", "feel-fixture/DelayedFinite", "feel-fixture/RingCut", "feel-fixture/StreamStable", "feel-fixture/StreamRewrap", "feel-fixture/OffscreenShown", "feel-fixture/TallEndHidden"]);
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
@@ -153,6 +158,13 @@ test("layout stability measures Composer's horizontal resize edge in both engine
           assert.ok(split.result.measures[measure] > 0, `${engine} ${story} ${measure}`);
           assert.ok(split.result.details.some((f) => f.measure === measure && f.after.height !== f.before.height));
         }
+      }
+      for (const measure of ["transientDisappearances", "textControlCollisions", "postSettleSnaps", "unframedScrollClips"]) {
+        assert.deepEqual(
+          report.findings.filter((f) => f.engine === engine && f.measure === measure),
+          [],
+          `${engine} Composer reference stories must have 0 ${measure} findings`,
+        );
       }
     }
   } finally {

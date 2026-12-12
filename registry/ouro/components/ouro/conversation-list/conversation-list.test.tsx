@@ -1,3 +1,4 @@
+import axe from "axe-core";
 import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { commands, page, userEvent } from "vitest/browser";
 import { Avatar, AvatarGroup } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
-import { ConversationList, type ConversationListItem, type ConversationListProps } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { ConversationList, ConversationListSectionHeader, type ConversationListItem, type ConversationListProps } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
@@ -51,6 +52,64 @@ afterEach(async () => {
 });
 
 describe("ConversationList", () => {
+  it("holds every row to the pitch lines names, a row with no preview centred in it", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" items={[items[0]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([80, 80]);
+  });
+
+  it("holds a row with a context line and a preview to the same pitch as a bare row", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" items={[{ id: "full", title: "Noor Example", context: "mentioned you in Design reviews", preview: "Can you sign off on the mockups?", time: "1:02 PM", unread: true }, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([80, 80]);
+  });
+
+  it("holds a row with a preview to the two-line pitch", async () => {
+    const view = await render(<ConversationList label="Chats" lines="two-line" items={[items[1]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    expect(view.rows.map((row) => Math.round(row.getBoundingClientRect().height))).toEqual([58, 58]);
+  });
+
+  it("packs rows to the tight pitch with a small gap between them", async () => {
+    const view = await render(<ConversationList label="Chats" lines="two-line" spacing="tight" items={[items[1]!, { id: "bare", title: "Bare row", time: "Mon" }]} onSelect={() => {}} />);
+    const [first, second] = view.rows.map((row) => row.getBoundingClientRect());
+    expect([Math.round(first!.height), Math.round(second!.height)]).toEqual([56, 56]);
+    expect(Math.round(second!.top - first!.bottom)).toBe(2);
+  });
+
+  it("names its spacing on its root, roomy unless told tight", async () => {
+    await render(<ConversationList label="Tight" spacing="tight" items={[items[1]!]} onSelect={() => {}} />);
+    await render(<ConversationList label="Roomy" items={[items[1]!]} onSelect={() => {}} />);
+    expect([...document.querySelectorAll('[data-ouro="conversation-list"]')].map((root) => root.getAttribute("data-spacing"))).toEqual(["tight", "roomy"]);
+  });
+
+  it("holds a three-line row to the tight pitch", async () => {
+    const view = await render(<ConversationList label="Chats" lines="three-line" spacing="tight" items={[{ id: "full", title: "Noor Example", context: "mentioned you in Design reviews", preview: "Can you sign off on the mockups?", time: "1:02 PM" }]} onSelect={() => {}} />);
+    expect(Math.round(view.rows[0]!.getBoundingClientRect().height)).toBe(76);
+  });
+
+  it("keeps a compact list's rows short whatever lines says", async () => {
+    const view = await render(<ConversationList label="Chats" density="compact" lines="three-line" items={items} onSelect={() => {}} />);
+    expect(view.rows.every((row) => row.getBoundingClientRect().height < 80)).toBe(true);
+  });
+
+  it("marks a row with its conversation's id", async () => {
+    const view = await render(<ConversationList label="Chats" items={items} onSelect={() => {}} />);
+    expect(view.rows.map((row) => row.getAttribute("data-chat-id"))).toEqual(["trail", "ana", "garden"]);
+  });
+
+  it("keeps the time on the title line with timeOnTitle, as a mail list does", async () => {
+    const view = await render(
+      <ConversationList
+        label="Mail"
+        items={[
+          { id: "a", title: "Noor Example", context: "Design reviews", preview: "Sign off?", time: "1:02 PM", timeOnTitle: true },
+          { id: "b", title: "Alex Example", context: "Launch planning", preview: "Done.", time: "12:43 PM" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const [kept, moved] = view.rows.map((row) => ({ time: row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!.getBoundingClientRect().top, title: row.querySelector<HTMLElement>("[data-ouro-conversation-title]")!.getBoundingClientRect().top }));
+    expect(Math.abs(kept!.time - kept!.title)).toBeLessThan(Math.abs(moved!.time - moved!.title));
+  });
+
   it("is a named list of buttons, one per conversation, in order", async () => {
     const { rows } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
     await expect.element(page.getByRole("list", { name: "Conversations" })).toBeVisible();
@@ -610,12 +669,20 @@ describe("ConversationList", () => {
     );
     const title = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-title]")!;
     const where = rows[0]!.querySelector<HTMLElement>("[data-ouro-conversation-where]")!;
-    expect(where.textContent).toBe("· Launch team");
-    expect(where.querySelector('[aria-hidden="true"]')!.textContent).toBe("· ");
+    expect(where.textContent?.trim()).toBe("Launch team");
+    // The dot is drawn, so a screen reader's pause between the title and the where is the spacer's one space.
+    expect(where.querySelector("[data-slot='conversation-list-where-space']")!.textContent).toBe(" ");
+    // And drawn, a small filled circle, so it still shows between the title and the where.
+    const dot = getComputedStyle(where.querySelector("[data-slot='conversation-list-where-dot']")!);
+    expect(dot.display).toBe("inline-block");
+    expect(parseFloat(dot.width)).toBeGreaterThan(0);
+    expect(dot.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     expect(Math.round(where.getBoundingClientRect().top)).toBeLessThan(Math.round(title.getBoundingClientRect().bottom));
     expect(where.getBoundingClientRect().left).toBeGreaterThanOrEqual(title.getBoundingClientRect().right);
     expect(getComputedStyle(where).color).not.toBe(getComputedStyle(title).color);
     await expect.element(page.getByRole("button", { name: /^Design reviews Launch team 9:12/ })).toBeVisible();
+    const result = await axe.run(rows[0]!, { runOnly: ["label-content-name-mismatch"] });
+    expect(result.violations).toEqual([]);
   });
 
   it("shows a quiet name tag after the title, read after it, and shortens the title first", async () => {
@@ -875,12 +942,68 @@ describe("ConversationList sections", () => {
     await expect.element(page.getByRole("list", { name: "Pinned" })).toBeVisible();
     await userEvent.click(recent);
     expect(recent.getAttribute("aria-expanded")).toBe("false");
-    expect(recent.hasAttribute("aria-controls")).toBe(false);
     await expect.poll(() => [...host.querySelectorAll('[data-ouro-part="row"]')].filter((row) => !row.closest("[hidden]")).length).toBe(2);
+    expect(recent.hasAttribute("aria-controls")).toBe(false);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", false);
     await userEvent.click(recent);
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(4);
     expect(onSectionOpenChange).toHaveBeenLastCalledWith("recent", true);
+  });
+
+  it("names a closing section's list from its header until the list leaves the page, and again from the frame it returns", async () => {
+    const { host } = await render(<ConversationList label="Chats" items={grouped} sections={sections} onSelect={() => {}} />);
+    const recent = headers(host)[1]!;
+    const list = host.querySelector<HTMLElement>('[data-slot="conversation-list-section-rows"][aria-label="Recent"]')!;
+    const panel = list.parentElement!.parentElement!.parentElement!;
+    // After each change the header and the list agree: the header names the list exactly while the list is shown.
+    const disagreements: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (panel.hasAttribute("hidden") === recent.hasAttribute("aria-controls")) disagreements.push(`hidden=${panel.getAttribute("hidden")} aria-controls=${recent.getAttribute("aria-controls")}`);
+    });
+    observer.observe(host, { attributes: true, subtree: true, attributeFilter: ["aria-controls", "hidden"] });
+    onTestFinished(() => observer.disconnect());
+    // The list's exit is drawn out, so the header is read while the list is still easing out, however slow the runner.
+    panel.style.transitionDuration = "60s";
+    await userEvent.click(recent);
+    await expect.poll(() => panel.getAnimations().length).toBeGreaterThan(0);
+    expect(recent.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
+    for (const animation of panel.getAnimations()) animation.finish();
+    await expect.poll(() => panel.hasAttribute("hidden")).toBe(true);
+    expect(recent.hasAttribute("aria-controls")).toBe(false);
+    panel.style.transitionDuration = "";
+    await userEvent.click(recent);
+    expect(recent.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hasAttribute("hidden")).toBe(false);
+    expect(document.getElementById(recent.getAttribute("aria-controls")!)).toBe(list);
+    await expect.poll(() => panel.getAnimations().length).toBe(0);
+    expect(disagreements).toEqual([]);
+  });
+
+  it("reaches each row of the last section from the Tab stop with the arrows, and chooses it with Enter or Space", async () => {
+    const onSelect = vi.fn();
+    const chats = [
+      { id: "trail", title: "Trail crew", section: "pinned" },
+      { id: "ana", title: "Ana Lind", section: "favorites" },
+      { id: "design", title: "Design review", section: "projects" },
+      { id: "garden", title: "Garden club", section: "recent" },
+      { id: "grace", title: "Grace Hopper", section: "recent" },
+    ];
+    const four = [{ id: "pinned", title: "Pinned" }, { id: "favorites", title: "Favorites" }, { id: "projects", title: "Projects" }, { id: "recent", title: "Recent" }];
+    await render(<ConversationList label="Chats" items={chats} sections={four} selectedId="ana" onSelect={onSelect} />);
+    const focused = () => document.activeElement!.textContent;
+    await pressTab();
+    expect(focused()).toContain("Ana Lind");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(focused()).toContain("Garden club");
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith("garden");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focused()).toContain("Grace Hopper");
+    await userEvent.keyboard(" ");
+    expect(onSelect).toHaveBeenLastCalledWith("grace");
+    expect(document.activeElement!.closest('[data-slot="conversation-list-section-rows"]')!.getAttribute("aria-label")).toBe("Recent");
   });
 
   it("keeps a closed section's rows mounted and hidden, so its height can ease and find-in-page can reach them", async () => {
@@ -1545,5 +1668,53 @@ describe("ConversationList in a bordered container, under forced colours", () =>
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
+  });
+});
+
+describe("ConversationListSectionHeader", () => {
+  it("is drawn as the list's own section header and opens and closes what it controls", async () => {
+    const calls: boolean[] = [];
+    const view = await render(
+      <>
+        <ConversationList label="Chats" sections={[{ id: "pinned", title: "Pinned" }]} items={[{ id: "ana", title: "Ana Lind", section: "pinned" }]} onSelect={() => {}} />
+        <ConversationListSectionHeader title="Skimming" note="3 teams" open={false} onOpenChange={(next) => calls.push(next)} />
+      </>,
+    );
+    const [own, alone] = [...view.host.querySelectorAll<HTMLElement>('[data-ouro-part="section"]')];
+    const sized = (el: HTMLElement) => {
+      const title = el.querySelector<HTMLElement>("[data-ouro-conversation-section-title]")!;
+      return [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, title.getBoundingClientRect().left - el.getBoundingClientRect().left];
+    };
+    expect(sized(alone!)).toEqual(sized(own!));
+    expect(alone!.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => alone!.click());
+    alone!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(calls).toEqual([true, true]);
+  });
+
+  it("opens on ArrowRight only when closed and closes on ArrowLeft only when open, taking only those keys, and draws a note only when given one", async () => {
+    const calls: boolean[] = [];
+    const header = (open: boolean, note?: string) => <ConversationListSectionHeader title="Skimming" note={note} open={open} onOpenChange={(next) => calls.push(next)} />;
+    const view = await render(header(false));
+    const button = () => view.host.querySelector<HTMLElement>('[data-ouro-part="section"]')!;
+    const press = async (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      await act(async () => void button().dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect(button().querySelector("[data-ouro-conversation-section-note]")).toBeNull();
+    expect(await press("ArrowLeft")).toBe(false);
+    expect(await press("a")).toBe(false);
+    expect(calls).toEqual([]);
+    expect(await press("ArrowRight")).toBe(true);
+    expect(calls).toEqual([true]);
+    await view.rerender(header(true, "3 teams"));
+    expect(button().querySelector("[data-ouro-conversation-section-note]")!.textContent).toBe("3 teams");
+    expect(await press("ArrowRight")).toBe(false);
+    expect(await press("a")).toBe(false);
+    expect(calls).toEqual([true]);
+    expect(await press("ArrowLeft")).toBe(true);
+    expect(calls).toEqual([true, false]);
   });
 });

@@ -384,7 +384,7 @@ function fitInputs(items: readonly NavigationRailEntry[], current: number, hideL
 // reports each element it starts to watch, measures then, before the first paint, and sets a fit
 // only when it differs: a rail whose items fit renders once, and one that overflows paints with its
 // items already under More.
-function useFit(list: { readonly current: HTMLUListElement | null }, items: readonly NavigationRailEntry[], current: number, inputs: string, others: string): Fit {
+function useFit(list: { readonly current: HTMLUListElement | null }, items: readonly NavigationRailEntry[], current: number, inputs: string, others: string, held: { readonly current: boolean }): Fit {
   // Stryker disable next-line ArrayDeclaration: a place that is no item's moves and cuts nothing, as an empty list does.
   const [fit, setFit] = useState<Fit>({ hidden: [], truncated: [], squeezed: [] });
   // One not yet measured counts nothing until it shows, and the measure that follows corrects the fit before paint.
@@ -397,6 +397,9 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
   // The fit the last commit showed, so a measure that finds it again renders nothing.
   const shown = useRef(fit);
   const committed = useRef(false);
+  // Whether a measure was held back for an open More menu, so the next one is the first since it closed.
+  // Stryker disable next-line BooleanLiteral: the first measure runs before any hold, and a hold sets it.
+  const wasHeld = useRef(false);
   // What the last effect ran for, and whether its fit came from sizes alone.
   // Stryker disable next-line ObjectLiteral: the first commit only records what it ran for; no branch reads it before a later commit sets it.
   const last = useRef({ others, current });
@@ -408,14 +411,29 @@ function useFit(list: { readonly current: HTMLUListElement | null }, items: read
   useLayoutEffect(() => {
     shown.current = fit;
     measure.current = () => {
+      // An open More keeps the partition it opened on: repartitioning would replace its items under a person's pointer, and could remove its own button.
+      if (held.current) {
+        wasHeld.current = true;
+        return;
+      }
       const element = list.current!;
       // Not laid out (hidden by the app): nothing to measure.
       if (element.getClientRects().length === 0) return;
+      const released = wasHeld.current;
+      // Stryker disable next-line BooleanLiteral: left true, the next measure only widens the rescue to a focus already on the page, which the rail has no reason to hold.
+      wasHeld.current = false;
       const next = measureFit(element, items, current, sizes.current);
       const last = shown.current;
       const moved = !same(last.hidden, next.hidden) || !same(last.truncated, next.truncated);
       // Stryker disable next-line LogicalOperator,ConditionalExpression: a name left in `squeezed` sets no label smaller until a label of that name, as wide, comes back.
       if (!moved && same(last.squeezed, next.squeezed)) return;
+      // Focus on More is about to leave with More. After a held menu closes, focus still in the menu or dropped to the page leaves with it too. Either way hand it to the rail's current stop.
+      const active = element.ownerDocument.activeElement!;
+      const onMore = active.getAttribute("data-ouro-navigation-rail-stop") === "more";
+      // An activeElement is never null in a page with a body.
+      const dropped = released && (active === element.ownerDocument.body || active.closest('[role="menu"]') !== null);
+      // Stryker disable next-line ConditionalExpression: while items stay hidden More stays too, and the "keeps More's button" tests pin that it keeps focus then; the guard only spares a focus call More's own unmount would make.
+      if (next.hidden.length === 0 && (onMore || dropped)) (element.querySelector<HTMLElement>(`[data-ouro-navigation-rail-stop="${current}"]`) ?? element.querySelector<HTMLElement>("[data-ouro-navigation-rail-stop]:not([data-ouro-navigation-rail-stop=more])")!).focus();
       shown.current = next;
       setFit(next);
     };
@@ -648,6 +666,8 @@ function MoreEntry({
   squeezed,
   isStop,
   onFocus,
+  open,
+  onOpenChange,
 }: {
   items: readonly NavigationRailEntry[];
   moved: readonly MovedItem[];
@@ -658,12 +678,16 @@ function MoreEntry({
   squeezed: boolean;
   isStop: boolean;
   onFocus: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const movedCount = moved.reduce((sum, { entry }) => sum + countOf(entry), 0);
   return (
     <li data-ouro-navigation-rail-entry="more" className="flex shrink-0">
       <Menu
         side="right"
+        open={open}
+        onOpenChange={onOpenChange}
         trigger={withTip(
           hideLabels,
           moreLabel,
@@ -784,8 +808,16 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   const nav = useRef<HTMLElement>(null);
   const navRef = useMergedRef(ref, nav);
   const list = useRef<HTMLUListElement>(null);
-  // Stryker disable next-line UnaryOperator: -2 only stands for "no current item"; +2 is as absent from the rail's items.
-  const fit = useFit(list, items, current, fitInputs(items, current, hideLabels, moreLabel, className), fitInputs(items, -2, hideLabels, moreLabel, className));
+  // Whether More's menu is open; a change measures again, so the fit held while it was open is put right when it closes.
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Stryker disable next-line BooleanLiteral: the layout effect below sets it before any measure reads it.
+  const openHeld = useRef(false);
+  // Set before useFit's effects run, so a measure sees the menu's state from this commit.
+  useLayoutEffect(() => {
+    openHeld.current = moreOpen;
+  });
+  // Stryker disable next-line UnaryOperator,ArithmeticOperator: moreOpen only keeps the two fit inputs from matching across an open and a close, and a constant for the second still differs through the first; -2 only stands for "no current item"; +2 is as absent from the rail's items.
+  const fit = useFit(list, items, current, fitInputs(items, current, hideLabels, moreLabel, className) + String(moreOpen), fitInputs(items, -2, hideLabels, moreLabel, className) + String(moreOpen), openHeld);
   // Indexed once per measure, which keeps its last result while nothing moves.
   const { hidden, truncated, squeezed } = useMemo(() => ({ hidden: new Set(fit.hidden), truncated: new Set(fit.truncated), squeezed: new Set(fit.squeezed) }), [fit]);
 
@@ -822,7 +854,7 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
           />
         ))}
         {moved.length > 0 && (
-          <MoreEntry items={items} moved={moved} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
+          <MoreEntry open={moreOpen} onOpenChange={setMoreOpen} items={items} moved={moved} look={look} hideLabels={hideLabels} moreLabel={moreLabel} countLabel={countLabel} squeezed={squeezed.has(moreLabel)} isStop={stop === "more"} onFocus={() => setFocused("more")} />
         )}
       </ul>
       {footer !== undefined && <div className={footerClass}>{footer}</div>}

@@ -8,7 +8,7 @@ export { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClas
  *
  * @internal
  */
-const rootClass = "box-border grid min-w-0 gap-[0.75em] leading-relaxed wrap-break-word";
+const rootClass = "box-border grid min-w-0 gap-[0.75em] leading-relaxed pointer-fine:leading-5.5 wrap-break-word";
 
 /**
  * A heading's size by its depth: `#` a step above the text, the rest the text's size in bold.
@@ -25,7 +25,7 @@ const listClass = "m-0 grid min-w-0 gap-[0.375em] p-0 ps-[1.5em]";
  *
  * @internal
  */
-const itemClass = "list-item min-w-0 ps-[0.25em] [&>*+*]:mt-[0.5em]";
+const itemClass = "list-item min-w-0 ps-[0.25em] [&>:not(:first-child)]:mt-[0.5em]";
 
 /**
  * A quote, behind a line at its start edge, as ThinkingBlock's reasoning is.

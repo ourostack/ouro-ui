@@ -15,6 +15,11 @@ import { fileURLToPath } from "node:url";
 /** Files `pnpm run docs` writes the tag into, besides package.json and the docs pages. */
 export const pinFiles = ["README.md", "site/llms.txt", "registry/ouro/lib/ouro/dev.ts", "registry/ouro/lib/ouro/dev.test.ts"];
 
+/** What the docs pin also folds in: the ceilings' constants and the raise files they absorb (scripts/ceiling-fold.mjs). */
+export function isFoldFile(path) {
+  return ["site/e2e/catalog.spec.ts", "scripts/pattern-size.mjs"].includes(path) || /^ceiling-raises\/[^/]+\.md$/.test(path);
+}
+
 const literal = /([#@])v\d+\.\d+\.\d+\b/g;
 
 /** Whether `pnpm run docs` writes the tag into this path, which a pin may change in its literals only. */
@@ -52,7 +57,7 @@ export function pinProblems(files) {
     if (!isDeepStrictEqual(withoutPin(before), withoutPin(after))) problems.push("package.json changes more than ouro.latestRelease and description");
   }
   for (const { path, before, after } of files) {
-    if (path === "package.json") continue;
+    if (path === "package.json" || isFoldFile(path)) continue;
     if (!isPinFile(path)) problems.push(`${path} is not a file the docs pin changes`);
     else if (before === null || after === null) problems.push(`${path} is added or removed`);
     else if (!onlyVersionLiterals(before, after)) problems.push(`${path} changes more than a version literal`);
@@ -67,7 +72,7 @@ function git(args) {
 /** The text of `path` at `rev`, or null when the commit has no such file. */
 function contentAt(rev, path) {
   try {
-    return git(["show", `${rev}:${path}`]);
+    return execFileSync("git", ["show", `${rev}:${path}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     return null;
   }

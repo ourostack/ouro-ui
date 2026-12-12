@@ -798,6 +798,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     // Laid out ahead under an inert ancestor, nobody sees the grid: it opens as that ancestor stops being inert, in the
     // same task and before its first frame, so it never scrolls where nobody can.
     let held: MutationObserver | null = null;
+    // Opened here too, from the layout this commit already has, so the first frame drawn is the opened one and not the top
+    // that the observer's report would move off a frame later. A grid with no events forces no layout while it mounts,
+    // and waits for the observer.
+    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) open();
     const observer = new ResizeObserver(() => {
       // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
       observer.disconnect();
@@ -1329,7 +1333,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       onKeyDown={onKeyDown}
     >
       <ScrollArea label={label} className="min-h-0 flex-1 overflow-visible">
-        <div data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
+        <div data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color,box-shadow] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:shadow-(--shadow-sm) [[data-overflow-y-start]_&]:forced-colors:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
           <div aria-hidden="true" data-slot="time-grid-corner" className="flex min-w-0 items-center justify-end bg-background pe-2">
             {coveredCursor ? (
               <span dir="ltr" data-slot="time-grid-slot-text" className="max-w-full break-words text-end text-[11px] leading-4 font-semibold tabular-nums [unicode-bidi:isolate]">
@@ -1440,15 +1444,15 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               </span>
             ) : null}
           </div>
+          <div aria-hidden="true" data-slot="time-grid-lines" className="pointer-events-none absolute inset-y-0 end-0 start-(--ouro-time-grid-gutter)">
+            {hourLines.map((line) => (
+              <span key={line.at} data-slot="time-grid-line" className={line.half ? halfHourLineClass : hourLineClass} style={{ top: minutesTall(line.at) }} />
+            ))}
+          </div>
           {days.map((day, index) => {
             const off = weekend.includes(utcDate(day).getUTCDay());
             return (
               <div key={day} data-ouro-time-grid-day="" data-slot="time-grid-day" className="relative @container/col min-w-0 border-0 border-s border-solid border-border">
-                <div aria-hidden="true" data-slot="time-grid-lines" className="pointer-events-none absolute inset-0">
-                  {hourLines.map((line) => (
-                    <span key={line.at} data-slot="time-grid-line" className={line.half ? halfHourLineClass : hourLineClass} style={{ top: minutesTall(line.at) }} />
-                  ))}
-                </div>
                 {off ? (
                   <div aria-hidden="true" data-ouro-time-grid-off="" className="pointer-events-none absolute inset-0 bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]" />
                 ) : (

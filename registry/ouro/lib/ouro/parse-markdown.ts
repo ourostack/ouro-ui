@@ -111,8 +111,9 @@ function startsTable(lines: readonly string[], i: number): boolean {
  * Reads an agent's Markdown into blocks and runs of text, never into HTML: CommonMark's blocks (paragraphs, headings,
  * nested lists, quotes, fenced code, rules) with GitHub's tables, and inline bold, italic, strikethrough, code, links
  * and line breaks. Raw HTML stays text. A fence still open at the end is code so far, and an emphasis or code mark with
- * no closing mark yet stays text, so a reply that streams in never flips from formatted to plain. With `streaming`, a
- * link still arriving at the end shows its words alone until it closes (`holdArriving`). Its time grows with
+ * no closing mark yet stays text. With `streaming`, a link still arriving at the end, and a mark still open in the last
+ * block, shows its words alone until it closes (`holdArriving`), so the words don't move when it does, and a table's
+ * header waits for its delimiter row. Its time grows with
  * the reply's length, not faster, and nesting past 32 levels stays text.
  *
  * Internal: Ouro UI components use it; apps don't need to.
@@ -121,6 +122,7 @@ function startsTable(lines: readonly string[], i: number): boolean {
  * parseMarkdown("**Three** dinners"); // [{ type: "paragraph", children: [{ type: "strong", ... }, { type: "text", text: " dinners" }] }]
  * @claim "Reads an agent's Markdown into blocks" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads headings, paragraphs, quotes, rules and fenced code)
  * @claim "A fence still open at the end is code so far" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a reply steady while it streams: an open fence is code, an open mark is text)
+ * @claim "a table's header waits for its delimiter row" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > holds a streaming table's header until its delimiter row ends, then shows each row as it arrives, its header and alignment never changing)
  * @claim "Its time grows with the reply's length" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads hostile input in time that grows with its length, and nesting past its limit as text)
  */
 function parseMarkdown(source: string, options: { streaming?: boolean | undefined } = {}): MarkdownBlock[] {
@@ -141,15 +143,99 @@ function parseMarkdown(source: string, options: { streaming?: boolean | undefine
  * @claim "So when the link closes, its words stay where they are, and no link icon rides the end of a growing address" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > keeps a link's words where they are while its address arrives) verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a link that is still arriving at the end as its words, so nothing on screen moves when it closes)
  */
 function holdArriving(source: string): string {
-  let text = source;
+  let text = withoutArrivingHeader(source);
   // `[words`, `[words]` or `[words](address` at the very end, with no other bracket inside and words not starting with a space.
   const open = /!?\[(?!\s)([^[\]\n]*)(?:\](?:\([^)\n]*)?)?$/.exec(text);
   if (open !== null && !escaped(text, open.index)) text = text.slice(0, open.index) + open[1]!;
+  text = withoutOpenMarks(text);
   // A bare address the next character could still lengthen, not a closed link's `](address)`: escaping its colon
   // keeps it text.
   const bare = /(^|[\s*_~(])(https?)(:\/\/[^\s<>"'`]*)$/i.exec(text);
   if (bare !== null && !(bare[1] === "(" && text[bare.index - 1] === "]")) text = `${text.slice(0, text.length - bare[3]!.length)}\\${bare[3]!}`;
   return text;
+}
+
+/**
+ * `text` without a table's header still arriving at its end: a header line shows first as a line of words, and its
+ * delimiter row, until its line ends, can still change a column's alignment. So the header line and the delimiter row
+ * wait until the delimiter row's line has ended, and the table then shows with its rows arriving after it. A line with a
+ * pipe at the very end waits for the next line, which tells whether it starts a table.
+ *
+ * @claim "`text` without a table's header still arriving at its end" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > holds a streaming table's header until its delimiter row ends, then shows each row as it arrives, its header and alignment never changing)
+ */
+function withoutArrivingHeader(text: string): string {
+  const lines = text.split("\n");
+  // Every line but the last has ended; the last has ended too when the text ends with a line break.
+  const ended = text.endsWith("\n");
+  if (ended) lines.pop();
+  const delimiterSoFar = (line: string) => /^[\s:|-]+$/.test(line);
+  const end = lines.length;
+  let first = end;
+  while (first > 0 && (lines[first - 1]!.includes("|") || (first === end && first > 1 && delimiterSoFar(lines[first - 1]!) && lines[first - 2]!.includes("|")))) first--;
+  const run = end - first;
+  // A lone line with a pipe after a one-column table's header and delimiter, which has none, is that table's row.
+  const row = first >= 2 && startsTable(lines, first - 2);
+  const header = !row && (run === 1 || (run === 2 && delimiterSoFar(lines[first + 1]!) && !(ended && startsTable(lines, first))));
+  if (!header) return text;
+  return lines.slice(0, first).join("\n");
+}
+
+/**
+ * `text` without the marks still open in its last block (emphasis, strikethrough and code that no closing mark has reached),
+ * so their words show as they will once the mark closes, and don't move when it does. A mark before a space, one inside a
+ * word and an escaped one open nothing, and inside open code no other mark counts. A closing mark closes the last open mark
+ * of its kind and length.
+ *
+ * @claim "`text` without the marks still open in its last block" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes)
+ * @claim "A mark before a space, one inside a word and an escaped one open nothing, and inside open code no other mark counts." registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a mark that is still open in the last paragraph out of the words while it streams, so they don't move when it closes)
+ */
+function withoutOpenMarks(text: string): string {
+  // The last block starts after a blank line, or at a line that starts a list item, a heading or a quote.
+  let start = 0;
+  for (const boundary of text.matchAll(/\n[ \t]*\n|\n(?= {0,3}(?:[-*+] |\d{1,9}[.)] |#{1,6} |>))/g)) start = boundary.index + boundary[0].length;
+  type Opener = { at: number; mark: string; index: number };
+  const open: Opener[] = [];
+  // Each kind's openers, latest last, so a closing mark finds its own at once; ones a closer has dropped are skipped.
+  const byMark = new Map<string, Opener[]>();
+  let code: { at: number; mark: string } | undefined;
+  for (const run of text.slice(start).matchAll(/\*+|_+|~+|`+/g)) {
+    const at = start + run.index;
+    const mark = run[0];
+    if (escaped(text, at)) continue;
+    if (mark[0] === "`") {
+      if (code === undefined) code = { at, mark };
+      else if (code.mark === mark) code = undefined;
+      continue;
+    }
+    if (code !== undefined || (mark[0] === "~" && mark.length !== 2)) continue;
+    const before = text.charAt(at - 1);
+    const after = text.charAt(at + mark.length);
+    const word = mark[0] === "_" ? /\w/ : /(?!)/;
+    // Stryker disable next-line ArrayDeclaration: the loop below drops whatever a new kind's list starts with, as no open mark is it.
+    const mine = byMark.get(mark) ?? [];
+    byMark.set(mark, mine);
+    while (mine.length > 0 && open[mine.at(-1)!.index] !== mine.at(-1)) mine.pop();
+    if (/\S/.test(before) && !word.test(after) && mine.length > 0) {
+      // It closes its own kind's last open mark, and any opened inside it that never closed.
+      open.length = mine.pop()!.index;
+      continue;
+    }
+    if (/\S/.test(after) && !word.test(before)) {
+      const opener = { at, mark, index: open.length };
+      open.push(opener);
+      mine.push(opener);
+    }
+  }
+  if (code !== undefined) open.push({ ...code, index: open.length });
+  // Cut once, in order, so many open marks cost one pass over the text. They are in order already: openers come in the
+  // text's order, and none opens inside open code, which comes last.
+  let kept = "";
+  let from = 0;
+  for (const { at, mark } of open) {
+    kept += text.slice(from, at);
+    from = at + mark.length;
+  }
+  return kept + text.slice(from);
 }
 
 /** Whether the character at `at` follows an odd run of backslashes, which escapes it. */

@@ -332,6 +332,8 @@ function clipped(element: HTMLElement): boolean {
 export class OpenerGoneError extends Error {}
 
 let clickId = 0;
+/** Where clickExactly writes what it does while an openOverlay keeps its log (#5738: who sent a second press). */
+let pressNote: ((text: string) => void) | undefined;
 /**
  * Clicks this element and no other. Clicking the element itself has vitest name it by a selector it makes up, which can match
  * a hidden copy too (a menu button named "Menu" and the Navbar's sheet, built hidden ahead of the press and named "Menu" by
@@ -340,6 +342,7 @@ let clickId = 0;
 async function clickExactly(element: HTMLElement): Promise<void> {
   clickId += 1;
   const id = `ouro-opener-${clickId}`;
+  pressNote?.(`clickExactly #${clickId} called on ${element.getAttribute("aria-label") ?? element.localName}`);
   // A test id the story gave the opener is put back after the click.
   const own = element.getAttribute("data-testid");
   element.setAttribute("data-testid", id);
@@ -395,6 +398,20 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     let reached = false;
     const reach = () => (reached = true);
     element.addEventListener("pointerdown", reach, { capture: true });
+    // The press is sent once, yet WebKit's log has shown a second pointer sequence 60 ms after the first (#5654): it landed on the
+    // backdrop the first press had just opened and closed the overlay. Once the opener has been clicked, a press elsewhere is dropped.
+    let clicked = false;
+    const click = () => (clicked = true);
+    element.addEventListener("click", click, { capture: true });
+    const dropSecond = (event: Event) => {
+      if (clicked && !element.contains(event.target as Node)) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        pressNote?.(`clickExactly #${clickId} dropped a second ${event.type} on ${(event.target as Element).localName}`);
+      }
+    };
+    const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+    for (const kind of kinds) window.addEventListener(kind, dropSecond, { capture: true });
     let stop = () => {};
     const gone = new Promise<never>((_, reject) => {
       const observer = new MutationObserver(() => {
@@ -403,12 +420,19 @@ async function clickExactly(element: HTMLElement): Promise<void> {
       observer.observe(element.ownerDocument, { childList: true, subtree: true });
       stop = () => observer.disconnect();
     });
+    pressNote?.(`clickExactly #${clickId} sends its press at ${position === undefined ? "the center" : `${Math.round(position.x)},${Math.round(position.y)}`}`);
+    if (target !== undefined) {
+      const box = element.getBoundingClientRect();
+      const at = element.ownerDocument.elementFromPoint(box.left + target.x, box.top + target.y);
+      pressNote?.(`clickExactly #${clickId} finds at that point ${at === null ? "nothing" : element.contains(at) ? "the opener" : `<${at.localName}${at.getAttribute("data-ouro") ? ` data-ouro="${at.getAttribute("data-ouro")}"` : ""}>`}`);
+    }
     const press = userEvent.click(page.getByTestId(id), position === undefined ? { timeout: waitOptions.timeout } : { position });
     // Whichever loses the race settles unobserved: the press aimed at a node that is gone times out with nothing to click.
     press.catch(() => {});
     gone.catch(() => {});
     try {
       await Promise.race([press, gone]);
+      pressNote?.(`clickExactly #${clickId} press resolved`);
     } catch (error) {
       if (position !== undefined || error instanceof OpenerGoneError) throw error;
       // A press on a covered opener would wait out the test's whole timeout: fail sooner, naming what covers it.
@@ -419,6 +443,8 @@ async function clickExactly(element: HTMLElement): Promise<void> {
     } finally {
       stop();
       element.removeEventListener("pointerdown", reach, { capture: true });
+      element.removeEventListener("click", click, { capture: true });
+      for (const kind of kinds) window.removeEventListener(kind, dropSecond, { capture: true });
     }
   } finally {
     if (own === null) element.removeAttribute("data-testid");
@@ -540,6 +566,13 @@ export function openPopup(): HTMLElement | null {
 
 /** Uses an opener and waits for its overlay to finish opening. */
 export async function openOverlay(opener: Opener): Promise<HTMLElement> {
+  const popup = await pressOpener(opener);
+  await settle();
+  return popup;
+}
+
+/** Uses an opener and waits for its popup to show, still opening; a failed press carries what it did. */
+export async function pressOpener(opener: Opener): Promise<HTMLElement> {
   // What the press did, kept quietly and written into the error only when no overlay opens (#5654, a WebKit press that
   // sometimes opens nothing): the events it sent, how the opener, focus and the page stood, and what is drawn as a popup.
   const log: string[] = [];
@@ -552,8 +585,29 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   const expanded = new MutationObserver((records) => {
     for (const record of records) log.push(`${(performance.now() - started).toFixed(0)}ms aria-expanded=${(record.target as Element).getAttribute("aria-expanded")} on ${(record.target as Element).getAttribute("aria-label") ?? (record.target as Element).tagName}`);
   });
+  // A popup already open when the press starts, and each one that opens or comes into the page while it runs: a press Playwright
+  // finds covered before it sends anything was met by a dialog no step of this press opened (#5924).
+  const popupName = (node: Element) => `${node.getAttribute("data-ouro") ?? node.getAttribute("role") ?? node.localName}${node.getAttribute("aria-label") ? `[${node.getAttribute("aria-label")}]` : ""}`;
+  const shown = [...document.querySelectorAll(openPopupSelector)];
+  if (shown.length > 0) log.push(`0ms already open: ${shown.map(popupName).join(", ")}`);
+  const popups = new MutationObserver((records) => {
+    for (const record of records) {
+      const opened = record.type === "attributes" ? [record.target as Element].filter((node) => node.hasAttribute("data-open")) : [...record.addedNodes].filter((node): node is Element => node instanceof Element && node.matches(`${openPopupSelector}, [data-base-ui-portal]`));
+      for (const node of opened) log.push(`${(performance.now() - started).toFixed(0)}ms ${record.type === "attributes" ? "opens" : "joins the page"}: ${popupName(node)}`);
+    }
+  });
+  // A rail's list (NavigationRail) the opener sits in: its size and its entries' heights when the press starts, and again whenever an entry leaves or joins it, since its fit decides what sits under More.
+  const rail = (opener.trigger ?? opener.element)?.closest("ul") ?? null;
+  const railState = () => (rail ? `list ${rail.clientWidth}x${rail.clientHeight} entries ${[...rail.children].map((child) => `${(child as HTMLElement).dataset.ouroNavigationRailEntry}:${(child as HTMLElement).offsetHeight}`).join(",")}` : "none");
+  if (rail) log.push(`0ms rail ${railState()}`);
+  const railChanges = new MutationObserver((records) => {
+    for (const record of records) if (record.removedNodes.length + record.addedNodes.length > 0) log.push(`${(performance.now() - started).toFixed(0)}ms rail entries -${record.removedNodes.length} +${record.addedNodes.length}; now ${railState()}`);
+  });
+  if (rail) railChanges.observe(rail, { childList: true });
   for (const kind of kinds) document.addEventListener(kind, note, true);
+  pressNote = (text) => log.push(`${(performance.now() - started).toFixed(0)}ms ${text}`);
   expanded.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
+  popups.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-open"] });
   const dump = () => {
     const trigger = opener.trigger ?? opener.element;
     const box = trigger?.getBoundingClientRect();
@@ -571,15 +625,17 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
       if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
     }, waitOptions);
   } catch (error) {
-    if (error instanceof Error && error.message.endsWith("opened no overlay")) error.message += `\n${dump()}`;
+    // Any failure of the press carries what it did: Playwright's own timeout too, which its call log alone does not explain.
+    if (error instanceof Error) error.message += `\n${dump()}`;
     throw error;
   } finally {
+    pressNote = undefined;
     for (const kind of kinds) document.removeEventListener(kind, note, true);
     expanded.disconnect();
+    popups.disconnect();
+    railChanges.disconnect();
   }
-  const popup = openPopup()!;
-  await settle();
-  return popup;
+  return openPopup()!;
 }
 
 /** Closes the open overlay with Escape and waits for it to unmount. */
@@ -587,6 +643,9 @@ export async function closeOverlay(): Promise<void> {
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => {
     if (openPopup()) throw new Error("Escape did not close the overlay");
+    // The popup can close before its backdrop and portal unmount, and a dialog or sheet still on the page takes the next opener's press
+    // (#5738, #5888): its closing title and close icon cover the opener.
+    if (document.querySelector('[data-slot="dialog-portal"] [data-open], [data-slot="dialog-portal"] [data-ending-style], [data-slot="sheet-portal"] [data-open], [data-slot="sheet-portal"] [data-ending-style]')) throw new Error("the overlay's portal still held an open or closing part after Escape");
   }, waitOptions);
   await settle();
 }

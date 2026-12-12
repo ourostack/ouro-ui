@@ -10,7 +10,7 @@ import { fixtures } from "./motion-fixtures";
 setProjectAnnotations([]);
 const modules = import.meta.glob<Parameters<typeof composeStories>[0]>("../../registry/**/*.stories.tsx", { eager: true });
 type Play = (context: { canvasElement: HTMLElement }) => Promise<void>;
-const stories = new Map<string, { Story: ComponentType; play: Play | undefined; holdIntervals: boolean }>();
+const stories = new Map<string, { Story: ComponentType; play: Play | undefined; holdIntervals: boolean; playDeadlineMs?: number }>();
 for (const [path, module] of Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) {
   const file = path.replace(/^.*\/([\w-]+)\.stories\.tsx$/, "$1");
   for (const [name, Story] of Object.entries(composeStories(module))) {
@@ -21,8 +21,9 @@ for (const [path, module] of Object.entries(modules).sort(([a], [b]) => a.locale
   }
 }
 for (const [name, Story] of Object.entries(fixtures)) {
-  const fixture = Story as ComponentType & { play?: Play; holdIntervals?: boolean };
-  stories.set(name, { Story, play: fixture.play, holdIntervals: fixture.holdIntervals === true });
+  // A fixture may give its play function a shorter deadline, so a test of the deadline is quick.
+  const fixture = Story as ComponentType & { play?: Play; holdIntervals?: boolean; playDeadlineMs?: number };
+  stories.set(name, { Story, play: fixture.play, holdIntervals: fixture.holdIntervals === true, ...(fixture.playDeadlineMs === undefined ? {} : { playDeadlineMs: fixture.playDeadlineMs }) });
 }
 
 const host = document.getElementById("root")!;
@@ -40,48 +41,350 @@ window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown
   }, timeout)) as typeof window.setInterval;
 const selector = "[data-ouro-control], button, a[href], summary, input:not([type=hidden]), select, textarea, [contenteditable=true], [tabindex], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=slider], [role=spinbutton], [role=combobox], [role=separator], [role=treeitem], [role=scrollbar], [role=textbox], [role=searchbox], [data-feel-drag]";
 
+/** The body's children that hold a control a person can operate now, read once per task. */
+let holders: Set<Element> | undefined;
+function bodyHolders(): Set<Element> {
+  if (holders) return holders;
+  const found = new Set<Element>([host]);
+  for (const control of controls()) {
+    let node: Element = control;
+    while (node.parentElement && node.parentElement !== document.body) node = node.parentElement;
+    found.add(node);
+  }
+  queueMicrotask(() => (holders = undefined));
+  return holders = found;
+}
+
+/**
+ * Whether an element counts toward its siblings' places in a control's name. Base UI puts focus guards beside a trigger
+ * while its popup is open, and the body holds elements that come and go apart from what a person sees (a live region made
+ * once, a closed popup kept mounted); counting them would rename a control, so the body's children count only while they
+ * hold a control a person can operate.
+ */
+function counted(element: Element): boolean {
+  if (element.hasAttribute("data-base-ui-focus-guard")) return false;
+  return element.parentElement !== document.body || bodyHolders().has(element);
+}
+
+/**
+ * The names the sweep has given since the story last rendered. A control keeps the name it was first found under for as
+ * long as it stays in the page, so one that only moved (an input a new chip pushed along) is never taken for a new one;
+ * a new control that would take a name another still holds gets a `~2`.
+ */
+let named = new WeakMap<Element, string>();
+const holdersOf = new Map<string, WeakRef<Element>>();
+function forgetNames(): void {
+  named = new WeakMap();
+  holdersOf.clear();
+}
+
+/**
+ * Whether an element plays its exit (Base UI's `data-ending-style`) beside one that is not leaving, as a panel area holds
+ * the panel it switches from beside the one it switches to for a few frames.
+ */
+function leavingBeside(element: Element): boolean {
+  const leaving = element.closest("[data-ending-style]");
+  return !!leaving?.parentElement && [...leaving.parentElement.children].some((sibling) => sibling !== leaving && !sibling.hasAttribute("data-ending-style"));
+}
+
 function describe(element: Element): string {
+  const known = named.get(element);
+  if (known !== undefined) return known;
+  let name = place(element);
+  for (let copy = 2; ; copy++) {
+    // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). A
+    // control in a panel leaving beside the one that replaces it keeps its name while it is in the page, so the new
+    // panel's control in the same place is told from it.
+    const holder = holdersOf.get(name)?.deref();
+    if (!holder || holder === element || (!operable(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
+    name = `${place(element)}~${copy}`;
+  }
+  named.set(element, name);
+  holdersOf.set(name, new WeakRef(element));
+  return name;
+}
+
+/** What a person operates: an HTML element, or an SVG one that takes focus or a role (a chart's plot). */
+type Control = HTMLElement | SVGElement;
+
+/**
+ * The control a name stands for. A name with a `~2` was given while another control held its place; once no control has
+ * that name, the control in that place answers to it.
+ */
+function find(target: string): Control | undefined {
+  const all = controls();
+  const exact = all.find((control) => describe(control) === target);
+  const base = /^(.*)~\d+$/.exec(target)?.[1];
+  return exact ?? (base === undefined ? undefined : all.find((control) => place(control) === base));
+}
+
+// How many owners deep a name is being built, so panels that own each other end in a place.
+let ownerDepth = 0;
+/** The controls that own a panel, by the panel's id, read once per task: each control's `aria-controls`. */
+let owners: Map<string, Element> | undefined;
+function ownersById(): Map<string, Element> {
+  if (owners) return owners;
+  const found = new Map<string, Element>();
+  for (const control of controls()) for (const id of control.getAttribute("aria-controls")?.split(/\s+/) ?? []) if (id && !found.has(id)) found.set(id, control);
+  queueMicrotask(() => (owners = undefined));
+  return owners = found;
+}
+
+/**
+ * The control that owns a panel: one whose `aria-controls` names the panel, or the control the panel's
+ * `aria-labelledby` names (its trigger). A menu, a tab's panel or a navigation menu's popup is drawn in a spot another
+ * trigger's panel may use too, so the controls in it are named by its owner rather than by that spot.
+ */
+function ownerOf(node: Element): Element | undefined {
+  // A tooltip in the body is its open trigger's: tooltips different triggers draw in the same spot are told apart.
+  if (node.parentElement === document.body && node.querySelector('[data-ouro="tooltip"]')) {
+    const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger));
+    const [only] = open;
+    if (open.length === 1 && only && only.matches(selector) && operable(only)) return only;
+  }
+  const byControls = node.id ? ownersById().get(node.id) : undefined;
+  if (byControls && !node.contains(byControls)) return byControls;
+  for (const id of node.getAttribute("aria-labelledby")?.split(/\s+/) ?? []) {
+    const label = id ? document.getElementById(id) : null;
+    if (label && !node.contains(label) && label.matches(selector) && operable(label)) return label;
+  }
+  // A popup in the body that no control names is the one that says it opened it: the control whose `aria-haspopup` is the
+  // popup's role and whose `aria-expanded` is true. So two sheets drawn in the same spot from different triggers, one still
+  // leaving as the next opens, are told apart however long the first takes to go. With several, one inside another popup
+  // (a menu opened from a sheet) opened it.
+  if (node.parentElement === document.body && !node.contains(host)) {
+    const roles = new Set([...node.querySelectorAll("[role]")].map((element) => element.getAttribute("role")));
+    const openers = [...document.querySelectorAll('[aria-expanded="true"][aria-haspopup]')].filter((opener) => {
+      const kind = opener.getAttribute("aria-haspopup") === "true" ? "menu" : opener.getAttribute("aria-haspopup");
+      // A modal popup hides its opener from the rest of the page while it shows, so the opener need not be operable now.
+      return !!kind && roles.has(kind) && !node.contains(opener) && opener.matches(selector);
+    });
+    const nested = openers.filter((opener) => !host.contains(opener));
+    const owner = openers.length === 1 ? openers.at(0) : nested.length === 1 ? nested.at(0) : undefined;
+    if (owner) return owner;
+  }
+  return undefined;
+}
+
+/**
+ * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings; from
+ * the nearest panel a control owns, the owner's place instead of the panel's (`<owner>⇢panel>…`).
+ */
+function place(element: Element): string {
+  // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
+  // component it sits, so chips that come and go before it do not rename it.
+  const control = element.getAttribute("data-ouro-control");
+  const part = element.getAttribute("data-ouro-part");
+  const root = control && part ? element.parentElement?.closest("[data-ouro]") : undefined;
+  if (root && control && part) {
+    // A copy in a panel playing its exit beside the new one does not count.
+    const same = [...root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`)]
+      .filter((other) => other === element || !other.closest("[data-ending-style]"));
+    if (same.length === 1) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
+  }
   const parts: string[] = [];
   for (let node: Element | null = element; node && node !== host && node !== document.body; node = node.parentElement) {
+    const owner = ownerDepth < 8 ? ownerOf(node) : undefined;
+    if (owner) {
+      ownerDepth++;
+      try {
+        return `${place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
+      } finally {
+        ownerDepth--;
+      }
+    }
     const ouro = node.getAttribute("data-ouro-control");
     const part = node.getAttribute("data-ouro-part");
-    // Base UI puts focus guards beside a trigger while its popup is open; counting them would rename the trigger.
-    const index = node.parentElement ? [...node.parentElement.children].filter((child) => !child.hasAttribute("data-base-ui-focus-guard")).indexOf(node) : 0;
-    parts.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
+    // A popup in the body is named by the Ouro component it holds, and counted only among popups of that component, so a
+    // toast that comes and goes does not rename a menu beside it.
+    const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
+    // A sibling playing its exit (a panel area's panel leaving beside the one it switched to) takes no place, so the new
+    // panel's controls have the names they keep once it has gone.
+    const siblings = node.parentElement ? [...node.parentElement.children].filter((sibling) => counted(sibling) && (sibling === node || !sibling.hasAttribute("data-ending-style"))) : [node];
+    const index = kind ? siblings.filter((sibling) => sibling === host || sibling.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") === kind.slice(1, -1) || (kind === "{}" && !sibling.querySelector("[data-ouro-control]"))).indexOf(node) : siblings.indexOf(node);
+    parts.unshift(`${node.tagName.toLowerCase()}${kind}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
   }
   return parts.join(">");
 }
 
-function controls(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>(selector)].filter((control) => {
-    const rect = control.getBoundingClientRect();
-    const style = getComputedStyle(control);
-    return rect.width > 0 && rect.height > 0 && !control.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") &&
-      !control.closest("[inert], [aria-hidden=true]") && style.visibility !== "hidden" && style.display !== "none";
-  });
+function controls(): Control[] {
+  return [...document.querySelectorAll(selector)].filter(operable);
 }
 
-function reachablePoint(element: HTMLElement): { x: number; y: number } | undefined {
+/** Whether an element matching the selector is one a person could operate but for what `operable` rules out. */
+function present(element: Element): boolean {
+  if (!element.isConnected || element.hasAttribute("data-base-ui-focus-guard")) return false;
   const rect = element.getBoundingClientRect();
-  const label = element.closest("label");
-  for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
-    const x = rect.x + rect.width * fx;
-    const y = rect.y + rect.height * fy;
-    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
-    const hit = document.elementFromPoint(x, y);
-    if (hit && (element.contains(hit) || hit.contains(element) || (label && label.contains(hit)))) return { x, y };
+  const style = getComputedStyle(element);
+  return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" &&
+    !element.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") && !element.closest("[inert], [aria-hidden=true]");
+}
+
+/** The control a name was given to, still in the page and drawn, but inert or hidden from assistive technology. */
+function hiddenByModal(target: string): Element | undefined {
+  const element = holdersOf.get(target)?.deref();
+  if (!element?.isConnected || !element.closest("[inert], [aria-hidden=true]")) return undefined;
+  const rect = element.getBoundingClientRect();
+  const style = getComputedStyle(element);
+  return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" ? element : undefined;
+}
+
+/**
+ * Whether a person can operate a control now: in the page, with a box, enabled, visible, drawn, and in no popup on its way
+ * out.
+ */
+function operable(control: Element): control is Control {
+  if (!control.isConnected || !(control instanceof HTMLElement || control instanceof SVGElement)) return false;
+  const rect = control.getBoundingClientRect();
+  const style = getComputedStyle(control);
+  // A popup playing its exit (Base UI's data-ending-style) is on its way out, and no one can operate what it holds. A
+  // control in a panel hidden until found keeps a box, but the page does not draw it: a hit there is on the page around it.
+  return rect.width > 0 && rect.height > 0 && !control.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") &&
+    !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && control.checkVisibility();
+}
+
+/** Whether a control a person could operate is one the page does not draw: in a panel hidden until found. */
+function undrawn(element: Element): boolean {
+  return present(element) && !element.closest("[data-ending-style]") && !element.checkVisibility();
+}
+
+/** What a control says about itself that its own press changes. */
+const ownState = ["aria-expanded", "aria-pressed", "aria-checked", "aria-selected", "aria-current", "data-popup-open", "data-checked", "data-pressed", "data-state"];
+const stateOf = (element: Element) => ownState.map((name) => element.getAttribute(name)).join("\0");
+/**
+ * The press the sweep is judging: its control, what the control said about itself before it, and the elements in the page
+ * before the first of the control's presses, so what that press brought (its popup's backdrop, which a person presses to
+ * close it) is told from what was already there. The elements each press went to are collected as it is made.
+ */
+let armed: { element: Element; state: string } | undefined;
+let beforeFirst = new WeakSet<Element>();
+// What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
+// button that swaps its icon removes what the press went to).
+const pressedOn: { on: Element; reached: boolean }[] = [];
+for (const type of ["pointerdown", "click"]) {
+  window.addEventListener(type, (event) => {
+    const on = event.composedPath()[0];
+    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on) });
+  }, true);
+}
+/**
+ * Starts judging a press of a control: what it says about itself now, and, before the first of its presses, which
+ * elements are in the page. A control a modal hides from the rest of the page is judged all the same.
+ */
+function arm(target: string, first: boolean): void {
+  const element = find(target) ?? holdersOf.get(target)?.deref();
+  if (first) beforeFirst = new WeakSet(document.querySelectorAll("*"));
+  pressedOn.length = 0;
+  armed = element?.isConnected ? { element, state: stateOf(element) } : undefined;
+}
+/**
+ * Whether the press since `arm` reached its control: it went to the control, its label, what holds the control and no
+ * other control, or what the control's first press brought, or it changed what the control says about itself. Otherwise,
+ * where it went.
+ */
+function received(): { landed: boolean; wentTo?: string } {
+  const was = armed;
+  armed = undefined;
+  const presses = pressedOn.splice(0);
+  if (!was) return { landed: true };
+  if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
+  const first = presses[0]?.on;
+  return { landed: false, wentTo: !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page` };
+}
+
+/** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
+function holdsOnly(holder: Element, element: Element): boolean {
+  for (const other of holder.querySelectorAll(selector)) {
+    if (other !== element && !element.contains(other) && !other.contains(element) && operable(other)) return false;
   }
-  return undefined;
+  return true;
+}
+
+/**
+ * Whether a hit on `hit` reaches a control: on it, on what it holds, on its label, or on what holds it and no other
+ * control (a slider's thumb around its input). A hit on what holds other controls too is on the page around it.
+ */
+function reaches(element: Element, hit: Element): boolean {
+  return element.contains(hit) || !!labelOf(element)?.contains(hit) || (hit.contains(element) && holdsOnly(hit, element));
+}
+
+/** A control's label: the label around it, or the first that names it. */
+function labelOf(element: Element): Element | null {
+  return element.closest("label") ?? (element instanceof HTMLInputElement ? element.labels?.[0] ?? null : null);
+}
+
+/** Whether a control's box holds the point (x, y). */
+function holds(element: Element, x: number, y: number): boolean {
+  const box = element.getBoundingClientRect();
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+}
+
+/** Whether a press at (x, y) lands on a control: on it, on what it holds, or on its label. */
+function lands(element: Element, x: number, y: number): boolean {
+  const hit = document.elementFromPoint(x, y);
+  return !!hit && (element.contains(hit) || hit.contains(element) || !!element.closest("label")?.contains(hit));
+}
+
+function reachablePoint(element: Control): { x: number; y: number } | undefined {
+  // A control the page does not draw (in a panel hidden until found) is not reached by a hit on what holds it: neither a
+  // pointer nor focus reaches it there.
+  if (!element.checkVisibility()) return undefined;
+  // A point on the control, on what it holds, on its label, or on what holds it and no other control is taken first; then
+  // a point on its label. A control a few pixels across (a card's own radio, visually hidden) is pressed on its label
+  // first, as a person presses the card: a point at its edge rounds onto what lies beside it. A hit beside a visually
+  // hidden control (a screen reader's close button), on what holds other controls too, is on the page around it; for any
+  // other control such a hit is the last resort, and its press counts only if it reaches the control (`received`).
+  const hidden = visuallyHidden(element);
+  const label = labelOf(element);
+  const own = element.getBoundingClientRect();
+  const boxes = !label ? [element] : hidden || own.width < 4 || own.height < 4 ? [label, element] : [element, label];
+  let beside: { x: number; y: number } | undefined;
+  for (const box of boxes) {
+    const rect = box.getBoundingClientRect();
+    for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
+      const x = rect.x + rect.width * fx;
+      const y = rect.y + rect.height * fy;
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit) continue;
+      if (reaches(element, hit)) return { x, y };
+      if (box === element && !hidden && !beside && hit.contains(element)) beside = { x, y };
+    }
+  }
+  return beside;
 }
 
 /**
  * Whether a control is visually hidden, as a skip link is until it takes focus and a screen reader's Dismiss button always
  * is: a box of 1 CSS px or less that clips what it holds. No pointer can reach it, so the keyboard pass does.
  */
-function visuallyHidden(element: HTMLElement): boolean {
+function visuallyHidden(element: Control): boolean {
+  // Only a settled box is judged: a control out of the page, or in a popup still opening or closing, is not hidden by design.
+  if (!element.isConnected || element.closest("[data-starting-style], [data-ending-style]")) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   return rect.width <= 1 && rect.height <= 1 && (style.clipPath !== "none" || (style.clip !== "auto" && style.clip !== "") || style.overflow !== "visible");
+}
+
+/**
+ * Waits up to `REST_MS` for a control's box to settle: nothing on its way up the page animating, no popup around it opening
+ * or closing, and two reads of its box agreeing. One that leaves the page meanwhile has settled too.
+ */
+async function settledBox(element: Element): Promise<void> {
+  const box = () => { const rect = element.getBoundingClientRect(); return `${rect.x},${rect.y},${rect.width},${rect.height}`; };
+  const start = performance.now();
+  let last = box();
+  while (performance.now() - start < REST_MS) {
+    await frame();
+    if (!element.isConnected) return;
+    const now = box();
+    let animating = false;
+    for (let node: Element | null = element; node && !animating; node = node.parentElement) {
+      animating = node.getAnimations().some((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity);
+    }
+    if (!animating && now === last && !element.closest("[data-starting-style], [data-ending-style]")) return;
+    last = now;
+  }
 }
 
 /** Waits until nothing finite animates and nothing is settling for 200ms, up to 4s: a delayed open (a tooltip's) included. */
@@ -97,11 +400,15 @@ async function rest(): Promise<void> {
   }
 }
 
+/** How long a story's play function may take before the sweep reports it unfinished: 15 s. */
+const PLAY_DEADLINE_MS = 15_000;
+
 /** Renders a story afresh, runs its play function, and waits for it to rest. Returns the play function's error, if any. */
 async function mount(name: string): Promise<string | undefined> {
   const story = stories.get(name);
   if (!story) throw new Error(`No story ${name}.`);
   holding = false;
+  forgetNames();
   root?.unmount();
   // The old tree's cleanups run before the new one mounts, so a store it held (a timer's) lets go and reads afresh.
   await frame();
@@ -117,7 +424,10 @@ async function mount(name: string): Promise<string | undefined> {
   if (!story.play) return undefined;
   // A play function brings the story to the state it shows, as Storybook runs it after rendering.
   try {
-    await story.play({ canvasElement: host });
+    // A play function that never finishes is reported, rather than holding the story to its timeout.
+    const deadline = story.playDeadlineMs ?? PLAY_DEADLINE_MS;
+    const late = new Promise<"late">((resolve) => setTimeout(() => resolve("late"), deadline));
+    if (await Promise.race([story.play({ canvasElement: host }), late]) === "late") return `the play function did not finish in ${deadline / 1000} s`;
   } catch (error) {
     return String(error);
   }
@@ -125,8 +435,58 @@ async function mount(name: string): Promise<string | undefined> {
   return undefined;
 }
 
+/** Waits for the finite animations running now to end, up to 1.5s; false when none was running. */
+async function settleRunning(): Promise<boolean> {
+  const moving = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === "running");
+  if (moving.length === 0) return false;
+  await Promise.race([Promise.all(moving.map((animation) => animation.finished.catch(() => {}))), new Promise((done) => setTimeout(done, 1500))]);
+  return true;
+}
+
+/** How long the sweep waits for a control's box to hold still before it presses it. */
+const REST_MS = 1500;
+const UNHIDE_CEILING_MS = 20_000;
+/**
+ * Whether a control holds still for two frames in a row within `REST_MS`, moving under 1 px a frame: one still carried
+ * by what holds it (a sheet sliding up after the sweep opened it again) has not come to rest, and a press now would land
+ * where it was. The last pixels of an easing's tail, and a change of its size, leave its middle under the pointer.
+ */
+async function rests(element: Element): Promise<boolean> {
+  const start = performance.now();
+  let last = element.getBoundingClientRect();
+  let still = 0;
+  while (performance.now() - start < REST_MS) {
+    await frame();
+    if (!element.isConnected) return true;
+    const now = element.getBoundingClientRect();
+    const moved = Math.hypot(now.x + now.width / 2 - (last.x + last.width / 2), now.y + now.height / 2 - (last.y + last.height / 2));
+    still = moved < 1 ? still + 1 : 0;
+    if (still >= 2) return true;
+    last = now;
+  }
+  return false;
+}
+
+/** Animated properties that change no box's size or place: colours, opacity, paint, and a scale or turn in place. */
+const paintOnly = /^(opacity|color|fill|stroke|strokeDashoffset|boxShadow|textShadow|filter|backdropFilter|visibility|clipPath|scale|rotate|--.*|.*Color)$/;
+
+/**
+ * Whether a running animation outside a control can carry it somewhere else: one that changes a box's size or place (a
+ * row growing in above it), or that moves what holds it (a sheet sliding up). The control's own press feedback, a colour
+ * and what fades or turns beside it carry nothing.
+ */
+function carried(element: Element): boolean {
+  return document.getAnimations().some((animation) => {
+    const effect = animation.effect as KeyframeEffect | null;
+    const target = effect?.target;
+    if (animation.playState !== "running" || !effect || !target || element.contains(target) || effect.getComputedTiming().iterations === Infinity) return false;
+    const properties = effect.getKeyframes().flatMap((keyframe) => Object.keys(keyframe)).filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key));
+    return properties.some((property) => (property === "transform" || property === "translate" ? target.contains(element) : !paintOnly.test(property)));
+  });
+}
+
 /** Why a pointer cannot reach a control: what covers its middle, or where its box lies. */
-function blocked(element: HTMLElement): string {
+function blocked(element: Control): string {
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   const box = `${Math.round(rect.width)}x${Math.round(rect.height)} at ${Math.round(rect.x)},${Math.round(rect.y)}`;
@@ -155,7 +515,7 @@ function absent(target: string): string {
   }
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
-  return `present but ${rect.width <= 0 || rect.height <= 0 ? "without a box" : style.display === "none" || style.visibility === "hidden" ? "hidden" : element.closest("[inert], [aria-hidden=true]") ? "inert or aria-hidden" : "disabled"}`;
+  return `present but ${rect.width <= 0 || rect.height <= 0 ? "without a box" : style.display === "none" || style.visibility === "hidden" ? "hidden" : element.closest("[inert], [aria-hidden=true]") ? "inert or aria-hidden" : !element.checkVisibility() ? "not drawn, in a panel hidden until found" : "disabled"}`;
 }
 
 /** The axis a drag moves along: a separator moves across its own line, a slider along it. */
@@ -164,17 +524,62 @@ function axisOf(element: Element): "x" | "y" {
   return element.getAttribute("role") === "separator" ? (vertical ? "x" : "y") : vertical ? "y" : "x";
 }
 
-function targetInfo(element: HTMLElement) {
+/** The elements that take focus on their own, without a tabindex. */
+const nativelyFocusable = "button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), a[href], area[href], summary, iframe, [contenteditable=true]";
+
+/**
+ * The catalogue a control belongs to: controls that are one Ouro part, in one shape, inside one instance of the
+ * component that holds them (a picker's emoji, a month's days). A control that is a component's own root (a Button)
+ * is an instance of its own, and belongs to none.
+ */
+function catalogue(element: Control): string | undefined {
+  const control = element.getAttribute("data-ouro-control");
+  const part = element.getAttribute("data-ouro-part");
+  // A part another component draws (a reaction drawn as a Badge) is its part all the same; a component's own root is not.
+  if (!control || !part || element.getAttribute("data-ouro") === control) return undefined;
+  const root = element.parentElement?.closest("[data-ouro]");
+  if (!root) return undefined;
+  const shape: string[] = [];
+  for (let node: Element | null = element; node && node !== root; node = node.parentElement) {
+    const ouro = node.getAttribute("data-ouro-control");
+    const own = node.getAttribute("data-ouro-part");
+    shape.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${own ? `:${own}` : ""}]` : ""}`);
+  }
+  return `${place(root)}|${shape.join(">")}`;
+}
+
+// Each popup in the body, numbered as the sweep first meets it, so a popup that opens anew is told from the one before.
+const popups = new WeakMap<Element, number>();
+let popupCount = 0;
+function popupOf(element: Element): number | undefined {
+  let node: Element | null = element;
+  while (node && node.parentElement !== document.body) node = node.parentElement;
+  if (!node || node.contains(host)) return undefined;
+  if (!popups.has(node)) popups.set(node, ++popupCount);
+  return popups.get(node);
+}
+
+function targetInfo(element: Control) {
   const role = element.getAttribute("role") ?? "";
   const input = element instanceof HTMLInputElement ? element.type : "";
-  const typing = element instanceof HTMLTextAreaElement || element.isContentEditable ||
+  const typing = element instanceof HTMLTextAreaElement || (element instanceof HTMLElement && element.isContentEditable) ||
     (element instanceof HTMLInputElement && ["text", "search", "email", "url", "tel", "password", "number"].includes(input));
   const arrows = ["slider", "spinbutton", "combobox", "option", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "radio", "separator", "treeitem", "scrollbar"].includes(role) ||
     element instanceof HTMLSelectElement || ["range", "number", "radio"].includes(input);
   // A separator that takes focus is a splitter or a resize edge a pointer can drag (WAI-ARIA's window splitter).
   const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider], [role=separator][tabindex]:not([tabindex="-1"])') ? "drag" : undefined;
   const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
-  return { target: describe(element), typing, arrows, gesture, menu };
+  const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
+  const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
+  // A popup in the body that holds no control of an Ouro component (a tooltip), whatever its name.
+  let top: Element | null = element;
+  while (top && top.parentElement !== document.body) top = top.parentElement;
+  const plain = !!top && !top.contains(host) && !top.querySelector("[data-ouro-control]");
+  const name = describe(element);
+  const now = place(element);
+  const popup = popupOf(element);
+  const command = role.startsWith("menuitem");
+  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: catalogue(element), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 const calls = {
@@ -199,9 +604,145 @@ const calls = {
     holding = false;
     feel.watchMotion({ case: name, frequent: true });
   },
-  targets: () => controls().map(targetInfo),
-  async locate(target: string, focus: boolean) {
-    const element = controls().find((control) => describe(control) === target);
+  /**
+   * The controls a person can operate now, and those in a panel hidden until found, marked `undrawn`: found now, as the
+   * page holds them, they are visited in their turn once what opens their panel has shown them.
+   */
+  targets: () => [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
+    .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) })),
+  /**
+   * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere
+   * else (a menu the control is in) stays.
+   */
+  blurFocus: (target: string) => {
+    const element = find(target);
+    const active = document.activeElement;
+    if (element && active instanceof HTMLElement && element.contains(active)) active.blur();
+  },
+  /** Waits up to `REST_MS` for a tooltip's trigger to say its tooltip is open (`data-popup-open`), then for it to settle. */
+  async tooltipOpen(target: string) {
+    const start = performance.now();
+    while (!find(target)?.hasAttribute("data-popup-open") && performance.now() - start < REST_MS) await frame();
+    await settleRunning();
+  },
+  /**
+   * Where to point at a control now: (x, y) while its box still holds that point, even when something covers it there (a
+   * modal's backdrop, which a press goes through as a person's would), or while a press there lands on it as `pressed`
+   * judges one. One whose box moved off the point after the sweep found it at rest, leaving something else there (a
+   * lightbox's buttons, which follow the next picture's corner once its carousel settles), is pointed at where it went,
+   * once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides as a scroll a key
+   * started carries the page on down) is scrolled into view again, as `locate` brings a control into view, and pointed at
+   * once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y).
+   */
+  async aim(target: string, x: number, y: number) {
+    let element = find(target);
+    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
+    await rests(element);
+    element = find(target);
+    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
+    const point = reachablePoint(element);
+    if (point) return point;
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    await frame();
+    await rests(element);
+    element = find(target);
+    return element ? reachablePoint(element) ?? null : { x, y };
+  },
+  /**
+   * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
+   * pressed (a composer's Send, off once its message has gone, saying why): up to `delay`, its open delay, and `REST_MS`
+   * more, for it to say its tooltip is open, then for that to settle. A trigger the press left in place opens its tooltip
+   * only on a fresh hover, which the sweep's rest gives it.
+   */
+  async restingTip(target: string, x: number, y: number, delay: number) {
+    const trigger = document.elementFromPoint(x, y)?.closest("[data-base-ui-tooltip-trigger]");
+    const pressed = find(target);
+    if (!trigger || trigger.hasAttribute("data-popup-open") || (pressed && (pressed.contains(trigger) || trigger.contains(pressed)))) return;
+    const start = performance.now();
+    while (trigger.isConnected && !trigger.hasAttribute("data-popup-open") && performance.now() - start < delay + REST_MS) await frame();
+    await settleRunning();
+  },
+  /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
+  hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
+  async appears(target: string) {
+    const start = performance.now();
+    while (!find(target) && performance.now() - start < REST_MS) await frame();
+  },
+  /**
+   * Waits for a modal to stop hiding the control a name was given to; whether it did. While the page still has an animation
+   * running or a popup playing its exit, the modal's close has not ended, so it waits on that; once nothing moves it
+   * allows `REST_MS` after the last of it, and `UNHIDE_CEILING_MS` at most.
+   */
+  async unhidden(target: string) {
+    const start = performance.now();
+    let lastMoving = start;
+    while (hiddenByModal(target)) {
+      const now = performance.now();
+      if (document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === "running") || document.querySelector("[data-ending-style]")) lastMoving = now;
+      if (now - start >= UNHIDE_CEILING_MS || now - lastMoving >= REST_MS) return false;
+      await frame();
+    }
+    return true;
+  },
+  arm,
+  /** Whether the press since `arm` reached its control, and if not, where it went. */
+  received,
+  /** Whether the control a name was given to is still in a panel hidden until found, which the page does not draw. */
+  undrawn: (target: string) => !find(target) && [...document.querySelectorAll(selector)].some((element) => describe(element) === target && undrawn(element)),
+  /** Controls in a popup playing its exit, which the sweep does not operate. */
+  closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
+  /**
+   * After a press: with `wait`, waits for a popup the press closed or opened again to finish (Base UI marks a popup opened
+   * again with data-ending-style until its next frame); then says whether the control is still there, and whether the pointer at
+   * (x, y) is on it or on what covers it (its own popup's backdrop), and whether the press since `arm` reached it. With
+   * `rearm`, the next press of a control still there is judged from the moment this returns.
+   */
+  async pressed(target: string, x: number, y: number, wait: boolean, rearm = false) {
+    const start = performance.now();
+    const got = received();
+    if (wait) await frame();
+    while (wait && document.querySelector("[data-ending-style]") && performance.now() - start < 1500) {
+      if (!(await settleRunning())) await frame();
+    }
+    // What the press revealed for a moment counts too: a menu its first press opened and the next closed.
+    const now = wait ? [] : controls().map(targetInfo);
+    let element = find(target);
+    // A control an animation still carries (a row growing in above it pushes it down a little each frame) may be under the
+    // pointer now and gone from under it by the next press: it is judged once it has come to rest, up to `REST_MS`.
+    if (element && !wait && carried(element)) {
+      await rests(element);
+      element = find(target);
+    }
+    const hit = document.elementFromPoint(x, y);
+    if (!element) {
+      // A control a modal hid from the rest of the page (inert or aria-hidden) is still there, but no one can operate it:
+      // what covers it is named, and it is not pressed again.
+      const hidden = hiddenByModal(target);
+      return { ...got, present: false, under: false, ...(hidden && hit && !hidden.contains(hit) ? { hiddenBy: describe(hit) } : {}), expanded: null, targets: now };
+    }
+    const under = lands(element, x, y);
+    // A control the press moved away from the pointer (a list that grew above it) is pressed where it went, so how far the
+    // page moved by the time of the next press does not decide what that press lands on.
+    const away = !under && !holds(element, x, y) ? reachablePoint(element) : undefined;
+    // The next press is judged from here, so it follows this one as closely as before.
+    if (rearm) arm(target, false);
+    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), targets: now };
+  },
+  /** A control's aria-expanded, before a press. */
+  expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
+  /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
+  unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
+    .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
+  async locate(target: string, focus: boolean, rest = !focus) {
+    let element = find(target);
+    // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
+    // motion, up to 1.5s, and look again.
+    if (!element) {
+      await frame();
+      await settleRunning();
+      element = find(target);
+    }
     if (!element) return { target, absent: absent(target) };
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     if (focus) element.focus();
@@ -213,16 +754,44 @@ const calls = {
       await frame();
       point = reachablePoint(element);
     }
+    // A popup the sweep just opened may still be sliding in (a sheet from the bottom): wait for it, up to 1.5s, and look again.
+    if (!point && await settleRunning()) {
+      await frame();
+      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      await frame();
+      point = reachablePoint(element);
+    }
+    // A control the pointer reaches while what holds it still moves (a sheet sliding up) is pressed where it comes to rest,
+    // not where it was a moment before: wait for its box to hold still, and one that never does is not reachable.
+    let moving = false;
+    if (point && rest) {
+      moving = !(await rests(element));
+      point = moving ? undefined : reachablePoint(element);
+    }
+    // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
+    // one whose popup closed meanwhile, is no skip link.
+    let concealed = false;
+    if (!point && !moving && (visuallyHidden(element) || !!element.closest("[data-starting-style], [data-ending-style]"))) {
+      await settledBox(element);
+      concealed = visuallyHidden(element);
+      if (!concealed && element.isConnected) {
+        element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        await frame();
+        point = reachablePoint(element);
+      }
+    }
     const rect = element.getBoundingClientRect();
     return { ...targetInfo(element), x: point?.x ?? rect.x + rect.width / 2, y: point?.y ?? rect.y + rect.height / 2,
       reachable: !!point,
-      concealed: !point && visuallyHidden(element),
-      ...(point ? {} : { blocked: blocked(element) }),
+      concealed,
+      ...(point ? {} : { blocked: moving ? `its box was still moving ${REST_MS / 1000} s after the sweep found it` : blocked(element) }),
       focused: document.activeElement === element,
+      // Where focus went instead, when the control handed it on (an OTP field to its first empty slot).
+      ...(focus && document.activeElement !== element && document.activeElement && document.activeElement !== document.body ? { focusedOn: describe(document.activeElement) } : {}),
       axis: axisOf(element) };
   },
   beginGesture(name: string, target: string) {
-    const element = controls().find((control) => describe(control) === target);
+    const element = find(target);
     if (!element) return false;
     holding = false;
     for (const old of document.querySelectorAll("[data-feel-motion-target]")) old.removeAttribute("data-feel-motion-target");
