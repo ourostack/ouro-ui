@@ -5,9 +5,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 type SheetModule = typeof import("@/registry/ouro/components/ouro/sheet/sheet-lazy");
 
 /** Where the sheet's code stands: not asked for, on its way, here, or its last load failed. */
-let loaded: SheetModule | undefined;
+let state: SheetModule | false | undefined;
 let loading: Promise<SheetModule> | undefined;
-let failed = false;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
@@ -19,19 +18,19 @@ const notify = () => listeners.forEach((l) => l());
 export function loadSheet(load: () => Promise<SheetModule> = () => import("@/registry/ouro/components/ouro/sheet/sheet-lazy")): Promise<SheetModule> {
   if (loading === undefined) {
     // Stryker disable next-line ConditionalExpression: when nothing failed, clearing it changes no snapshot, so React draws nothing new.
-    if (failed) {
-      failed = false;
+    if (state === false) {
+      state = undefined;
       notify();
     }
     loading = load().then(
       (m) => {
-        loaded = m;
+        state = m;
         notify();
         return m;
       },
       (error: unknown) => {
         loading = undefined;
-        failed = true;
+        state = false;
         notify();
         throw error;
       },
@@ -61,13 +60,12 @@ const subscribe = (l: () => void) => {
  * keeps its wide form. `failed` says the last load failed, for a caller that draws something else then.
  */
 export function useLoadedSheet(wanted: boolean): { sheet: SheetModule | undefined; failed: boolean } {
-  const sheet = useSyncExternalStore(subscribe, () => loaded, () => undefined);
-  // Stryker disable next-line ArrowFunction,BooleanLiteral: the server snapshot is read only when rendering on a server, where nothing loads.
-  const lastFailed = useSyncExternalStore(subscribe, () => failed, () => false);
+  // Stryker disable next-line ArrowFunction: the server snapshot is read only when rendering on a server, where nothing loads.
+  const current = useSyncExternalStore(subscribe, () => state, () => undefined);
   useEffect(() => {
     if (wanted) loadSheet().catch(() => {});
   }, [wanted]);
-  return { sheet, failed: lastFailed };
+  return { sheet: current || undefined, failed: current === false };
 }
 
 /** How long an overlay that opened wanting a sheet waits for the sheet's code before it opens in its wide form instead. */

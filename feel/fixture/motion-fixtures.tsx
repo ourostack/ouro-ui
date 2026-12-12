@@ -360,6 +360,88 @@ function TwoSheets({ leaveMs }: { leaveMs: number }) {
 }
 
 /**
+ * Two triggers sharing one dialog portal (as `time-grid/BackgroundEvents`'s popover does): closing the
+ * dialog leaves the portal in `data-ending-style` for 1500 ms before unmounting, so pressing the second
+ * trigger immediately cancels the exit and reuses the same DOM elements under the second trigger's
+ * `aria-expanded="true"`.
+ */
+function ReusedOwnedPopup() {
+  const [open, setOpen] = useState<"a" | "b" | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (next: "a" | "b" | null) => {
+    clearTimeout(timer.current);
+    if (next !== null) {
+      setMounted(true);
+      setOpen(next);
+    } else {
+      setOpen(null);
+      timer.current = setTimeout(() => setMounted(false), 1500);
+    }
+  };
+  return (
+    <div>
+      {(["a", "b"] as const).map((id) => (
+        <button key={id} type="button" aria-haspopup="dialog" aria-expanded={open === id} onClick={() => show(open === id ? null : id)}>
+          Event {id}
+        </button>
+      ))}
+      {mounted && createPortal(
+        <div data-ending-style={open === null ? "" : undefined} style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
+          <div role="dialog" aria-label={open ? `Event ${open}` : "Closing"}>
+            <button type="button" onClick={() => show(null)}>Close</button>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
+ * A 14-item catalogue in a gapped scroller where Space on the 3rd item starts a multi-frame scroll right
+ * before the 4th item's catalogue quick press (as Chromium's smooth PageDown scroll does in `thread-rail/LongThread`).
+ */
+function CatalogueScrolls() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const raf = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const drift = () => {
+    let remaining = 10;
+    const step = () => {
+      if (scroller.current) scroller.current.scrollTop += 5;
+      if (--remaining > 0) raf.current = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(step);
+  };
+  return (
+    <div data-ouro="fixture-scroll" ref={scroller} style={{ height: 220, overflowY: "auto" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
+        {Array.from({ length: 14 }, (_, index) => (
+          <button
+            key={index}
+            type="button"
+            data-ouro-control="fixture-scroll"
+            data-ouro-part="item"
+            style={{ height: 24, flexShrink: 0 }}
+            onKeyDown={(event) => {
+              if (index === 2 && event.key === " ") {
+                event.preventDefault();
+                drift();
+              }
+            }}
+          >
+            Item {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
  * A button that opens a panel in the body which closes on its own a moment later, as a popup that goes while the sweep
  * judges its control: its Close button, gone from the page, is no visually hidden control.
  */
@@ -623,6 +705,44 @@ function TooltipLate() {
 }
 
 /**
+ * A Send button whose press puts an off one in its place, under the pointer, as a composer's does once its message has
+ * gone: the new button's tooltip says why. It opens only once the page hears that the pointer is on the new button, and
+ * after its whole delay, as nothing else has just shown one.
+ */
+function TipTakesPlace() {
+  const [sent, setSent] = useState(false);
+  return (
+    <div style={{ padding: 48 }}>
+      {sent ? (
+        <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>
+      ) : (
+        <button type="button" onClick={() => setSent(true)}>Send</button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A viewer's Zoom button on its picture's corner, beside a backdrop under it that closes the viewer when pressed, as a
+ * fitted lightbox's buttons are beside its picture. The picture is drawn at its full size once the pointer first comes
+ * onto the button, which moves the button to the new corner after the sweep found it at rest, as a lightbox's move to
+ * the next picture's corner once its carousel settles: a press where the button was lands on the backdrop.
+ */
+function MovesBeforePress() {
+  const [open, setOpen] = useState(true);
+  const [drawn, setDrawn] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  if (!open) return <p>Closed</p>;
+  return (
+    <div style={{ position: "fixed", inset: 0 }}>
+      <div style={{ position: "absolute", inset: 0, background: "color-mix(in oklab, var(--foreground) 20%, transparent)" }} onClick={() => setOpen(false)} />
+      <button type="button" aria-pressed={zoomed} onPointerEnter={() => setDrawn(true)} onClick={() => setZoomed((value) => !value)}
+        style={{ position: "absolute", top: drawn ? 200 : 40, insetInlineEnd: drawn ? 240 : 40, height: 40 }}>Zoom</button>
+    </div>
+  );
+}
+
+/**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
  * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
@@ -671,6 +791,95 @@ function UntilFound() {
       <div ref={panel}>
         <button type="button">Inside</button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A toggle and, last on the page, the panel it opens and closes, hidden until found while closed, holding a button whose
+ * press shows another beside it: a hover or press on the page around the closed panel shows nothing, as a press on a
+ * code block in a closed tool call's output does nothing.
+ */
+function UntilFoundPress() {
+  const [open, setOpen] = useState(true);
+  const [shown, setShown] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) panel.current!.removeAttribute("hidden");
+    else panel.current!.setAttribute("hidden", "until-found");
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Toggle</button>
+      <div ref={panel}>
+        <button type="button" onClick={() => setShown(!shown)}>Show</button>
+        {shown && <button type="button">Shown</button>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A toggle whose panel starts hidden until found, as a collapsed section of a list does, and below it a panel that stays
+ * hidden until found, which nothing on the page opens: the first panel's button is visited once its toggle has opened it,
+ * and the second's is left out, as no one can operate it there.
+ */
+function ClosedUntilFound() {
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const shut = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) panel.current!.removeAttribute("hidden");
+    else panel.current!.setAttribute("hidden", "until-found");
+    shut.current!.setAttribute("hidden", "until-found");
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Toggle</button>
+      <div ref={panel}>
+        <button type="button">Opened</button>
+      </div>
+      <div ref={shut}>
+        <button type="button">Never shown</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A button that, once the pointer comes onto it, is covered by a card drawn over it, as a hover card can cover its own
+ * trigger: the button's box still holds the pointer, but a press there goes to the card, and the button never gets it.
+ */
+function CoveredOnHover() {
+  const [covered, setCovered] = useState(false);
+  return (
+    <div style={{ position: "relative", width: 160, height: 40 }}>
+      <button type="button" style={{ width: 160, height: 40 }} onPointerEnter={() => setCovered(true)}>Covered</button>
+      {covered && <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} />}
+    </div>
+  );
+}
+
+/** Visually hidden, as Tailwind's `sr-only` is: a box of 1 CSS px, clipped. */
+const srOnly = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
+
+/**
+ * A row with a visually hidden close button between two others, as a popover's close for screen readers sits in its
+ * popup, so the row is what lies under its 1 px box; and a card whose own checkbox is visually hidden at its corner, just
+ * outside its border, as a choice card's radio rounds onto the gap beside the card. Checked, the card shows a button
+ * beside it, so only presses on the card, its label, show it.
+ */
+function HiddenInRow() {
+  const [checked, setChecked] = useState(false);
+  return (
+    <div style={{ position: "relative", display: "flex", gap: 16 }}>
+      <button type="button" style={{ width: 80 }}>Before</button>
+      <button type="button" style={{ ...srOnly, insetInlineStart: 110, insetBlockStart: 8 }}>Close</button>
+      <label style={{ position: "relative", display: "block", marginInlineStart: 60, padding: 12, border: "1px solid var(--border)" }}>
+        <input type="checkbox" checked={checked} onChange={() => setChecked(!checked)} style={{ ...srOnly, insetInlineStart: -1, insetBlockStart: -1 }} />
+        Card
+      </label>
+      {checked && <button type="button">Checked</button>}
     </div>
   );
 }
@@ -800,6 +1009,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/StuckModal": () => <SlowModalEscape stuck />,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
   "feel-reach-fixture/TwoSheetsGone": () => <TwoSheets leaveMs={0} />,
+  "feel-reach-fixture/ReusedOwnedPopup": ReusedOwnedPopup,
+  "feel-reach-fixture/CatalogueScrolls": CatalogueScrolls,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
@@ -809,9 +1020,15 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
+  "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/UntilFound": UntilFound,
+  "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
+  "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
+  "feel-reach-fixture/HiddenInRow": HiddenInRow,
+  "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,
