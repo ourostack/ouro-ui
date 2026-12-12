@@ -149,7 +149,7 @@ const calls = {
     observer.observe(host);
     const watch = window.ouroFeel!.layoutStability();
     let result: LayoutStabilityResult;
-    let mountMs = 0;
+    let mountMs: number;
     try {
       watch.phase("boot");
       render(name);
