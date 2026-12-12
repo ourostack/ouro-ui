@@ -280,6 +280,17 @@ export function conformanceShards(rendered, root = repoRoot) {
   return foldersFor(rendered, root).length * 3 > total ? "[1,2,3]" : "[1]";
 }
 
+/**
+ * The browser shards a reduced run plans, as the matrix's JSON list and its count: twelve while it renders the stories of a
+ * third of the component folders or fewer, else the eighteen a full run has. Every shard runs a slice of the same shared
+ * suites whatever it selected (vitestArgs), so a smaller share of folders means less to slice, and fewer containers boot.
+ */
+export function browserShards(rendered, root = repoRoot) {
+  const total = new Set(readFolders(root).keys()).size;
+  const count = foldersFor(rendered, root).length * 3 > total ? 18 : 12;
+  return { count, list: JSON.stringify(Array.from({ length: count }, (_, index) => index + 1)) };
+}
+
 /** The Vitest projects every run has (vitest.config.ts; scripts/workflows.test.mjs checks the list). */
 const projects = ["ouro-chromium", "ouro-webkit", "ouro-touch", "site"];
 
@@ -448,7 +459,7 @@ async function main([command, ...args]) {
       : testImpact(diff.stdout.split("\n").filter(Boolean));
     console.log(impact.full ? "Everything runs:" : `Reduced run: the tests of ${impact.components.join(", ") || "no component"}; the stories of ${impact.rendered.join(", ") || "no component"}`);
     for (const reason of impact.reasons) console.log(`- ${reason}`);
-    if (process.env["GITHUB_OUTPUT"]) appendFileSync(process.env["GITHUB_OUTPUT"], `full=${impact.full}\ncomponents=${impact.full ? "" : impact.components.join(",")}\nrendered=${impact.full ? "" : impact.rendered.join(",")}\nconformance_shards=${impact.full ? "" : conformanceShards(impact.rendered)}\n`);
+    if (process.env["GITHUB_OUTPUT"]) appendFileSync(process.env["GITHUB_OUTPUT"], `full=${impact.full}\ncomponents=${impact.full ? "" : impact.components.join(",")}\nrendered=${impact.full ? "" : impact.rendered.join(",")}\nconformance_shards=${impact.full ? "" : conformanceShards(impact.rendered)}\nbrowser_shards=${impact.full ? "" : browserShards(impact.rendered).list}\nbrowser_shard_count=${impact.full ? "" : browserShards(impact.rendered).count}\n`);
     return 0;
   }
   if (command === "vitest") {

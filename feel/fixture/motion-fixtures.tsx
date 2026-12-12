@@ -743,6 +743,38 @@ function MovesBeforePress() {
 }
 
 /**
+ * A row's actions menu, as a swipe-actions row's: Remove takes the row away, trigger and all, and Keep closes the menu.
+ * The menu plays its exit for 400ms, and a press on the trigger meanwhile does nothing, as WebKit's menu lets a third
+ * quick press pass while it is still closing: three quick presses leave it shut, and only a fourth opens it.
+ */
+function ShutWhileClosing() {
+  const [removed, setRemoved] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const close = () => {
+    setOpen(false);
+    setClosing(true);
+    setTimeout(() => setClosing(false), 400);
+  };
+  if (removed) return <p>Removed</p>;
+  return (
+    <div style={{ padding: 48 }}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-controls="feel-shut-menu" onClick={() => {
+        if (closing) return;
+        if (open) close();
+        else setOpen(true);
+      }}>Actions</button>
+      {(open || closing) && (
+        <div id="feel-shut-menu" role="menu" data-ending-style={closing ? "" : undefined} style={{ display: "flex", flexDirection: "column", gap: 8, paddingBlock: 8 }}>
+          <button type="button" role="menuitem" onClick={() => setRemoved(true)}>Remove</button>
+          <button type="button" role="menuitem" onClick={close}>Keep</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
  * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
@@ -964,6 +996,36 @@ function CoveredClear() {
   );
 }
 
+/**
+ * A collapsible frame marked `data-ouro-moving` while its height changes after a two-frame pause, as Composer's
+ * expand/collapse animation does: collapsing shifts its buttons up, leaving empty `<html>` where they were.
+ */
+function CollapsesWhileMoving() {
+  const [open, setOpen] = useState(true);
+  const [moving, setMoving] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const toggle = () => {
+    clearTimeout(timer.current);
+    setMoving(true);
+    const next = !open;
+    // Two still frames before moving, then settling — mirrors Composer's paused CSS custom-property animation.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      setOpen(next);
+      timer.current = setTimeout(() => setMoving(false), 120);
+    }));
+  };
+  return (
+    <div data-ouro-moving={moving ? (open ? "grow" : "shrink") : undefined}>
+      <div style={{ height: open ? 80 : 0 }} />
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" aria-expanded={open} onClick={toggle}>Toggle</button>
+        <Tooltip content="Send"><button type="button">Send</button></Tooltip>
+      </div>
+    </div>
+  );
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 /**
@@ -1042,6 +1104,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
+  "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/UntilFound": UntilFound,
@@ -1055,6 +1118,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/Chips": Chips,
   "feel-reach-fixture/FanOut": FanOut,
   "feel-reach-fixture/CoveredClear": CoveredClear,
+  "feel-reach-fixture/CollapsesWhileMoving": CollapsesWhileMoving,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
     if (canvasElement.ownerDocument.body.hasAttribute("data-feel-dismissed")) throw new Error("the story was dismissed before");
