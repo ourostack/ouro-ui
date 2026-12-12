@@ -21,7 +21,7 @@ type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: bool
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
 type Hovered = Landing & { moved?: boolean };
-type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
+type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; targets: Target[] };
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -793,7 +793,8 @@ for (const engine of engines) {
                       if (item.moved && seen.has(item.target) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
                     }
                     // A menu or list trigger the presses left open must show what it opened.
-                    if (target.haspopup && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
+                    // One that says it has a popup only once open (a calendar event's details) is held to it the same way.
+                    if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
                     await visit(revealed, [...ancestors, target.target]);
