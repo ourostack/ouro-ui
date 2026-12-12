@@ -1985,8 +1985,11 @@ describe("Resizable slide", () => {
     it("slides the handle beside a panel hiding without a travel along with it", async () => {
       const screen = await render(settling(false, ""));
       await settle();
+      const animate = vi.spyOn(HTMLElement.prototype, "animate");
       await screen.rerender(settling(true, ""));
-      expect(screen.handles.flatMap((handle) => handle.getAnimations()).length).toBeGreaterThan(0);
+      const slid = animate.mock.contexts.filter((element) => (element as HTMLElement).getAttribute("data-ouro") === "resizable-handle");
+      animate.mockRestore();
+      expect(slid.length).toBeGreaterThan(0);
       await screen.unmount();
     });
 
