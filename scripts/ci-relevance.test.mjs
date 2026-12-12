@@ -245,6 +245,7 @@ test("the install test and the heavy tier run for every risky path, and skip onl
     assert.equal(runs(target, ["changes/x.md", risky[0]]), true, `${target} runs when any file is risky`);
     assert.equal(runs(target, []), true, `${target} runs on an empty diff`);
     assert.equal(runs(target, ["changes/x.md", "AGENTS.md", "scripts/ci-budget.test.mjs", ".github/workflows/pages.yml"]), false, `${target} skips a quiet change`);
+    assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md", "scripts/layout-animation-allowed.json"]), false, `${target} skips a ceiling raise and the layout-animation allowances`);
   }
 });
 
@@ -316,6 +317,10 @@ test("the heavy tier skips a docs pin and runs for a pin that changes anything e
   writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.2.0", ouro: { latestRelease: "v1.2.0" }, scripts: { a: "b" } }));
   git("commit", "-q", "-am", "pin plus script");
   assert.equal(heavy("HEAD~1", "HEAD"), "run=true\n", "a pin that also changes package.json's other fields runs the heavy tier");
+});
+
+test("a ceiling raise reaches no tier, so a pull request that only raises a ceiling skips them all", () => {
+  for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md"]), false, target);
 });
 
 test("Ouro check's Node tests run for what they load or run under, and skip a component, a site page, a spec and a test elsewhere", () => {
