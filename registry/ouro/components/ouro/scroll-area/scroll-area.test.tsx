@@ -488,3 +488,78 @@ describe("ScrollArea development messages", () => {
     expect(error).not.toHaveBeenCalled();
   });
 });
+
+const headerRows = Array.from({ length: 40 }, (_, index) => `Row ${index + 1}`).map((line) => (
+  <p key={line} style={{ margin: 0, height: 20, lineHeight: "20px" }}>
+    {line}
+  </p>
+));
+const plainHeader = <div style={{ height: 52 }}>Inbox</div>;
+
+describe("ScrollArea header part", () => {
+  it("scrolls focus clear of the header with scroll-padding-top, and drops it with the header", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40" header={plainHeader}><button type="button" style={{ marginTop: 600 }}>Far</button></ScrollArea>);
+    const part = host.querySelector<HTMLElement>('[data-ouro-part="header"]')!;
+    await expect.poll(() => viewport.style.scrollPaddingTop).toBe(`${part.offsetHeight}px`);
+    host.querySelector("button")!.focus();
+    await expect.poll(() => host.querySelector("button")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(part.getBoundingClientRect().bottom);
+    const root = roots[roots.length - 1]!;
+    await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
+    expect(host.querySelector('[data-ouro-part="header"]')).toBeNull();
+    expect(viewport.style.scrollPaddingTop).toBe("");
+  });
+
+  it("renders no header part without a header", async () => {
+    const { host } = await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
+    expect(host.querySelector('[data-ouro-part="header"]')).toBeNull();
+  });
+});
+
+describe("ScrollArea header slot with plain elements", () => {
+  const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  const strip = (extra: object = {}) => (
+    <div style={{ display: "flex", flexDirection: "column", height: 240, ...extra }}>
+      <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)", ...extra }}>Actions</div>
+      <ScrollArea className="min-h-0 flex-1" label="List">{headerRows}</ScrollArea>
+    </div>
+  );
+  const message = '[ouro-ui] ScrollArea: an opaque strip above the area cuts its content off at a hard edge. Fix: <ScrollArea header={<PaneHeader flush title="Inbox" />}>.';
+
+  it("names the header slot when an opaque borderless strip sits above the area in a column", async () => {
+    await render(strip());
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
+  });
+
+  it.each([
+    ["a bordered strip", { borderBottom: "1px solid gray" }],
+    ["a translucent strip", { background: "rgba(255, 255, 255, 0.5)" }],
+    ["a blurred strip", { backdropFilter: "blur(8px)" }],
+    ["a tall block", { height: 200 }],
+  ])("is quiet for %s", async (_name, extra) => {
+    await render(
+      <div style={{ display: "flex", flexDirection: "column", height: 400 }}>
+        <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)", ...extra }}>Actions</div>
+        <ScrollArea className="min-h-0 flex-1" label="List">{headerRows}</ScrollArea>
+      </div>,
+    );
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+  });
+
+  it("is quiet when the area holds its header, or sits outside a column", async () => {
+    await render(
+      <div style={{ display: "flex", flexDirection: "column", height: 240 }}>
+        <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)" }}>Actions</div>
+        <ScrollArea className="min-h-0 flex-1" header={plainHeader}>{headerRows}</ScrollArea>
+      </div>,
+    );
+    await render(
+      <div style={{ display: "flex", flexDirection: "row", height: 240 }}>
+        <div data-test-harness="" style={{ width: 300, background: "rgb(255, 255, 255)" }}>Side</div>
+        <ScrollArea className="min-h-0 flex-1" label="List">{headerRows}</ScrollArea>
+      </div>,
+    );
+    await frames();
+    expect(warn).not.toHaveBeenCalledWith(message);
+  });
+});
