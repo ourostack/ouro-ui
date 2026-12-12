@@ -112,10 +112,26 @@ const gate = values.gate ?? [];
 // The harness's own stories: `feel-fixture/` with --fixtures, and the others (`feel-timeout-fixture/`, `feel-reach-fixture/`) only when --story names them.
 const fixture = (story: string) => /^feel(-[a-z]+)?-fixture\//.test(story);
 
+// DIAG (#5949 probe only): per-call timings and a timestamped step log, written into each attempt and to stderr.
+const callTimes: Record<string, { n: number; ms: number }> = {};
+let marks: [number, string][] = [];
+let markStart = performance.now();
+const mark = (label: string) => {
+  const t = Math.round(performance.now() - markStart);
+  marks.push([t, label]);
+  process.stderr.write(`DIAG ${t} ${label}\n`);
+};
 async function call<T>(service: ProbeService, name: string, ...args: unknown[]): Promise<T> {
-  const reply = await service.send({ type: "call", name, args });
-  if (!reply.ok) throw new Error(`motion.${name} failed in the page: ${reply.error}`);
-  return reply.value as T;
+  const t0 = performance.now();
+  try {
+    const reply = await service.send({ type: "call", name, args });
+    if (!reply.ok) throw new Error(`motion.${name} failed in the page: ${reply.error}`);
+    return reply.value as T;
+  } finally {
+    const entry = (callTimes[name] ??= { n: 0, ms: 0 });
+    entry.n++;
+    entry.ms += Math.round(performance.now() - t0);
+  }
 }
 
 const attempts: Attempt[] = [];
@@ -276,7 +292,7 @@ if (!internal) {
     workerProcesses.track(child);
     let reply: ChildReply | undefined;
     let output = "";
-    child.stderr?.on("data", (chunk: Buffer) => { output = (output + chunk.toString()).slice(-4000); });
+    child.stderr?.on("data", (chunk: Buffer) => { output = (output + chunk.toString()).slice(-60000); });
     child.on("message", (message: ChildReply) => { reply = message; });
     return await new Promise((done) => {
       let finished = false;
@@ -291,7 +307,7 @@ if (!internal) {
           workerProcesses.terminate(child);
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
-        finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds` });
+        finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds; DIAG tail: ${output}` });
       }, storyTimeout);
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
@@ -353,6 +369,9 @@ for (const engine of engines) {
       let timer: ReturnType<typeof setTimeout>;
       const startup = (async () => {
         page = await browser.newPage({ viewport: { width: Number(values.width), height: Number(values.height) } });
+        const opened = page;
+        opened.on("framenavigated", (frame) => { if (frame === opened.mainFrame()) mark(`NAVIGATED ${frame.url()}`); });
+        opened.on("request", (request) => { if (request.isNavigationRequest()) mark(`NAVIGATION REQUEST ${request.method()} ${request.url()}`); });
         if (expired) {
           await page.close();
           throw new Error("worker startup timed out");
@@ -431,6 +450,12 @@ for (const engine of engines) {
           currentMotion = motion;
           const attempt: Attempt = { engine, story, motion, interaction: "exercise", actions: {}, incomplete: [] };
           const started = performance.now();
+          markStart = started;
+          marks = [];
+          for (const key of Object.keys(callTimes)) delete callTimes[key];
+          mark(`attempt ${story} ${motion}`);
+          (attempt as any).marks = marks;
+          (attempt as any).callTimes = callTimes;
           const gestures = new Map<string, "range" | "drag">();
           const seen = new Set<string>();
           // Every control a step has listed to visit, so one hidden until found that no step listed, and a press shows, is
@@ -459,6 +484,7 @@ for (const engine of engines) {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
             await page.mouse.move(0, 0);
             const prepared = await call<{ playError?: string }>(service, "prepare", story);
+            mark("prepared");
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
             /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
@@ -492,6 +518,7 @@ for (const engine of engines) {
               const trigger = restedOn.get(target);
               if (trigger !== undefined && ancestors.at(-1) === trigger) {
                 const way = await locate(trigger, ancestors.slice(0, -1), false);
+                mark(`locate: rest on ${trigger} again`);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return settled(found);
               }
@@ -504,6 +531,7 @@ for (const engine of engines) {
                 if (way?.reachable) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
+                  mark(`locate: hover ${hoveredOn} again`);
                   await call(service, "appears", target);
                   found = await call<Located | undefined>(service, "locate", target, focus, rest);
                   if (reached(found)) return found;
@@ -513,6 +541,7 @@ for (const engine of engines) {
               for (const ancestor of ancestors) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
                 if (!opener?.reachable) continue;
+                mark(`locate: press ancestor ${ancestor}`);
                 await page.mouse.click(opener.x, opener.y);
                 await paint(page);
                 found = await call<Located | undefined>(service, "locate", target, focus, rest);
@@ -624,7 +653,9 @@ for (const engine of engines) {
             async function reset(target: string, ancestors: string[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
+              mark(`reset for ${target} (${ancestors.length} ancestors)`);
               const playError = await call<string | undefined>(service, "reset", story);
+              mark("reset mounted");
               count("reset");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
@@ -633,6 +664,7 @@ for (const engine of engines) {
                 const opener = await call<Located | undefined>(service, "locate", ancestor, false);
                 if (!opener?.reachable) break;
                 await press(ancestor, opener, undefined);
+                mark(`reset pressed ${ancestor}`);
               }
               return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
@@ -687,7 +719,9 @@ for (const engine of engines) {
                   // exercised in full instead, as it is without the cap, rather than counted as out of reach.
                   let unreached = false;
                   try {
+                    mark(`quick ${target.target} [${target.catalogue ?? ""}] depth ${ancestors.length}`);
                     const position = await locate(target.target, ancestors, false, false);
+                    mark("quick located");
                     if (!position?.reachable) {
                       if (alike) unreached = true;
                       else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
@@ -701,7 +735,9 @@ for (const engine of engines) {
                       await paint(page);
                       (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
                       // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
+                      mark("quick pressed");
                       await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
+                      mark(`quick end ${target.target}`);
                     }
                   } catch (error) {
                     if (controller.signal.aborted) throw error;
@@ -717,7 +753,9 @@ for (const engine of engines) {
                 if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
+                  mark(`full ${target.target} [${target.catalogue ?? ""}] depth ${ancestors.length}`);
                   const position = await locate(target.target, ancestors, false);
+                  mark("full located");
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {
                     attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
@@ -729,9 +767,11 @@ for (const engine of engines) {
                     await paint(page);
                     const shown = await call<Target[]>(service, "targets");
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1)) count("hover", target.target);
+                    mark("hovered x2");
                     const hovered = await call<Target[]>(service, "targets");
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, landed, reversed, after: state, between } = await press(target.target, position, attempt, true);
+                    mark(`pressed x${presses}`);
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     for (let i = 0; i < landed; i++) count("click", target.target);
                     if (reversed) count("reversal", target.target);
@@ -748,6 +788,7 @@ for (const engine of engines) {
                     // presses showed is visited as it stands.
                     const showedNone = ![...hovered, ...pressedAwayTargets].some((item) => plain(item) && !shownNames.has(item.target));
                     const restedNow = (hoverShown || (!!target.tooltip && showedNone)) && await restOn(target.target);
+                    mark(`rest ${restedNow ? "done" : "none"}`);
                     if (restedNow && restedNow.landed) count("hover", target.target);
                     else if (restedNow) (attempt.skipped ??= []).push(`${target.target}: its resting hover went to ${restedNow.wentTo}, not to it, so it is not counted`);
                     const after = await call<Target[]>(service, "targets");
@@ -772,10 +813,13 @@ for (const engine of engines) {
                     if (target.haspopup && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
+                    mark(`children ${revealed.length}`);
                     await visit(revealed, [...ancestors, target.target]);
+                    mark(`back ${target.target}`);
                   }
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
+                    mark(`key ${key}`);
                     let located = await locate(target.target, ancestors, true);
                     if (located?.unjudged) {
                       attempt.incomplete.push(`${target.target}: unjudged for ${key}, ${located.unjudged}`);
@@ -817,6 +861,7 @@ for (const engine of engines) {
                     if (located?.focused || located?.focusedOn) {
                       await page.keyboard.type("a");
                       count("typing", target.target);
+                      mark("typed");
                     } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
                 } catch (error) {
@@ -833,8 +878,10 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
+            mark("visited all");
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
+            mark("exercise finished");
             attempt.ms = Math.round(performance.now() - started);
             attempts.push(attempt);
             for (const [target, kind] of gestures) {
@@ -887,6 +934,7 @@ for (const engine of engines) {
             }
             const frequent: Attempt = { engine, story, motion, interaction: "frequent", actions: {}, incomplete: [] };
             const frequentStarted = performance.now();
+            mark("frequent start");
             try {
               await page.mouse.move(0, 0);
               const again = await call<{ playError?: string }>(service, "prepare", story);
@@ -952,6 +1000,7 @@ for (const engine of engines) {
               }
               await settle(page, service, story);
               frequent.result = await call<Finished>(service, "finish");
+              mark("frequent finished");
               frequent.ms = Math.round(performance.now() - frequentStarted);
             } catch (error) {
               if (controller.signal.aborted) throw error;
