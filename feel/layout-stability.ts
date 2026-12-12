@@ -1157,7 +1157,8 @@ function snapshot(): Snapshot {
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
-    if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$/.test(property))) borderColorAnimated.add(target);
+    // --ouro-state is the registered property a control's border colour is mixed from, so its fade is a border-colour fade.
+    if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$|^--ouro-state$/.test(property))) borderColorAnimated.add(target);
     if (isGeometry) {
       animated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
