@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { at, checkCall, defineFlow, defineSuite, inProcess, listedCommands, main, matches, nextWaitFinding, report, runFlows, runSuite, spawned, unlisted, type Finding, type Flow, type FlowSuite, type Mock, type Ran } from "./flows.ts";
+import { at, checkCall, defineFlow, defineSuite, frictionCounts, inProcess, listedCommands, main, matches, nextWaitFinding, report, runFlows, runSuite, spawned, unlisted, type Finding, type Flow, type FlowSuite, type Mock, type Ran } from "./flows.ts";
 import suite, { flows } from "./fixtures/flows-suite.mts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -105,6 +105,27 @@ test("an action other people see names the tool's wait on its target, from a cur
   assert.equal(verdict(acted({ next: ["notes watch abc --cursor 3"] }))?.evidence, "next names nothing");
   assert.equal(verdict(acted({ next: [{ why: "wait" }] }))?.evidence, "next: ");
   for (const r of [acted({ state: "planned" }), acted({ effect: "private" }), acted({ target: null }), acted({ target: { kind: "room", id: 7 } }), acted({ ax: "wait/1" }), ran({ out: "Posted." }), ran({ out: "[]" })]) assert.equal(verdict(r), null, r.out);
+});
+
+test("friction: each signal counts its shape, and the legitimate flows around it count nothing", async () => {
+  const help = JSON.parse((await suite.cli(["help", "--json"], {})).out);
+  const count = (...lines: (string | [string, number])[]) => frictionCounts(lines.map((l) => (typeof l === "string" ? { line: l, exit: 0 } : { line: l[0], exit: l[1] })), help, "notes");
+  const none = { pollAfterWrite: 0, waitsInRow: 0, bracketingRead: 0, helpAfterUse: 0 };
+  assert.deepEqual(count('notes post abc123 "Running late" --why "Jo asked"', "notes read abc123 --json", "notes read abc123 --json"), { ...none, pollAfterWrite: 1 });
+  assert.deepEqual(count(["notes watch abc123 --timeout 1m", 1], "notes watch def456 --timeout 1m"), { ...none, waitsInRow: 1 });
+  assert.deepEqual(count("notes read abc123", 'notes post abc123 hi --why "Jo asked"', "notes watch abc123 --timeout 2m", "notes read abc123"), { ...none, bracketingRead: 1 });
+  assert.deepEqual(count(["notes post abc123 hi", 2], "notes post --help"), { ...none, helpAfterUse: 1 });
+  assert.deepEqual(count("notes rooms", "notes help rooms"), { ...none, helpAfterUse: 1 });
+  // What a good agent does: read once, act, wait from the cursor it was given, read the answer.
+  assert.deepEqual(count("notes read abc123", 'notes post abc123 hi --why "Jo asked"', "notes watch abc123 --cursor 1 --timeout 2m", "notes read abc123"), none);
+  assert.deepEqual(count('notes post abc123 hi --why "Jo asked"', "notes read abc123"), none);
+  assert.deepEqual(count(["notes watch abc123 --timeout 1m", 1], "notes watch abc123 --cursor 0 --timeout 1m", "notes watch abc123 def456", "notes watch def456"), none);
+  assert.deepEqual(count("notes help post", 'notes post abc123 hi --why "Jo asked"'), none);
+  assert.deepEqual(count(["notes post abc123 hi", 2], "notes read abc123", "notes read abc123"), none);
+  assert.deepEqual(count('notes post abc123 hi --why "Jo asked"', "notes post def456 hi --why x", "notes read abc123", 'notes post abc123 again --why "Jo asked"', "notes read abc123"), none);
+  assert.deepEqual(count("ls -la", "notes", "notes --help", "notes note abc123 x"), none);
+  assert.deepEqual(frictionCounts([{ line: 'notes post abc123 hi --why x', exit: 0 }, { line: "notes read abc123", exit: 0 }, { line: "notes read abc123", exit: 0 }], null, "notes"), none);
+  assert.deepEqual(frictionCounts([{ line: "post abc123 hi", exit: 0 }, { line: "read abc123", exit: 0 }, { line: "read abc123", exit: 0 }], { commands: [{ name: "post", effect: "others" }, { name: "read", effect: "private" }] }, "notes"), { ...none, pollAfterWrite: 1 });
 });
 
 test("nothing runs until the suite's guard passes", async () => {
