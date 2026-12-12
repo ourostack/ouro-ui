@@ -809,12 +809,16 @@ for (const engine of engines) {
                     if (target.haspopup && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
-                    const afterNames = new Set(after.map((item) => item.target));
-                    const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
-                    const briefRevealed = revealed.filter((item) => !afterNames.has(item.target));
-                    const flipped = state.selected === "false" ? "true" : state.selected === "true" ? "false" : state.selected;
-                    if (stayRevealed.length) await visit(stayRevealed, [...ancestors, { target: target.target, selected: state.selected }]);
-                    if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
+                    if (state.selected === null) {
+                      await visit(revealed, [...ancestors, { target: target.target }]);
+                    } else {
+                      const afterNames = new Set(after.map((item) => item.target));
+                      const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
+                      const briefRevealed = revealed.filter((item) => !afterNames.has(item.target));
+                      const flipped = state.selected === "false" ? "true" : "false";
+                      if (stayRevealed.length) await visit(stayRevealed, [...ancestors, { target: target.target, selected: state.selected }]);
+                      if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
+                    }
                   }
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {

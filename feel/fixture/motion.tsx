@@ -746,8 +746,9 @@ const calls = {
       away = reachablePoint(element);
     } else if (under && boxBefore) {
       const nowBox = element.getBoundingClientRect();
+      const sameSize = Math.abs(nowBox.width - boxBefore.width) < 2 && Math.abs(nowBox.height - boxBefore.height) < 2;
       const dx = nowBox.x - boxBefore.x, dy = nowBox.y - boxBefore.y;
-      if (Math.hypot(dx, dy) >= 2) {
+      if (sameSize && Math.hypot(dx, dy) >= 2) {
         const shifted = { x: x + dx, y: y + dy };
         away = lands(element, shifted.x, shifted.y) ? shifted : reachablePoint(element);
       }
