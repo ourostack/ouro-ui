@@ -2582,3 +2582,77 @@ test("a tree refused for a blob GitHub has not yet read back is tried again, and
     BLOB_SETTLE.delays = saved;
   }
 });
+
+// An app's HX census (registry/ouro/census) holds each page's controls to a baseline. A release that renames or re-roles
+// an Ouro control changes that baseline, which the update has to carry (spoonjoy-v2#1074: Combobox's phone trigger became
+// a combobox, its clear action "Clear all selections").
+const CENSUS = "e2e/ouro-census/census.baseline.json";
+const censusOf = (controls) => ({ "desktop-chrome": { recipe: { default: controls } } });
+const censusText = (controls) => `${JSON.stringify(censusOf(controls), null, 2)}\n`;
+const run = (census) => ({ census: { $expected: { $projects: ["desktop-chrome"], recipe: ["default"] }, ...census }, run: { id: 42, url: "https://github.com/o/r/actions/runs/42" } });
+const BEFORE = [
+  { identity: 'button "Clear" [combobox/clear] in main', count: 1 },
+  { identity: 'button "Save" [-/-] in main', count: 1 },
+];
+
+test("an update whose own census run changed only Ouro's controls records them in the census baseline, the run after, and keeps them while the next checks run", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, [CENSUS]: censusText(BEFORE) });
+  let census = null;
+  const sources = { ciCensus: async (gh, name, sha) => (sha === repo.refs.get(BRANCH) ? census : null) };
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(BEFORE), "the push that brings the release has no census of it yet");
+  const after = [
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save" [-/-] in main', count: 1 },
+  ];
+  census = run(censusOf(after));
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, CENSUS)), censusOf(after));
+  assert.equal(repo.fileAt("main", CENSUS), censusText(BEFORE), "the default branch is never written");
+  assert.match(repo.pulls[0].body, /census baseline records the Ouro controls this release changed, from \[its census run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\): `desktop-chrome \/ recipe \/ default`/);
+  // The recorded commit's census has not run yet: what the last run recorded stays, and nothing is pushed.
+  const head = repo.refs.get(BRANCH);
+  census = null;
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.refs.get(BRANCH), head);
+  assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, CENSUS)), censusOf(after));
+});
+
+test("an update whose census run changed a control Ouro does not mark leaves the census baseline as it is, and says which", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, [CENSUS]: censusText(BEFORE) });
+  let census = null;
+  const sources = { ciCensus: async (gh, name, sha) => (sha === repo.refs.get(BRANCH) ? census : null) };
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  const head = repo.refs.get(BRANCH);
+  census = run(censusOf([
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save changes" [-/-] in main', count: 1 },
+  ]));
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(BEFORE));
+  assert.match(repo.pulls[0].body, /census baseline stays as it is: \[its census run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\) changed a control Ouro does not mark, in `desktop-chrome \/ recipe \/ default`/);
+  assert.equal(repo.refs.get(BRANCH), head, "the body says so; nothing is pushed");
+});
+
+test("ciCensus reads the newest census a commit's runs uploaded, and none when no run has one or neither token can read them", async () => {
+  const runs = [
+    { id: 1, html_url: "https://github.com/o/r/actions/runs/1", status: "completed", created_at: "2026-12-06T22:00:00Z" },
+    { id: 2, html_url: "https://github.com/o/r/actions/runs/2", status: "completed", created_at: "2026-12-06T22:30:00Z" },
+    { id: 3, html_url: "https://github.com/o/r/actions/runs/3", status: "completed", created_at: "2026-12-06T23:00:00Z" },
+  ];
+  const artifacts = { 1: [{ name: "ouro-census-actual", archive_download_url: "zip-1" }], 2: [{ name: "ouro-census-actual", archive_download_url: "zip-2" }], 3: [{ name: "journeys-report", archive_download_url: "zip-3" }] };
+  const client = { get: async (path) => {
+    if (/actions\/runs\?head_sha=/.test(path)) return { workflow_runs: runs };
+    const match = /runs\/(\d+)\/artifacts/.exec(path);
+    if (match) return { artifacts: artifacts[match[1]] };
+    return Buffer.from(path);
+  } };
+  const unzip = (zip, file) => Buffer.from(JSON.stringify({ zip: String(zip), file }));
+  const sources = createSources(client, { unzip });
+  assert.deepEqual(await sources.ciCensus(client, "o/r", "abc"), { census: { zip: "zip-2", file: "census-actual.json" }, run: { id: 2, url: "https://github.com/o/r/actions/runs/2" } });
+  artifacts[2] = [{ name: "ouro-census-actual", archive_download_url: "zip-2", expired: true }];
+  artifacts[1] = [];
+  assert.equal(await sources.ciCensus(client, "o/r", "abc"), null);
+  const failing = { get: async () => { throw Object.assign(new Error("no"), { status: 403 }); } };
+  assert.equal(await createSources(failing).ciCensus(failing, "o/r", "abc"), null);
+});
