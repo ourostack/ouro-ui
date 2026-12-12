@@ -11,7 +11,7 @@ import { resetLabelFrames, sampleLabelFrame } from "../feel/probe/chrome/label-g
 import { chromeFindings } from "../feel/probe/probe.ts";
 import { act } from "../registry/ouro/lib/ouro/testing/act";
 import { sliced } from "./slice.ts";
-import { cleanupStories, openPopup, overlayOpeners, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
+import { cleanupStories, openPopup, overlayOpeners, pressOpener, renderStory, selectedStories, settle, story, type Opener } from "./stories.tsx";
 
 const waitOptions = { timeout: 10_000, interval: 20 };
 
@@ -93,11 +93,7 @@ function finishPortalTransitions(portal: HTMLElement): void {
 }
 
 async function openReadingOverlay(opener: Opener): Promise<HTMLElement> {
-  await opener.open();
-  await vi.waitFor(() => {
-    if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-  }, waitOptions);
-  const popup = openPopup()!;
+  const popup = await pressOpener(opener);
   await finishOverlayTransitions(popup);
   const portal = popup.closest<HTMLElement>('[data-ouro$="-portal"]') ?? popup;
   // The chrome is read at the popup's final geometry, so its finite animations end now instead of in real time; what an

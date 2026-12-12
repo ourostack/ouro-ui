@@ -16,6 +16,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
+  await act(async () => void host.querySelector('[data-ouro="composer"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
   const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return find()!;

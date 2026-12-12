@@ -118,6 +118,30 @@ export function baselineFrom(reports, components, previous = {}) {
   return Object.fromEntries(Object.keys(stories).sort().map((key) => [key, stories[key]]));
 }
 
+/** `stories` with an engine's own counts in place of the shared ones, for each story attempt it overrides. */
+export const withOverrides = (stories, overrides, engine) => ({ ...stories, ...overrides[engine] });
+
+const onlyEngine = (report, engine) => ({ ...report, selected: (report.selected ?? []).filter((item) => item.engine === engine), attempts: (report.attempts ?? []).filter((item) => item.engine === engine) });
+
+/**
+ * Each engine's counts where they exceed the shared baseline's `stories` (the least over both engines), so one engine's
+ * gap never sets the other's bar. Only story attempts that differ are kept. The overrides in `previous` for components
+ * not in `components` stay; with fewer than two engines in the reports nothing can be told apart, so all of them stay.
+ */
+export function overridesFrom(stories, reports, components, previous = {}) {
+  const names = [...new Set(reports.flatMap((report) => (report.selected ?? []).map(({ engine }) => engine)))].sort();
+  if (names.length < 2) return previous;
+  const overrides = {};
+  for (const engine of new Set([...names, ...Object.keys(previous)])) {
+    const kept = Object.fromEntries(Object.entries(previous[engine] ?? {}).filter(([key]) => !components.includes(componentOf(key.split(" ")[0]))));
+    const own = names.includes(engine) ? baselineFrom(reports.map((report) => onlyEngine(report, engine)), components, withOverrides(stories, previous, engine)) : {};
+    const differs = Object.fromEntries(Object.entries(own).filter(([key, controls]) => JSON.stringify(controls) !== JSON.stringify(stories[key])));
+    const all = Object.fromEntries(Object.entries({ ...kept, ...differs }).sort(([a], [b]) => a.localeCompare(b)));
+    if (Object.keys(all).length > 0) overrides[engine] = all;
+  }
+  return overrides;
+}
+
 /**
  * The drops in one sweep's report against `stories`: each control of a baseline story the report selected whose count of
  * an action fell, unless the attempt's skipped or incomplete entries name the control, or the story's attempt errored.
@@ -127,12 +151,12 @@ export function baselineFrom(reports, components, previous = {}) {
  * report counted the control fully, with no entry naming it and none of its counts below its baseline: a control
  * incomplete in every attempt is what a control that stopped working looks like, so it fails.
  */
-export function dropsAgainst(stories, report) {
+export function dropsAgainst(stories, report, overrides = {}) {
   const drops = [];
   const selected = new Set((report.selected ?? []).map(({ engine, story }) => `${engine} ${story}`));
   const engines = [...new Set((report.selected ?? []).map(({ engine }) => engine))];
   for (const engine of engines) {
-    for (const [key, controls] of Object.entries(stories)) {
+    for (const [key, controls] of Object.entries(withOverrides(stories, overrides, engine))) {
       const [story, motion, interaction] = key.split(" ");
       if (!selected.has(`${engine} ${story}`)) continue;
       const tries = (report.attempts ?? []).filter((attempt) => attempt.engine === engine && attempt.story === story);
@@ -229,7 +253,7 @@ export function stale(baseline, now, folders) {
  * components whose baseline was measured on other sources, for the summary.
  */
 export function guard(baseline, sweeps, now, folders) {
-  return { drops: sweeps.flatMap((report) => dropsAgainst(baseline.stories, report)), stale: stale(baseline, now, folders) };
+  return { drops: sweeps.flatMap((report) => dropsAgainst(baseline.stories, report, baseline.engines)), stale: stale(baseline, now, folders) };
 }
 
 /** The lines that describe `drops`, for a job's log and summary. */
@@ -277,22 +301,26 @@ export function describeTotals(previous, next, allowed = []) {
 }
 
 /** The baseline file `previous` becomes with `stories`: refused when it lowers a count without a reason, which it logs. */
-export function updated(previous, stories, reason, date, measuredOn = previous?.sources, seconds = previous?.seconds) {
-  const changes = lowered(previous?.stories ?? {}, stories);
+export function updated(previous, stories, reason, date, measuredOn = previous?.sources, seconds = previous?.seconds, engines = previous?.engines ?? {}) {
+  const changes = [
+    ...lowered(previous?.stories ?? {}, stories),
+    ...Object.keys({ ...previous?.engines, ...engines }).flatMap((engine) => lowered(withOverrides(previous?.stories ?? {}, previous?.engines ?? {}, engine), withOverrides(stories, engines, engine)).map((change) => `${engine} ${change}`)),
+  ];
   if (changes.length > 0 && !(reason && reason.trim().length >= 10)) {
     throw new Error(`The new baseline lowers ${changes.length} counts:\n${changes.slice(0, 20).join("\n")}\nSay why with --reason "<why>", naming the pull request and the run that measured it.`);
   }
   const log = [...(previous?.lowered ?? []), ...(changes.length > 0 ? [{ date, reason: reason.trim(), changes: changes.length }] : [])];
-  return { actions, lowered: log, ...(measuredOn ? { sources: measuredOn } : {}), ...(seconds ? { seconds } : {}), stories };
+  return { actions, lowered: log, ...(measuredOn ? { sources: measuredOn } : {}), ...(seconds ? { seconds } : {}), ...(Object.keys(engines).length > 0 ? { engines } : {}), stories };
 }
 
 /** The baseline file's text: one line per story attempt, so a change shows as the attempts it changes. */
-export const format = ({ actions: names, lowered: log, sources: measuredOn, seconds, stories }) => [
+export const format = ({ actions: names, lowered: log, sources: measuredOn, seconds, engines, stories }) => [
   "{",
   `  "actions": ${JSON.stringify(names)},`,
   `  "lowered": ${JSON.stringify(log)},`,
   ...(measuredOn ? [`  "sources": ${JSON.stringify(measuredOn)},`] : []),
   ...(seconds ? [`  "seconds": ${JSON.stringify(seconds)},`] : []),
+  ...(engines ? [`  "engines": {`, Object.entries(engines).map(([engine, own]) => `    ${JSON.stringify(engine)}: {\n${Object.entries(own).map(([key, controls]) => `      ${JSON.stringify(key)}: ${JSON.stringify(controls)}`).join(",\n")}\n    }`).join(",\n"), "  },"] : []),
   `  "stories": {`,
   Object.entries(stories).map(([key, controls]) => `    ${JSON.stringify(key)}: ${JSON.stringify(controls)}`).join(",\n"),
   "  }",
@@ -318,7 +346,8 @@ async function main(args) {
     const previous = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : undefined;
     const stories = baselineFrom(swept, gatedMotion.motionSettleJumps, previous?.stories);
     // Measured on the sources the sweeps ran: update from reports of this checkout's code.
-    writeFileSync(baselinePath, format(updated(previous, stories, reason, new Date().toISOString().slice(0, 10), sources(), secondsFrom(swept, gatedMotion.motionSettleJumps, dirs.length))));
+    const engines = overridesFrom(stories, swept, gatedMotion.motionSettleJumps, previous?.engines);
+    writeFileSync(baselinePath, format(updated(previous, stories, reason, new Date().toISOString().slice(0, 10), sources(), secondsFrom(swept, gatedMotion.motionSettleJumps, dirs.length), engines)));
     console.log(`Wrote ${Object.keys(stories).length} story attempts to ${baselinePath}.`);
     return 0;
   }
