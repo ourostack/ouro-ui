@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -62,6 +62,21 @@ const dividers = (host: Element) =>
   }));
 
 describe("MessageList time dividers", () => {
+  it("writes its days and times with formatters it keeps, not ones built or read from the date for each divider", async () => {
+    const dates = [at(9, 0, -9), at(9, 0, -4), at(9, 0, -1), at(9, 0)];
+    const list = chat(dates);
+    await render(list);
+    const made = [vi.spyOn(Intl, "DateTimeFormat"), vi.spyOn(Intl, "RelativeTimeFormat")];
+    const read = [vi.spyOn(Date.prototype, "toLocaleDateString"), vi.spyOn(Date.prototype, "toLocaleTimeString")];
+    try {
+      const { host } = await render(list);
+      expect(dividers(host)).toHaveLength(4);
+      for (const spy of [...made, ...read]) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of [...made, ...read]) spy.mockRestore();
+    }
+  });
+
   it("draws a centred divider before the first message, and before one that comes after 15 quiet minutes, never between closer ones", async () => {
     const first = at(9, 0);
     const dates = [first, new Date(+first + 5 * 60_000), new Date(+first + 19 * 60_000), new Date(+first + 34 * 60_000), new Date(+first + 35 * 60_000)];
