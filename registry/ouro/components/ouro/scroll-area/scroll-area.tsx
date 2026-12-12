@@ -217,7 +217,7 @@ function useOpaqueStripCheck(viewportRef: { current: HTMLDivElement | null }, he
         const look = getComputedStyle(strip);
         const rootWidth = root.getBoundingClientRect().width;
         const box = strip.getBoundingClientRect();
-        const alpha = /[,/]\s*([\d.]+)\s*\)$/.exec(look.backgroundColor);
+        const alpha = /(?:rgba\(.*,|\/)\s*([\d.]+)\s*\)$/.exec(look.backgroundColor);
         const opaque = alpha ? parseFloat(alpha[1]!) === 1 : true;
         const shelf =
           column.display.endsWith("flex") && column.flexDirection === "column" &&
