@@ -999,7 +999,7 @@ async function checkCli(ctx: Context) {
       const resume = splitCommand(w?.resume?.command ?? "");
       // A wait that timed out goes on from its resume command, which must keep both.
       const ok = valid && (w.state !== "timed-out" || (resume.includes(convRef) && resume.includes(other)));
-      rec.add("cli.wait-several-refs", `${waiter.name} <conversation> <conversation>`, ok ? "pass" : "fail", ok ? `${clip(m.shown, 120)}: a wait/1 on both` : valid ? `${brief(m)}; its resume does not name both ${convRef} and ${other}` : `${brief(m)}; not a wait/1 that validates`);
+      rec.add("cli.wait-several-refs", `${waiter.name} <conversation> <conversation>`, ok ? "pass" : "fail", ok ? `${clip(m.shown, 120)}: a wait/1 on both` : `${brief(m)}; not a wait/1 that validates and resumes on both ${convRef} and ${other}`);
     }
   } else if (waiter) {
     rec.add("cli.wait-several-refs", waiter.name, "skip", "no conversation ref harvested from the reads");

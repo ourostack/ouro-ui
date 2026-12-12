@@ -250,6 +250,9 @@ test("a watch on several rooms ends on whichever moves first, and resumes them a
   const h = JSON.parse(heard.out);
   assert.deepEqual(h.events.map((e: { target: { id: string }; summary: string }) => [e.target.id, e.summary]), [["def456", "Shipping at 4"], ["abc123", "On my way"]]);
   assert.equal(h.cursor, "abc123:1,def456:1");
+  postMessage("def456", "Kim Ito", "Before this wait");
+  const fresh = JSON.parse((await run(["watch", "abc123", "def456", "--cursor", "abc123:1", "--timeout", "20ms", "--json"])).out);
+  assert.deepEqual([fresh.state, fresh.cursor], ["timed-out", "abc123:1,def456:2"]);
   const once = JSON.parse((await run(["watch", "abc123", "abc123", "--timeout", "20ms", "--json"])).out);
   assert.deepEqual([once.target.id, once.cursor], ["abc123", "1"]);
 });
