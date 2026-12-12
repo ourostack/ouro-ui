@@ -958,7 +958,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
         const state = moving.get(item) ?? neighbour?.state ?? { value: 0, velocity: 0 };
         // A push moves every message, as a phone's rubber band moves the whole list, and each trails it as it trails a scroll.
         // Moving only the messages near the pointer ran them into the ones that held still.
-        const value = state.value + kick * LAG * reach - push * (1 - LAG * reach);
+        const value = state.value - push + (kick + push) * LAG * reach;
         moving.set(item, { value: SPREAD * Math.tanh(value / SPREAD), velocity: state.velocity });
       }
     }
