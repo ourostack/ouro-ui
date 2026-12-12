@@ -71,10 +71,10 @@ test("the Feel gate does not run for a change no story renders", async () => {
 });
 
 test("the Feel gate's jobs pass every gated measure to the sweep, and every story or the planned story files", () => {
-  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "pinnedControlDrift"]);
+  assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
-    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "pinnedControlDrift",
+    "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift",
     "--gate-for", `bootGeometryJumps=${gatedStability.bootGeometryJumps.join(",")}`,
     "--gate-for", `bootScrollJumps=${gatedStability.bootScrollJumps.join(",")}`, "--out", "o",
   ]);
@@ -140,7 +140,6 @@ test("the Feel gate's job summary lists the components a motion measure does not
   const summary = notCoveredSummary();
   assert.match(summary, /^### Not covered by the motionSettleJumps gate$/m);
   assert.match(summary, /^\| message-list \| #5667 \|$/m);
-  assert.match(summary, /^\| combobox \| #5671 \|$/m);
 });
 
 test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
