@@ -356,7 +356,7 @@ describe("ScrollArea", () => {
     );
     await expect.poll(() => viewport.tabIndex).toBe(0);
     const button = area.querySelector("button")!;
-    const reads = vi.spyOn(viewport, "toggleAttribute");
+    const reads = vi.spyOn(viewport, "querySelector");
     // Each change is heard on its own, before the next frame; the button ends as it began.
     for (const disabled of [false, true]) {
       button.disabled = disabled;
@@ -364,8 +364,8 @@ describe("ScrollArea", () => {
     }
     expect(reads).not.toHaveBeenCalled();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // One read: its two overflow edges.
-    expect(reads).toHaveBeenCalledTimes(2);
+    // One focusable check in the next frame for the burst of mutations, with zero redundant attribute writes.
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 
   it("follows a disabled button turning enabled, with no resize", async () => {
