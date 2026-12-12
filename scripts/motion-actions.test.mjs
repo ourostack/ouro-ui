@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gatedMotion } from "./feel-gate.mjs";
-import { actions, baselineFrom, baselinePath, controlKey, describeDrops, describeTotals, dropsAgainst, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
+import { actions, baselineFrom, baselinePath, controlKey, describeDrops, describeTotals, dropsAgainst, overridesFrom, foldersOf, format, guard, secondsFrom, sources, stale, totalsChanged, updated } from "./motion-actions.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const counts = (values) => Object.fromEntries(Object.entries(values));
@@ -206,4 +206,28 @@ test("comparing two baselines sums each action over a story attempt's controls, 
   assert.match(text, /\| menu\/Items normal exercise \| click \| 4 \| 5 \|/);
   assert.match(text, /All other 0 story attempts have the same total of every action\./);
   assert.deepEqual(describeTotals(before, before).text, "All other 3 story attempts have the same total of every action.");
+});
+
+test("each engine keeps its own counts where they exceed the shared baseline, so one engine's gap does not set the other's bar", () => {
+  const swept = [report([
+    attempt("chromium", { trigger: counts({ click: 3 }) }),
+    attempt("webkit", { trigger: counts({ click: 1 }) }),
+  ])];
+  const stories = baselineFrom(swept, ["menu"]);
+  const engines = overridesFrom(stories, swept, ["menu"]);
+  const key = "menu/Items normal exercise";
+  assert.deepEqual(Object.keys(engines), ["chromium"]);
+  assert.equal(unpacked(engines.chromium[key][controlKey("trigger")])[at("click")], 3);
+  assert.equal(unpacked(stories[key][controlKey("trigger")])[at("click")], 1);
+  const baseline = { stories, engines };
+  const drops = (engine, click) => guard(baseline, [report([attempt(engine, { trigger: counts({ click }) })])], {}, []).drops;
+  assert.equal(drops("webkit", 1).length, 0);
+  assert.equal(drops("chromium", 1).length, 1);
+  assert.equal(drops("chromium", 3).length, 0);
+  // One engine's reports cannot tell the engines apart: the committed overrides stay.
+  assert.deepEqual(overridesFrom(stories, [report([attempt("webkit", { trigger: counts({ click: 1 }) })])], ["menu"], engines), engines);
+  // Lowering an engine's own count needs a reason.
+  const lower = { ...engines, chromium: { [key]: { [controlKey("trigger")]: "0.1" } } };
+  assert.throws(() => updated({ stories, engines }, stories, undefined, "2026-01-01", undefined, undefined, lower), /lowers 1 counts/);
+  assert.match(format(updated({ stories }, stories, undefined, "2026-01-01", undefined, undefined, engines)), /"engines": \{\n {4}"chromium": \{\n {6}"menu\/Items normal exercise"/);
 });

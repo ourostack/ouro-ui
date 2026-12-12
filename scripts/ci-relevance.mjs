@@ -9,6 +9,7 @@
 //   screens   CI's design shards (.github/workflows/ci.yml): Ouro check over the site as it builds,
 //             which Screens (.github/workflows/screens.yml) runs at every size on main daily
 //   installs  CI's install test (install-prep, install-shard, install, install-upgrade, install-current)
+//   check     CI's Ouro check Node tests (check-node and check-node-merge: scripts/check/*.test.mts, in pieces)
 //   heavy     CI's heavy tier (themes, visual, theme-install, latency, lighthouse, e2e and sweeps, with the sweeps comparison inside the e2e gate)
 //
 // Each target lists the paths it never reads. A change runs the target unless every file it
@@ -110,6 +111,23 @@ export const targets = {
       ...unreadBy("screens"),
     ],
     readers: [/^site\/(?!e2e\/|test\/).+\.(ts|tsx|mts|mjs)$/, /^scripts\/(generate\.mjs|gen-docs\.mts|registry\.mts|components\.mts|catalog-groups\.mts|docs-summary\.mts)$/],
+  },
+  check: {
+    name: "Ouro check's Node tests",
+    // They load registry/ouro/check/, scripts/check/, a few registry/ouro/lib files, scripts/scratch.mjs and
+    // site/public/fonts, with the lockfile and toolchain: so this list names only what none of that touches,
+    // and does not take the scoped CI rules, whose helpers (check-node-coverage.mjs among them) it reads.
+    unread: [
+      ...quiet,
+      [/^registry\/ouro\/components\//, "a component, its tests and stories, which Ouro check's tests never load"],
+      [/^registry\/ouro\/e2e\//, "an end-to-end spec, which Playwright runs"],
+      [/^site\/(?!public\/fonts\/)/, "the site, which these tests do not build (they read only its fonts)"],
+      [/^test\/(?!install-fixture)/, "the shared browser test setup and baselines"],
+      [/^(stories|docs)\//, "a repository-only story or a docs page"],
+      [/^\.storybook\//, "Storybook's configuration"],
+      [/^(?!registry\/ouro\/check\/|scripts\/check\/).+\.(test\.(ts|tsx|mts)|test-d\.ts|stories\.tsx)$/, "a test, type test or story outside Ouro check"],
+    ],
+    readers: [/^scripts\/check\/.+\.mts$/, /^registry\/ouro\/check\/.+\.ts$/],
   },
 };
 
