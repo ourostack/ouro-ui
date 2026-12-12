@@ -1277,6 +1277,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read # pull the Playwright image from ghcr.io
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
@@ -1326,10 +1330,10 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: check-coverage-*
-          path: .tmp/check-coverage-all
+      - name: Download the pieces' coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs check-coverage- .tmp/check-coverage-all
       - name: Merge and hold to 100%
         run: |
           mkdir -p .tmp/check-coverage
@@ -2654,6 +2658,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     env:
       RESULT: ${{ needs.mutation-shard.result }}
       COUNT: ${{ needs.mutation-plan.outputs.count }}
@@ -2702,10 +2709,10 @@ jobs:
           node-version: 24
       - if: env.KEY != ''
         continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: stryker-incremental-*
-          path: .tmp/shards
+        name: Download the shards' results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs stryker-incremental- .tmp/shards
       - if: env.KEY != ''
         continue-on-error: true
         name: One result file from the shards
@@ -3186,6 +3193,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # this run's artifacts (scripts/download-newest-artifacts.mjs)
     steps:
       # The sweeps comparison (scripts/sweeps-compare.mjs, #2527) runs here, in the gate, so no job waits for a runner between the last sweeps shard and the verdict.
       # It imports site/e2e/looks.ts, which needs the installed packages only: no build and no browser.
@@ -3239,11 +3249,10 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: sweeps-looks-*
-          path: .tmp/looks
-          merge-multiple: true
+        name: Download every shard's looks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs --flat sweeps-looks- .tmp/looks
       - id: compare
         name: Compare every part's looks
         if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
@@ -4065,29 +4074,38 @@ jobs:
       # One minute for the first try, as the app download above (#4819).
       - id: passed
         if: needs.plan.outputs.installs != 'skip'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 1
         continue-on-error: true
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - id: passed2
         if: steps.passed.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
         continue-on-error: true
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - if: steps.passed2.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 3
-        with:
-          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
-          path: ${{ runner.temp }}/passed
-          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+          PRESET: ${{ matrix.preset }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # No checkout here: the helper comes from the contents API, as the quarantine script does below.
+        run: gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - id: parts
         name: Every shard passed
         continue-on-error: true
@@ -4659,6 +4677,7 @@ jobs:
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-stalled
@@ -4678,6 +4697,7 @@ jobs:
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-stalled-again
@@ -4697,6 +4717,7 @@ jobs:
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             scripts/waivers.mjs
+            scripts/download-newest-artifacts.mjs
             site/e2e/waivers.ts
           sparse-checkout-cone-mode: false
       - *checkout-tarball
@@ -4704,10 +4725,10 @@ jobs:
         with:
           node-version: 24
       - if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: timings-sweeps-*
-          path: .tmp/sweep-waivers
+        name: Download the sweeps' timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/download-newest-artifacts.mjs timings-sweeps- .tmp/sweep-waivers
       - name: No sweep waiver is stale
         if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
         run: node scripts/waivers.mjs .tmp/sweep-waivers
