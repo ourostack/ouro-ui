@@ -763,6 +763,7 @@ export const UNSETTLED = `(() => {
 })()`;
 
 const diagnosing = new WeakSet<object>();
+const stepOf = new WeakMap<object, (step: string) => void>();
 
 /** Photographs the page; a capture that times out names the animations still running and, with `browser`, its freeze diagnosis on the first line. */
 export async function snap(
@@ -770,6 +771,7 @@ export async function snap(
   options: Parameters<Page["screenshot"]>[0],
   browser?: { newBrowserCDPSession?: () => Promise<FreezeCdp> },
 ): Promise<Buffer> {
+  stepOf.get(page)?.("taking a screenshot");
   try {
     return await page.screenshot(options);
   } catch (error) {
@@ -1649,15 +1651,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 const tab = await context.newPage();
                 // What the page was last asked to do, so a page that hangs or throws is named with its step.
                 let doing = "opening the page";
+                stepOf.set(tab, (step) => {
+                  doing = step;
+                });
                 const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
                 (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
                   if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
                   return evaluate(fn, arg);
-                };
-                const screenshot = tab.screenshot.bind(tab);
-                (tab as { screenshot: unknown }).screenshot = (opts?: Parameters<Page["screenshot"]>[0]) => {
-                  doing = "taking a screenshot";
-                  return screenshot(opts);
                 };
                 const work = checkPage(tab, target, width, height, theme, clock);
                 void Promise.allSettled([work]);
