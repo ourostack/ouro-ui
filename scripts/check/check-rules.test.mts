@@ -294,6 +294,39 @@ describe("Ouro check's design rules", () => {
     assert.ok(jank[0]!.samples!.every((ms) => ms > BUDGETS.jank), JSON.stringify(jank[0]!.samples));
   });
 
+  test("skips duplicate panel findings, unreachable openers, and unstable or reshaped reveal cards", async () => {
+    const panels = page(
+      `<button id="open" type="button" aria-expanded="false">Open</button>` +
+      `<nav id="rest-panel" data-ouro-panel aria-label="Sections" style="width:260px;height:260px;margin-top:12px"><a href="#a">Only one</a></nav>` +
+      `<button id="buried" type="button" aria-expanded="false" style="position:fixed;left:220px;top:16px;width:96px;height:36px">Buried</button>` +
+      `<div style="position:fixed;left:210px;top:10px;width:120px;height:56px;z-index:9"></div>`,
+    );
+    const revealBuried = page(
+      `<article data-ouro="card"><a href="#a">Buried</a><span data-ouro-reveal>More</span></article>` +
+      `<div style="position:fixed;inset:0;z-index:9"></div>`,
+    );
+    const revealDrifting = page(
+      `<article data-ouro="card"><a href="#b">Drifting</a><span data-ouro-reveal>More</span></article>` +
+      `<p id="drift">Live</p>` +
+      `<script>let n = 0; setInterval(() => { if (n < 200) document.getElementById("drift").style.marginTop = (++n * 4) + "px"; }, 100);</script>`,
+    );
+    const revealReshapes = page(
+      `<article data-ouro="card"><a id="grow" href="#c">Reshapes</a><span data-ouro-reveal>More</span></article>` +
+      `<script>document.getElementById("grow").addEventListener("focus", () => { document.body.append(document.createElement("span")); });</script>`,
+    );
+    const folder = site("panel-reveal-skips", {
+      "panels.html": panels,
+      "reveal-buried.html": revealBuried,
+      "reveal-drifting.html": revealDrifting,
+      "reveal-reshapes.html": revealReshapes,
+    });
+    const result = await check({ targets: [folder], out: dir("panel-reveal-skips"), sizes: [[390, 844], [1440, 900]], themes: ["light"], axe: false, chromium, log: quiet });
+    const panelFindings = result.findings.filter((f) => f.page === "/panels.html" && f.rule === "empty-panel");
+    assert.equal(panelFindings.length, 2);
+    assert.ok(panelFindings.every((f) => !f.element.startsWith("opening ")));
+    assert.deepEqual(result.findings.filter((f) => f.rule === "reveal-reflow"), []);
+  });
+
   test("https: a site moves http:// to https:// with a 301 and asks for HSTS for a year, and so does its www. name", async () => {
     const calls: string[] = [];
     // A stand-in for the web: each address answers with a status and headers, or throws as fetch does when a name
