@@ -11,6 +11,8 @@ const perRunSeconds = Number(perRunArgument);
 const targets = {
   // #5940: the SlidingCatalogue, PointerlessClose and MountsClosed fixtures in both engines.
   "r5940": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine chromium --engine webkit --fixtures --story feel-reach-fixture/SlidingCatalogue --story feel-reach-fixture/PointerlessClose --story feel-reach-fixture/MountsClosed --story feel-reach-fixture/MovesBeforePress --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/r5940-fixture.mjs .tmp/feel/probe"] },
+  // #5940: edit-sheet/Playground's select and its options, in both engines.
+  "r5940es": { runs: repeats, command: ["bash", "-c", "rm -rf .tmp/feel/probe; mkdir -p .tmp; node feel/motion.mts --engine chromium --engine webkit --story edit-sheet/Playground --out .tmp/feel/probe > .tmp/sweep.log 2>&1; tail -2 .tmp/sweep.log; node scripts/r5940-es.mjs .tmp/feel/probe"] },
   // #5940: the motion sweep's reach tests, once.
   "r5940test": { runs: 1, command: ["node", "--test", "scripts/feel-motion-reach.test.mjs"] },
   // #4477: the Menu story's Actions opener opens no overlay in WebKit.
