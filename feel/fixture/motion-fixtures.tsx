@@ -996,6 +996,47 @@ function CoveredClear() {
   );
 }
 
+/**
+ * A multi-select chip field whose default chip starts selected (reversing option parity on reset), whose clear button
+ * hides when empty, and whose listbox shifts down when a second chip wraps onto a new line, as Combobox's multiple
+ * stories do.
+ */
+function ShiftingChips() {
+  const options = ["First", "Second", "Third"];
+  const [picked, setPicked] = useState<string[]>(["First"]);
+  const [open, setOpen] = useState(false);
+  const toggle = (item: string) => setPicked((now) => (now.includes(item) ? now.filter((value) => value !== item) : [...now, item]));
+  const remove = (item: string) => setPicked((now) => now.filter((value) => value !== item));
+  return (
+    <div data-ouro="fixture-chips" style={{ padding: 16 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, width: 160 }}>
+        {picked.map((item) => (
+          <div key={item} tabIndex={-1} style={{ display: "flex", alignItems: "center", width: 100, height: 36 }} onClick={() => setOpen(true)}>
+            <span>{item}</span>
+            <button type="button" data-ouro-control="fixture-chips" data-ouro-part="chip-remove" onClick={(event) => { event.stopPropagation(); remove(item); }}>
+              Remove {item}
+            </button>
+          </div>
+        ))}
+        <input type="text" role="combobox" aria-expanded={open} aria-controls="fixture-chips-list" readOnly onClick={() => setOpen((was) => !was)} style={{ width: 60, height: 32 }} />
+        {picked.length > 0 && (
+          <button type="button" data-ouro-control="fixture-chips" data-ouro-part="clear" onClick={() => setPicked([])}>Clear</button>
+        )}
+      </div>
+      {open && (
+        <div id="fixture-chips-list" role="listbox" tabIndex={-1} style={{ width: 160 }}>
+          {options.map((item) => (
+            <div key={item} role="option" aria-selected={picked.includes(item)} data-ouro-control="fixture-chips" data-ouro-part="option"
+              style={{ height: 36 }} onClick={() => toggle(item)}>
+              {item}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 export const fixtures: Record<string, ComponentType> = {
@@ -1068,6 +1109,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/Chips": Chips,
   "feel-reach-fixture/FanOut": FanOut,
   "feel-reach-fixture/CoveredClear": CoveredClear,
+  "feel-reach-fixture/ShiftingChips": ShiftingChips,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
     if (canvasElement.ownerDocument.body.hasAttribute("data-feel-dismissed")) throw new Error("the story was dismissed before");

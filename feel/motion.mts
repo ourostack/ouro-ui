@@ -17,7 +17,10 @@ import type { RunResult } from "./probe/probe.ts";
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
 type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; command?: boolean; popup?: number; moved?: string };
-type Pressed = { landed: boolean; wentTo?: string; present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; targets: Target[] };
+type Pressed = { landed: boolean; wentTo?: string; present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; selected: string | null; targets: Target[] };
+type Step = { target: string; selected?: string | null };
+/** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
+const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
@@ -434,6 +437,12 @@ for (const engine of engines) {
           // Every control a step has listed to visit, so one hidden until found that no step listed, and a press shows, is
           // revealed by that press.
           const queued = new Set<string>();
+          // Controls already drawn when an outer step queued them, so an inner step that hides and re-shows one does not
+          // steal it under deeper ancestors.
+          const queuedDrawn = new Set<string>();
+          // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
+          // exists on the fresh render and `place()` shortens its path with `…`.
+          const catalogues = new Map<string, string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -462,7 +471,7 @@ for (const engine of engines) {
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
              */
-            async function locate(target: string, ancestors: string[], focus: boolean, rest = !focus): Promise<Located | undefined> {
+            async function locate(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;
@@ -488,7 +497,7 @@ for (const engine of engines) {
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
               // to the control it rests on is opened first, then the pointer rests there.
               const trigger = restedOn.get(target);
-              if (trigger !== undefined && ancestors.at(-1) === trigger) {
+              if (trigger !== undefined && ancestors.at(-1)?.target === trigger) {
                 const way = await locate(trigger, ancestors.slice(0, -1), false);
                 if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
                 return settled(found);
@@ -509,7 +518,7 @@ for (const engine of engines) {
                 }
               }
               for (const ancestor of ancestors) {
-                const opener = await call<Located | undefined>(service, "locate", ancestor, false);
+                const opener = await call<Located | undefined>(service, "locate", ancestor.target, false);
                 if (!opener?.reachable) continue;
                 await page.mouse.click(opener.x, opener.y);
                 await paint(page);
@@ -564,6 +573,7 @@ for (const engine of engines) {
               // Each press follows a control the one before moved from under the pointer.
               const second = first.movedTo ?? at;
               await page.mouse.click(second.x, second.y);
+              if (first.movedTo) await paint(page);
               const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false, true);
               const secondLanded = judged(2, moved);
               const third = moved.present && moved.movedTo ? moved.movedTo : second;
@@ -603,7 +613,7 @@ for (const engine of engines) {
               await paint(page);
               return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
-            async function reset(target: string, ancestors: string[], focus: boolean, rest: boolean): Promise<Located | undefined> {
+            async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
               const playError = await call<string | undefined>(service, "reset", story);
@@ -612,22 +622,40 @@ for (const engine of engines) {
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
               let shut: string | undefined;
-              for (const ancestor of ancestors) {
-                const opener = await call<Located | undefined>(service, "locate", ancestor, false);
+              let beforeLast: Target[] = [];
+              for (const [index, step] of ancestors.entries()) {
+                const last = index === ancestors.length - 1;
+                if (last) beforeLast = await call<Target[]>(service, "targets");
+                const opener = await call<Located | undefined>(service, "locate", step.target, false);
                 if (!opener?.reachable) break;
-                const { after } = await press(ancestor, opener, undefined);
-                // A trigger the three presses left shut, as WebKit's menu is when the third press comes while it is still
-                // closing, is pressed once more, as a person presses again when a menu did not open.
-                if (after.present && after.expanded === "false") {
-                  const again = await call<Located | undefined>(service, "locate", ancestor, false);
+                const { after } = await press(step.target, opener, undefined);
+                // A trigger the three presses left shut (as WebKit's menu is when the third press comes while it is still
+                // closing), or an option whose fresh-render selection state has the opposite parity from the exercise's, is
+                // pressed once more to reach the state that revealed the target.
+                if (after.present && (after.expanded === "false" || (step.selected != null && after.selected !== step.selected))) {
+                  if (last) beforeLast = await call<Target[]>(service, "targets");
+                  const again = await call<Located | undefined>(service, "locate", step.target, false);
                   if (again?.reachable) {
                     await page.mouse.click(again.x, again.y);
                     await paint(page);
                   }
-                  if (await call<string | null>(service, "expanded", ancestor) === "false") shut = ancestor;
+                  if (after.expanded === "false" && await call<string | null>(service, "expanded", step.target) === "false") shut = step.target;
                 }
               }
-              const found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
+              // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
+              // shape among the controls the last ancestor press just added.
+              if (found?.absent && ancestors.length > 0) {
+                const beforeNames = new Set(beforeLast.map((item) => item.target));
+                const added = (await call<Target[]>(service, "targets")).filter((item) => !beforeNames.has(item.target));
+                const cat = catalogues.get(target);
+                const match = added.filter((item) => (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
+                if (match.length === 1) {
+                  await call(service, "alias", target, match[0]!.target);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                }
+              }
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
             }
             /**
@@ -643,14 +671,19 @@ for (const engine of engines) {
               const afterNames = new Set(after.map((item) => item.target));
               const unique = [...after, ...between.filter((item) => !afterNames.has(item.target))]
                 .filter((item, index, all) => all.findIndex((other) => other.target === item.target) === index);
-              return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
+              return unique.filter((item) => (item.popup !== undefined && !popupsBefore.has(item.popup)) ||
+                (!queuedDrawn.has(item.target) && (!before.has(item.target) || (hidden.has(item.target) && !item.undrawn))));
             }
-            async function visit(targets: Target[], ancestors: string[]): Promise<void> {
-              for (const { target } of targets) queued.add(target);
+            async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
+              for (const item of targets) {
+                queued.add(item.target);
+                if (!item.undrawn) queuedDrawn.add(item.target);
+                if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
+              }
               const exercised = sample(targets);
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
               const doneBefore = new Map(alikeDone);
-              const parent = ancestors.at(-1);
+              const parent = ancestors.at(-1)?.target;
               for (const [index, target] of targets.entries()) {
                 if (seen.has(target.target)) {
                   // A control another one shows again (a sheet each of four buttons opens from its own side, with one
@@ -700,7 +733,7 @@ for (const engine of engines) {
                         await paint(page);
                         (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
                         // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones.
-                        await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, target.target]);
+                        await visit(revealedBy(shown, await call<Target[]>(service, "targets"), []), [...ancestors, { target: target.target }]);
                       }
                     }
                   } catch (error) {
@@ -776,7 +809,12 @@ for (const engine of engines) {
                     if (target.haspopup && expandedBefore !== "true" && state.expanded === "true" && revealed.length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
-                    await visit(revealed, [...ancestors, target.target]);
+                    const afterNames = new Set(after.map((item) => item.target));
+                    const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
+                    const briefRevealed = revealed.filter((item) => !afterNames.has(item.target));
+                    const flipped = state.selected === "false" ? "true" : state.selected === "true" ? "false" : state.selected;
+                    if (stayRevealed.length) await visit(stayRevealed, [...ancestors, { target: target.target, selected: state.selected }]);
+                    if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { target: target.target, selected: flipped }]);
                   }
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
