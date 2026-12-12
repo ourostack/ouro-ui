@@ -255,6 +255,39 @@ describe("ScrollArea", () => {
     expect(fits.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("0px");
   });
 
+  it("pauses overflow and focusable updates while inert or resizing and flushes once when released", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("640px");
+    const content = viewport.firstElementChild as HTMLElement;
+    const query = vi.spyOn(viewport, "querySelector");
+
+    // Scrolling reuses the cached focusable answer without re-querying the subtree.
+    viewport.scrollTop = 40;
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-start")).toBe("40px");
+    expect(query).not.toHaveBeenCalled();
+
+    // Resizing an enclosing split pauses overflow updates until the drag ends.
+    host.setAttribute("data-ouro-resizing", "");
+    content.style.height = "1000px";
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("600px");
+    expect(query).not.toHaveBeenCalled();
+
+    host.removeAttribute("data-ouro-resizing");
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("800px");
+
+    // An inert offscreen ancestor pauses overflow updates until revealed.
+    query.mockClear();
+    host.setAttribute("inert", "");
+    content.style.height = "1200px";
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("800px");
+    expect(query).not.toHaveBeenCalled();
+
+    host.removeAttribute("inert");
+    await expect.poll(() => viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("1000px");
+  });
+
   it("is a keyboard-scrollable region named by label", async () => {
     const { area, viewport } = await render(
       <ScrollArea className="h-40" label="Method">
