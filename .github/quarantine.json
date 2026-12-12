@@ -73,14 +73,6 @@
   },
   {
     "project": "ouro-webkit",
-    "file": "registry/ouro/lib/ouro/use-find-highlights.test.tsx",
-    "title": "useFindHighlights > keeps owing the scroll to a match that was not drawn until it is in view, then stops owing it",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/5561",
-    "owner": "arimendelow",
-    "expiry": "2026-12-10T20:35:00Z"
-  },
-  {
-    "project": "ouro-webkit",
     "file": "test/feel-layers.test.tsx",
     "title": "resting layers in every story > Command/Playground holds no compositing layer once it settles",
     "issue": "https://github.com/ourostack/ouro-ui/issues/5924",

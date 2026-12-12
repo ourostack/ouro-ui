@@ -87,6 +87,7 @@ function useFindHighlights(options: {
     const edge = view.getBoundingClientRect();
     const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
     if (move === 0) {
+      cancelAnimationFrame(watching.current);
       settled.current();
       return true;
     }

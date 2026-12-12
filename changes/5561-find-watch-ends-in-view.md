@@ -1,0 +1,1 @@
+- Fixed: find in a conversation no longer scrolls once more after the match has settled in view; settling in view now ends the watch that brings a match back.
