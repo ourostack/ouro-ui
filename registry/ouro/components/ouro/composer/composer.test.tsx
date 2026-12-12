@@ -647,6 +647,36 @@ describe("Composer", () => {
   });
 });
 
+describe("Composer frame tokens", () => {
+  const paint = (host: HTMLElement, property: "backgroundColor", value: string) => {
+    const probe = document.createElement("span");
+    probe.style[property] = value;
+    host.append(probe);
+    return getComputedStyle(probe)[property];
+  };
+
+  it("draws the frame's border, shadow and focus outline from --ouro-composer-border, --ouro-composer-shadow and --ouro-composer-focus-stroke, and from the theme where none is set", async () => {
+    const { host, frame, textarea } = await render(<Composer label="Reply" onSend={() => {}} />);
+    const drawn = () => {
+      const style = getComputedStyle(frame);
+      return { border: style.borderTopColor, shadow: style.boxShadow, outline: style.outlineColor };
+    };
+    const rest = drawn();
+    expect(rest.border).toBe(paint(host, "backgroundColor", "var(--input)"));
+    expect(rest.shadow).toBe("none");
+    await pressTab();
+    expect(document.activeElement).toBe(textarea);
+    await expect.poll(() => drawn().outline).toBe(paint(host, "backgroundColor", "var(--ring)"));
+
+    host.style.setProperty("--ouro-composer-border", "rgb(1, 2, 3)");
+    host.style.setProperty("--ouro-composer-shadow", "rgb(4, 5, 6) 0px 1px 2px 0px");
+    host.style.setProperty("--ouro-composer-focus-stroke", "rgb(7, 8, 9)");
+    await expect.poll(() => [drawn().shadow, drawn().outline]).toEqual(["rgb(4, 5, 6) 0px 1px 2px 0px", "rgb(7, 8, 9)"]);
+    textarea.blur();
+    await expect.poll(() => drawn().border).toBe("rgb(1, 2, 3)");
+  });
+});
+
 describe("Composer presses around the text", () => {
   const text = "Yes, Friday works.\nSee you then.";
   /** A press at a point in the frame, from its top left corner. */
