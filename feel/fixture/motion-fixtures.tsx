@@ -743,6 +743,38 @@ function MovesBeforePress() {
 }
 
 /**
+ * A row's actions menu, as a swipe-actions row's: Remove takes the row away, trigger and all, and Keep closes the menu.
+ * The menu plays its exit for 400ms, and a press on the trigger meanwhile does nothing, as WebKit's menu lets a third
+ * quick press pass while it is still closing: three quick presses leave it shut, and only a fourth opens it.
+ */
+function ShutWhileClosing() {
+  const [removed, setRemoved] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const close = () => {
+    setOpen(false);
+    setClosing(true);
+    setTimeout(() => setClosing(false), 400);
+  };
+  if (removed) return <p>Removed</p>;
+  return (
+    <div style={{ padding: 48 }}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-controls="feel-shut-menu" onClick={() => {
+        if (closing) return;
+        if (open) close();
+        else setOpen(true);
+      }}>Actions</button>
+      {(open || closing) && (
+        <div id="feel-shut-menu" role="menu" data-ending-style={closing ? "" : undefined} style={{ display: "flex", flexDirection: "column", gap: 8, paddingBlock: 8 }}>
+          <button type="button" role="menuitem" onClick={() => setRemoved(true)}>Remove</button>
+          <button type="button" role="menuitem" onClick={close}>Keep</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
  * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
@@ -1022,6 +1054,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
+  "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/UntilFound": UntilFound,

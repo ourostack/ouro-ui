@@ -263,6 +263,17 @@ describe("ChatHeader", () => {
     expect(html).toContain('data-shape="group"');
     expect(html).toContain("Captain Nemo and 3 others");
   });
+
+  it("draws a 32px avatar at size sm, in a group and one-to-one, and 40px by default", async () => {
+    const width = async (node: ReactNode) => {
+      const { header } = await render(node);
+      return header.querySelector<HTMLElement>('[data-ouro="avatar"]')!.getBoundingClientRect().width;
+    };
+    expect(await width(<ChatHeader title="Crew" members={crew} />)).toBe(40);
+    expect(await width(<ChatHeader title="Crew" members={crew} size="sm" />)).toBe(32);
+    expect(await width(<ChatHeader title="Captain Nemo" members={[nemo]} size="sm" />)).toBe(32);
+    expect(await width(<ChatHeader title="Captain Nemo" members={[nemo]} size="md" />)).toBe(40);
+  });
 });
 
 describe("ChatHeader development messages", () => {

@@ -98,7 +98,7 @@ test("CI's browser shards: every file runs exactly once, and no shard's total ti
 
 test("CI's browser shards: every shared suite in test/ and site/ has a measured time or runs sliced, none iterates every story in one shard, and no shard's predicted time is over the mean by more than 15%", () => {
   const timings = readTimings("vitest");
-  const count = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
+  const count = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/\$\{\{[^}]*?&& (\d+) \|\|/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
   // A suite with no time takes its turn by name, as if it took no time: test/feel-chrome-craft.test.tsx put ~140 s per engine
   // on one shard that way (#5520). A component's own test file is small, and a new one can have no time until its first run.
   // test/conformance/ and the visual test run in their own jobs (vitest.config.ts), apart from the browser shards.
@@ -215,7 +215,7 @@ test("a sliced check runs each item exactly once across the shards, in each proj
     if (count > 1) assert.ok(new Set(keys.map((key) => offsetOf(key, count))).size > Math.min(count, keys.length) / 2, `offsets at ${count} shards spread`);
   }
   // The real stories, weighed by their measured costs, at CI's own count of browser shards.
-  const ci = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
+  const ci = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/\$\{\{[^}]*?&& (\d+) \|\|/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
   const stories = Object.keys(JSON.parse(readFileSync(join(root, "test/story-costs.json"), "utf8"))).map((id) => ({ id }));
   for (const key of keys) {
     const ids = Array.from({ length: ci }, (_, index) => sliceOf(stories, index + 1, ci, key)).flat().map((story) => story.id);
