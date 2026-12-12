@@ -1200,10 +1200,13 @@ test("CI's containers pull the ghcr.io mirror, which the mirror workflow copies 
   assert.match(mirror, /\[ "\$got" = "\$digest" \]/);
 });
 
-test("the Feel motion and stability sweeps pull CI's ghcr.io mirror of the Playwright image, at CI's digest", () => {
+test("every workflow's container pulls CI's ghcr.io mirror of the Playwright image, at CI's digest, with the login and permission that pull needs", () => {
   const pinned = workflow("ci.yml").match(/^ {6}image: (ghcr\.io\/ourostack\/ouro-ui-playwright@sha256:[0-9a-f]{64}) # /m)[1];
-  for (const name of ["feel-motion.yml", "feel-stability.yml"]) {
+  const names = readdirSync(dir).filter((name) => name.endsWith(".yml") && /^ {6}image: /m.test(workflow(name)));
+  assert.ok(names.length > 10);
+  for (const name of names) {
     const text = workflow(name);
+    if (name === "ci.yml") continue;
     assert.ok(text.includes(`image: ${pinned} #`), name);
     assert.doesNotMatch(text, /image: mcr\.microsoft\.com/, name);
     assert.match(text, /^permissions:\n {2}contents: read\n {2}packages: read/m, name);
