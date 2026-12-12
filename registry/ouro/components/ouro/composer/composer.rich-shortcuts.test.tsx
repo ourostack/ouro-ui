@@ -68,9 +68,12 @@ describe("Composer rich shortcuts", () => {
   it("turns **bold** and _italic_ typed out into formatting", async () => {
     const editor = await render(rich());
     editor.focus();
-    await userEvent.keyboard("**bold** and _it_ ");
+    await userEvent.keyboard("**bold** and _it_");
     await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bold");
     await expect.poll(() => editor.querySelector("em")?.textContent).toBe("it");
+    await userEvent.keyboard(" ");
+    await expect.poll(() => editor.textContent?.endsWith("it ")).toBe(true);
+    expect(editor.querySelector("em")?.textContent).toBe("it");
   });
 
   it("leaves a dash alone mid-line", async () => {
