@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { classify } from "./ci-paths.mjs";
 import { storyFileSelected } from "../test/story-selection.ts";
-import { conformanceShards, decideReducedRun, e2eArgs, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
+import { browserShards, conformanceShards, decideReducedRun, e2eArgs, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
 import { treeFiles } from "./tree.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -382,6 +382,15 @@ test("in this repository, a reduced run checks conformance on one shard for a fe
   const button = testImpact([`${components}/button/button.tsx`]);
   assert.equal(button.full, false);
   assert.equal(conformanceShards(button.rendered), "[1,2,3]");
+});
+
+test("in this repository, a reduced run plans twelve browser shards for a few components' stories and eighteen for most of them", () => {
+  const slider = browserShards(testImpact([`${components}/slider/slider.tsx`]).rendered);
+  assert.equal(slider.count, 12);
+  assert.deepEqual(JSON.parse(slider.list), Array.from({ length: 12 }, (_, index) => index + 1));
+  const button = browserShards(testImpact([`${components}/button/button.tsx`]).rendered);
+  assert.equal(button.count, 18);
+  assert.equal(JSON.parse(button.list).length, 18);
 });
 
 test("a test file that renders no story and that no other file imports, and the evidence folder, keep a pull request a reduced run", () => {

@@ -1576,6 +1576,8 @@ describe("Menu anchor", () => {
     expect(element.getAttribute("data-ouro-presentation")).toBe("menu");
     // Focus moves into the menu on the frame after it opens (Base UI's), so Escape comes once it is there.
     await expect.poll(() => element.contains(document.activeElement)).toBe(true);
+    // Focus can land in the task the popup attaches, before any frame runs: wait for a frame that drew it.
+    await expect.poll(() => drawn.length).toBeGreaterThan(0);
     watching = false;
     const at = { left: row().getBoundingClientRect().left + 40, top: row().getBoundingClientRect().top + 20 };
     expect(drawn.length).toBeGreaterThan(0);
