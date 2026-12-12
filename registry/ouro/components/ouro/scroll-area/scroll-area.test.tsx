@@ -632,6 +632,106 @@ describe("useScrolledUnder", () => {
   });
 });
 
+describe("ScrollArea header sync wiring", () => {
+  const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+  it("reads false on every render it starts, never a stale true from before", async () => {
+    const seen: (boolean | undefined)[] = [];
+    function Record() {
+      seen.push(useScrolledUnder());
+      return <span />;
+    }
+    const { viewport } = await render(<ScrollArea className="h-40" header={<Record />}>{headerRows}</ScrollArea>);
+    expect(seen[0]).toBe(false);
+    viewport.scrollTop = 40;
+    await expect.poll(() => seen[seen.length - 1]).toBe(true);
+    const root = roots[roots.length - 1]!;
+    await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
+    seen.length = 0;
+    await act(async () => root.render(<ScrollArea className="h-40" header={<Record />}>{headerRows}</ScrollArea>));
+    expect(seen[0]).toBe(false);
+  });
+
+  it("reads the scroll as the header arrives, without waiting for a scroll event", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
+    viewport.scrollTop = 40;
+    await frames();
+    const root = roots[roots.length - 1]!;
+    function Show() {
+      return <span data-probe="">{String(useScrolledUnder())}</span>;
+    }
+    await act(async () => root.render(<ScrollArea className="h-40" header={<Show />}>{headerRows}</ScrollArea>));
+    expect(host.querySelector("[data-probe]")!.textContent).toBe("true");
+  });
+
+  it("listens passively to the scroll, and lets go of the listener and the size observer when the header goes", async () => {
+    const added: unknown[][] = [];
+    const removed: unknown[][] = [];
+    const add = vi.spyOn(HTMLElement.prototype, "addEventListener").mockImplementation(function (this: HTMLElement, ...args: unknown[]) {
+      added.push(args);
+      return (EventTarget.prototype.addEventListener as (...a: unknown[]) => void).apply(this, args);
+    } as never);
+    const remove = vi.spyOn(HTMLElement.prototype, "removeEventListener").mockImplementation(function (this: HTMLElement, ...args: unknown[]) {
+      removed.push(args);
+      return (EventTarget.prototype.removeEventListener as (...a: unknown[]) => void).apply(this, args);
+    } as never);
+    const Real = globalThis.ResizeObserver;
+    let disconnected = 0;
+    vi.stubGlobal("ResizeObserver", class extends Real {
+      override disconnect() {
+        disconnected++;
+        super.disconnect();
+      }
+    });
+    try {
+      await render(<ScrollArea className="h-40" header={<header>Title</header>}>{headerRows}</ScrollArea>);
+      expect(added.some(([type, , options]) => type === "scroll" && JSON.stringify(options) === '{"passive":true}')).toBe(true);
+      const root = roots[roots.length - 1]!;
+      disconnected = 0;
+      removed.length = 0;
+      await act(async () => root.render(<ScrollArea className="h-40">{headerRows}</ScrollArea>));
+      expect(removed.some(([type]) => type === "scroll")).toBe(true);
+      expect(disconnected).toBeGreaterThan(0);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("ScrollArea opaque strip check cleanup", () => {
+  const message = '[ouro-ui] ScrollArea: an opaque strip above the area cuts its content off at a hard edge. Fix: <ScrollArea header={<PaneHeader flush title="Inbox" />}>.';
+  const shelf = (header: ReactNode) => (
+    <div style={{ display: "flex", flexDirection: "column", height: 240 }}>
+      <div data-test-harness="" style={{ height: 44, background: "rgb(255, 255, 255)" }}>Actions</div>
+      <ScrollArea className="min-h-0 flex-1" label="List" header={header}>{headerRows}</ScrollArea>
+    </div>
+  );
+
+  it("cancels the frame it asked for when the area goes before it comes", async () => {
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      await render(shelf(false));
+      const root = roots[roots.length - 1]!;
+      cancel.mockClear();
+      await act(async () => root.unmount());
+      expect(cancel).toHaveBeenCalled();
+    } finally {
+      cancel.mockRestore();
+    }
+  });
+
+  it("checks again when the area stops holding a header", async () => {
+    await render(shelf(plainHeader));
+    await act(async () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    expect(warn).not.toHaveBeenCalledWith(message);
+    const root = roots[roots.length - 1]!;
+    await act(async () => root.render(shelf(false)));
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
+  });
+});
+
 describe("ScrollArea opaque strip check edges", () => {
   const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
   const message = '[ouro-ui] ScrollArea: an opaque strip above the area cuts its content off at a hard edge. Fix: <ScrollArea header={<PaneHeader flush title="Inbox" />}>.';
