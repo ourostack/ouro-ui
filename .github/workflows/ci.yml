@@ -2123,7 +2123,8 @@ jobs:
     # is brighter than Ouro's and whose disabled button is drawn in its own colours at full opacity, so a
     # test that holds only in Ouro's palette or Ouro's dimming fails here before an app vendors it.
     needs: [plan, yield]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' && (needs.plan.outputs.full != 'false' || needs.plan.outputs.rendered != '') }}
+    # Skipped outright, without starting a container, when no story can render differently (the same answer the first step gives).
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
@@ -2229,11 +2230,13 @@ jobs:
     timeout-minutes: 10
     env:
       RESULT: ${{ needs.themes-shard.result }}
+      # The shards skip themselves when no story can render differently; that is a pass only then.
+      NOT_AFFECTED: ${{ needs.plan.outputs.heavy == 'skip' || (needs.plan.outputs.full == 'false' && needs.plan.outputs.rendered == '') }}
     steps:
       - name: Every shard passed
         run: |
           echo "The theme scan shards: $RESULT."
-          [ "$RESULT" = success ]
+          [ "$RESULT" = success ] || { [ "$RESULT" = skipped ] && [ "$NOT_AFFECTED" = true ]; }
   conformance-shard:
     # The conformance matrix (test/conformance/, docs/guides/conformance.md): every story through
     # the checks that replace recurring review findings (focus after every action, announcements,
