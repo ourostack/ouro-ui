@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass };
+export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass, footerClass };
 export type { ModelPickerModel, ModelPickerGroup, ModelPickerModels, ModelPickerEffort };
 
 // Types, helpers and class strings for ModelPicker, apart from the component so its file exports only
@@ -302,3 +302,10 @@ const searchInputClass =
  * @internal
  */
 const emptyClass = "box-border px-3 py-2 text-sm leading-5 text-muted-foreground empty:hidden";
+
+/**
+ * The app's line under the model list: small muted text, read-only, set off from the rows by a rule.
+ *
+ * @internal
+ */
+const footerClass = "m-0 mt-1 box-border shrink-0 border-0 border-t border-solid border-border px-3 py-2 text-xs leading-4 text-muted-foreground";

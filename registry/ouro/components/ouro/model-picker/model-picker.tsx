@@ -9,6 +9,7 @@ import {
   chevronClass,
   effortsOf,
   emptyClass,
+  footerClass,
   fitClasses,
   flattenModels,
   isModelGroup,
@@ -107,6 +108,12 @@ export interface ModelPickerProps {
   searchFrom?: number | undefined;
   /** The line the model list shows when the search matches nothing. Translate it with your app. @default "No models match" */
   emptyLabel?: string | undefined;
+  /**
+   * One more fact about the chosen model for the model list's foot, such as how much of its context window the
+   * conversation fills (`"~12k of ~200k tokens, estimated"`). It is read-only text under the rows, outside the scrolling
+   * list, so keys and presses go on to the rows as before. Only the model list shows it.
+   */
+  footer?: ReactNode | undefined;
   /** Turns the picker off, as while a reply is streaming. */
   disabled?: boolean | undefined;
   /**
@@ -366,6 +373,14 @@ const groupRows = (models: ModelPickerModels, query: string): Groups =>
     })
     .filter((group) => group.rows.length > 0);
 
+/** The app's footer line under a list, drawn only when there is something to say. */
+const footerOf = (footer: ReactNode) =>
+  footer === undefined || footer === null || footer === false || footer === "" ? null : (
+    <div data-slot="model-picker-footer" className={footerClass}>
+      {footer}
+    </div>
+  );
+
 interface ModelListProps {
   label: string;
   models: ModelPickerModels;
@@ -377,12 +392,13 @@ interface ModelListProps {
   shown: ReactNode;
   searchPlaceholder: string;
   emptyLabel: string;
+  footer?: ReactNode;
   triggerRef?: Ref<HTMLDivElement> | undefined;
   returnTo: ReturnTo;
 }
 
 /** The model button and its list, with the search at the top. */
-function ModelList({ label, models, value, onValueChange, disabled, reason, shown, searchPlaceholder, emptyLabel, triggerRef, returnTo }: ModelListProps): JSX.Element {
+function ModelList({ label, models, value, onValueChange, disabled, reason, shown, searchPlaceholder, emptyLabel, footer, triggerRef, returnTo }: ModelListProps): JSX.Element {
   const { sheet, presentation, portal } = useListShell();
   const earlyLetters = useEarlyLetters();
   const [query, setQuery] = useState("");
@@ -517,6 +533,7 @@ function ModelList({ label, models, value, onValueChange, disabled, reason, show
                   ),
                 )}
               </BaseCombobox.List>
+              {footerOf(footer)}
             </BaseCombobox.Popup>
           </BaseCombobox.Positioner>
         </PortalScope>
@@ -537,6 +554,8 @@ interface SelectListProps {
   groups: Groups;
   /** What the button shows. */
   shown: ReactNode;
+  /** The model button's footer; only the model list shows it. */
+  footer?: ReactNode;
   triggerRef?: Ref<HTMLDivElement> | undefined;
   returnTo: ReturnTo;
 }
@@ -545,7 +564,7 @@ interface SelectListProps {
  * A button and a list without a search, a Select: the effort's, and the models' while there are too few to search. Arrow
  * keys, a name's first letters, Enter and Escape work as in Select.
  */
-function SelectList({ part, label, value, onValueChange, disabled, reason, groups, shown, triggerRef, returnTo }: SelectListProps): JSX.Element {
+function SelectList({ part, label, value, onValueChange, disabled, reason, groups, shown, footer, triggerRef, returnTo }: SelectListProps): JSX.Element {
   const { sheet, presentation, portal } = useListShell();
   const earlyLetters = useEarlyLetters();
   const row = (entry: Row) => (
@@ -644,6 +663,7 @@ function SelectList({ part, label, value, onValueChange, disabled, reason, group
                   ),
                 )}
               </BaseSelect.List>
+              {footerOf(footer)}
             </BaseSelect.Popup>
           </BaseSelect.Positioner>
         </PortalScope>
@@ -751,6 +771,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     searchPlaceholder = "Search",
     emptyLabel = "No models match",
     searchFrom = 8,
+    footer,
     disabled = false,
     className,
     ref,
@@ -872,9 +893,9 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       </span>
       <FitSteps steps={steps}>
       {all.length >= searchFrom ? (
-        <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} />
+        <ModelList {...modelButton} models={models} searchPlaceholder={searchPlaceholder} emptyLabel={emptyLabel} footer={footer} />
       ) : (
-        <SelectList {...modelButton} part="trigger" groups={groupRows(models, "")} />
+        <SelectList {...modelButton} part="trigger" groups={groupRows(models, "")} footer={footer} />
       )}
       {effortShown && (
         <SelectList
