@@ -42,10 +42,16 @@ function keepClear(element: HTMLElement, selector: string): () => void {
   };
   // The element's own changes, its lift among them, are not the page's: measuring on them would never end.
   let frame = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Measured in the task after the frame that draws the change: read inside the frame, the measure lays the page out before the frame's own render does, and the frame's later writes lay it out again.
   const later = () => {
-    frame ||= requestAnimationFrame(() => {
+    if (frame || timer !== undefined) return;
+    frame = requestAnimationFrame(() => {
       frame = 0;
-      place();
+      timer = setTimeout(() => {
+        timer = undefined;
+        place();
+      });
     });
   };
   const page = new MutationObserver((records) => {
@@ -58,6 +64,7 @@ function keepClear(element: HTMLElement, selector: string): () => void {
   return () => {
     page.disconnect();
     cancelAnimationFrame(frame);
+    clearTimeout(timer);
     removeEventListener("resize", place);
   };
 }
