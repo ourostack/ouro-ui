@@ -1,6 +1,6 @@
-ceiling-raise: home JavaScript, gzip bytes +146 Popover `glass` (#5945): 298,501 bytes as CI job 150403010141 measured this pull request's tree, 146 over the 298,355 ceiling.[^glass]
+ceiling-raise: home initial JavaScript, gzip bytes +146 Popover `glass` (#5945): 298,501 bytes as CI job 150403010141 measured this pull request's tree, 146 over the 298,355 ceiling.[^glass]
 
-ceiling-raise: nautilus JavaScript, gzip bytes +146 Popover `glass` (#5945): 298,501 bytes as CI job 150403010141 measured this pull request's tree, 146 over the 298,355 ceiling.[^glass]
+ceiling-raise: nautilus initial JavaScript, gzip bytes +146 Popover `glass` (#5945): 298,501 bytes as CI job 150403010141 measured this pull request's tree, 146 over the 298,355 ceiling.[^glass]
 
 ceiling-raise: home CSS, gzip bytes +54 Popover `glass` (#5945): 61,717 bytes as CI job 150408676728 measured this pull request's tree, 54 over the 61,663 ceiling.[^glass]
 
