@@ -2,5 +2,5 @@ ceiling-raise: dashboard-page JavaScript +223 [the ScrollArea header slot's scro
 ceiling-raise: home initial JavaScript, gzip bytes +3 [the same slot's wrapper](registry/ouro/components/ouro/scroll-area/scroll-area.tsx "verify:fileLine(registry/ouro/components/ouro/scroll-area/scroll-area.tsx, /scrolls under/)"), measured after trimming.[^home]
 ceiling-raise: nautilus initial JavaScript, gzip bytes +3 [the same slot's wrapper](registry/ouro/components/ouro/scroll-area/scroll-area.tsx "verify:fileLine(registry/ouro/components/ouro/scroll-area/scroll-area.tsx, /scrolls under/)"), measured after trimming.[^home]
 
-[^dash]: https://github.com/ourostack/ouro-ui/actions/runs/49028418156/job/150816328199 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49028418156/job/150816328199)
-[^home]: https://github.com/ourostack/ouro-ui/actions/runs/49028418156/job/150816329270 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49028418156/job/150816329270)
+[^dash]: https://github.com/ourostack/ouro-ui/actions/runs/49030899349/job/150816328199 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49030899349/job/150816328199)
+[^home]: https://github.com/ourostack/ouro-ui/actions/runs/49030899349/job/150816329270 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/49030899349/job/150816329270)
