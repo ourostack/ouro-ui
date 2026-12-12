@@ -1768,8 +1768,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (!slot.contains(document.activeElement)) return;
     const before = handlers.current.keys;
     queueMicrotask(() => {
-      const active = document.activeElement;
-      if (active !== null && active !== document.body && active.isConnected) return;
+      // Focus is on the body once the element holding it has left the page, unless the app has put it somewhere already.
+      if (document.activeElement !== document.body) return;
       const { keys: now, focusKey: focus } = handlers.current;
       const next = landing(key, before, now);
       if (next !== undefined) focus(next);
