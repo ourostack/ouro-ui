@@ -453,16 +453,18 @@ async function rest(): Promise<void> {
 }
 
 /**
- * Elements that became busy (`aria-busy="true"`) since the story rendered: work a press or a key started, such as a form's
- * save, whose end (a sheet that closes once it has saved) changes the page. One busy from its first render is no such work.
+ * Buttons that became busy (`aria-busy="true"`) since the story rendered: work a press or a key started, such as a form's
+ * save, whose end (a sheet that closes once it has saved) changes the page. One busy from its first render is no such work,
+ * and a list busy with results on their way (a search) stays where it is, so the sweep goes on over it.
  */
+const busyButton = 'button[aria-busy="true"], [role=button][aria-busy="true"]';
 let becameBusy = new Set<Element>();
 new MutationObserver((records) => {
   for (const record of records) {
     const nodes = record.type === "attributes" ? [record.target] : [...record.addedNodes];
     for (const node of nodes) {
       if (!(node instanceof Element)) continue;
-      for (const element of [node, ...node.querySelectorAll("[aria-busy=true]")]) if (element.getAttribute("aria-busy") === "true") becameBusy.add(element);
+      for (const element of [node, ...node.querySelectorAll(busyButton)]) if (element.matches(busyButton)) becameBusy.add(element);
     }
   }
 }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-busy"] });
