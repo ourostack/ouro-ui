@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** What {@link useOptimisticAction} returns. */
 export interface OptimisticAction<T> {
@@ -82,5 +82,6 @@ export function useOptimisticAction<T>(base: T, options: OptimisticActionOptions
     [],
   );
 
-  return { value: changes.reduce((current, change) => change.apply(current), base), pending: changes.length > 0, reason, run };
+  const value = useMemo(() => changes.reduce((current, change) => change.apply(current), base), [changes, base]);
+  return { value, pending: changes.length > 0, reason, run };
 }
