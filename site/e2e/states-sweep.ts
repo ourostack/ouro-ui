@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { recordMatched } from "./waivers";
-import { instability, settleMotion, wantsRetake } from "./stable-take";
+import { instability, settleMotion, steadyRaster, wantsRetake } from "./stable-take";
 import { describe, LOOK_SELECTOR, Looks, loaded, motionTick, picture, quiet, routeGuard, routes, settled, stagePaced } from "./looks";
 
 // Every control, as each page shows it, is put through hover, keyboard focus and press, in both engines and
@@ -53,6 +53,7 @@ async function broken(page: Page, index: number): Promise<string[]> {
 export const CHUNKS = 8;
 
 export function statesSweep(mode: "light" | "dark", chunk: number) {
+  test.use(steadyRaster);
   test(`states keep their look on every page, ${mode}, part ${chunk + 1} of ${CHUNKS}`, async ({ page, context, browserName }) => {
     test.setTimeout(900_000);
     page.setDefaultTimeout(5_000);
