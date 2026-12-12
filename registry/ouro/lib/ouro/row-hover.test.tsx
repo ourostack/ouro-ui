@@ -1638,6 +1638,20 @@ describe("useRowHover", () => {
       document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: -1000, clientY: -1000 }));
       await offscreen.rerender(<FocusedWithPointer ready />);
       expect(probe.hover.row).toBeNull();
+      await act(async () => roots.pop()!.unmount());
+
+      // When root matches :hover but pointerAt was cleared to null (e.g. after touch), mount skips elementFromPoint instead of dereferencing null.
+      const touchCleared = await render(<FocusedWithPointer ready={false} />);
+      await userEvent.hover(row("r0"));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", clientX: 1, clientY: 1 }));
+      const touchHitTest = vi.spyOn(document, "elementFromPoint");
+      try {
+        await touchCleared.rerender(<FocusedWithPointer ready />);
+        expect(touchHitTest).not.toHaveBeenCalled();
+        expect(probe.hover.row).toBeNull();
+      } finally {
+        touchHitTest.mockRestore();
+      }
     } finally {
       outside.remove();
     }
