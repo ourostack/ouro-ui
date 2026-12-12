@@ -1,22 +1,14 @@
 name: Chromium floor smoke
-# Report-only: not a required check (not in .github/required-checks.json). Builds the real app.css
+# Runs on pull requests, in the merge queue and on main, and skips inside the job when a change reaches none of its paths. Builds the real app.css
 # (ouro-base plus squircleCorners()) and loads it in the pinned, independent playwright-core-chromium-floor
 # Chromium (docs/guides/browser-support.md's documented floor), so a parse stop mid-sheet on the oldest
 # supported Chromium fails this job even when CI's main Chromium (the playwright devDependency) is newer.
-# scripts/chromium-floor-smoke.mjs has the test; contributing/ci.md's report-only gate conventions apply.
-# Flip to blocking (add "Chromium floor smoke" to .github/required-checks.json and the main ruleset,
-# in the same pull request as this comment's removal) once a quiet week of runs shows it green.
+# scripts/chromium-floor-smoke.mjs has the test; contributing/ci.md's gate conventions apply.
 on:
   pull_request:
-    paths:
-      - "scripts/chromium-floor-smoke.mjs"
-      - "scripts/scratch.mjs"
-      - "registry/ouro/lib/ouro/squircle-corners.ts"
-      - "registry/ouro/theme/**"
-      - "app.css"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/chromium-floor-smoke.yml"
+  merge_group:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +19,6 @@ jobs:
   chromium-floor-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
@@ -35,10 +26,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - id: impact
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || git -c safe.directory="$GITHUB_WORKSPACE" diff --name-only HEAD^1 HEAD | grep -Eq '^scripts/chromium-floor-smoke\.mjs|^scripts/scratch\.mjs|^registry/ouro/lib/ouro/squircle-corners\.ts|^registry/ouro/theme/.*|^app\.css|^package\.json|^pnpm-lock\.yaml|^\.github/workflows/chromium-floor-smoke\.yml'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.impact.outputs.run == 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.impact.outputs.run == 'true'
         with:
           node-version: 24
           cache: ""
-      - run: pnpm i --frozen-lockfile
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      # A failed install is run once more, as ci.yml's is (ourostack/ouro-ui#1914).
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
+        if: steps.impact.outputs.run == 'true'
       - run: node --test scripts/chromium-floor-smoke.mjs
+        if: steps.impact.outputs.run == 'true'
