@@ -107,7 +107,7 @@ describe("ScrollArea opaque strip message", () => {
 
   it("names the header slot when an opaque borderless strip sits above the area in a column", async () => {
     await render(strip());
-    await expect.poll(() => warn.mock.calls.some(([text]) => text === message)).toBe(true);
+    await expect.poll(() => warn.mock.calls.some(([text]: unknown[]) => text === message)).toBe(true);
   });
 
   it.each([
