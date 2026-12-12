@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { Sidebar } from "@/registry/ouro/components/ouro/sidebar/sidebar";
 import { SidebarLayout, type SidebarLayoutProps } from "@/registry/ouro/components/ouro/sidebar/sidebar-layout";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
@@ -179,6 +180,28 @@ describe("SidebarLayout", () => {
     scrollTo(0, 600);
     await expect.poll(() => scrollY).toBe(600);
     expect(page.getByRole("button", { name: "Menu" }).element().getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  });
+
+  it("draws the top bar as glass that page content scrolls under, solid for reduced transparency", async () => {
+    await page.viewport(1280, 800);
+    const { root } = await render(
+      <SidebarLayout sidebar={sidebar} header={<span>Search</span>}>
+        {tall}
+      </SidebarLayout>,
+    );
+    const bar = root.querySelector<HTMLElement>("[data-ouro-sidebar-layout-header]")!;
+    const style = getComputedStyle(bar);
+    expect(style.position).toBe("sticky");
+    expect(style.backdropFilter).toContain("blur");
+    expect(style.backgroundColor).not.toBe(getComputedStyle(root).backgroundColor);
+    const solid = document.createElement("style");
+    solid.textContent = pageCss().replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+    document.head.append(solid);
+    try {
+      await expect.poll(() => style.backdropFilter).toBe("none");
+    } finally {
+      solid.remove();
+    }
   });
 
   it("draws the phone's top bar across the full width without a header", async () => {
