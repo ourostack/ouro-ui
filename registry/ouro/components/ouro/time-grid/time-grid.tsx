@@ -795,32 +795,42 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       viewport.scrollTop = top - 8;
       openedAt.set(viewport, { key: scrollKey, place: placeOf(viewport) });
     };
-    // Laid out ahead under an inert ancestor, nobody sees the grid: it opens as that ancestor stops being inert, in the
-    // same task and before its first frame, so it never scrolls where nobody can.
-    let held: MutationObserver | null = null;
-    // Opened here too, from the layout this commit already has, so the first frame drawn is the opened one and not the top
-    // that the observer's report would move off a frame later. A grid with no events forces no layout while it mounts,
-    // and waits for the observer.
-    if (timed.some((placements) => placements.length > 0) && !viewport.closest("[inert]")) open();
-    const observer = new ResizeObserver(() => {
-      // Stryker disable next-line CallExpression: a later resize that runs open again lands on the place the reader left, which its guard keeps.
-      observer.disconnect();
-      const ahead = viewport.closest<HTMLElement>("[inert]");
-      if (!ahead) return open();
-      held = new MutationObserver(() => {
-        if (ahead.hasAttribute("inert")) return;
-        // Stryker disable next-line CallExpression: a later inert change runs open again onto the place it already holds, which its guard keeps.
-        held!.disconnect();
-        open();
+    // Seen when it is not under an inert ancestor and has a height to place the line in (a viewport with none still opens, at the working day's opening).
+    const visible = () => !viewport.closest("[inert]") && body.offsetHeight > 0;
+    // Opened here, in the commit, so the first frame drawn is the opened one: an observer's report can come after a frame has
+    // painted on a loaded machine, and an empty day's hours would slide up under the reader. Once, with no observer, from a microtask so a
+    // parent's layout effects (a header that folds and resizes the grid) have settled when the viewport is read.
+    let cancelled = false;
+    if (visible()) {
+      queueMicrotask(() => {
+        if (!cancelled) open();
       });
-      held.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
-    });
-    observer.observe(body);
+      return () => {
+        cancelled = true;
+      };
+    }
+    // Laid out ahead under an inert ancestor, or not sized yet, nobody sees the grid: it opens the first time it is seen, as
+    // that ancestor stops being inert (in the same task, before its first frame) or as it gets its size, so it never scrolls
+    // where nobody can.
+    const watchers: { disconnect(): void }[] = [];
+    const seen = () => {
+      if (!visible()) return;
+      for (const watcher of watchers) watcher.disconnect();
+      open();
+    };
+    const resized = new ResizeObserver(seen);
+    resized.observe(body);
+    watchers.push(resized);
+    const ahead = viewport.closest<HTMLElement>("[inert]");
+    if (ahead) {
+      const changed = new MutationObserver(seen);
+      changed.observe(ahead, { attributes: true, attributeFilter: ["inert"] });
+      watchers.push(changed);
+    }
     // Stryker disable next-line ArrowFunction,BlockStatement: once the grid is gone, nothing reads what the observers would set.
     return () => {
       // Stryker disable next-line all: the same cleanup, unobservable once the grid is gone.
-      observer.disconnect();
-      held?.disconnect();
+      for (const watcher of watchers) watcher.disconnect();
     };
     // Only the days shown and the earliest event move the scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
