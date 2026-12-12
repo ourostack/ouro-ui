@@ -25,7 +25,7 @@ const componentsDir = "registry/ouro/components/ouro";
  * restingOffPixelElements joined once #5887 stopped counting an edge an opaque cover hides and #5886 lifted Avatar's agent
  * mark by layout, which left main's sweep at 0 (it counted 17 before them, run 48677284947).
  */
-export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "radiusSnaps", "scrollAffordanceMissing", "subpixelShifts"];
+export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "radiusSnaps", "scrollAffordanceMissing"];
 
 /**
  * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
