@@ -560,6 +560,17 @@ describe("TimeGrid", () => {
     expect(getComputedStyle(lines[1]!).borderTopColor).not.toBe(full);
   });
 
+  it("draws the hour lines once across the days, from the gutter's edge to the end, not once per day", async () => {
+    const { grid } = await render({ view: "week" });
+    const days = grid.querySelectorAll('[data-slot="time-grid-day"]');
+    expect(days.length).toBeGreaterThan(1);
+    expect(grid.querySelectorAll('[data-slot="time-grid-lines"]')).toHaveLength(1);
+    expect(grid.querySelectorAll('[data-slot="time-grid-line"]')).toHaveLength(48);
+    const lines = grid.querySelector<HTMLElement>('[data-slot="time-grid-line"]')!.getBoundingClientRect();
+    expect(Math.abs(lines.left - days[0]!.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(lines.right - days[days.length - 1]!.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
+  });
+
   it("places each event by its times on the grid's clock, and moves it with the time zone", async () => {
     const { rerender } = await render({ view: "day", events: [forum] });
     const place = () => named("Thursday").closest("li")!.style;
@@ -2498,11 +2509,11 @@ describe("TimeGrid", () => {
     expect(label.style.top).toBe(line.style.top);
     expect([getComputedStyle(line).borderTopWidth, getComputedStyle(lines[0]!).borderTopWidth]).toEqual(["2px", "1px"]);
     // The hour label the now line would cover gives way: 11 AM is 19 minutes away.
-    const hours = [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden] > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
+    const hours = [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden]:not([data-slot=time-grid-lines]) > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
     expect(hours).toHaveLength(22);
     expect(hours).not.toContain("11 AM");
     expect(hours).toContain("10 AM");
-    const tenLabel = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-body] > [aria-hidden] > span")].find((span) => plain(span.textContent) === "10 AM")!;
+    const tenLabel = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-body] > [aria-hidden]:not([data-slot=time-grid-lines]) > span")].find((span) => plain(span.textContent) === "10 AM")!;
     expect(tenLabel.style.top).toBe("round(calc(var(--ouro-time-grid-hour) * 10), 1px)");
   });
 
@@ -2524,7 +2535,7 @@ describe("TimeGrid", () => {
   it("hides the hour the now line is within 20 minutes of, in a day too", async () => {
     const { grid } = await render({ view: "day", now: at(12, "10:40") });
     expect(grid.querySelector('[data-ouro-time-grid-now="today"]')).not.toBeNull();
-    const hours = [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden] > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
+    const hours = [...grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden]:not([data-slot=time-grid-lines]) > span:not([data-ouro-time-grid-now-label])")].map((span) => plain(span.textContent));
     expect(hours).not.toContain("11 AM");
     expect(hours).toContain("10 AM");
   });
@@ -2546,7 +2557,7 @@ describe("TimeGrid", () => {
     expect(grid.querySelector("[data-ouro-time-grid-now]")).toBeNull();
     expect(grid.querySelector("[data-ouro-time-grid-now-label]")).toBeNull();
     expect(dayLists().every((list) => !list.hasAttribute("aria-current"))).toBe(true);
-    expect(grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden] > span")).toHaveLength(23);
+    expect(grid.querySelectorAll("[data-ouro-time-grid-body] > [aria-hidden]:not([data-slot=time-grid-lines]) > span")).toHaveLength(23);
   });
 
   it("follows the browser's clock without now, moving the line each minute", async () => {
@@ -3618,7 +3629,7 @@ describe("TimeGrid day summaries", () => {
     const { grid, rerender } = await render({ view: "work-week", events: [forum], renderDaySummary: summary });
     const head = grid.querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
     const viewport = grid.querySelector<HTMLElement>("[data-scroll-viewport]")!;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
     const watch = watchLayoutReads();
     await rerender({ view: "work-week", events: [{ ...forum }], renderDaySummary: summary });
     await rerender({ view: "work-week", events: [{ ...forum }], renderDaySummary: (day) => summary(day) });

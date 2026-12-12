@@ -1,0 +1,1 @@
+- Fixed: [Date, relative-time and message-list text reuses the Intl formatters it built](registry/ouro/lib/ouro/intl-cache.test.ts "verify:testExists(registry/ouro/lib/ouro/intl-cache.test.ts::dateFormatter > builds one formatter for a locale and options, and another when either differs)"), so a long list builds a formatter once rather than once per date.
