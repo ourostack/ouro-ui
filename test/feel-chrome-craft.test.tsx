@@ -108,4 +108,22 @@ describe("chrome measures prove they can fail", () => {
     mount(`<div>${avatar}${avatar}</div>`);
     expect(chromeMeasures().badgeInconsistent).toBe(0);
   });
+
+  it("faults an opaque top shelf with no visual separator above a scrollable pane", () => {
+    mount(`<div style="display:flex;flex-direction:column;width:360px;height:300px;background:#fff"><div style="height:48px;flex-shrink:0;background:#fff;padding:12px">Design review</div><div style="flex:1;min-height:0;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div>`);
+    expect(only("opaqueScrollShelf")).toBe(1);
+  });
+
+  it("faults a top chrome strip pushing floating glass header pills down", () => {
+    mount(`<div style="display:flex;flex-direction:column;width:360px;height:300px;background:#fff"><div style="height:48px;flex-shrink:0;background:#fff;border-bottom:1px solid #d4d4d8;padding:12px">Sidebar bar</div><div style="position:relative;flex:1;min-height:0"><header style="position:absolute;inset:0 0 auto 0;display:flex;padding:12px"><div style="height:44px;padding:0 16px;border-radius:9999px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);background:rgba(255,255,255,.72)">Design review</div></header><div style="height:100%;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div></div>`);
+    expect(only("opaqueScrollShelf")).toBe(1);
+  });
+
+  it("passes separated shelves and unpushed floating glass pills over a full-bleed scrollport", () => {
+    mount(`<div style="display:flex;flex-direction:column;width:360px;height:300px;background:#fff"><div style="height:48px;flex-shrink:0;background:#fff;border-bottom:1px solid #d4d4d8;padding:12px">Toolbar</div><div style="flex:1;min-height:0;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div>`);
+    expect(chromeMeasures().opaqueScrollShelf).toBe(0);
+    document.body.replaceChildren();
+    mount(`<div style="position:relative;width:360px;height:300px;background:#fff"><header style="position:absolute;inset:0 0 auto 0;display:flex;padding:12px"><div style="height:44px;padding:0 16px;border-radius:9999px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);background:rgba(255,255,255,.72)">Design review</div></header><div style="height:100%;overflow-y:auto;background:#fff"><div style="height:600px">Thread body</div></div></div>`);
+    expect(chromeMeasures().opaqueScrollShelf).toBe(0);
+  });
 });
