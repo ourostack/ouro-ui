@@ -149,6 +149,22 @@ function storyCount(root, folder, stem) {
 export const shardsFor = (count) => Math.min(fullShards, Math.max(1, Math.ceil(count / storiesPerShard)));
 
 /**
+ * How many jobs per engine a pull request's gate needs for its story count and for the motion sweep of the components it
+ * gates: the measured seconds each took a full motion sweep (feel/motion-actions.json's `seconds`, the median for one not
+ * measured yet), at no more a job than a full sweep spends in each of its `fullShards` jobs. A few slow components (Composer,
+ * Toolbar) take longer than their story count says, and in one job they set the run's critical path.
+ */
+export function shardsForPlan(count, components, seconds) {
+  const known = Object.values(seconds).sort((a, b) => a - b);
+  const median = known.length > 0 ? known[Math.floor(known.length / 2)] : 1;
+  const time = (component) => seconds[component] ?? median;
+  const gated = new Set(Object.values(gatedMotion).flat());
+  const perJob = [...gated].reduce((sum, component) => sum + time(component), 0) / fullShards;
+  const motion = components.filter((component) => gated.has(component)).reduce((sum, component) => sum + time(component), 0);
+  return { shards: Math.min(fullShards, Math.max(shardsFor(count), Math.ceil(motion / perJob))), motion, perJob };
+}
+
+/**
  * What the gate sweeps for `changedFiles`: `full` (every story, in `fullShards` jobs per engine), or the story file stems
  * of the components whose stories can render differently, in as many jobs per engine as they need; `run` is false when
  * no story can render differently. `reasons` says why.
@@ -164,7 +180,15 @@ export async function feelGatePlan(changedFiles, root = repoRoot) {
   const files = folders.flatMap((folder) => storyFiles(root, folder).map((stem) => ({ folder, stem })));
   if (files.length === 0) return { run: false, full: false, stories: [], shards: 0, reasons: [...impact.reasons, "no component's stories can render differently"] };
   const count = files.reduce((sum, { folder, stem }) => sum + storyCount(root, folder, stem), 0);
-  return { run: true, full: false, stories: files.map(({ stem }) => stem), shards: shardsFor(count), reasons: [...impact.reasons, `${count} stories in ${files.length} story files`] };
+  const seconds = JSON.parse(readFileSync(join(root, "feel/motion-actions.json"), "utf8")).seconds ?? {};
+  const { shards, motion, perJob } = shardsForPlan(count, files.map(({ stem }) => stem), seconds);
+  return {
+    run: true,
+    full: false,
+    stories: files.map(({ stem }) => stem),
+    shards,
+    reasons: [...impact.reasons, `${count} stories in ${files.length} story files, and ${Math.round(motion)} s of motion sweep at ${Math.round(perJob)} s a job`],
+  };
 }
 
 /** The plan job's outputs for the gate. */
