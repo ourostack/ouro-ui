@@ -754,6 +754,9 @@ for (const engine of engines) {
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, landed, reversed, after: state, between } = await press(target.target, position, attempt, true);
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
+                    // A popup's trigger whose only press went elsewhere and took it away (a select under a closing sheet)
+                    // never opened its popup, so what the popup holds was not visited: said, so its loss is not silent.
+                    if (target.haspopup && presses === 1 && landed === 0) attempt.incomplete.push(`${target.target}: its press went elsewhere and took it away, so the popup it opens was not visited`);
                     for (let i = 0; i < landed; i++) count("click", target.target);
                     if (reversed) count("reversal", target.target);
                     // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a
