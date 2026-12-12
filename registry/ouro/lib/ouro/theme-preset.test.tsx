@@ -169,9 +169,16 @@ describe("useThemePreset", () => {
     const seen: ThemePresetValue[] = [];
     await render(<Probe seen={seen} />);
     const managed = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]');
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await flushFrame();
     expect(managed()?.content).toBe("#ffffff");
 
-    await act(async () => seen.at(-1)!.setPreset("abyss"));
+    await act(async () => {
+      seen.at(-1)!.setPreset("abyss");
+      // Updates data-theme and theme-color synchronously before React flushes effects.
+      expect(html.getAttribute("data-theme")).toBe("abyss");
+      expect(managed()?.content).toBe("#e6f6f4");
+    });
     expect(managed()?.content).toBe("#e6f6f4");
 
     await act(async () => seen.at(-1)!.setPreset("brass"));
@@ -180,5 +187,20 @@ describe("useThemePreset", () => {
     html.classList.add("dark");
     await act(async () => seen.at(-1)!.setPreset("abyss"));
     expect(managed()?.content).toBe("#031a18");
+
+    // Another tab's choice updates theme-color through the effect's frame too.
+    html.classList.remove("dark");
+    localStorage.setItem("ouro-theme-preset", "pearl");
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage", { key: "ouro-theme-preset" })));
+    await flushFrame();
+    expect(managed()?.content).toBe("#ffffff");
+  });
+
+  it("cancels its pending theme-color frame when unmounted", async () => {
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const seen: ThemePresetValue[] = [];
+    await render(<Probe seen={seen} />);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(cancel).toHaveBeenCalled();
   });
 });

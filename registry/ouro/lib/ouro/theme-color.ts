@@ -1,53 +1,43 @@
-export { syncThemeColor };
+export { scheduleThemeColor, syncThemeColor };
 
-const MANAGED_SELECTOR = 'meta[name="theme-color"][data-ouro-theme-color]';
-const ALL_SELECTOR = 'meta[name="theme-color"]';
-const HEX_PATTERN = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-const RGB_PATTERN = /^rgba?\(([^)]+)\)$/i;
+const THEME_META = 'meta[name="theme-color"]';
+const MANAGED_ATTR = "data-ouro-theme-color";
 
-function hexChannel(value: number): string {
-  return Math.min(255, Math.round(value)).toString(16).padStart(2, "0");
+function toHex(r: number, g: number, b: number): string {
+  return `#${[r, g, b].map((v) => Math.min(255, Math.round(v)).toString(16).padStart(2, "0")).join("")}`;
 }
 
 function parseSrgb(raw: string): string | null {
-  const hex = HEX_PATTERN.exec(raw);
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw);
   if (hex) {
     const digits = hex[1]!.toLowerCase();
-    return `#${digits.length === 3 ? digits[0]! + digits[0]! + digits[1]! + digits[1]! + digits[2]! + digits[2]! : digits}`;
+    return `#${digits.length === 3 ? digits.replace(/./g, "$&$&") : digits}`;
   }
-  const rgb = RGB_PATTERN.exec(raw);
-  if (rgb) {
-    const parts = rgb[1]!.split(",").map(Number);
-    if ((parts.length !== 3 && parts.length !== 4) || parts.some((n) => !Number.isFinite(n))) return null;
-    if (parts.length === 4 && parts[3] === 0) return null;
-    return `#${hexChannel(parts[0]!)}${hexChannel(parts[1]!)}${hexChannel(parts[2]!)}`;
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(raw);
+  if (!rgb) return null;
+  const parts = rgb[1]!.split(",").map(Number);
+  if ((parts.length !== 3 && parts.length !== 4) || parts.some((n) => !Number.isFinite(n)) || parts[3] === 0) return null;
+  return toHex(parts[0]!, parts[1]!, parts[2]!);
+}
+
+function paintToHex(raw: string): string | null {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "rgba(0,0,0,0)";
+    context.fillStyle = raw;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    if (a) return toHex(r!, g!, b!);
+  } catch {
+    // Canvas 2D is unavailable.
   }
   return null;
 }
 
-function paintToHex(raw: string): string | null {
-  let context: CanvasRenderingContext2D | null;
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    context = canvas.getContext("2d");
-  } catch {
-    return null;
-  }
-  if (!context) return null;
-  context.fillStyle = "rgba(0, 0, 0, 0)";
-  context.fillStyle = raw;
-  context.fillRect(0, 0, 1, 1);
-  const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-  if (!a) return null;
-  return `#${hexChannel(r!)}${hexChannel(g!)}${hexChannel(b!)}`;
-}
-
-function normalizeColor(raw: string): string | null {
-  const value = raw.trim();
-  if (!value) return null;
-  return parseSrgb(value) ?? paintToHex(value);
+function resolveColor(raw: string): string | null {
+  return raw ? (parseSrgb(raw) ?? paintToHex(raw)) : null;
 }
 
 function readBackground(): string | null {
@@ -60,10 +50,10 @@ function readBackground(): string | null {
     document.head.append(probe);
     const computed = getComputedStyle(probe).backgroundColor;
     probe.remove();
-    const resolved = normalizeColor(computed);
+    const resolved = resolveColor(computed);
     if (resolved) return resolved;
   }
-  return document.body ? normalizeColor(getComputedStyle(document.body).backgroundColor) : null;
+  return document.body ? resolveColor(getComputedStyle(document.body).backgroundColor) : null;
 }
 
 /**
@@ -80,20 +70,29 @@ function syncThemeColor(): string | null {
   /* istanbul ignore if @preserve -- server only */
   // Stryker disable next-line ConditionalExpression,StringLiteral: browser tests always have a document; the guard is for server rendering
   if (typeof document === "undefined") return null;
-  if (!document.head || typeof getComputedStyle !== "function") return null;
+  const head = document.head;
+  if (!head || typeof getComputedStyle !== "function") return null;
   const color = readBackground();
   if (!color) return null;
-  const head = document.head;
-  let managed = head.querySelector<HTMLMetaElement>(MANAGED_SELECTOR);
+  let managed = head.querySelector<HTMLMetaElement>(`${THEME_META}[${MANAGED_ATTR}]`);
   if (!managed) {
     managed = document.createElement("meta");
     managed.name = "theme-color";
-    managed.setAttribute("data-ouro-theme-color", "");
+    managed.setAttribute(MANAGED_ATTR, "");
     head.append(managed);
   }
-  for (const existing of head.querySelectorAll<HTMLMetaElement>(ALL_SELECTOR)) {
+  for (const existing of head.querySelectorAll<HTMLMetaElement>(THEME_META)) {
     if (existing !== managed) existing.setAttribute("media", "not all");
   }
   managed.content = color;
   return color;
+}
+
+/**
+ * @internal Schedules {@link syncThemeColor} on the next animation frame so mount effects do not
+ * force a synchronous style read during commit, returning a cleanup function that cancels it.
+ */
+function scheduleThemeColor(): () => void {
+  const frame = requestAnimationFrame(syncThemeColor);
+  return () => cancelAnimationFrame(frame);
 }

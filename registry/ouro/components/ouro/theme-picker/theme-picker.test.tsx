@@ -183,6 +183,7 @@ describe("ThemePicker", () => {
   it("previews a look on the page while the pointer rests on it, and puts the choice back as it leaves", async () => {
     const el = await render(<ThemePicker presets={three} />);
     const themeColor = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]')?.content;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     expect(themeColor()).toBe("#ffffff");
     await userEvent.hover(option(el, "dusk"));
     await expect.poll(() => html.getAttribute("data-theme")).toBe("dusk");

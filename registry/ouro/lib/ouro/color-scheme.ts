@@ -7,7 +7,7 @@ import {
   type ColorSchemeOptions,
   type ResolvedColorScheme,
 } from "@/registry/ouro/lib/ouro/color-scheme-script";
-import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
+import { scheduleThemeColor, syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 
 export type { ColorScheme, ColorSchemeOptions, ResolvedColorScheme } from "@/registry/ouro/lib/ouro/color-scheme-script";
 
@@ -75,12 +75,11 @@ function subscribeSystem(listener: () => void): () => void {
 const systemDark = () => matchMedia(DARK_QUERY).matches;
 const serverFalse = () => false;
 
-/** Sets the `.dark` class, the `color-scheme` property on `<html>` and `<meta name="theme-color">`. */
+/** Sets the `.dark` class and the `color-scheme` property on `<html>`. */
 function apply(resolved: ResolvedColorScheme): void {
   const root = document.documentElement;
   root.classList.toggle("dark", resolved === "dark");
   root.style.colorScheme = resolved;
-  syncThemeColor();
 }
 
 const resolve = (scheme: ColorScheme, dark: boolean): ResolvedColorScheme => (scheme === "system" ? (dark ? "dark" : "light") : scheme);
@@ -132,7 +131,10 @@ export function ColorSchemeProvider({ children, storageKey = COLOR_SCHEME_DEFAUL
   // Before paint, so a change of choice or of the system's setting never shows a frame of the old
   // scheme. It reads the live choice and system setting, not the render's: while React hydrates,
   // the render holds the server's default, and applying that would undo colorSchemeScript().
-  useLayoutEffect(() => apply(resolve(stored(storageKey, defaultScheme), systemDark())), [resolved, storageKey, defaultScheme]);
+  useLayoutEffect(() => {
+    apply(resolve(stored(storageKey, defaultScheme), systemDark()));
+    return scheduleThemeColor();
+  }, [resolved, storageKey, defaultScheme]);
   return createElement(ColorSchemeContext.Provider, { value }, children);
 }
 
@@ -164,6 +166,7 @@ export function useColorScheme(): ColorSchemeValue {
       keep(storageKey, next);
       // Applied here too, so a toggle without a provider still switches the page.
       apply(resolve(next, systemDark()));
+      syncThemeColor();
       for (const listener of listeners) listener();
     },
     [storageKey],

@@ -172,6 +172,7 @@ describe("ColorSchemeProvider", () => {
       </ColorSchemeProvider>,
     );
     const managed = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]');
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     expect(managed()?.content).toBe("#fdfcf9");
     expect(staticLight.getAttribute("media")).toBe("not all");
 
@@ -181,10 +182,26 @@ describe("ColorSchemeProvider", () => {
     await act(async () => seen.at(-1)!.setScheme("light"));
     expect(managed()?.content).toBe("#fdfcf9");
   });
+
+  it("cancels its pending theme-color frame when unmounted", async () => {
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const root = await render(
+      <ColorSchemeProvider defaultScheme="light">
+        <p>Page</p>
+      </ColorSchemeProvider>,
+    );
+    await act(async () => root.unmount());
+    expect(cancel).toHaveBeenCalled();
+  });
 });
 
 describe("useColorScheme", () => {
   it("switches the page without a provider, and every reader agrees", async () => {
+    const style = document.createElement("style");
+    style.textContent = ":root { --background: #fdfcf9; } .dark { --background: #0d0d10; }";
+    document.head.append(style);
+    mounted.push(style);
+    const managed = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-ouro-theme-color]');
     const first: ColorSchemeValue[] = [];
     const second: ColorSchemeValue[] = [];
     await render(
@@ -196,6 +213,7 @@ describe("useColorScheme", () => {
     expect(first.at(-1)).toMatchObject({ scheme: "system", resolved: "light" });
     await act(async () => first.at(-1)!.setScheme("dark"));
     expect(dark()).toBe(true);
+    expect(managed()?.content).toBe("#0d0d10");
     expect(second.at(-1)).toMatchObject({ scheme: "dark", resolved: "dark" });
     await commands.emulateMedia({ colorScheme: "dark" });
     await act(async () => first.at(-1)!.setScheme("system"));
