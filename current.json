@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-12T23:01:21.147Z",
+  "generatedAt": "2026-12-12T23:30:29.490Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -158,7 +158,7 @@
     },
     {
       "repo": "ourostack/gatefold",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Packages/GatefoldCloud/Package.resolved",
@@ -177,15 +177,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.14.5",
+          "current": "v1.14.6",
           "latest": "v1.14.6",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1196,
-        "url": "https://github.com/ourostack/gatefold/pull/1196"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/hackamore",
@@ -329,7 +326,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -341,9 +338,9 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.14.5",
+          "current": "v1.14.6",
           "latest": "v1.14.6",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -353,10 +350,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 2330,
-        "url": "https://github.com/ourostack/ouroboros/pull/2330"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
