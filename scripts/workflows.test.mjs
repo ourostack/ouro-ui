@@ -1181,7 +1181,7 @@ test("the skeleton frame probe files a failed scheduled run in one issue, with i
   assert.match(report, /permissions:\n\s+contents: read\n\s+issues: write/);
   assert.match(report, /run: scripts\/scheduled-failure\.sh "[^"]+" "Skeleton frames probe failed" /);
   assert.equal(probe.match(/issues: write/g)?.length, 1);
-  assert.match(probe, /^permissions:\n {2}contents: read\nconcurrency:/m);
+  assert.match(probe, /^permissions:\n {2}contents: read\n {2}packages: read\nconcurrency:/m);
 });
 
 test("CI's containers pull the ghcr.io mirror, which the mirror workflow copies from mcr.microsoft.com at the digest CI pins, before a pin's own run needs it", () => {
