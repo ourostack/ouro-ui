@@ -85,23 +85,75 @@ function click(control: HTMLElement): void {
   control.click();
 }
 
+/** One animation frame as this page saw it: the rAF callback, then the task posted from it, which is when a painted sample is taken. */
+export interface BootFrame {
+  rafMs: number;
+  sampleMs: number;
+}
+
+/** When the boot's first events happened, in milliseconds from the start of the watch, so a boot finding can be read against them. */
+export interface BootTrace {
+  /** The story's first commit returned. */
+  mountMs: number;
+  /** The first ResizeObserver delivery for the story host; absent when none arrived. */
+  firstRoMs?: number;
+  /** True when the first frame's sample was taken before the first ResizeObserver delivery. */
+  sampledBeforeObserver: boolean;
+  /** The first frames, then the frame each boot finding was judged in. */
+  frames: BootFrame[];
+  findings: { measure: string; element: string; frame: number; atMs: number; rafMs?: number; sampleMs?: number }[];
+}
+
 export interface StabilityRun {
   story: string;
   phase: "boot" | "panel-toggle" | "split";
   target?: string;
   settled?: boolean;
   result: LayoutStabilityResult;
+  trace?: BootTrace;
+}
+
+const TRACED_FRAMES = 6;
+
+function traceFrames(origin: number): { stop(): BootFrame[] } {
+  const frames: BootFrame[] = [];
+  const channel = new MessageChannel();
+  let live = true;
+  channel.port1.onmessage = (event: MessageEvent<number>) => {
+    frames.push({ rafMs: event.data, sampleMs: performance.now() - origin });
+  };
+  const next = () => {
+    if (!live) return;
+    channel.port2.postMessage(performance.now() - origin);
+    requestAnimationFrame(next);
+  };
+  requestAnimationFrame(next);
+  return {
+    stop() {
+      live = false;
+      channel.port1.close();
+      return frames;
+    },
+  };
 }
 
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
   async boot(name: string): Promise<StabilityRun> {
-    const watch = window.ouroFeel!.layoutStability();
     const bootStart = performance.now();
+    const tracer = traceFrames(bootStart);
+    let firstRoMs: number | undefined;
+    const observer = new ResizeObserver(() => {
+      firstRoMs ??= performance.now() - bootStart;
+    });
+    observer.observe(host);
+    const watch = window.ouroFeel!.layoutStability();
     let result: LayoutStabilityResult;
+    let mountMs: number;
     try {
       watch.phase("boot");
       render(name);
+      mountMs = performance.now() - bootStart;
       // The first sample is taken before waiting on fonts, animations, or arrival timers.
       await watch.ready();
       await frame();
@@ -114,8 +166,23 @@ const calls = {
       await delay(Math.max(0, 2600 - (performance.now() - bootStart)));
     } finally {
       result = watch.stop();
+      observer.disconnect();
     }
-    return { story: name, phase: "boot", result };
+    const frames = tracer.stop();
+    const judged = result.details.filter((detail) => detail.phase === "boot").map((detail) => {
+      // A finding is judged in the sample taken when it was recorded: the last frame sampled at or before it.
+      const at = frames.filter((f) => f.sampleMs <= detail.atMs + 2).pop();
+      return { measure: detail.measure, element: detail.element, frame: detail.frame, atMs: detail.atMs, ...(at ? { rafMs: Math.round(at.rafMs * 10) / 10, sampleMs: Math.round(at.sampleMs * 10) / 10 } : {}) };
+    });
+    const round = (ms: number) => Math.round(ms * 10) / 10;
+    const trace: BootTrace = {
+      mountMs: round(mountMs),
+      ...(firstRoMs === undefined ? {} : { firstRoMs: round(firstRoMs) }),
+      sampledBeforeObserver: firstRoMs !== undefined && frames[0] !== undefined && frames[0].sampleMs < firstRoMs,
+      frames: frames.slice(0, TRACED_FRAMES).map((f) => ({ rafMs: round(f.rafMs), sampleMs: round(f.sampleMs) })),
+      findings: judged,
+    };
+    return { story: name, phase: "boot", result, trace };
   },
   async targets(name: string): Promise<{ targets: string[]; settled: boolean }> {
     render(name);
