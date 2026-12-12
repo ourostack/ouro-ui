@@ -582,6 +582,30 @@ describe("Command width", () => {
   });
 });
 
+describe("Command searchDivider", () => {
+  const line = (element: Element) => getComputedStyle(element.querySelector("[data-ouro-command-search]")!).borderBottomColor;
+  const clear = "rgba(0, 0, 0, 0)";
+
+  it.each([{}, { searchDivider: "always" as const }])("draws the line at rest by default and with always (%o)", async (props) => {
+    const element = await openPalette(props);
+    await pressTab();
+    expect(document.activeElement).not.toBe(input().element());
+    expect(line(element)).not.toBe(clear);
+    expect(element.querySelector("[data-ouro-command-search]")!.getAttribute("data-divider")).toBe("always");
+  });
+
+  it('with "focus" draws the line only while the search input has keyboard focus', async () => {
+    const element = await openPalette({ searchDivider: "focus" });
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    expect(line(element)).not.toBe(clear);
+    await pressTab();
+    expect(document.activeElement).not.toBe(input().element());
+    expect(line(element)).toBe(clear);
+    await act(async () => input().element().focus());
+    expect(line(element)).not.toBe(clear);
+  });
+});
+
 describe("Command search focus", () => {
   it("draws the search row's line in the ring colour while the search input has keyboard focus", async () => {
     const element = await openPalette();
