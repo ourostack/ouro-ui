@@ -177,7 +177,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
 test("the motion sweep exercises an SVG control, a reopened Base UI menu's items, each alike control in its own instance, a modal through its backdrop and a button that refuses focus, and says when it could not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-guard-");
   const work = scratchDir("feel-motion-reach-guard-work-");
-  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "LateEmptyPopup", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress", "ShutWhileClosing"];
+  const stories = ["SvgControl", "OnlyClosing", "BaseMenu", "EmptyMenu", "CatalogueJump", "TwoInstances", "ModalSmooth", "ModalJump", "ModalHides", "ModalEscape", "HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "SameDoorTwice", "TwoSheetsLeaving", "TwoSheetsGone", "ReusedOwnedPopup", "CatalogueScrolls", "CatalogueOpens", "PlayNeverEnds", "GrowsAbove", "GrowsIn", "StealsFocus", "TipTakesPlace", "MovesBeforePress", "ShutWhileClosing"];
   try {
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
@@ -204,7 +204,6 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
       // The trigger and its four items, at least (Base UI's popup can take focus itself).
       assert.ok(visited(menu) >= 5, JSON.stringify(menu.controls));
       assert.ok(attempt("EmptyMenu", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: opened its popup, which showed no control")), run.output);
-      assert.ok(attempt("LateEmptyPopup", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: opened its popup, which showed no control")), run.output);
       // Two instances of eight alike controls are no catalogue: all sixteen are exercised in full.
       const two = attempt("TwoInstances", "exercise", motion);
       assert.equal(two.actions.click, 48, JSON.stringify(two.actions));
@@ -364,6 +363,30 @@ test("the motion sweep waits for a data-ouro-moving collapse and follows control
       assert.ok(!(moving.skipped ?? []).some((entry) => entry.includes("went to")), JSON.stringify(moving.skipped));
       const buttons = Object.entries(moving.controls).filter(([name]) => /button:\d+$/.test(name));
       assert.deepEqual(buttons.map(([, counts]) => [counts.click, counts.reversal]), [[3, 1], [3, 1]], JSON.stringify(moving.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the motion sweep holds a control that says it has a popup only once open to showing a control", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-late-popup-");
+  const work = scratchDir("feel-motion-late-popup-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/LateEmptyPopup", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
+    for (const motion of ["normal", "reduced"]) {
+      // A control that says it has a popup only once open, whose popup shows no control, is incomplete.
+      assert.ok(attempt("LateEmptyPopup", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: opened its popup, which showed no control")), run.output);
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
