@@ -2083,6 +2083,8 @@ describe("Composer expanded motion", () => {
         }
         await userEvent.click(expandButton()!);
         await expect.poll(() => frameOf(root).hasAttribute("data-ouro-moving")).toBe(false);
+        // The frame's border fade from this pass must end before the next one reads the frame for motion.
+        await expect.poll(() => frameOf(root).getAnimations().length).toBe(0);
       }
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
