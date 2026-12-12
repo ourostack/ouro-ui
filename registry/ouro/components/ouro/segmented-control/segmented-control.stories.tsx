@@ -65,6 +65,7 @@ export const InContext: Story = {
 
 /** In a window toolbar: a glass capsule where only the checked segment shows its label, with its count in a small pill. */
 export const Glass: Story = {
+  parameters: { screenshot: { name: "segmented-control-glass" } },
   render: function Render(args) {
     const dot = <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="currentColor" /></svg>;
     return (
@@ -74,16 +75,23 @@ export const Glass: Story = {
           glass
           hideLabel
           label="Browse"
-          defaultValue="places"
+          defaultValue={args.defaultValue ?? "places"}
           items={[
             { value: "places", label: "Places", icon: dot, count: 14 },
-            { value: "people", label: "People", icon: dot, count: 3 },
+            { value: "people", label: "People nearby", icon: dot, count: 123 },
             { value: "dates", label: "Dates", icon: dot },
           ]}
         />
       </Surface>
     );
   },
+};
+
+/** The wider selection, including its three-digit count, enclosed by the capsule. */
+export const GlassPeople: Story = {
+  ...Glass,
+  args: { defaultValue: "people" },
+  parameters: { screenshot: { name: "segmented-control-glass-people" } },
 };
 
 /** A visible label, a segment off with a reason, and every segment off with one. */

@@ -1,1 +1,2 @@
 - New: `<SegmentedControl glass>` draws a Liquid Glass capsule for a window toolbar, with a label only on the checked segment, and items take an `icon` and a `count` pill.
+- Fixed: SegmentedControl [keeps its capsule and content on one spring](registry/ouro/components/ouro/segmented-control/segmented-control.frames.test.tsx "verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.frames.test.tsx::SegmentedControl coupled frames in %s > keeps the capsule around its content and on one spring with glass=%s)"), with instant keyboard selection.
