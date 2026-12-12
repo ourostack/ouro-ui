@@ -181,7 +181,7 @@ function useHeaderSync(viewportRef: { current: HTMLDivElement | null }, headerRe
   useEffect(() => {
     const viewport = viewportRef.current!;
     const header = headerRef.current;
-    if (!held || !header) return;
+    if (!header) return;
     const read = () => setScrolled(viewport.scrollTop > 0);
     read();
     viewport.addEventListener("scroll", read, { passive: true });
@@ -193,6 +193,7 @@ function useHeaderSync(viewportRef: { current: HTMLDivElement | null }, headerRe
       viewport.removeEventListener("scroll", read);
       observer.disconnect();
       viewport.style.removeProperty("scroll-padding-top");
+      setScrolled(false);
     };
   }, [viewportRef, headerRef, held]);
   return scrolled;
@@ -212,17 +213,14 @@ function useOpaqueStripCheck(viewportRef: { current: HTMLDivElement | null }, he
       // Read after the frame that draws the area, so the check adds no layout read to the mount.
       const frame = requestAnimationFrame(() => {
         const strip = root.previousElementSibling;
-        if (!strip || !root.parentElement) return;
-        const column = getComputedStyle(root.parentElement);
+        if (!strip) return;
+        const column = getComputedStyle(root.parentElement!);
         const look = getComputedStyle(strip);
-        const rootWidth = root.getBoundingClientRect().width;
-        const box = strip.getBoundingClientRect();
-        const alpha = /(?:rgba\(.*,|\/)\s*([\d.]+)\s*\)$/.exec(look.backgroundColor);
-        const opaque = alpha ? parseFloat(alpha[1]!) === 1 : true;
+        // A computed colour is rgb() when opaque and rgba() or "/ alpha" when not.
         const shelf =
           column.display.endsWith("flex") && column.flexDirection === "column" &&
-          opaque && look.backdropFilter === "none" && parseFloat(look.borderBottomWidth) === 0 &&
-          box.width >= rootWidth - 1 && box.height > 0 && box.height <= 120;
+          !/rgba|\//.test(look.backgroundColor) && look.backdropFilter === "none" && look.borderBottomWidth === "0px" &&
+          strip.getBoundingClientRect().height <= 120;
         if (shelf) {
           devWarn("ScrollArea", "an opaque strip above the area cuts its content off at a hard edge", "<ScrollArea header={<PaneHeader flush title=\"Inbox\" />}>", key.current);
         }
@@ -326,7 +324,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
       >
         <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>
           {held ? (
-            <div ref={headerRef} data-ouro-part="header" className="sticky top-0 z-10">
+            <div ref={headerRef} data-slot="scroll-area-header" data-ouro-allow="overlap" data-ouro-allow-why="content scrolls under the held header by design" className="sticky top-0 z-10">
               <ScrollHeaderContext.Provider value={scrolledUnder}>{header}</ScrollHeaderContext.Provider>
             </div>
           ) : null}

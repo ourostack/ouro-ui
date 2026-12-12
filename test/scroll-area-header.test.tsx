@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PaneHeader } from "@/registry/ouro/components/ouro/pane-header/pane-header";
 import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -20,10 +20,6 @@ async function render(node: ReactNode) {
   return { host, area, viewport: area.firstElementChild as HTMLElement };
 }
 
-let warn: ReturnType<typeof vi.spyOn>;
-beforeEach(() => {
-  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-});
 afterEach(async () => {
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
