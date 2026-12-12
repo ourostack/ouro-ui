@@ -1,0 +1,1 @@
+- `TextField`: add `pb-px` to the input element so untrimmed text stays vertically centered without `text-box-trim` clipping descenders.
