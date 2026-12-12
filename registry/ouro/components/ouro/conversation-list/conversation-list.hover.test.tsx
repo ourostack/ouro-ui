@@ -445,6 +445,7 @@ describe("ConversationList actions", () => {
       </>
     );
   }
+  const emptyOf = (host: Element) => host.querySelector<HTMLElement>('[data-ouro="conversation-list"] > p');
   const archiveFrom = async (row: HTMLElement) => {
     expect(document.activeElement).toBe(row);
     await userEvent.keyboard("{ArrowRight}{Enter}");
@@ -464,8 +465,10 @@ describe("ConversationList actions", () => {
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(1);
     // The last row goes: the empty message takes focus, out of the Tab order.
     await archiveFrom(rowOf(host, "Ana Lind"));
-    await expect.poll(() => document.activeElement?.textContent).toBe("Nothing here yet");
-    expect((document.activeElement as HTMLElement).tabIndex).toBe(-1);
+    // The element itself: once the list is empty, the page's body reads "Nothing here yet" too.
+    await expect.poll(() => document.activeElement === emptyOf(host)).toBe(true);
+    expect(emptyOf(host)!.textContent).toBe("Nothing here yet");
+    expect(emptyOf(host)!.tabIndex).toBe(-1);
   });
 
   it("hands focus to the list's first row when every row it was among has gone", async () => {
@@ -485,12 +488,30 @@ describe("ConversationList actions", () => {
     expect(document.activeElement?.textContent).toBe("Undo");
   });
 
+  it("keeps the arrow keys walking the rows in order after a row's menu closes with the row still there", async () => {
+    const host = await render(
+      <ConversationList
+        label="Mail"
+        items={["Ana Lind", "Ben Ito", "Cleo Park"].map((id) => ({ id, title: id, menu: [{ label: "Pin", onClick: () => {} }] }))}
+        onSelect={() => {}}
+      />,
+    );
+    await act(async () => rowOf(host, "Ben Ito").focus());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await userEvent.click(page.getByRole("menuitem", { name: "Pin" }));
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "Ben Ito"));
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(rowOf(host, "Cleo Park"));
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    expect(document.activeElement).toBe(rowOf(host, "Ana Lind"));
+  });
+
   it("hands focus to the empty message when a menu entry takes the last row away", async () => {
     const host = await render(<Inbox start={["Ana Lind"]} menu />);
     await act(async () => rowOf(host, "Ana Lind").focus());
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     await userEvent.click(page.getByRole("menuitem", { name: "Archive" }));
-    await expect.poll(() => document.activeElement?.textContent).toBe("Nothing here yet");
+    await expect.poll(() => document.activeElement === emptyOf(host)).toBe(true);
   });
 
   it("steps over a disabled or undrawn control, and leaves a key alone that an action or its popup takes", async () => {
