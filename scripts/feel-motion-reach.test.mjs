@@ -310,3 +310,32 @@ test("the motion sweep waits out a modal's slow close before pressing keys, and 
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("the motion sweep follows a shifting listbox, keeps outer clear controls, and recovers shifted or parity-flipped chips on reset", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-chips-");
+  const work = scratchDir("feel-motion-chips-work-");
+  try {
+    const run = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/ShiftingChips", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      let output = "";
+      child.stdout.on("data", (chunk) => (output += chunk));
+      child.stderr.on("data", (chunk) => (output += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, output }));
+    });
+    const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
+    for (const motion of ["normal", "reduced"]) {
+      const chips = report.attempts.find((a) => a.story === "feel-reach-fixture/ShiftingChips" && a.interaction === "exercise" && a.motion === motion);
+      assert.deepEqual(chips.incomplete, [], run.output);
+      assert.ok(!(chips.skipped ?? []).some((entry) => entry.includes("went to")), JSON.stringify(chips.skipped));
+      const clear = Object.entries(chips.controls).find(([name]) => name.includes("button[fixture-chips:clear]"));
+      assert.ok(clear && clear[1].click === 1 && clear[1].Tab === 1 && clear[1].Enter === 1 && clear[1].Space === 1, JSON.stringify(chips.controls));
+      const removes = Object.entries(chips.controls).filter(([name]) => name.includes("button[fixture-chips:chip-remove]"));
+      const fullRemoves = removes.filter(([, counts]) => counts.click === 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1);
+      assert.ok(fullRemoves.length >= 2, JSON.stringify(chips.controls));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});

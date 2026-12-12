@@ -271,7 +271,7 @@ const stateOf = (element: Element) => ownState.map((name) => element.getAttribut
  * before the first of the control's presses, so what that press brought (its popup's backdrop, which a person presses to
  * close it) is told from what was already there. The elements each press went to are collected as it is made.
  */
-let armed: { element: Element; state: string } | undefined;
+let armed: { element: Element; state: string; box: DOMRect } | undefined;
 let beforeFirst = new WeakSet<Element>();
 // What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
 // button that swaps its icon removes what the press went to).
@@ -290,7 +290,7 @@ function arm(target: string, first: boolean): void {
   const element = find(target) ?? holdersOf.get(target)?.deref();
   if (first) beforeFirst = new WeakSet(document.querySelectorAll("*"));
   pressedOn.length = 0;
-  armed = element?.isConnected ? { element, state: stateOf(element) } : undefined;
+  armed = element?.isConnected ? { element, state: stateOf(element), box: element.getBoundingClientRect() } : undefined;
 }
 /**
  * Whether the press since `arm` reached its control: it went to the control, its label, what holds the control and no
@@ -715,6 +715,7 @@ const calls = {
    */
   async pressed(target: string, x: number, y: number, wait: boolean, rearm = false) {
     const start = performance.now();
+    const boxBefore = armed?.box;
     const got = received();
     if (wait) await frame();
     while (wait && document.querySelector("[data-ending-style]") && performance.now() - start < 1500) {
@@ -734,15 +735,36 @@ const calls = {
       // A control a modal hid from the rest of the page (inert or aria-hidden) is still there, but no one can operate it:
       // what covers it is named, and it is not pressed again.
       const hidden = hiddenByModal(target);
-      return { ...got, present: false, under: false, ...(hidden && hit && !hidden.contains(hit) ? { hiddenBy: describe(hit) } : {}), expanded: null, targets: now };
+      return { ...got, present: false, under: false, ...(hidden && hit && !hidden.contains(hit) ? { hiddenBy: describe(hit) } : {}), expanded: null, selected: null, targets: now };
     }
     const under = lands(element, x, y);
-    // A control the press moved away from the pointer (a list that grew above it) is pressed where it went, so how far the
-    // page moved by the time of the next press does not decide what that press lands on.
-    const away = !under && !holds(element, x, y) ? reachablePoint(element) : undefined;
+    // A control the press moved away from the pointer (a list that grew above it), or a container that shifted while
+    // still holding the point so a different child now lies there (a combobox popup pushed down by a wrapped chip), is
+    // pressed at its shifted spot so each press lands on the same target.
+    let away: { x: number; y: number } | undefined;
+    if (!under && !holds(element, x, y)) {
+      away = reachablePoint(element);
+    } else if (under && boxBefore) {
+      const nowBox = element.getBoundingClientRect();
+      const sameSize = Math.abs(nowBox.width - boxBefore.width) < 2 && Math.abs(nowBox.height - boxBefore.height) < 2;
+      const dx = nowBox.x - boxBefore.x, dy = nowBox.y - boxBefore.y;
+      if (sameSize && Math.hypot(dx, dy) >= 2) {
+        const shifted = { x: x + dx, y: y + dy };
+        away = lands(element, shifted.x, shifted.y) ? shifted : reachablePoint(element);
+      }
+    }
     // The next press is judged from here, so it follows this one as closely as before.
     if (rearm) arm(target, false);
-    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), targets: now };
+    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), selected: element.getAttribute("aria-selected"), targets: now };
+  },
+  /** Rebinds a target name to a freshly rendered control whose sibling index shifted after a reset. */
+  alias(from: string, to: string) {
+    const element = find(to);
+    if (!element) return;
+    const known = named.get(element);
+    if (known && holdersOf.get(known.name)?.deref() === element) holdersOf.delete(known.name);
+    named.set(element, known?.owner ? { name: from, owner: known.owner } : { name: from });
+    holdersOf.set(from, new WeakRef(element));
   },
   /** A control's aria-expanded, before a press. */
   expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
