@@ -81,8 +81,6 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       // Squared rules' selectors, which get only the native corner-shape.
       const native = new Set<string>();
       const nativeLone = new Set<string>();
-      // Rules that round every corner fully, which a native engine draws round, not as the squircle an element's own preflight rule asks for.
-      const pills = new Set<string>();
       // Two rules in the same place (the same @media, @supports or layer) that round to the same radii need the
       // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
       // instead of each writing its own, which is the only duplication this pass can safely remove (a rule's own
@@ -93,7 +91,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const corners = cornersOf(rule);
         if (!corners.some((c) => c !== null && !isRound(c, rule))) {
           const own = (rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "corner-shape");
-          if (!own && corners.every((c) => c !== null && isRound(c, rule))) for (const s of rule.selectors ?? [rule.selector!]) if (!vendorOnly(s)) pills.add(s);
+          // A rule that rounds every corner fully draws round in its own layer, so it beats ouro-base's squircle and preflight's alike.
+          if (!own && corners.every((c) => c !== null && isRound(c, rule))) rule.append!({ prop: "corner-shape", value: "round" });
           return;
         }
         // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a fallback host: Tailwind's
@@ -142,8 +141,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
         parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }] }] });
       }
-      const roundOnly = [...pills].filter((s) => !selectors.has(s) && !native.has(s));
-      if (selectors.size + lone.size + native.size + nativeLone.size + roundOnly.length === 0) {
+      if (selectors.size + lone.size + native.size + nativeLone.size === 0) {
         // A stroke alone still reads --sq-m, so it needs the property's initial value.
         if (stroked) root.prepend({ name: "property", params: "--sq-m", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "50%" }] });
         return;
@@ -156,7 +154,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         name: "layer",
         params: "squircle-corners",
         nodes: [
-          { name: "supports", params: "(corner-shape: squircle)", nodes: [...nativeLists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })), ...(roundOnly.length ? [{ selector: roundOnly.join(",\n"), nodes: [{ prop: "corner-shape", value: "round" }] }] : [])] },
+          { name: "supports", params: "(corner-shape: squircle)", nodes: nativeLists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
           ...(lists.length === 0 ? [] : [{ name: "supports", params: MISSING, nodes: [
             // Opacity 0.9999 makes the host a transparency group, so its clip clips the border and ring layers once, with
             // no edge anti-aliased twice (a mask would also hide everything outside the border box). WebKit then paints

@@ -70,4 +70,19 @@ describe.each([
     const dot = host.querySelector("span")!;
     expect(getComputedStyle(dot).getPropertyValue("--corner-shape")).toBe("round");
   });
+
+  it("draws a rounded-full button and a rounded-full Ouro element round inside an Ouro element, never as a squircle", async () => {
+    if (polyfill) bridge();
+    const host = await mount(
+      <div data-ouro="toolbar" className="rounded-ouro-lg">
+        <button type="button" className="rounded-full px-4 py-2">Pill</button>
+        <div data-ouro="chip" className="rounded-full px-4 py-2">Chip</div>
+      </div>,
+    );
+    for (const pill of [host.querySelector("button")!, host.querySelector('[data-ouro="chip"]')!]) {
+      const style = getComputedStyle(pill);
+      expect(style.getPropertyValue("--corner-shape")).toBe("round");
+      expect(style.getPropertyValue("corner-shape")).not.toMatch(/squircle|superellipse\((?!1\))/);
+    }
+  });
 });
