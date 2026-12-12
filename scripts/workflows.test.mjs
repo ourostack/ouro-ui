@@ -1289,7 +1289,7 @@ test("Pages deploys on every push to main from that commit, never after main's C
   const pages = workflow("pages.yml");
   assert.match(pages, /\non:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:/);
   assert.doesNotMatch(pages, /workflow_run/);
-  assert.match(pages, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(pages, /ref: \$\{\{ startsWith\(github\.ref, 'refs\/tags\/'\) && 'main' \|\| github\.sha \}\}/);
   assert.match(pages, /\$tip" = "\$HEAD_SHA"/);
 });
 
@@ -1393,7 +1393,7 @@ test("Release takes main's CI from main's runs on its commit: a push, a dispatch
 
 test("Release deploys Pages itself and fails when the published llms.txt or README names another release", () => {
   const release = workflow("release.yml");
-  const deploy = release.indexOf("gh workflow run pages.yml --ref main");
+  const deploy = release.indexOf('gh workflow run pages.yml --ref "$TAG"');
   const check = release.indexOf('node scripts/published-release.mjs "$TAG" --wait');
   assert.ok(deploy > release.indexOf('git tag "$TAG"'), "Pages is deployed once the tag is out, in a job of its own");
   assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: release$/m, "which does not wait for the pull request that prepares main");
@@ -1583,22 +1583,34 @@ test("a release checks last that Pages serves the tag's @ouro namespace byte for
   assert.doesNotMatch(deploy, /--exit-status/, "the dispatched run's conclusion decides, not gh run watch's exit status");
 });
 
-/** Runs "Deploy Pages and check the namespace it serves" with stand-ins for gh and node: the dispatched Pages run ends as `conclusion`, and a newer Pages run for main exists when `newer`. */
-function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pagesRun = "", busyReads = 0) {
+/** Runs "Deploy Pages and check the namespace it serves" with stand-ins for gh and node: the dispatched Pages run ends as `conclusion`, and a newer replacing push run exists when `newer`. */
+function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pagesRun = "") {
   mkdirSync(join(root, ".tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, ".tmp", "ci-pages-"));
   const log = join(dir, "calls.log");
-  const runs = newer ? '[{"databaseId":101},{"databaseId":100},{"databaseId":99}]' : '[{"databaseId":100},{"databaseId":99}]';
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const tagSha = "1".repeat(40);
+  const runs = newer
+    ? JSON.stringify([{ databaseId: 101, event: "push", headSha: "2".repeat(40) }, { databaseId: 100, event: "workflow_dispatch", headSha: tagSha }])
+    : JSON.stringify([{ databaseId: 100, event: "workflow_dispatch", headSha: tagSha }, { databaseId: 99, event: "push", headSha: head }]);
+  const doneList = pagesRun === "tag"
+    ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: tagSha }])
+    : pagesRun === "push-after"
+      ? JSON.stringify([{ databaseId: 77, event: "push", headSha: head }])
+      : pagesRun === "dispatch-main"
+        ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: head }])
+        : "[]";
   const stub = `gh() {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
-    "workflow run pages.yml --ref main") : > "$DIR/dispatched" ;;
+    "api repos/ourostack/ouro-ui/commits/v9.9.9 --jq .sha") echo "$TAG_SHA" ;;
+    "workflow run pages.yml --ref v9.9.9") : > "$DIR/dispatched" ;;
     "release view"*) echo '{"publishedAt":"2026-12-02T19:51:18Z"}' | jq -r "\${@: -1}" ;;
-    *"--commit"*) case "$*" in *'--created >=2026-12-02T19:51:18Z'*) [ "$PAGES_RUN" = after ] && echo '[{"databaseId":77}]' || echo '[]' ;; *) [ -n "$PAGES_RUN" ] && echo '[{"databaseId":77}]' || echo '[]' ;; esac | jq -r "\${@: -1}" ;;
-    "run view"*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
-    *"--event workflow_dispatch"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
-    *"--json status"*) n=$(cat "$DIR/settled" 2>/dev/null || echo 0); if [ "$n" -lt "$BUSY_READS" ]; then echo $(( n + 1 )) > "$DIR/settled"; echo '[{"status":"waiting"},{"status":"completed"}]'; else echo '[{"status":"completed"}]'; fi | jq -r "\${@: -1}" ;;
-    *"--branch main"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
+    *"--status success --created >=2026-12-02T19:51:18Z"*) printf '%s' "$DONE_LIST" | jq -r "\${@: -1}" ;;
+    "run view 101 "*) echo '{"conclusion":"success"}' | jq -r "\${@: -1}" ;;
+    "run view 100 "*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
+    *"--event workflow_dispatch --commit $TAG_SHA"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
+    *"--json databaseId,event,headSha"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
   esac
 }
 node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
@@ -1606,7 +1618,7 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ DIR: dir, LOG: log, CONCLUSION: conclusion, RUNS: runs, TAG: "v9.9.9", EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), PAGES_RUN: pagesRun, BUSY_READS: String(busyReads), SETTLE_SECONDS: "0", LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
+      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: runs, DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
     });
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
@@ -1617,18 +1629,14 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
 test("a release's Pages step lets the namespace check decide when a newer Pages run replaced the dispatched one", () => {
   const deployed = runDeployStep("success", false);
   assert.equal(deployed.status, 0, deployed.output);
+  assert.match(deployed.calls, /^gh workflow run pages\.yml --ref v9\.9\.9$/m);
   assert.match(deployed.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
   const replaced = runDeployStep("cancelled", true);
   assert.equal(replaced.status, 0, replaced.output);
-  assert.match(replaced.output, /::notice::Pages run 100 was replaced by a newer Pages run for main/);
+  assert.match(replaced.output, /::notice::Pages run 100 was replaced by Pages run 101/);
+  assert.match(replaced.calls, /^gh run watch 101 --interval 30$/m);
+  assert.ok(replaced.calls.indexOf("gh run watch 101 --interval 30") < replaced.calls.indexOf("node scripts/public-registry.mjs verify-live"));
   assert.match(replaced.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
-});
-
-test("a release's Pages step waits until no Pages run for main is running before it compares what Pages serves", () => {
-  const result = runDeployStep("success", false, 0, 0, "", 3);
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Waiting for 1 Pages run\(s\) to finish/);
-  assert.ok(result.calls.indexOf("--json status") < result.calls.indexOf("node scripts/public-registry.mjs verify-live"));
 });
 
 test("a release's Pages step waits for the conclusion when gh run watch ended early, as when the API answered 502 mid-watch", () => {
@@ -1644,30 +1652,32 @@ test("a release's Pages step waits for a dispatched run GitHub lists late, and f
   assert.match(late.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
   const never = runDeployStep("success", false, 0, 99);
   assert.equal(never.status, 1, never.output);
-  assert.match(never.output, /::error::Pages did not start\. Run it by hand/);
+  assert.match(never.output, /::error::Pages did not start\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/);
   assert.doesNotMatch(never.calls, /verify-live/);
 });
 
-test("a release's Pages step counts a Pages run started after the release, and dispatches nothing", () => {
-  const result = runDeployStep("failure", false, 0, 99, "after");
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /::notice::Pages run 77 started after v9\.9\.9 was published/);
-  assert.doesNotMatch(result.calls, /workflow run/);
-  assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+test("a release's Pages step counts a Pages run for the tag or a post-release push, and dispatches nothing", () => {
+  for (const mode of ["tag", "push-after"]) {
+    const result = runDeployStep("failure", false, 0, 99, mode);
+    assert.equal(result.status, 0, `${mode}: ${result.output}`);
+    assert.match(result.output, /::notice::Pages run 77 started after v9\.9\.9 was published/);
+    assert.doesNotMatch(result.calls, /workflow run/);
+    assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+  }
 });
 
-test("a release's Pages step does not count an earlier successful Pages run for the same SHA, and dispatches one", () => {
-  const result = runDeployStep("success", false, 0, 0, "before");
+test("a release's Pages step does not count a main workflow_dispatch run on the already-deployed SHA, and dispatches on the tag", () => {
+  const result = runDeployStep("success", false, 0, 0, "dispatch-main");
   assert.equal(result.status, 0, result.output);
-  assert.match(result.calls, /^gh workflow run pages\.yml --ref main$/m);
+  assert.match(result.calls, /^gh workflow run pages\.yml --ref v9\.9\.9$/m);
   assert.doesNotMatch(result.output, /started after/);
   assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
 });
 
 test("a release's Pages step fails when the dispatched Pages run failed, or was cancelled with no newer run", () => {
   for (const [conclusion, newer, message] of [
-    ["failure", false, /::error::Pages run 100 ended failure\. Run it by hand/],
-    ["cancelled", false, /::error::Pages run 100 was cancelled, and no newer Pages run replaced it\. Run it by hand/],
+    ["failure", false, /::error::Pages run 100 ended failure\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
+    ["cancelled", false, /::error::Pages run 100 was cancelled, and no newer Pages run replaced it\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
   ]) {
     const result = runDeployStep(conclusion, newer);
     assert.equal(result.status, 1, result.output);
@@ -2443,7 +2453,7 @@ test("the mutation job merges the shards' results and keeps them under the plan'
 
 test("ci-budget reads the sweep timings only when the sweeps ran, so a run that skipped them has no download to check", () => {
   const block = ciJobs()["ci-budget"];
-  const steps = block.split("\n      - ").filter((step) => /timings-sweeps-\*|scripts\/waivers\.mjs \.tmp/.test(step));
+  const steps = block.split("\n      - ").filter((step) => /timings-sweeps-|scripts\/waivers\.mjs \.tmp/.test(step));
   assert.equal(steps.length, 2);
   for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' \}\}/);
 });
@@ -2515,7 +2525,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   // Each sweeps shard saves its looks, and one job compares every part's, so a page in another shard is compared too (#2527).
   assert.match(jobs["sweep-shard"], /name: sweeps-looks-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/looks\//);
   assert.match(jobs.e2e, /^ {4}needs: \[plan, e2e-shard, sweep-shard\]$/m);
-  assert.match(jobs.e2e, /pattern: sweeps-looks-\*\n {10}path: \.tmp\/looks\n {10}merge-multiple: true/);
+  assert.match(jobs.e2e, /run: node scripts\/download-newest-artifacts\.mjs --flat sweeps-looks- \.tmp\/looks$/m);
   assert.match(jobs.e2e, /run: node scripts\/sweeps-compare\.mjs \.tmp\/looks \.tmp\/timings$/m);
   assert.match(jobs.e2e, /name: timings-sweeps-compare/);
   // On a pull request the shard sets the scope in which a changed control's picture is taken twice (site/e2e/stable-take.ts), before the specs run.
@@ -2558,23 +2568,32 @@ test("watchdog.sh passes a finished command's status through, and for a hang wri
 
 test("the install jobs' artifact downloads try once for a minute and then twice more, each bounded, so a stalled blob read cannot hold the job for long and a second stall does not fail it (#4819, #5542)", () => {
   const jobs = ciJobs();
-  for (const [job, id] of [["install-shard", "app"], ["install-checks", "app"], ["install-gate", "passed"]]) {
+  const gate = jobs["install-gate"];
+  const gateStep = (head, minutes, tail) => gate.match(new RegExp(`^ {6}- ${head}\\n {8}timeout-minutes: ${minutes}\\n${tail} {8}env:\\n {10}GH_TOKEN: \\$\\{\\{ github\\.token \\}\\}\\n {10}VARIANT: .*\\n {10}PRESET: .*\\n {10}GH_REPO: .*\\n {10}SHA: .*\\n {8}# .*\\n {8}run: gh api .*download-newest-artifacts\\.mjs.* && node "\\$RUNNER_TEMP/download-newest\\.mjs" --flat "install-passed-\\$VARIANT-\\$PRESET-" "\\$RUNNER_TEMP/passed"\\n`, "m"));
+  assert.ok(gateStep("id: passed\\n {8}if: .*", 1, " {8}continue-on-error: true\\n"), "install-gate: the first download is bounded to a minute, through the newest-copy helper");
+  assert.ok(gateStep("id: passed2\\n {8}if: steps\\.passed\\.outcome == 'failure'", 3, " {8}continue-on-error: true\\n"), "install-gate: a failed first download is tried again, bounded");
+  assert.ok(gateStep("if: steps\\.passed2\\.outcome == 'failure'", 3, ""), "install-gate: a failed second download is tried a third time, without continue-on-error");
+  for (const [job, id] of [["install-shard", "app"], ["install-checks", "app"]]) {
     const block = jobs[job];
     const first = block.match(new RegExp(`^ {6}- id: ${id}\\n(?: {8}if: .*\\n)? {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 1\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
     assert.ok(first, `${job}: the first download has id ${id}, a one-minute limit and continue-on-error`);
     const again = block.match(new RegExp(`^ {6}- id: ${id}2\\n {8}if: steps\\.${id}\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
     assert.ok(again, `${job}: a failed first download is tried again, bounded, with continue-on-error`);
-    if (job === "install-gate") {
-      const last = block.match(new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
-      assert.ok(last, `${job}: a failed second download is tried a third time, without continue-on-error`);
-      assert.equal(last[1], first[1], `${job}: the third try downloads the same artifact`);
-    } else {
-      assert.doesNotMatch(block, new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact`, "m"), `${job}: no third download: a stalled host falls back to building the app here`);
-      assert.match(block, /name: Restore the prepared app\n {8}if: steps\.app2\.outcome != 'failure'/, `${job}: restores only a downloaded app`);
-      assert.match(block, /name: The prepared app did not download\n {8}if: steps\.app2\.outcome == 'failure'\n {8}run: \|\n {10}echo "::warning::.*does not depend on the download\."\n/, `${job}: says loudly that it builds in place`);
-    }
+    assert.doesNotMatch(block, new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact`, "m"), `${job}: no third download: a stalled host falls back to building the app here`);
+    assert.match(block, /name: Restore the prepared app\n {8}if: steps\.app2\.outcome != 'failure'/, `${job}: restores only a downloaded app`);
+    assert.match(block, /name: The prepared app did not download\n {8}if: steps\.app2\.outcome == 'failure'\n {8}run: \|\n {10}echo "::warning::.*does not depend on the download\."\n/, `${job}: says loudly that it builds in place`);
     assert.equal(again[1], first[1], `${job}: the second try downloads the same artifact`);
   }
+});
+
+test("every job that gathers the run's artifacts by prefix reads them through the newest-copy helper, never download-artifact's pattern, since a rerun's dead copy 404s it", () => {
+  const jobs = ciJobs();
+  assert.doesNotMatch(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {10}pattern: /m, "no download-artifact step in ci.yml reads a pattern");
+  for (const [job, prefix] of [["check-node-merge", "check-coverage-"], ["mutation", "stryker-incremental-"], ["e2e", "--flat sweeps-looks-"], ["ci-budget", "timings-sweeps-"]]) {
+    assert.match(jobs[job], new RegExp(`run: node scripts/download-newest-artifacts\\.mjs ${prefix} `), `${job} reads ${prefix} through the helper`);
+    assert.match(jobs[job], /^ {4}permissions:\n(?: {6}.*\n)*? {6}actions: read/m, `${job} may read the run's artifacts`);
+  }
+  assert.match(jobs["ci-budget"].match(/sparse-checkout: \|\n(?: {12}.*\n)+/)[0], /scripts\/download-newest-artifacts\.mjs/, "ci-budget's sparse checkout holds the helper");
 });
 
 test("an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker", () => {
@@ -2604,7 +2623,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   assert.match(gate, /^ {4}needs: \[plan, install-shard, install-checks\]$/m);
   assert.match(gate, /^ {10}SHARD_COUNT: 10$/m);
   assert.deepEqual(checkNames(gate, "install-gate"), ["install (shadcn, nova)", "install (shadcn, vega)", "install (ouro, nova)"]);
-  assert.match(gate, /^ {10}pattern: install-passed-\$\{\{ matrix\.variant \}\}-\$\{\{ matrix\.preset \}\}-\*\n/m);
+  assert.match(gate, /download-newest\.mjs" --flat "install-passed-\$VARIANT-\$PRESET-" "\$RUNNER_TEMP\/passed"/);
   const counting = stepScript(gate, "Every shard passed");
   assert.match(counting, /^for shard in \$\(seq 1 "\$SHARD_COUNT"\); do$/m);
   const markers = scratchDir("ouro-install-gate-");
@@ -3269,7 +3288,7 @@ test("a release gives each job its own permissions, and none may write commit st
     issues: "write",
     "pull-requests": "read",
   });
-  assert.deepEqual(permissions(jobs.pages), { actions: "write" });
+  assert.deepEqual(permissions(jobs.pages), { actions: "write", contents: "read" });
   assert.deepEqual(permissions(jobs.publish), {});
   assert.deepEqual(permissions(jobs.finish), { contents: "read", issues: "write" });
   assert.deepEqual(permissions(jobs.next), { actions: "write" });

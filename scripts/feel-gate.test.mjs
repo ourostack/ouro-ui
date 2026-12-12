@@ -140,7 +140,6 @@ test("the Feel gate's job summary lists the components a motion measure does not
   const summary = notCoveredSummary();
   assert.match(summary, /^### Not covered by the motionSettleJumps gate$/m);
   assert.match(summary, /^\| message-list \| #5667 \|$/m);
-  assert.match(summary, /^\| combobox \| #5671 \|$/m);
 });
 
 test("each layout-stability measure gates every story file it does not list as waiting, each named once and in order, and the job summary lists the waiting ones under their issues", () => {
