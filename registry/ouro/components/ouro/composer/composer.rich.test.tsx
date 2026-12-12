@@ -24,6 +24,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
+  await act(async () => void host.querySelector('[data-ouro="composer"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
   const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return {
@@ -1649,6 +1650,13 @@ describe("Composer rich mode highlights", () => {
     const code = host.querySelector("code")!;
     expect(code.textContent).toBe("npm test");
     expect(code.closest("a")).not.toBeNull();
+  });
+
+  it("draws a link in the theme's accent with a soft underline, not the browser's bare blue", async () => {
+    const { editor } = await render(rich({ defaultValue: "see [the build](https://example.com/builds/4521)" }));
+    const link = editor.querySelector("a")!;
+    expect(link.textContent).toBe("the build");
+    expect(link.className).toBe("text-primary underline decoration-current/40 decoration-1 underline-offset-4");
   });
 });
 
