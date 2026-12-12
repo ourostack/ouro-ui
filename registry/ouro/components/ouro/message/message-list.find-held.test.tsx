@@ -1,0 +1,99 @@
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { audit } from "@/registry/ouro/lib/ouro/testing/axe";
+
+// Its own file, so the find layer's code can be held: the list's import of it waits until the last test releases it. The path
+// is relative, which the install leaves as it is, so it names the same module in an app.
+const chunk = vi.hoisted(() => {
+  const gate: { release: () => void; released: Promise<void> | undefined } = { release: () => {}, released: undefined };
+  gate.released = new Promise<void>((resolve) => (gate.release = () => resolve()));
+  return gate;
+});
+vi.mock("./message-list-parts", async (importOriginal) => {
+  await chunk.released;
+  return importOriginal();
+});
+
+const roots: Root[] = [];
+const hosts: Element[] = [];
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const host of hosts.splice(0)) host.remove();
+});
+
+function mount(): { root: Root; host: HTMLElement } {
+  const host = document.createElement("div");
+  host.style.width = "480px";
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  return { root, host };
+}
+
+const chat = (initialAnchor?: string) => (
+  <MessageList label="Chat" style={{ height: 240 }} initialAnchor={initialAnchor} find={{ query: "lunch", current: 0 }}>
+    {Array.from({ length: 300 }, (_, index) => (
+      <Message key={index} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
+        {index === 12 ? "Lunch at noon?" : `Message ${index}`}
+      </Message>
+    ))}
+  </MessageList>
+);
+
+describe("MessageList find, at the list's opening", () => {
+  it("never hides the messages of a list opened at initialAnchor while the find's code is held", async () => {
+    const { root, host } = mount();
+    flushSync(() => root.render(chat("m12")));
+    expect(getComputedStyle(host.querySelector("[data-ouro-message-list-content]")!).visibility).toBe("visible");
+  });
+
+  it("is a Tab stop while it holds its messages, and hands focus to a message once they show", async () => {
+    const { root, host } = mount();
+    flushSync(() => root.render(chat()));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    expect(getComputedStyle(content).visibility).toBe("hidden");
+    expect(scroller.getAttribute("tabindex")).toBe("0");
+    await act(async () => scroller.focus());
+    expect(document.activeElement).toBe(scroller);
+    await expect.poll(() => getComputedStyle(content).visibility).toBe("visible");
+    expect(scroller.hasAttribute("tabindex")).toBe(false);
+    expect(content.contains(document.activeElement)).toBe(true);
+  });
+
+  it("leaves axe no scrollable region out of keyboard reach while it holds its messages", async () => {
+    // The cap's timer is the held clock's, so the hold lasts through the scan, as long as the code is held.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { root, host } = mount();
+    try {
+      flushSync(() => root.render(chat()));
+    } finally {
+      vi.useRealTimers();
+    }
+    const findings = await audit({ include: [host] });
+    expect(getComputedStyle(host.querySelector("[data-ouro-message-list-content]")!).visibility).toBe("hidden");
+    expect(findings.filter((finding) => finding.rule === "scrollable-region-focusable")).toEqual([]);
+  });
+
+  it("hides its messages at first while the find's code is held, and shows them once the cap has passed with the code still held", async () => {
+    const { root, host } = mount();
+    flushSync(() => root.render(chat()));
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    expect(getComputedStyle(content).visibility).toBe("hidden");
+    const firstFrame = await new Promise<string>((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(content).visibility)));
+    expect(firstFrame).toBe("hidden");
+    await expect.poll(() => getComputedStyle(content).visibility).toBe("visible");
+    // The code is still held: the find has drawn no match, and its scroll is still owed.
+    expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
+    expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);
+    // Released, the code comes and the find draws its match, inside the test rather than after it.
+    chunk.release();
+    await expect.poll(() => CSS.highlights.get("ouro-find-current")?.size).toBe(1);
+  });
+});

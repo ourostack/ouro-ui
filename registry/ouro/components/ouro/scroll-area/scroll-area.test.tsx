@@ -219,7 +219,18 @@ describe("ScrollArea", () => {
     }
     await render(<><ScrollArea className="h-40">{tall}</ScrollArea><Probe /></>);
     vi.unstubAllGlobals();
-    expect(madeByLayoutEffects).toBe(1);
+    // The area's own observer and its scroll thumbs'.
+    expect(madeByLayoutEffects).toBe(2);
+  });
+
+  it("draws Ouro's scroll thumb beside the content while it overflows, down a vertical area and across a horizontal one", async () => {
+    const { area, viewport } = await render(<ScrollArea className="h-40">{tall}</ScrollArea>);
+    const thumb = (from: HTMLElement, axis: "x" | "y") => from.querySelector<HTMLElement>(`:scope > [data-ouro-scroll-affordance="${axis}"]`)!;
+    await expect.poll(() => thumb(area, "y").hidden).toBe(false);
+    expect(thumb(area, "y").getBoundingClientRect().right).toBeCloseTo(viewport.getBoundingClientRect().right - 2, 0);
+    const { area: row } = await render(<ScrollArea orientation="horizontal">{wide}</ScrollArea>);
+    await expect.poll(() => thumb(row, "x").hidden).toBe(false);
+    expect(thumb(row, "y").hidden).toBe(true);
   });
 
   it("says how far it is scrolled, from the scroll event", async () => {

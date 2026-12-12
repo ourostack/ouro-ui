@@ -39,6 +39,7 @@ function MessageFindLayer({
   onMarks,
   request,
   reserveJumpRoom,
+  onSettled,
 }: {
   all: ReturnType<typeof Children.toArray>;
   keys: string[];
@@ -51,6 +52,8 @@ function MessageFindLayer({
   onMarks: (marks: string) => void;
   request: RefObject<(next: { key: string; id: null; child: boolean; forward: boolean; focus: boolean; block: "center" }) => void>;
   reserveJumpRoom: (room: boolean) => void;
+  /** Called once the scroll the find owes has come, for the list's scroll thumb. */
+  onSettled: () => void;
 }): null {
   useLayoutEffect(() => onMarks(findMarkClasses), [onMarks]);
   const reduced = useReducedMotion();
@@ -60,7 +63,7 @@ function MessageFindLayer({
     [all, keys, query, fold, locale],
   );
   const current = find.current ?? 0;
-  useFindHighlights({ scroller, content, slot, find: { query, fold, locale }, result: found, current, reduced, reserveJumpRoom });
+  useFindHighlights({ scroller, content, slot, find: { query, fold, locale }, result: found, current, reduced, reserveJumpRoom, onSettled });
   const target = locateMatch(found, current);
   const reportRef = useRef(onFindMatches);
   useEffect(() => {

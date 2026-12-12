@@ -2,11 +2,12 @@ import { commands, server } from "vitest/browser";
 import { expect, test, vi } from "vitest";
 
 test("projectDefaultViewport reads the page's own unconfigured viewport instead of a hardcoded guess", async () => {
-  // ouro-chromium and ouro-webkit (where this file runs) set no browser.viewport, so the
-  // project's default must come from the page's own real size, not a constant: this would fail
-  // against a guessed value that doesn't match what the browser actually launched at.
+  // ouro-chromium and ouro-webkit (where this file runs) set no page size, so the project's default
+  // must come from the page's own real size, not a constant: this would fail against a guessed value
+  // that doesn't match what the browser actually launched at. That is the top-level window's size;
+  // this test frame is Vitest's browser.viewport (414x896 unless set), a different size.
   const state = await commands.viewportState();
-  expect(state).toEqual({ width: window.innerWidth, height: window.innerHeight });
+  expect(state).toEqual({ width: window.top!.innerWidth, height: window.top!.innerHeight });
 });
 
 test("emulateMedia switches reduced motion and color scheme", async () => {

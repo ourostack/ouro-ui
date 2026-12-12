@@ -91,6 +91,7 @@
     "@storybook/react-vite": "10.6.1",
     "@stryker-mutator/api": "10.0.0",
     "@stryker-mutator/core": "10.0.0",
+    "@stryker-mutator/instrumenter": "10.0.0",
     "@tailwindcss/vite": "4.3.3",
     "@types/node": "22",
     "@types/react": "19.3.0",

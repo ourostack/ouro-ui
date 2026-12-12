@@ -1,5 +1,5 @@
 import { createRef, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -342,7 +342,8 @@ describe("Composer", () => {
   it("is a message box named by its label, one line tall with the placeholder on it, and a send button", async () => {
     const { root, frame, textarea, send } = await render(<Composer label="Message Mia" placeholder="Write a message" onSend={() => {}} />);
     expect(root.getAttribute("data-ouro")).toBe("composer");
-    expect([...root.children]).toEqual([frame]);
+    // The frame, and the ring layer that draws its edge while it expands or collapses, hidden at rest.
+    expect([...root.children].filter((child) => getComputedStyle(child).display !== "none")).toEqual([frame]);
     expect(root.hasAttribute("data-sending")).toBe(false);
     expect(root.hasAttribute("data-send-disabled")).toBe(false);
     await expect.element(page.getByRole("textbox", { name: "Message Mia" })).toBeVisible();
@@ -443,13 +444,125 @@ describe("Composer", () => {
     expect(textarea.value).toBe("@mia");
   });
 
+  it("turns the send button into Stop with onStop, names its key with stopKeys, and stops from it", async () => {
+    const onStop = vi.fn();
+    const onSend = vi.fn();
+    await render(<Composer label="Message" onSend={onSend} onStop={onStop} stopKeys="Control+Shift+." />);
+    const stop = page.getByRole("button", { name: "Stop" });
+    await expect.element(stop).toBeEnabled();
+    expect(stop.element().getAttribute("aria-keyshortcuts")).toBe("Control+Shift+.");
+    expect(document.querySelector('[data-ouro-part="stop"]')).not.toBeNull();
+    expect(stop.element().querySelector("svg rect")).not.toBeNull();
+    await stop.click();
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("names no key on Send for stopKeys without onStop", async () => {
+    const { send } = await render(<Composer label="Message" defaultValue="Hi" stopKeys="Escape" onSend={() => {}} />);
+    expect(send.hasAttribute("aria-keyshortcuts")).toBe(false);
+  });
+
+  it("keeps the tooltip off a labelled Send, and gives a labelled box's Stop its tooltip", async () => {
+    const labelled = await render(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} />);
+    labelled.textarea.focus();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Send" })).toHaveFocus();
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
+    await labelled.rerender(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} onStop={() => {}} />);
+    labelled.textarea.focus();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Stop" })).toHaveFocus();
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Stop");
+  });
+
+  it("names the Stop button with stopLabel", async () => {
+    await render(<Composer label="Message" onSend={() => {}} onStop={() => {}} stopLabel="Stop writing" />);
+    await expect.element(page.getByRole("button", { name: "Stop writing" })).toBeEnabled();
+  });
+
+  it("draws sendIcon in place of the paper plane, with or without showSendLabel", async () => {
+    const { rerender } = await render(<Composer label="Message" defaultValue="Hi" sendLabel="Save" sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"] [data-testid="check"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
+    await rerender(<Composer label="Message" defaultValue="Hi" sendLabel="Save" showSendLabel sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"] [data-testid="check"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ouro-part="send"] svg')).toHaveLength(1);
+  });
+
+  it("keeps icon-only Send and Stop square: their icon is Button's single child", async () => {
+    const { rerender } = await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.className).toContain("min-w-(--ouro-button-h)");
+    await rerender(<Composer label="Message" defaultValue="Hi" sendIcon={<svg data-testid="check" />} onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.className).toContain("min-w-(--ouro-button-h)");
+    await rerender(<Composer label="Message" showSendLabel onSend={() => {}} onStop={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="stop"]')?.className).toContain("min-w-(--ouro-button-h)");
+    await rerender(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.className).not.toContain("min-w-(--ouro-button-h)");
+  });
+
+  it("draws Send and Stop plain, and Send solid when it carries its label", async () => {
+    const { rerender } = await render(<Composer label="Message" defaultValue="Hi" onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.getAttribute("data-variant")).toBe("plain");
+    await rerender(<Composer label="Message" defaultValue="Hi" showSendLabel onSend={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="send"]')?.getAttribute("data-variant")).toBe("solid");
+    await rerender(<Composer label="Message" showSendLabel onSend={() => {}} onStop={() => {}} />);
+    expect(document.querySelector('[data-ouro-part="stop"]')?.getAttribute("data-variant")).toBe("plain");
+  });
+
+  it("says why an empty box's Send waits, through the button itself rather than a second tooltip over it", async () => {
+    const { send, textarea } = await render(<Composer label="Message" onSend={() => {}} />);
+    expect(send.getAttribute("aria-disabled") === "true" || send.disabled).toBe(true);
+    textarea.focus();
+    send.focus();
+    await new Promise<void>((resolve) => setTimeout(resolve, 600));
+    expect(document.querySelectorAll('[role="tooltip"]').length).toBeLessThanOrEqual(1);
+  });
+
+  it("focuses the editor on a press in the composer's own padding, and leaves a control's press alone", async () => {
+    const { root, textarea, send } = await render(<Composer label="Message" className="p-4" onSend={() => {}} />);
+    const padding = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    root.dispatchEvent(padding);
+    expect(padding.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea);
+    textarea.blur();
+    const onControl = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    send.dispatchEvent(onControl);
+    expect(document.activeElement).not.toBe(textarea);
+  });
+
+  it("focuses the editor on a press in its padding though a control wraps the whole composer", async () => {
+    const { root, textarea } = await render(
+      <div data-ouro-control="scroll-area">
+        <Composer label="Message" className="p-4" onSend={() => {}} />
+      </div>,
+    );
+    const padding = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    root.dispatchEvent(padding);
+    expect(padding.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  it("leaves a press in a portaled popup alone, though React bubbles it through the composer", async () => {
+    const popup = document.createElement("div");
+    document.body.append(popup);
+    const { textarea } = await render(<Composer label="Message" onSend={() => {}} context={createPortal(<span data-testid="popup-text">Menu</span>, popup)} />);
+    textarea.blur();
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    popup.querySelector("span")?.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(textarea);
+    popup.remove();
+  });
+
   it("sends nothing while the text is blank", async () => {
     const onSend = vi.fn();
     const { textarea, send } = await render(<Composer label="Message" onSend={onSend} />);
     textarea.focus();
     await userEvent.keyboard("   {Enter}");
     expect(onSend).not.toHaveBeenCalled();
-    expect(send.disabled).toBe(true);
+    expect(send.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("sends with the button, then puts focus back in the box", async () => {
@@ -531,6 +644,36 @@ describe("Composer", () => {
     expect(textarea.id).toBe("mia-composer");
     expect(textarea.getAttribute("data-testid")).toBe("mia-composer");
     expect(textarea.getAttribute("aria-required")).toBe("true");
+  });
+});
+
+describe("Composer frame tokens", () => {
+  const paint = (host: HTMLElement, property: "backgroundColor", value: string) => {
+    const probe = document.createElement("span");
+    probe.style[property] = value;
+    host.append(probe);
+    return getComputedStyle(probe)[property];
+  };
+
+  it("draws the frame's border, shadow and focus outline from --ouro-composer-border, --ouro-composer-shadow and --ouro-composer-focus-stroke, and from the theme where none is set", async () => {
+    const { host, frame, textarea } = await render(<Composer label="Reply" onSend={() => {}} />);
+    const drawn = () => {
+      const style = getComputedStyle(frame);
+      return { border: style.borderTopColor, shadow: style.boxShadow, outline: style.outlineColor };
+    };
+    const rest = drawn();
+    expect(rest.border).toBe(paint(host, "backgroundColor", "var(--input)"));
+    expect(rest.shadow).toBe("none");
+    await pressTab();
+    expect(document.activeElement).toBe(textarea);
+    await expect.poll(() => drawn().outline).toBe(paint(host, "backgroundColor", "var(--ring)"));
+
+    host.style.setProperty("--ouro-composer-border", "rgb(1, 2, 3)");
+    host.style.setProperty("--ouro-composer-shadow", "rgb(4, 5, 6) 0px 1px 2px 0px");
+    host.style.setProperty("--ouro-composer-focus-stroke", "rgb(7, 8, 9)");
+    await expect.poll(() => [drawn().shadow, drawn().outline]).toEqual(["rgb(4, 5, 6) 0px 1px 2px 0px", "rgb(7, 8, 9)"]);
+    textarea.blur();
+    await expect.poll(() => drawn().border).toBe("rgb(1, 2, 3)");
   });
 });
 
@@ -1405,7 +1548,8 @@ describe("Composer expanded motion", () => {
   const token = (name: string) => parseDuration(getComputedStyle(document.documentElement).getPropertyValue(name));
   const frameOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
   /** The top of the frame's clip, in pixels: how much of its height the clip still hides. */
-  const clipTop = (frame: HTMLElement) => Number(/inset\(([\d.]+)px/.exec(getComputedStyle(frame).clipPath)?.[1] ?? 0);
+  const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset")) || 0;
+  const ringOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-ouro-composer-ring]")!;
   const rects = (...elements: Element[]) => elements.map((element) => JSON.stringify(element.getBoundingClientRect().toJSON()));
   /** The share of a cubic-bezier(0.32, 0.72, 0, 1) change made between two moments, as fractions of its duration. */
   const curve = (t: number) => {
@@ -1491,6 +1635,137 @@ describe("Composer expanded motion", () => {
       }
     }
     expect(heights[0]!).toBeGreaterThan(heights[1]!);
+  });
+
+  it("moves what sits below it with the visible edge over several frames, never in one", async () => {
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const footer = document.createElement("footer");
+    footer.style.height = "20px";
+    host.append(footer);
+    const frame = frameOf(root);
+    for (const open of [true, false]) {
+      const tops: number[] = [];
+      const samples = await sampled(frame, [footer], () => userEvent.click(expandButton()!));
+      samples.forEach((sample) => tops.push(JSON.parse(sample.others[0]!).top as number));
+      const start = tops[0]!;
+      const end = footer.getBoundingClientRect().top;
+      const change = Math.abs(end - start);
+      expect(change).toBeGreaterThan(20);
+      const between = tops.filter((top) => Math.abs(top - start) > 1 && Math.abs(top - end) > 1);
+      expect(between.length).toBeGreaterThan(1);
+      tops.slice(1).forEach((top, index) => {
+        expect(open ? top - tops[index]! : tops[index]! - top).toBeGreaterThanOrEqual(-0.5);
+        expect(Math.abs(top - tops[index]!)).toBeLessThan(change * 0.9);
+      });
+    }
+  });
+
+  it("keeps its resting top margin on every frame of a move when motion is reduced", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const resting = getComputedStyle(frame).marginBlockStart;
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      for (const direction of ["expand", "collapse"]) {
+        expect(direction).toBeTruthy();
+        const margins: string[] = [];
+        let sampling = true;
+        const loop = () => {
+          margins.push(getComputedStyle(frame).marginBlockStart);
+          if (sampling) requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+        await userEvent.click(expandButton()!);
+        await expect.poll(() => margins.length).toBeGreaterThan(8);
+        sampling = false;
+        expect(new Set(margins)).toEqual(new Set([resting]));
+      }
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
+  it("keeps its border and focus ring whole along the clip's edge in every frame of the move, both ways", async () => {
+    const { root, textarea } = await render(<Composer label="Reply" defaultExpanded={false} description="Ctrl+Enter to send" toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const ring = ringOf(root);
+    await userEvent.click(textarea);
+    for (const open of [true, false]) {
+      const seen: Array<{ inset: number; topGap: number; bottomGap: number; sides: number; border: string; outline: string; corners: string; shape: string; own: string }> = [];
+      let sampling = true;
+      const loop = () => {
+        if (frame.hasAttribute("data-ouro-moving")) {
+          const box = frame.getBoundingClientRect();
+          const edge = ring.getBoundingClientRect();
+          const inset = clipTop(frame);
+          const style = getComputedStyle(ring);
+          seen.push({
+            inset,
+            topGap: edge.top - (box.top + inset),
+            bottomGap: edge.bottom - box.bottom,
+            sides: Math.abs(edge.left - box.left) + Math.abs(edge.right - box.right),
+            border: `${style.borderTopStyle} ${style.borderTopWidth} ${style.borderTopColor}`,
+            outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`,
+            corners: `${style.borderTopLeftRadius} ${style.getPropertyValue("corner-shape")}`,
+            shape: getComputedStyle(frame).clipPath,
+            own: `${getComputedStyle(frame).borderTopColor} ${getComputedStyle(frame).outlineColor}`,
+          });
+        }
+        if (sampling) requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+      const focused = getComputedStyle(frame);
+      const border = `${focused.borderTopStyle} ${focused.borderTopWidth} ${focused.borderTopColor}`;
+      const outline = `${focused.outlineStyle} ${focused.outlineWidth} ${focused.outlineColor} ${focused.outlineOffset}`;
+      const corners = `${focused.borderTopLeftRadius} ${focused.getPropertyValue("corner-shape")}`;
+      await userEvent.click(expandButton()!);
+      await expect.poll(() => seen.length).toBeGreaterThan(2);
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      sampling = false;
+      expect(document.activeElement).toBe(textarea);
+      // The clip moved, and in every frame of it the ring sat exactly on the clip's edge and the frame's foot, drawn as the focused frame is.
+      expect(new Set(seen.map((sample) => Math.round(sample.inset))).size).toBeGreaterThan(2);
+      for (const sample of seen) {
+        expect(Math.abs(sample.topGap)).toBeLessThan(0.75);
+        expect(Math.abs(sample.bottomGap)).toBeLessThan(0.75);
+        expect(sample.sides).toBeLessThan(0.75);
+        expect(sample.border).toBe(border);
+        expect(sample.outline).toBe(outline);
+        expect(sample.corners).toBe(corners);
+        expect(sample.shape).toMatch(/^polygon\(/);
+        // The ring alone draws the edge: the frame's own border and focus ring, under it, paint nothing.
+        expect(sample.own).toBe("rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)");
+      }
+      expect(open ? seen[0]!.inset : seen.at(-1)!.inset).toBeGreaterThan(20);
+      expect(getComputedStyle(ring).display).toBe("none");
+      // At rest the frame draws its own edge again, as it did before the move.
+      const after = getComputedStyle(frame);
+      expect(`${after.borderTopStyle} ${after.borderTopWidth} ${after.borderTopColor}`).toBe(border);
+      expect(`${after.outlineStyle} ${after.outlineWidth} ${after.outlineColor} ${after.outlineOffset}`).toBe(outline);
+    }
+  });
+
+  it("draws the clip's top corners in the frame's own corner shape, so the ring meets the box", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const radius = parseFloat(getComputedStyle(frame).borderTopLeftRadius);
+    expect(radius).toBeGreaterThan(4);
+    for (const [shape, middle] of [["round", 1 - Math.SQRT1_2], ["squircle", 1 - 2 ** -0.25], ["bevel", 0.5], ["square", 0], ["notch", 1]] as const) {
+      frame.style.setProperty("corner-shape", shape);
+      await act(async () => expandButton()!.click());
+      // The point halfway round the top-left corner, as the clip's seventh of its thirteen corner points.
+      const points = getComputedStyle(frame).clipPath.slice(8, -1).split(/,\s*(?![^(]*\))/);
+      const [x] = points[2 + 6]!.trim().split(/\s+(?![^(]*\))/);
+      const supported = CSS.supports("corner-shape", shape);
+      expect(parseFloat(x!)).toBeCloseTo(radius * (supported ? middle : 1 - Math.SQRT1_2), 1);
+      // The top-right corner mirrors it: its first point, at the top edge, is as far in from the right as the left's last.
+      const [lastLeft] = points[2 + 12]!.trim().split(/\s+(?![^(]*\))/);
+      const [firstRight] = points[2 + 13]!.trim().split(/\s+(?![^(]*\))/);
+      expect(firstRight).toBe(lastLeft === "0px" ? "100%" : `calc(100% - ${lastLeft})`);
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      await act(async () => expandButton()!.click());
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+    }
   });
 
   it("tells the surroundings the heights it moves between, and when it has stopped", async () => {
@@ -1756,11 +2031,16 @@ describe("Composer expanded motion", () => {
     await act(async () => expandButton()!.click());
     expect(frame.style.minHeight).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-radius")).not.toBe("");
+    expect(frame.style.clipPath).not.toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-margin")).not.toBe("");
+    expect(ringOf(root).hasAttribute("style")).toBe(true);
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-radius")).toBe("");
+    expect(frame.style.clipPath).toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-margin")).toBe("");
+    expect(ringOf(root).hasAttribute("style")).toBe(false);
+    expect(getComputedStyle(ringOf(root)).display).toBe("none");
     await act(async () => expandButton()!.click());
     expect(frame.style.minHeight).toBe("");
     await moves[1]!.playing;
@@ -1790,11 +2070,13 @@ describe("Composer expanded motion", () => {
           expect(getComputedStyle(frameOf(root)).clipPath).toBe("none");
           await Promise.all([
             expectNoMotion(frameOf(root), { stem: "composer", state: "data-expanded", reduced }),
+            expectNoMotion(ringOf(root), { stem: "composer", state: "data-expanded", reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: fast }, reduced }),
           ]);
         } else {
           await Promise.all([
             expectMotion(frameOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
+            expectMotion(ringOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow }, reduced }),
           ]);
         }
@@ -2355,11 +2637,12 @@ describe("Composer text at rest", () => {
   });
 
   it("keeps the actions at the bottom when the text takes three lines", async () => {
-    const { host, textarea, send } = await render(<Composer label="Reply" onSend={() => {}} />);
+    const view = await render(<Composer label="Reply" onSend={() => {}} />);
+    const { host, textarea } = view;
     const body = host.querySelector<HTMLElement>("[data-ouro-composer-body]")!;
     await userEvent.fill(textarea, "One\nTwo\nThree");
     await expect.poll(() => textarea.getBoundingClientRect().height).toBeGreaterThan(parseFloat(getComputedStyle(textarea).lineHeight) * 3);
-    const tools = send.parentElement!.getBoundingClientRect();
+    const tools = view.send.parentElement!.getBoundingClientRect();
     expect(Math.abs(tools.bottom - body.getBoundingClientRect().bottom)).toBeLessThanOrEqual(0.75);
     expect(tools.top).toBeGreaterThan(textarea.getBoundingClientRect().top + 20);
   });

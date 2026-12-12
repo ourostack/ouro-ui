@@ -16,6 +16,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
+  await act(async () => void host.querySelector('[data-ouro="composer"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
   const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return find()!;
@@ -67,9 +68,12 @@ describe("Composer rich shortcuts", () => {
   it("turns **bold** and _italic_ typed out into formatting", async () => {
     const editor = await render(rich());
     editor.focus();
-    await userEvent.keyboard("**bold** and _it_ ");
+    await userEvent.keyboard("**bold** and _it_");
     await expect.poll(() => editor.querySelector("strong")?.textContent).toBe("bold");
     await expect.poll(() => editor.querySelector("em")?.textContent).toBe("it");
+    await userEvent.keyboard(" ");
+    await expect.poll(() => editor.textContent?.endsWith("it ")).toBe(true);
+    expect(editor.querySelector("em")?.textContent).toBe("it");
   });
 
   it("leaves a dash alone mid-line", async () => {

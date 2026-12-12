@@ -20,6 +20,7 @@ import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { componentsDir, dryRunKey, hangRates, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
 import { ignoreReason } from "./mutation/plugins.mjs";
+import { liveEntries } from "./quarantine.mjs";
 
 export { runtimeSource, testFilesFor };
 
@@ -181,6 +182,70 @@ export function spanningMutants(text, path, range, parts) {
   return spanning.length === 0 ? null : spanning.filter((node) => node.counts).length;
 }
 
+/** Whether source position `a` comes strictly before `b`. */
+const comparePositions = (a, b) => a.line - b.line || a.column - b.column;
+
+/**
+ * Locations grouped into units of about `most` mutants each, in encounter order (`nodeUnits`,
+ * `spanningNodeUnits`): sorted by start, ties broken by the larger range first, so an ancestor is
+ * always visited (and placed) before any of its descendants. A cut can then only ever separate a
+ * node from descendants not yet reached — never from an ancestor already placed in an earlier unit
+ * — because two distinct AST node ranges are always either disjoint or nested one inside the other,
+ * never partially overlapping, and a subtree occupies a contiguous run of this order.
+ *
+ * That ordering is what makes each unit's own Stryker scope safe to build from its own nodes' exact
+ * locations (`unitMutateRanges`) rather than a shared outer range: a mutate range only ever holds a
+ * node wholly within it (Stryker's `shouldMutate`), so an ancestor outside this unit, or a deeper
+ * descendant another unit owns, simply falls out of scope on its own — nothing needs excluding for
+ * either. The one case left is a unit's own node structurally *containing* another unit's node
+ * (a shallower unit sharing a chain with a deeper one): that inner node is in scope by containment,
+ * so `unitNodeExclusions` excludes it, by construction always a descendant of one of this unit's own
+ * nodes, never an ancestor — excluding an ancestor would wrongly blank this unit's own nodes with it
+ * (Stryker's ignorer, `IgnorerBookkeeper` in `@stryker-mutator/instrumenter`, ignores a node's whole
+ * subtree, not just the node), which is exactly the bug a cut across one ancestor/descendant chain
+ * used to cause back when every unit's scope was the whole shared range: confirmed by instrumenting
+ * a fixture with the real instrumenter and ouro's own ignorer (`scripts/mutation.test.mjs`) — 56 of a
+ * 12-level nested-if's 62 mutants ran in no unit at all, because the unit excluding the outermost if
+ * (owned by another unit) blanked every if nested inside it, including its own.
+ */
+function chunkNodes(nodes, most) {
+  const sorted = [...nodes].sort(
+    (a, b) => comparePositions(a.location.start, b.location.start) || comparePositions(b.location.end, a.location.end),
+  );
+  const parts = [];
+  let part = [];
+  let mutants = 0;
+  for (const node of sorted) {
+    part.push(node);
+    mutants += node.mutants;
+    if (mutants >= most) {
+      parts.push({ nodes: part.map(({ location }) => location), mutants });
+      part = [];
+      mutants = 0;
+    }
+  }
+  if (part.length > 0) parts.push({ nodes: part.map(({ location }) => location), mutants });
+  return parts;
+}
+
+/**
+ * A range's spanning mutants (`spanningMutants`), as individual node locations chunked into units
+ * of about `most` each, so one node too large for any part (a long function body a heavy file's
+ * cuts land inside, message-list.tsx's hold()) still spreads its own mutants across more than one
+ * unit instead of collecting them all into a single, uncapped spanning unit.
+ */
+export function spanningNodeUnits(text, path, range, parts, most) {
+  const grouped = new Map();
+  for (const node of nodesIn(text, path, range)) {
+    if (!node.counts || withinOne(node, parts)) continue;
+    const location = { start: { line: node.start, column: node.startColumn }, end: { line: node.end, column: node.endColumn } };
+    const key = JSON.stringify(location);
+    if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
+    grouped.get(key).mutants += 1;
+  }
+  return chunkNodes([...grouped.values()], most);
+}
+
 /** A slow test's partition with the smallest largest unit, including the spanning unit. */
 function splitSlowRange(text, path, range) {
   let best;
@@ -233,7 +298,15 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
       }
       for (const part of parts) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants: estimateMutants(text, path, [part]), ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
-      if (spanning !== null) units[`${path}:${range[0]}-${range[1]}`] = { path, range, parts, mutants: spanning, ...tests };
+      if (spanning !== null && heavy && spanning > HANG_UNIT_MUTANTS) {
+        const nodeParts = spanningNodeUnits(text, path, range, parts, HANG_UNIT_MUTANTS);
+        for (const [index, nodePart] of nodeParts.entries()) {
+          const id = `${path}:${range[0]}-${range[1]}@${index}`;
+          units[id] = { path, range, parts, nodes: nodePart.nodes, nodeParts, mutants: nodePart.mutants, ...tests };
+        }
+      } else if (spanning !== null) {
+        units[`${path}:${range[0]}-${range[1]}`] = { path, range, parts, mutants: spanning, ...tests };
+      }
     }
   }
   return units;
@@ -249,21 +322,7 @@ export function nodeUnits(text, path, range, most = 1) {
     if (!grouped.has(key)) grouped.set(key, { location, mutants: 0 });
     grouped.get(key).mutants += 1;
   }
-  const nodes = [...grouped.values()];
-  const parts = [];
-  let part = [];
-  let mutants = 0;
-  for (const node of nodes) {
-    part.push(node);
-    mutants += node.mutants;
-    if (mutants >= most) {
-      parts.push({ nodes: part.map(({ location }) => location), mutants });
-      part = [];
-      mutants = 0;
-    }
-  }
-  if (part.length > 0) parts.push({ nodes: part.map(({ location }) => location), mutants });
-  return parts;
+  return chunkNodes([...grouped.values()], most);
 }
 
 /** The changed lines of some units, by file, as `changedLines` gives them. */
@@ -293,15 +352,35 @@ export function unitExclusions(ids, units) {
   return excluded;
 }
 
-/** Mutable AST-node locations owned by another same-line unit. */
+/** Whether `outer` wholly contains `inner` (both AST node locations, never partially overlapping). */
+const contains = (outer, inner) =>
+  comparePositions(outer.start, inner.start) <= 0 && comparePositions(outer.end, inner.end) >= 0;
+
+/**
+ * Another unit's own node, structurally nested inside one of this shard's own nodes: in scope for
+ * this shard's Stryker run by containment (`unitMutateRanges`'s mutate ranges are per-node, but a
+ * mutate range still holds every node wholly within it, not only the one node it names), so it must
+ * be excluded here to avoid double-mutating it, the other unit already covering it on its own.
+ *
+ * Never an *ancestor* of one of this shard's own nodes, even though an ancestor is just as surely
+ * "another unit's node": `chunkNodes`'s ordering (ancestor always placed before its descendants)
+ * guarantees that any node another unit owns is either disjoint from this shard's own nodes or
+ * nested inside one of them, never containing one -- so filtering by containment here naturally
+ * excludes only descendants, which is what keeps this exclusion safe to apply at all (see
+ * `chunkNodes`'s comment for why excluding an ancestor would be wrong).
+ */
 export function unitNodeExclusions(ids, units) {
-  const owned = new Set(ids.flatMap((id) => units[id].nodes ?? []).map((location) => JSON.stringify(location)));
+  const owned = ids.flatMap((id) => units[id].nodes ?? []);
+  const ownedKeys = new Set(owned.map((location) => JSON.stringify(location)));
   const excluded = {};
+  const seen = new Set();
   for (const id of ids) {
     const { path, nodeParts } = units[id];
-    if (!nodeParts) continue;
+    if (!nodeParts || seen.has(nodeParts)) continue;
+    seen.add(nodeParts);
     for (const node of nodeParts.flatMap(({ nodes }) => nodes)) {
-      if (!owned.has(JSON.stringify(node))) (excluded[path] ??= []).push(node);
+      if (ownedKeys.has(JSON.stringify(node))) continue;
+      if (owned.some((ownedNode) => contains(ownedNode, node))) (excluded[path] ??= []).push(node);
     }
   }
   return excluded;
@@ -393,6 +472,32 @@ export function mutateRanges(changes) {
     .flatMap(([path, ranges]) => ranges.map(([start, end]) => `${path}:${start}-${end}`));
 }
 
+/**
+ * Stryker's `mutate` patterns for a shard's units (`ids`): a node-sub-unit's (`units[id].nodes`) own
+ * nodes, each as its own exact location (`path:startLine:startColumn-endLine:endColumn`), instead of
+ * its whole shared range -- babel's own `node.loc` needs no adjustment to build this string (line is
+ * 1-indexed, column 0-indexed and end-exclusive, on both sides of the `mutate` config's own parsing,
+ * `@stryker-mutator/core`'s `project-reader.ts` and `@stryker-mutator/instrumenter`'s
+ * `toBabelLineNumber`). Every other unit keeps the whole-range pattern (`mutateRanges`), unaffected.
+ */
+export function unitMutateRanges(ids, units) {
+  const plain = unitChanges(
+    ids.filter((id) => !units[id].nodes),
+    units,
+  );
+  return [
+    ...mutateRanges(plain),
+    ...ids
+      .filter((id) => units[id].nodes)
+      .flatMap((id) => {
+        const { path, nodes } = units[id];
+        return nodes.map(
+          (location) => `${path}:${location.start.line}:${location.start.column}-${location.end.line}:${location.end.column}`,
+        );
+      }),
+  ];
+}
+
 /** The mutants that no test failed on: survived, or reached by no test. */
 export function survivors(results) {
   return results.filter((mutant) => mutant.status === "Survived" || mutant.status === "NoCoverage");
@@ -473,20 +578,24 @@ async function main(args) {
   let changes = changed;
   let excluded = {};
   let excludedNodes = {};
+  let mutate;
   if (shard) {
     const seconds = testSeconds();
     const units = shardUnits(changed);
     const shards = planShards(units, shard.count, seconds);
+    const ids = shards[shard.index - 1];
     console.log(
       `Shard ${shard.index}/${shard.count} of the changed ranges, by estimated mutants and their tests' measured time (scripts/mutation/test-seconds.json):\n${shards
-        .map((ids, index) => `${index + 1} (~${Math.round(shardCost(ids, units, seconds))}s): ${ids.map((id) => `${id} (~${units[id].mutants})`).join(", ") || "none"}`)
+        .map((shardIds, index) => `${index + 1} (~${Math.round(shardCost(shardIds, units, seconds))}s): ${shardIds.map((id) => `${id} (~${units[id].mutants})`).join(", ") || "none"}`)
         .join("\n")}`,
     );
-    changes = unitChanges(shards[shard.index - 1], units);
-    excluded = unitExclusions(shards[shard.index - 1], units);
-    excludedNodes = unitNodeExclusions(shards[shard.index - 1], units);
+    changes = unitChanges(ids, units);
+    excluded = unitExclusions(ids, units);
+    excludedNodes = unitNodeExclusions(ids, units);
+    mutate = unitMutateRanges(ids, units);
+  } else {
+    mutate = mutateRanges(changes);
   }
-  const mutate = mutateRanges(changes);
   if (mutate.length === 0) {
     console.log("No runtime source line changed: nothing to mutate.");
     return 0;
@@ -500,6 +609,13 @@ async function main(args) {
   process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
   process.env["OURO_MUTATION_EXCLUDED"] = JSON.stringify(excluded);
   process.env["OURO_MUTATION_EXCLUDED_NODES"] = JSON.stringify(excludedNodes);
+  // The quarantined tests that apply now are skipped (scripts/mutation/setup.ts): a dry run aborts on any failure, so it cannot
+  // forgive one after the fact as a browser shard does (scripts/quarantine.mjs shard).
+  const quarantined = (await liveEntries()).map(({ project, file, title, issue, owner, expiry }) => ({ project, file, title, issue, owner, expiry }));
+  for (const entry of quarantined) {
+    console.log(`::warning title=Quarantined test skipped::${entry.project} ${entry.file} > ${entry.title} is quarantined (issue ${entry.issue}, owner @${entry.owner}, expiry ${entry.expiry}), so this mutation run skips it.`);
+  }
+  process.env["OURO_MUTATION_QUARANTINED"] = JSON.stringify(quarantined);
   // The dry run is kept under a key over everything it reads (`dryRunKey`), so a later push to the
   // same pull request whose files, tests and settings are unchanged reuses it.
   const mutatedFiles = Object.keys(testsByFile);
@@ -507,7 +623,7 @@ async function main(args) {
     mutatedFiles,
     [...new Set(Object.values(testsByFile).flatMap(({ own, wider }) => [...own, ...wider]))],
     mutate,
-    [readFileSync(fileURLToPath(import.meta.url), "utf8"), runtimeIdentity()].join("\0"),
+    [readFileSync(fileURLToPath(import.meta.url), "utf8"), runtimeIdentity(), JSON.stringify(quarantined)].join("\0"),
   );
   process.env["OURO_MUTATION_DRYRUN_FILE"] = join(root, ".tmp/stryker-dry-run.json");
   const incrementalFile = join(root, ".tmp/stryker-incremental.json");

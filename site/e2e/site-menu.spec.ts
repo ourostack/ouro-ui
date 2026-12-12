@@ -698,11 +698,49 @@ test("on a phone the menu holds X-ray, which the bar has no room for, and closes
   await expect(page.getByRole("region", { name: "X-ray" })).toHaveCount(0);
 });
 
-test("on a phone the menu opens scrolled to a page far down it", async ({ page }) => {
+test("on a phone the menu opens scrolled to a page far down it, with no frame drawn at its top", async ({ page }) => {
+  await open(page, "docs/tooltip/");
+  // Each frame the menu is drawn (its sheet showing, its list not hidden), where the sheet's content is scrolled to.
+  await page.evaluate(() => {
+    const drawn: number[] = [];
+    const log: string[] = [];
+    Object.assign(window, { drawnScrolls: drawn, drawnLog: log });
+    const frame = (): void => {
+      const list = document.querySelector<HTMLElement>('[data-ouro="sheet"]:not([hidden]) [data-site-menu-list]');
+      const content = list?.closest<HTMLElement>("[data-ouro-sheet-content]");
+      if (list && content) {
+        const shown = getComputedStyle(list).visibility !== "hidden";
+        log.push(`${Math.round(performance.now())}ms scrollTop=${content.scrollTop} drawn=${shown} pending=${list.querySelectorAll("[data-nav-pending]").length} scrollHeight=${content.scrollHeight}`);
+        if (shown) drawn.push(content.scrollTop);
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await openMenu(page);
+  // The list is drawn once it is scrolled into place; the frame loop has seen that frame by the next one.
+  await expect(sheet(page).locator("[data-site-menu-list]")).toBeVisible();
+  const drawn = await page.evaluate(
+    () => new Promise<number[]>((done) => requestAnimationFrame(() => done((window as unknown as { drawnScrolls: number[] }).drawnScrolls))),
+  );
+  expect(drawn.length).toBeGreaterThan(0);
+  const log = await page.evaluate(() => (window as unknown as { drawnLog: string[] }).drawnLog);
+  expect(drawn.filter((top) => top === 0), log.join("\n")).toEqual([]);
+  await expect(sheet(page).locator("[data-site-menu-list]")).not.toHaveAttribute("data-site-menu-capped");
+  await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
+});
+
+test("on a phone the menu still shows its list when the panels' code never arrives", async ({ page }) => {
+  let held = 0;
+  await page.route(/\/assets\/nav-panels-[\w-]+\.js$/, () => {
+    held += 1;
+  });
   await open(page, "docs/tooltip/");
   await openMenu(page);
-  expect(await sheet(page).locator("[data-ouro-sheet-content]").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
+  expect(held).toBeGreaterThan(0);
+  await expect(sheet(page).locator("[data-site-menu-list]")).toBeVisible();
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveAttribute("data-site-menu-capped");
 });
 
 test("on a phone the menu, kept between opens, opens afresh each time: the search empty, at the page you are on", async ({ page }) => {
@@ -712,6 +750,7 @@ test("on a phone the menu, kept between opens, opens afresh each time: the searc
   await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
   await openMenu(page);
   const body = sheet(page).locator("[data-ouro-sheet-content]");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
   const at = await body.evaluate((element) => element.scrollTop);
   await sheet(page).getByRole("searchbox", { name: "Find a page or component" }).fill("but");
   await body.evaluate((element) => element.scrollTo(0, element.scrollHeight));
@@ -721,6 +760,7 @@ test("on a phone the menu, kept between opens, opens afresh each time: the searc
   await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
   await openMenu(page);
   await expect(sheet(page).getByRole("searchbox", { name: "Find a page or component" })).toHaveValue("");
+  await expect(sheet(page).locator("[data-site-menu-list]")).toHaveCSS("visibility", "visible");
   await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
   expect(await body.evaluate((element) => element.scrollTop)).toBe(at);
 });

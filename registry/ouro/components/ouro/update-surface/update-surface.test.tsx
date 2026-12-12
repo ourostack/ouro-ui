@@ -72,6 +72,23 @@ describe("UpdateSurface", () => {
     expect(calls).toEqual(["download", "relaunch", "check", "check"]);
   });
 
+  it("keeps Check for Updates reachable in installed and current", async () => {
+    for (const state of ["installed", "current"] as const) {
+      const onCheck = vi.fn();
+      const { host } = await render(<UpdateSurface {...base} state={state} onCheck={onCheck} />);
+      const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Check for Updates...")!;
+      await act(async () => button.click());
+      expect(onCheck).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("fills a compact window of about 420px for the window presentation, whatever the container", async () => {
+    const { host } = await render(<div style={{ width: 900 }}><UpdateSurface {...base} state="updateAvailable" version="1.4.0" onDownload={() => {}} onCheck={() => {}} presentation="window" /></div>);
+    const node = host.querySelector<HTMLElement>('[data-ouro="update-surface"]')!;
+    expect(node.getAttribute("data-presentation")).toBe("window");
+    expect(node.getBoundingClientRect().width).toBeLessThanOrEqual(420);
+  });
+
   it("keeps the check button focusable but unavailable while checking", async () => {
     const onCheck = vi.fn();
     const { host } = await render(<UpdateSurface {...base} state="checking" onCheck={onCheck} />);

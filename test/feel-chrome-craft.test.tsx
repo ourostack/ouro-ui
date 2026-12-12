@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { chromeFindings, chromeMeasures, type ChromeMeasure } from "../feel/checks/chrome/index.ts";
 import { knownChrome } from "../feel/checks/chrome/known.ts";
-import { cleanupStories, renderStory, selectedStories, settle } from "./stories.tsx";
+import { sliced } from "./slice.ts";
+import { cleanupStories, renderStory, selectedStories, settle, stories } from "./stories.tsx";
 
 // Ouro Feel's chrome measures: pane edges that disagree, a surface inside a surface, a label nearer another control's
 // icon than its own, sibling surfaces with different elevation, a generic title and a badge that sits differently from its
-// siblings (feel/checks/chrome/). Each reads 0 when the page is clean.
-
-const found = new Set<string>();
+// siblings (feel/checks/chrome/). Each reads 0 when the page is clean. Each CI browser shard checks its own slice of the
+// stories (test/slice.ts), so each story checks its own known findings: one that no longer shows fails that story.
 
 describe("chrome measures in every story", () => {
   beforeEach(async () => {
@@ -16,21 +16,23 @@ describe("chrome measures in every story", () => {
   });
   afterEach(cleanupStories);
 
-  it.each(selectedStories)("$id has no chrome finding", async ({ id, Story }) => {
+  it.each(sliced(selectedStories, "feel: chrome craft"))("$id has no chrome finding", async ({ id, Story }) => {
     await renderStory(Story);
     await settle();
     const problems: string[] = [];
-    for (const [measure, list] of Object.entries(chromeFindings())) {
+    const known = knownChrome.filter((entry) => entry.story === id);
+    const findings: Record<string, { element: string; measurements: unknown }[]> = chromeFindings();
+    for (const [measure, list] of Object.entries(findings)) {
       if (list.length === 0) continue;
-      if (knownChrome.some((entry) => entry.story === id && entry.measure === measure)) found.add(`${id}|${measure}`);
-      else problems.push(`${measure}: ${list.map((item) => `${item.element} ${JSON.stringify(item.measurements)}`).join("; ")}`);
+      if (!known.some((entry) => entry.measure === measure)) problems.push(`${measure}: ${list.map((item) => `${item.element} ${JSON.stringify(item.measurements)}`).join("; ")}`);
     }
+    for (const entry of known) if (!findings[entry.measure]?.length) problems.push(`a known finding that no longer shows: remove ${id} / ${entry.measure} from feel/checks/chrome/known.ts`);
     expect(problems.join("\n")).toBe("");
   });
 
-  it("lists no known finding that no story shows any more", () => {
-    if (selectedStories.length < 100) return;
-    expect(knownChrome.filter((entry) => !found.has(`${entry.story}|${entry.measure}`)).map((entry) => `${entry.story} / ${entry.measure}`)).toEqual([]);
+  it("names only stories that exist", () => {
+    const ids = stories.map((entry) => entry.id);
+    for (const { story: id, measure } of knownChrome) expect(ids, `${id} (${measure})`).toContain(id);
   });
 
   it("gives every known finding an open issue and a reason", () => {

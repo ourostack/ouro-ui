@@ -1340,6 +1340,14 @@
   /* Its own layer, so its count changing repaints none of the console (#667). */
   will-change: transform;
 }
+/* The title's box is fixed (contain: strict: a line and its padding, or a coarse pointer's 44px), so its count changing lays
+   out and repaints that box alone. Unbound, the count's change repainted the console around it: 51 to 104 ms a time on CI's
+   WebKit, and 127 to 289 ms on a fresh browser's first, against 24 to 47 ms bound (ourostack/ouro-ui#5159). */
+.stage-log-fold [data-ouro-part="trigger"] {
+  contain: strict;
+  inline-size: 100%;
+  block-size: calc(1lh + 1rem);
+}
 .stage-bell {
   margin-inline-start: auto;
 }

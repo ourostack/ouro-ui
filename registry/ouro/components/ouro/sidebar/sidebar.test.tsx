@@ -389,6 +389,8 @@ describe("Sidebar", () => {
     const { root, nav } = await render(<Sidebar label="Main" sections={sections} onCollapsedChange={onCollapsedChange} />);
     const toggle = page.getByRole("button", { name: "Collapse sidebar" });
     await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle.element().getAttribute("aria-controls")).toBe(nav!.id);
+    expect(nav!.id).not.toBe("");
     const full = nav!.getBoundingClientRect().width;
     expect(full).toBe(256);
     await userEvent.click(toggle);

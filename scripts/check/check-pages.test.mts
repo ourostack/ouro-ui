@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { check, group, imagesReport, merge, placeOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, placeOf, turnsOf, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -14,6 +14,25 @@ import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } fro
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("dealUnits gives each unit exactly one shard, heaviest first to the lightest, so no shard is more than one page over the mean", () => {
+    const weights: Record<string, number> = { "/a": 471, "/b": 382, "/c": 379, "/d": 120, "/e": 100, "/f": 60, "/g": 30, "/h": 10, "/i": 5 };
+    const units = Object.keys(weights).flatMap((page) => [1, 2, 3, 4].map(() => ({ page })));
+    const dealt = dealUnits(units, weights, 5);
+    assert.equal(dealt.length, units.length);
+    assert.ok(dealt.every((shard) => Number.isInteger(shard) && shard >= 0 && shard < 5));
+    const load = [0, 0, 0, 0, 0];
+    units.forEach((unit, i) => (load[dealt[i]!]! += weights[unit.page]!));
+    const mean = load.reduce((a, b) => a + b) / 5;
+    assert.ok(Math.max(...load) - mean <= Math.max(...Object.values(weights)), `shard loads ${load}`);
+    assert.deepEqual(dealUnits(units, weights, 5), dealt);
+  });
+
+  test("dealUnits weighs a page it has no time for at the median of those it has, and with no times at all deals by count", () => {
+    const known = dealUnits([{ page: "/x" }, { page: "/new" }, { page: "/y" }], { "/x": 10, "/y": 30 }, 2);
+    assert.deepEqual(known, [0, 0, 1]);
+    const unknown = dealUnits([1, 2, 3, 4].map(() => ({ page: "/p" })), {}, 2);
+    assert.deepEqual(unknown, [0, 1, 0, 1]);
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {
@@ -48,6 +67,80 @@ describe("Ouro check", () => {
     } finally {
       await server.close();
     }
+  });
+
+  test("fails a page that never finishes by name within its deadline, closes its context and goes on to the next page", async () => {
+    const open: import("node:http").ServerResponse[] = [];
+    const server = createServer((request, response) => {
+      if (request.url === "/hang") {
+        // Never answered: the page's navigation cannot reach load.
+        open.push(response);
+        return;
+      }
+      response.setHeader("content-type", "text/html");
+      response.end(page("<h1>Fine</h1>"));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+    const lines: string[] = [];
+    try {
+      const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 5000, chromium, log: (line) => lines.push(line) });
+      const hung = result.findings.filter((f) => f.page === "/hang");
+      assert.deepEqual(hung.map((f) => [f.rule, f.detail]), [["not-ready", "did not finish its checks in 5 s, in opening the page"]]);
+      assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
+      assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
+      assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);
+    } finally {
+      for (const response of open) response.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test("records a page whose screenshot times out as a named not-ready finding with diagnosis and goes on to the next page", async () => {
+    const folder = site("stalled-shot", { "stalled.html": page("<h1>Stalled</h1>"), "fine.html": page("<h1>Fine</h1>") });
+    const stalledChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await chromium.launch(opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const ctx = await realNewContext(...args);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async (...pageArgs: Parameters<typeof ctx.newPage>) => {
+              const tab = await realNewPage(...pageArgs);
+              const realShot = tab.screenshot.bind(tab);
+              tab.screenshot = (async (shotOpts?: Parameters<typeof tab.screenshot>[0]) => {
+                if (tab.url().includes("/stalled.html") && shotOpts?.type === "jpeg") {
+                  throw Object.assign(
+                    new Error("page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded"),
+                    { name: "TimeoutError" },
+                  );
+                }
+                return realShot(shotOpts);
+              }) as typeof tab.screenshot;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const out = dir("stalled-shot-out");
+    const lines: string[] = [];
+    const result = await check({ targets: [folder], out, sizes: [[390, 844]], themes: ["light"], chromium: stalledChromium, log: (line) => lines.push(line) });
+    assert.ok(existsSync(join(out, "report.json")), "report.json was written");
+    const stalled = result.findings.filter((f) => f.page === "/stalled.html");
+    assert.deepEqual(stalled.map((f) => [f.rule, f.gated]), [["not-ready", true]]);
+    assert.match(
+      stalled[0]!.detail,
+      /^stopped in taking a screenshot: page\.screenshot: Timeout 30000ms exceeded\. The page had \d+ running: .*\(eval=frame, cpu=\[[^\]]*renderer:.*, \d+ MB of memory free\)\.$/,
+    );
+    assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine.html")), lines.join("\n"));
+    assert.ok(result.shots.some((s) => s.page === "/fine.html"), "fine page completed and recorded its shot");
   });
 
   test("draws a screen wider than 3072px at density 1, holds its pictures to that, and records the density of each finding", async () => {
@@ -413,4 +506,49 @@ describe("Ouro check", () => {
     assert.equal(merged.findings.filter((f) => f.closeUp).length, 40);
     assert.equal(merged.findings.filter((f) => f.box).length, 40);
   });
+});
+
+test("a page's deadline does not count the time its scans wait for a slot behind other pages", async () => {
+  let release!: () => void;
+  const blocker = new Promise<void>((resolve) => (release = resolve));
+  let open = false;
+  const turns = async <T,>(work: () => Promise<T>): Promise<T> => {
+    if (!open) await blocker;
+    return work();
+  };
+  const clock = pageClock(turns);
+  const ran = clock.turn(async () => "scanned");
+  const timers: NodeJS.Timeout[] = [];
+  const hung = Symbol("hung");
+  const state = { done: false };
+  const deadline = pageDeadlineOf(clock, 200, hung, (timer) => timers.push(timer)).then((value) => ((state.done = true), value));
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(state.done, false, "waiting for a slot spends none of the deadline");
+  assert.ok(clock.idled() >= 400);
+  open = true;
+  release();
+  assert.equal(await ran, "scanned");
+  assert.equal(await deadline, hung, "once the scan has its slot, the page's own time runs out");
+  const idle = clock.idled();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(clock.idled(), idle, "nothing counts as idle while no scan waits");
+  timers.forEach(clearTimeout);
+});
+
+test("scans past the slots wait their turn, one at a time, and a failed scan still frees its slot", async () => {
+  const turns = turnsOf(1);
+  const order: string[] = [];
+  const hold: Array<() => void> = [];
+  const first = turns(() => new Promise<void>((resolve) => { order.push("first"); hold.push(resolve); }));
+  const second = turns(async () => { order.push("second"); throw new Error("boom"); });
+  const third = turns(async () => { order.push("third"); });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(order, ["first"]);
+  hold[0]!();
+  await first;
+  await assert.rejects(second, /boom/);
+  await third;
+  assert.deepEqual(order, ["first", "second", "third"]);
+  await turns(async () => { order.push("fourth"); });
+  assert.equal(order.at(-1), "fourth");
 });
