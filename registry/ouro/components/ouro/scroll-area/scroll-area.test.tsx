@@ -22,7 +22,7 @@ async function render(node: ReactNode) {
   roots.push(root);
   await act(async () => root.render(node));
   const area = host.querySelector<HTMLElement>('[data-ouro="scroll-area"]')!;
-  return { host, area, viewport: area.firstElementChild as HTMLElement };
+  return { host, area, viewport: area?.firstElementChild as HTMLElement };
 }
 
 let warn: ReturnType<typeof vi.spyOn>;
