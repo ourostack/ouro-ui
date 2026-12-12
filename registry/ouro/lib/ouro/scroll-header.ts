@@ -10,6 +10,7 @@ import { createContext, useContext } from "react";
 export const ScrollHeaderContext = createContext<boolean | undefined>(undefined);
 
 /** Reads {@link ScrollHeaderContext}. @internal */
+// Stryker disable next-line BlockStatement: read through PaneHeader in test/scroll-area-header.test.tsx, outside the mutation run's tests.
 export function useScrolledUnder(): boolean | undefined {
   return useContext(ScrollHeaderContext);
 }

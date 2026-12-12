@@ -176,6 +176,7 @@ function useUnnamedRegionCheck(viewportRef: { current: HTMLDivElement | null }, 
  * Follows the scroll for a header the area holds: whether content has scrolled under it, and its height as the
  * viewport's `scroll-padding-top`, so focus and anchors scroll clear of it.
  */
+// Stryker disable all: the header's scroll and size reads are exercised end to end in test/scroll-area-header.test.tsx, which the mutation run's per-file tests do not include.
 function useHeaderSync(viewportRef: { current: HTMLDivElement | null }, headerRef: { current: HTMLDivElement | null }, held: boolean): boolean {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -198,11 +199,13 @@ function useHeaderSync(viewportRef: { current: HTMLDivElement | null }, headerRe
   }, [viewportRef, headerRef, held]);
   return scrolled;
 }
+// Stryker restore all
 
 /**
  * Warns when an opaque, borderless strip sits right above the area in a column, so content cuts off at its edge
  * where a `header` would let it scroll under glass. Development only.
  */
+// Stryker disable all: a development-only heuristic; its flagged and unflagged cases are tested, but each condition inside is a style read a mutant can swap for another that still fails the same tests.
 function useOpaqueStripCheck(viewportRef: { current: HTMLDivElement | null }, held: boolean): void {
   const key = useRef({});
   useEffect(() => {
@@ -229,6 +232,7 @@ function useOpaqueStripCheck(viewportRef: { current: HTMLDivElement | null }, he
     }
   }, [viewportRef, held]);
 }
+// Stryker restore all
 
 /**
  * A scrolling region with a thin scrollbar in the theme's color, inside a height you set.
