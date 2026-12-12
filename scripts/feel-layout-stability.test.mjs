@@ -562,6 +562,36 @@ test("text-control collisions: visible text overlapping sibling interactive cont
           null,
         ],
         [
+          "text beside a roving container is not a collision with the whole container",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <article id="row" data-ouro-control="message" tabindex="0" style="display:block; height:60px">Row</article>
+             <time id="when" style="position:absolute; top:20px; right:4px">9:41</time>
+           </div><button id="other" style="margin-top:12px">Other</button>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "text on an opaque absolute panel drawn over a sibling button",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <ul id="panel" style="position:absolute; z-index:10; top:10px; left:0; margin:0; padding:4px; list-style:none; background:#fff"><li>Detail line</li></ul>
+           </div>`,
+          `await frames(2);`,
+          false,
+          null,
+        ],
+        [
+          "transparent absolute text floating over a button is a collision",
+          `${baseStyle}<div style="position:relative; width:240px; height:60px">
+             <button id="toggle" style="height:40px; width:200px">Toggle</button>
+             <span id="float" style="position:absolute; z-index:1; top:10px; left:10px">Floating</span>
+           </div>`,
+          `await frames(2);`,
+          true,
+          /#float:/,
+        ],
+        [
           "portaled dialog button above page text is in another overlay layer",
           `${baseStyle}<p style="margin:20px">Underlying page text behind an open dialog</p>
            <div role="dialog" style="position:fixed; top:10px; left:10px; background:#fff; padding:12px"><button>Confirm</button></div>`,
@@ -672,6 +702,48 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           false,
           null,
           null,
+        ],
+        [
+          "clean border-color fade in with a constant border width",
+          baseHtml("border-color:transparent;transition:height 120ms linear, border-color 100ms linear"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderColor = "#a1a1aa";
+           await frames(8);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "abrupt border-color pop-in with no border-color transition is a snap",
+          baseHtml("border-color:transparent"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderColor = "#a1a1aa";
+           await frames(8);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
+        ],
+        [
+          "border-width jump is a snap even while the border colour transitions",
+          baseHtml("border-color:#a1a1aa;transition:height 120ms linear, border-color 100ms linear"),
+          `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.borderWidth = "2px"; box.style.borderColor = "#52525b";
+           await frames(8);`,
+          true,
+          "post-settle-border-snap",
+          /#box:/,
         ],
         [
           "clean border handoff from ring layer to frame on teardown",
