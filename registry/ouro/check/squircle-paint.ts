@@ -1078,9 +1078,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             };
             // On a clean surface, `differences` skips every pixel whose delta against `solo` (native shadowed) or
             // `masked` (unfragmented plain) is < 2, so `hidden` (and `masked` for native `solo`) is only needed when a
-            // corner pixel actually differs.
+            // corner pixel actually differs. A retry (`attempt === 1`) always takes every capture eagerly.
             let differs: { corner: number; x: number; y: number } | null;
-            if (solo && initial.native && !ownBorderImage) {
+            if (attempt === 0 && solo && initial.native && !ownBorderImage) {
               differs = await compare(null, [], null);
               if (differs) {
                 await captureMasked();
@@ -1090,7 +1090,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               }
             } else {
               await captureMasked();
-              if (!solo && !fragmented) {
+              if (attempt === 0 && !solo && !fragmented) {
                 restoreLayers();
                 differs = await compare(null, [], null);
                 if (differs) {
@@ -1441,6 +1441,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                   if (!masked) await captureMasked();
                   await captureHidden();
                   restoreLayers();
+                  await nextFrame(2);
                   restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
                 }
                 if (restoredDifference && !solo) {
