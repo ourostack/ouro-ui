@@ -1672,7 +1672,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 if (outcome === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                   const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
-                  const detail = `${stopped ? `stopped in ${doing}: ${stopped}` : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`}${where.length ? ` (${where.join("; ")})` : ""}`;
+                  const detail = stopped
+                    ? `stopped in ${doing}: ${stopped}`
+                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
                 }

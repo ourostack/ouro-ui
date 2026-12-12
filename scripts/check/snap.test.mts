@@ -25,7 +25,7 @@ describe("snap", () => {
     }
     assert.ok(caught);
     const [first, ...rest] = caught.message.split("\n");
-    assert.match(first!, /^page\.screenshot: Timeout 30000ms exceeded\. The page had 0 running:  \(eval=no-frame, \d+ MB of memory free\)\.$/);
+    assert.match(first!, /^page\.screenshot: Timeout 30000ms exceeded\. The page had 0 running: {2}\(eval=no-frame, \d+ MB of memory free\)\.$/);
     assert.match(rest.join("\n"), /Call log:/);
   });
 
