@@ -4,7 +4,7 @@
 // $LEGACY_STATE. $LEGACY_MODE names variants, comma-separated: "second" (help JSON only from --help --json), "unstable"
 // (the state moves on its own), "writes" (a read writes), "nousage" (no usage exit code), "badwait" (watch refuses
 // conversations), "nostreams" (no command streams, so a run takes less time), "nextwait" (its conversation reads name a
-// wait: look's from its cursor, draft show's from another).
+// wait: look's from its cursor, draft show's from another; it lists a second conversation, and its watch takes one).
 import fs from "node:fs";
 
 const argv = process.argv.slice(2);
@@ -90,7 +90,7 @@ switch (cmd) {
     const bad = flags.find((f) => !["limit", "all", "json"].includes(f));
     if (bad) fail(`unknown flag --${bad}${bad === "limt" ? "; did you mean --limit?" : ""}`, 2);
     if (mode.includes("writes")) save({ ...s, reads: s.reads + 1 });
-    out(JSON.stringify({ conversations: [{ ref: "c1" }], messages: [{ ref: "c1#m1" }] }));
+    out(JSON.stringify({ conversations: [{ ref: "c1" }, ...(mode.includes("nextwait") ? [{ ref: "c2" }] : [])], messages: [{ ref: "c1#m1" }] }));
     break;
   }
   case "history":
@@ -120,6 +120,7 @@ switch (cmd) {
     break;
   case "watch":
     if (mode.includes("badwait")) fail("watch takes only meeting refs", 2);
+    if (mode.includes("nextwait") && words.length > 1) fail("watch takes one conversation", 2);
     if (json) out(JSON.stringify({ ax: "wait/1", for: "a reply", target: null, state: "timed-out", since: "t", until: null, cursor: "1", events: [], fresh: null, resume: null, reason: null, callback: null, next: [] }));
     else out("Nothing happened.");
     process.exit(5);

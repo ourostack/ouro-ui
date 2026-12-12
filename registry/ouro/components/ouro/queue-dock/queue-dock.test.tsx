@@ -134,6 +134,8 @@ describe("QueueDock", () => {
     expect(actions.left).toBeGreaterThanOrEqual(text.right);
     expect(actions.top).toBeLessThan(text.bottom);
     const narrow = await render(<QueueDock items={queued} onEdit={() => {}} onSendNow={() => {}} onRemove={() => {}} />, 320);
+    // The dock rises as it arrives, and WebKit rounds a layer in flight to its own grid: measure it at rest.
+    await expect.poll(() => narrow.host.getAnimations({ subtree: true }).length).toBe(0);
     const narrowText = narrow.parts("text")[0]!.getBoundingClientRect();
     const narrowActions = narrow.parts("actions")[0]!.getBoundingClientRect();
     // Layout rounds to 1/64 px, so the row beneath can start a fraction above the text's bottom edge.
