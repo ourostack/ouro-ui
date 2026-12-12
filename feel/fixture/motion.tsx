@@ -69,13 +69,30 @@ function counted(element: Element): boolean {
 /**
  * The names the sweep has given since the story last rendered. A control keeps the name it was first found under for as
  * long as it stays in the page, so one that only moved (an input a new chip pushed along) is never taken for a new one;
- * a new control that would take a name another still holds gets a `~2`.
+ * a new control that would take a name another still holds gets a `~2`. A reused popup whose owning trigger changed (a
+ * shared popover reopened from another trigger before its exit unmounted) is named under its new owner.
  */
-let named = new WeakMap<Element, string>();
+let named = new WeakMap<Element, { name: string; owners: WeakRef<Element>[] }>();
 const holdersOf = new Map<string, WeakRef<Element>>();
 function forgetNames(): void {
   named = new WeakMap();
   holdersOf.clear();
+}
+
+/** The controls owning panels around `element`, from nearest out, matching `place`'s owner walk. */
+function panelOwners(element: Element): Element[] {
+  const result: Element[] = [];
+  for (let current: Element | undefined = element; current && result.length < 8; ) {
+    let found: Element | undefined;
+    for (let node: Element | null = current; node && node !== host && node !== document.body; node = node.parentElement) {
+      found = ownerOf(node);
+      if (found) break;
+    }
+    if (!found) break;
+    result.push(found);
+    current = found;
+  }
+  return result;
 }
 
 /**
@@ -89,7 +106,15 @@ function leavingBeside(element: Element): boolean {
 
 function describe(element: Element): string {
   const known = named.get(element);
-  if (known !== undefined) return known;
+  let currentOwners: Element[] | undefined;
+  if (known !== undefined) {
+    if (known.owners.length === 0) return known.name;
+    currentOwners = panelOwners(element);
+    const same = currentOwners.length === 0 || (known.owners.length === currentOwners.length && known.owners.every((ref, i) => ref.deref() === currentOwners![i]));
+    if (same) return known.name;
+    if (holdersOf.get(known.name)?.deref() === element) holdersOf.delete(known.name);
+  }
+  const activeOwners = currentOwners ?? panelOwners(element);
   let name = place(element);
   for (let copy = 2; ; copy++) {
     // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). A
@@ -99,7 +124,7 @@ function describe(element: Element): string {
     if (!holder || holder === element || (!operable(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
     name = `${place(element)}~${copy}`;
   }
-  named.set(element, name);
+  named.set(element, { name, owners: activeOwners.map((owner) => new WeakRef(owner)) });
   holdersOf.set(name, new WeakRef(element));
   return name;
 }
@@ -319,10 +344,10 @@ function holds(element: Element, x: number, y: number): boolean {
   return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 }
 
-/** Whether a press at (x, y) lands on a control: on it, on what it holds, or on its label. */
+/** Whether a press at (x, y) lands on a control, as `reaches` judges one. */
 function lands(element: Element, x: number, y: number): boolean {
   const hit = document.elementFromPoint(x, y);
-  return !!hit && (element.contains(hit) || hit.contains(element) || !!element.closest("label")?.contains(hit));
+  return !!hit && reaches(element, hit);
 }
 
 function reachablePoint(element: Control): { x: number; y: number } | undefined {
@@ -746,11 +771,13 @@ const calls = {
     if (!element) return { target, absent: absent(target) };
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     if (focus) element.focus();
+    let before = element.getBoundingClientRect();
     await frame();
     let point = reachablePoint(element);
     for (let attempt = 0; !point && attempt < 3; attempt++) {
       await frame();
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
     }
@@ -758,15 +785,21 @@ const calls = {
     if (!point && await settleRunning()) {
       await frame();
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
     }
-    // A control the pointer reaches while what holds it still moves (a sheet sliding up) is pressed where it comes to rest,
-    // not where it was a moment before: wait for its box to hold still, and one that never does is not reachable.
+    // A control the pointer reaches while what holds it still moves (a sheet sliding up, or a scroll a key started) is
+    // pressed where it comes to rest, not where it was a moment before: wait for its box to hold still, and one that never
+    // does is not reachable.
     let moving = false;
-    if (point && rest) {
-      moving = !(await rests(element));
-      point = moving ? undefined : reachablePoint(element);
+    if (point) {
+      const after = element.getBoundingClientRect();
+      const shifted = Math.hypot(after.x + after.width / 2 - (before.x + before.width / 2), after.y + after.height / 2 - (before.y + before.height / 2)) >= 1;
+      if (rest || (!focus && (shifted || carried(element)))) {
+        moving = !(await rests(element));
+        point = moving ? undefined : reachablePoint(element);
+      }
     }
     // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
     // one whose popup closed meanwhile, is no skip link.
