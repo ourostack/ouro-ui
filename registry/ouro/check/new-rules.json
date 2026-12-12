@@ -163,5 +163,9 @@
   {
     "rule": "panel-clip",
     "summary": "In a panel a press opens, words cut off by the box around them that hides its overflow; an ellipsis, a line clamp and a folded box pass."
+  },
+  {
+    "rule": "hard-corner",
+    "summary": "Only where ouro-check.json declares \"corners\": \"rounded\": a control, popup or raised surface drawn with a corner under 6px, or a theme --radius whose steps draw them so; a theme with square corners declares nothing and is never judged."
   }
 ]

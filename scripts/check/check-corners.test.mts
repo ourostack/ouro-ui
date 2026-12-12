@@ -2031,3 +2031,38 @@ test("watchFreeze settles with a RendererFroze when its ticks stop, and passes w
     clearInterval(moving);
   }
 });
+
+test("hard-corner runs only where ouro-check.json declares rounded corners, naming the theme's radius and the surfaces it rounds too little", async () => {
+  // A theme with Fluent's 6px radius: its menu rounds on the md step and its button on the sm step.
+  const html = page(
+    `<h1>Models</h1><div role="menu" aria-label="Models" class="menu">Opus 5.5</div><button type="button" class="send">Send</button>`,
+    `<style>:root { --radius: 6px } body { background: #f3f3f3 } .menu { box-sizing: border-box; width: 200px; height: 40px; padding: 8px; background: #fff; border-radius: calc(var(--radius) * 0.8) }
+      .send { display: block; margin-top: 16px; width: 96px; height: 40px; border: 0; padding: 0; background: #5b5fc7; color: #fff; font: inherit; border-radius: calc(var(--radius) * 0.6) }</style>`,
+  );
+  const options = { targets: [site("hard-corner", { "index.html": html })], sizes: [[390, 844]] as [number, number][], themes: ["light"], axe: false as const, measured: false, chromium, log: quiet };
+  const square = await check({ ...options, out: dir("hard-corner-square") });
+  assert.deepEqual(square.findings.filter((f) => f.rule === "hard-corner"), [], "a theme that declares no corner family keeps its square corners");
+  const rounded = await check({ ...options, out: dir("hard-corner-rounded"), config: { corners: "rounded" } });
+  assert.deepEqual(rounded.findings.filter((f) => f.rule === "hard-corner").map((f) => [f.element, f.detail]).sort(), [
+    [":root --radius", "6px, so the md step Ouro's fields and listboxes round with draws 4.8px, under 6px: give the theme a --radius of 7.5px or more"],
+    ['button.send "Send"', "its corners 3.6px on a 96×40 control, under the 6px a rounded theme draws: round it on the theme's radius steps (rounded-ouro-*)"],
+    ['div.menu[role=menu] "Models"', "its corners 4.8px on a 200×40 popup, under the 6px a rounded theme draws: round it on the theme's radius steps (rounded-ouro-*)"],
+  ]);
+  assert.equal(rounded.shots[0]!.rules, square.shots[0]!.rules + 1);
+});
+
+test("hard-corner holds a popup the walk opens to the rounded theme", async () => {
+  const html = page(
+    `<h1>Models</h1><button id="open" type="button" aria-expanded="false" aria-controls="menu" class="trigger">Opus</button><div id="menu" role="menu" aria-label="Models" class="menu" hidden>Opus 5.5</div>
+    <script>
+      const open = document.getElementById("open");
+      const menu = document.getElementById("menu");
+      open.addEventListener("click", () => { menu.hidden = false; open.setAttribute("aria-expanded", "true"); });
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape") { menu.hidden = true; open.setAttribute("aria-expanded", "false"); } });
+    </script>`,
+    `<style>body { background: #f3f3f3 } .trigger { border: 0; padding: 8px 16px; background: #fff; font: inherit; border-radius: 12px }
+      .menu { margin-top: 8px; width: 200px; padding: 8px; background: #fff; border-radius: 3px }</style>`,
+  );
+  const result = await check({ targets: [site("hard-corner-walk", { "index.html": html })], out: dir("hard-corner-walk"), sizes: [[390, 844]], themes: ["light"], axe: false, config: { corners: "rounded" }, chromium, log: quiet });
+  assert.deepEqual(result.findings.filter((f) => f.rule === "hard-corner").map((f) => f.element), ['opening button#open "Opus": div#menu.menu[role=menu] "Models"']);
+});

@@ -1,7 +1,8 @@
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
+import { findHardCornerIssues } from "@/registry/ouro/check/rounded-check";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
 
@@ -2853,3 +2854,138 @@ it("stops a surface that runs past its budget, naming the surface and the step",
   };
   await expect(findSquirclePaint({ surfaceMs: 20 })).rejects.toThrow(/one surface took over 0\.02 s, at surface 1 of 1 \(.+\), step \d+: /);
 }, paintTimeout);
+
+// Ouro check's hard-corner rule, which runs only where an app declares a rounded corner family: the theme's --radius,
+// then each control, popup and raised surface, with the corners that belong to an edge and the opt-outs.
+// scripts/check/check-corners.test.mts runs the whole check with and without the declaration.
+let hardHost: HTMLDivElement;
+
+function cleanHard(): void {
+  hardHost?.remove();
+  document.documentElement.style.removeProperty("--radius");
+  delete state.__ouroCheckRef;
+}
+
+// Away from the screen's edges, on a grey of its own, so nothing in it sits on the screen's edge or its page's fill.
+function renderHard(html: string): HTMLDivElement {
+  hardHost = document.createElement("div");
+  hardHost.style.cssText = "position:fixed;left:40px;top:40px;width:600px;padding:20px;background:rgb(230,232,236)";
+  hardHost.innerHTML = html;
+  document.body.append(hardHost);
+  return hardHost;
+}
+
+const hardFound = () => findHardCornerIssues().map(({ rule, element, detail }) => [rule, element, detail]);
+const hardFix = ": round it on the theme's radius steps (rounded-ouro-*)";
+const hardFill = "background:white;border:0;padding:0;margin:0;display:block";
+
+describe("findHardCornerIssues: the theme", () => {
+  afterEach(cleanHard);
+
+  it("names a --radius whose md step draws under 6px, and passes Ouro's own and a page with no --radius", () => {
+    renderHard("");
+    expect(hardFound()).toEqual([]);
+    document.documentElement.style.setProperty("--radius", "6px");
+    expect(hardFound()).toEqual([["hard-corner", ":root --radius", "6px, so the md step Ouro's fields and listboxes round with draws 4.8px, under 6px: give the theme a --radius of 7.5px or more"]]);
+    document.documentElement.style.setProperty("--radius", "7.5px");
+    expect(hardFound()).toEqual([]);
+    document.documentElement.style.removeProperty("--radius");
+    // With no theme at all there is no --radius to judge, and a fill sits on the canvas's white.
+    const sheets = [...document.styleSheets];
+    for (const sheet of sheets) sheet.disabled = true;
+    const button = document.createElement("button");
+    button.style.cssText = `${hardFill};position:fixed;left:40px;top:40px;background:rgb(40,40,40);width:120px;height:32px;border-radius:2px`;
+    button.textContent = "Save";
+    hardHost.append(button);
+    hardHost.style.cssText = "";
+    try {
+      expect(getComputedStyle(document.documentElement).getPropertyValue("--radius")).toBe("");
+      expect(hardFound()).toEqual([["hard-corner", 'button "Save"', `its corners 2px on a 120×32 control, under the 6px a rounded theme draws${hardFix}`]]);
+    } finally {
+      for (const sheet of sheets) sheet.disabled = false;
+    }
+  });
+});
+
+describe("findHardCornerIssues: surfaces", () => {
+  afterEach(cleanHard);
+
+  it("finds a popup, a control and a raised surface drawn with hard corners, once for each kind", () => {
+    renderHard(`
+      <div role="menu" aria-label="Models" style="${hardFill};width:200px;height:120px;border-radius:4px"></div>
+      <button id="save" style="${hardFill};width:120px;height:32px;margin-top:12px;border-radius:2px">Save</button>
+      <button style="${hardFill};width:120px;height:32px;margin-top:12px;border-radius:2px">Cancel</button>
+      <div class="card" style="margin-top:12px;width:200px;height:80px;border-radius:0;box-shadow:0 4px 8px rgb(0 0 0 / 0.2)"></div>`);
+    expect(hardFound()).toEqual([
+      ["hard-corner", 'div[role=menu] "Models"', `its corners 4px on a 200×120 popup, under the 6px a rounded theme draws${hardFix}`],
+      ["hard-corner", 'button#save "Save"', `its corners 2px on a 120×32 control, under the 6px a rounded theme draws, and 1 more like it${hardFix}`],
+      ["hard-corner", "div.card", `its corners 0px on a 200×80 raised surface, under the 6px a rounded theme draws${hardFix}`],
+    ]);
+    // Each finding marks its element, again on a second run.
+    findHardCornerIssues();
+    expect(hardHost.querySelector("#save")!.getAttribute("data-ouro-check-ref")).toMatch(/^h\d+ h\d+$/);
+  });
+
+  it("judges a border, an inset ring and a gradient as edges, and leaves a control that draws none, a ring-only box and what isn't drawn", () => {
+    renderHard(`
+      <input aria-label="Search" style="display:block;width:200px;height:32px;border:1px solid rgb(120,120,120);background:transparent;border-radius:3px">
+      <button style="display:block;margin-top:12px;width:120px;height:32px;border:0;background:transparent;box-shadow:inset 0 0 0 1px rgb(120,120,120);border-radius:2px">Ring</button>
+      <button style="display:block;margin-top:12px;width:120px;height:32px;border:0;background:linear-gradient(white,rgb(200,200,200));border-radius:1px">Gradient</button>
+      <button style="display:block;margin-top:12px;width:120px;height:32px;border:0;background:transparent;border-radius:0">Ghost</button>
+      <button style="display:block;margin-top:12px;width:120px;height:32px;border:0;background:rgb(230,232,236);border-radius:0">Same as behind</button>
+      <div style="margin-top:12px;width:200px;height:40px;box-shadow:0 0 0 1px rgb(120,120,120)"></div>
+      <input type="checkbox" aria-label="Check" style="width:20px;height:20px;border-radius:0">
+      <button style="${hardFill};width:120px;height:32px;opacity:0">Faded</button>
+      <button hidden style="${hardFill};width:120px;height:32px">Hidden</button>
+      <svg width="40" height="40" role="button" aria-label="Drawn"><rect width="40" height="40" fill="white"></rect></svg>`);
+    expect(hardFound().map(([, element]) => element)).toEqual(['input "Search"', 'button "Ring"', 'button "Gradient"']);
+  });
+
+  it("passes a small chip with a small radius, a percentage, and Ouro's rounded corners", () => {
+    renderHard(`
+      <button style="${hardFill};width:60px;height:16px;border-radius:4px">Chip</button>
+      <button style="${hardFill};margin-top:12px;width:120px;height:32px;border-radius:50%">Oval</button>
+      <div role="dialog" aria-label="Rounded" style="${hardFill};margin-top:12px;width:200px;height:120px;border-radius:15px"></div>
+      <button style="${hardFill};margin-top:12px;width:120px;height:16px;border-radius:2px">Small but hard</button>`);
+    expect(hardFound().map(([, element, detail]) => [element, detail])).toEqual([['button "Small but hard"', `its corners 2px on a 120×16 control, under the 4px a rounded theme draws${hardFix}`]]);
+  });
+});
+
+describe("findHardCornerIssues: corners that belong to an edge", () => {
+  afterEach(cleanHard);
+
+  it("leaves the inner corners of joined groups side by side and stacked, and a band along a clipped popup's edge, and finds a band's corners a popup doesn't clip", () => {
+    const popup = (clip: boolean) =>
+      `<div role="dialog" aria-label="${clip ? "Clipped" : "Unclipped"}" style="${hardFill};position:relative;margin-top:12px;width:200px;height:120px;border-radius:12px${clip ? ";overflow:hidden" : ""}">` +
+      `<button style="${hardFill};position:absolute;left:0;right:0;bottom:0;height:32px;background:rgb(60,60,60);border-radius:0">${clip ? "Inside" : "Outside"}</button></div>`;
+    renderHard(`
+      <div style="display:flex">
+        <button style="${hardFill};width:80px;height:32px;border-radius:8px 0 0 8px">One</button>
+        <button style="${hardFill};width:80px;height:32px;border-radius:0;border-left:1px solid rgb(120,120,120)">Two</button>
+        <button style="${hardFill};width:80px;height:32px;border-radius:0 8px 8px 0;border-left:1px solid rgb(120,120,120)">Three</button>
+      </div>
+      <div style="margin-top:12px;width:120px">
+        <button style="${hardFill};width:120px;height:32px;border-radius:8px 8px 0 0">Up</button>
+        <button style="${hardFill};width:120px;height:32px;border-radius:0 0 8px 8px;border-top:1px solid rgb(120,120,120)">Down</button>
+      </div>
+      ${popup(true)}${popup(false)}`);
+    expect(hardFound().map(([, element, detail]) => [element, detail])).toEqual([
+      ['button "Outside"', `bottom right, bottom left 0px on a 200×32 control, under the 6px a rounded theme draws${hardFix}`],
+    ]);
+  });
+
+  it("leaves a bar that runs along the screen's edges and into its corners", () => {
+    renderHard("");
+    const bar = document.createElement("div");
+    bar.style.cssText = "position:fixed;left:0;right:0;top:0;height:48px;background:white;box-shadow:0 2px 4px rgb(0 0 0 / 0.2)";
+    hardHost.append(bar);
+    expect(hardFound()).toEqual([]);
+  });
+
+  it("leaves an element allowed with a reason, and judges one allowed without", () => {
+    renderHard(`
+      <div data-ouro-allow="hard-corner" data-ouro-allow-why="a terminal's square look"><button style="${hardFill};width:120px;height:32px;border-radius:0">Terminal</button></div>
+      <div data-ouro-allow="all" data-ouro-allow-why="  "><button style="${hardFill};margin-top:12px;width:120px;height:32px;border-radius:0">No reason</button></div>`);
+    expect(hardFound().map(([, element]) => element)).toEqual(['button "No reason"']);
+  });
+});

@@ -28,6 +28,7 @@ import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
 import { findOffThemeIssues } from "./token-check.ts";
 import { findDecisionIssues, type Decision } from "./decision-check.ts";
+import { findHardCornerIssues } from "./rounded-check.ts";
 import { waitForChange, watchLoop } from "./watch.ts";
 import { findInteractionIssues } from "./interaction-check.ts";
 import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-check.ts";
@@ -200,6 +201,9 @@ interface Gate {
   skipPaint?: Record<string, string>;
   // The host window's corner radius, in CSS pixels, when its edge lies outside the page.
   windowRadius?: number;
+  // "rounded": the app's theme draws rounded corners, so hard-corner holds its controls, popups and raised surfaces to
+  // them. Left out, as a theme with square corners leaves it, the rule doesn't run.
+  corners?: "rounded";
   // The host window's bounds in viewport CSS pixels, when its edges differ from the viewport.
   windowBounds?: CornerOptions["windowBounds"];
   // How far the host window extends beyond the viewport at every size, in CSS pixels.
@@ -306,6 +310,7 @@ const LABELS: Record<string, string> = {
   "nested-frame": "frame in a frame",
   "corners-nest": "corners do not nest",
   "squircle-paint": "paint outside a squircle",
+  "hard-corner": "hard corner in a rounded theme",
   "doubled-line": "line drawn twice",
   "cut-off-edge": "content cut off mid-surface",
   "pane-edge": "pane edge without a surface step",
@@ -386,6 +391,7 @@ const HINTS: Record<string, string> = {
   "nested-frame": "drop the inner border and use a step between theme surface tokens; for mismatched corners, make the inner radius the outer one less the inset",
   "corners-nest": "make each inner corner a squircle with the outer radius less its inset",
   "squircle-paint": "clip every painted layer to the squircle's corner curve",
+  "hard-corner": "round it on the theme's radius steps (rounded-ouro-*), and give the theme a --radius whose steps draw rounded corners",
   "doubled-line": "keep one line: drop the inner divider where a frame or another divider already separates, or give the two room apart",
   "cut-off-edge": "separate the scroll surface from what surrounds it with a step between theme surface tokens",
   "pane-edge": "remove the dividing line and give the panes different theme surface tokens",
@@ -1260,14 +1266,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // The panel rules on the panels open now, each finding once a page, size and theme: a panel open at rest is judged as
   // the page loads, not again under each popup the runner opens.
   const panelsSeen = new Set<string>();
+  // The rules judged on each open panel: hard-corner too, where the config declares rounded corners.
+  const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
   const judgePanels = async (page: Page, target: Target, opener: string | null, width: number, height: number, theme: string) => {
     let found = 0;
-    for (const issue of await page.evaluate(findPanelIssues, {})) {
-      const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
-      if (panelsSeen.has(key)) continue;
-      panelsSeen.add(key);
-      found++;
-      await record(page, target, opener ? { ...issue, element: `opening ${opener}: ${issue.element}` } : issue, width, height, theme);
+    for (const rule of panelRules) {
+      for (const issue of await page.evaluate(rule, {})) {
+        const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
+        if (panelsSeen.has(key)) continue;
+        panelsSeen.add(key);
+        found++;
+        await record(page, target, opener ? { ...issue, element: `opening ${opener}: ${issue.element}` } : issue, width, height, theme);
+      }
     }
     return found;
   };
@@ -1418,7 +1428,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
       // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation and corner
       // checks (18), plus the ones that run only sometimes.
-      rulesRun = 18 + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      rulesRun = 18 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -1535,7 +1545,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       shown.push(...(await page.evaluate(findInteractionIssues)));
       shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
       shown.push(...(await page.evaluate(findWrapIssues, {})));
-      for (const issue of await page.evaluate(findPanelIssues, { clip: false })) {
+      // hard-corner joins the panel rules, so a popup the walk opens is held to the theme's corners too.
+      for (const issue of [...(await page.evaluate(findPanelIssues, { clip: false })), ...(config.corners === "rounded" ? await page.evaluate(findHardCornerIssues, {}) : [])]) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
@@ -2173,11 +2184,12 @@ async function readJson<T>(file: string): Promise<T> {
 }
 
 // What is wrong with a config's press and state settings, which JSON leaves unchecked: a string would read as its letters.
-function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets }: Gate): string | null {
+function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, skipPaint, windowRadius, windowBounds, windowInsets, corners }: Gate): string | null {
   const waived = Object.entries(waive ?? {}).find(([, rules]) => Object.hasOwn(Object(rules), "blurry-image"));
   if (waived)
     return `"waive" > "${waived[0]}" waives blurry-image, which cannot be waived: remove it, and give each picture it reports a larger source, or a srcset whose largest file covers its drawn width at 2x.`;
   if (cornerChecks !== undefined && cornerChecks !== true) return '"cornerChecks" takes true; omit it now that corner checks run by default.';
+  if (corners !== undefined && corners !== "rounded") return '"corners" takes "rounded", for a theme that draws rounded corners; leave it out for one with square corners.';
   if (skipPaint !== undefined && !(typeof skipPaint === "object" && skipPaint !== null && !Array.isArray(skipPaint) &&
     Object.values(skipPaint).every((reason) => typeof reason === "string" && reason.trim() !== "")))
     return '"skipPaint" takes pages, each with the reason its painted-corner scan is skipped, such as {"/docs/guardrails/": "its hundreds of squircles take minutes to scan"}.';
