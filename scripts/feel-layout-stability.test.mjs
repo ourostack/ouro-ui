@@ -662,6 +662,34 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           /#box:/,
         ],
         [
+          "box that holds its starting scale until a stepped transform transition ends is in transition, not a snap",
+          baseHtml("transition:transform 120ms steps(1,end);transform:scale(.96)"),
+          `const box = document.getElementById("box");
+           box.setAttribute("data-starting-style", "");
+           await frames(2);
+           box.removeAttribute("data-starting-style");
+           box.style.transform = "none";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(12);`,
+          false,
+          null,
+          null,
+        ],
+        [
+          "a 12px box jump when an opacity-only fade ends is still a snap",
+          baseHtml("transition:opacity 120ms linear;opacity:.5"),
+          `const box = document.getElementById("box");
+           box.style.opacity = "1";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           box.style.width = "272px";
+           await frames(3);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
           "clean CSS transition stays still for >150ms after settle",
           baseHtml(),
           `const box = document.getElementById("box");

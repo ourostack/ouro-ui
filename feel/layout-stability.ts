@@ -52,6 +52,8 @@ interface Snapshot {
   animated: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
+  /** Elements mid-transform animation or still carrying data-starting-style: their box moves by design, and a rect may read the old scale until the animation ends. */
+  transforming: Set<Element>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
@@ -1079,6 +1081,7 @@ function snapshot(): Snapshot {
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
   const finiteAnimated = new Set<Element>();
+  const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
   const layoutFiniteAnimated = new Set<Element>();
   const borderAnimated = new Set<Element>();
   const borderColorAnimated = new Set<Element>();
@@ -1147,6 +1150,7 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
+    if (isRunning && properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
     if (properties.some((property) => !/Color$|^(?:offset|computedOffset|easing|composite)$/.test(property))) layoutFiniteAnimated.add(target);
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
@@ -1360,7 +1364,7 @@ function snapshot(): Snapshot {
   }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, finiteAnimated, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips,
   };
@@ -1919,7 +1923,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (hasAnimatedAncestor(target, after.finiteAnimated)) continue;
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
-      const alreadyStable = Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
+      const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
+      const alreadyStable = !inTransform && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const wasBox = before.visibleBoxes.get(member);
