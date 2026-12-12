@@ -2007,7 +2007,7 @@ jobs:
         run: |
           mkdir -p scripts .github/workflows
           for path in .github/workflows/ci.yml scripts/quarantine.mjs scripts/ci-budget.mjs scripts/run-jobs.mjs .github/quarantine.json; do
-            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+            gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
           done
       - if: steps.parts.outcome == 'failure'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -4083,7 +4083,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         # No checkout here: the helper comes from the contents API, as the quarantine script does below.
-        run: gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - id: passed2
         if: steps.passed.outcome == 'failure'
         timeout-minutes: 3
@@ -4095,7 +4095,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         # No checkout here: the helper comes from the contents API, as the quarantine script does below.
-        run: gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - if: steps.passed2.outcome == 'failure'
         timeout-minutes: 3
         env:
@@ -4105,7 +4105,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         # No checkout here: the helper comes from the contents API, as the quarantine script does below.
-        run: gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
+        run: gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/scripts/download-newest-artifacts.mjs?ref=$SHA" > "$RUNNER_TEMP/download-newest.mjs" && node "$RUNNER_TEMP/download-newest.mjs" --flat "install-passed-$VARIANT-$PRESET-" "$RUNNER_TEMP/passed"
       - id: parts
         name: Every shard passed
         continue-on-error: true
@@ -4157,7 +4157,7 @@ jobs:
         run: |
           mkdir -p scripts .github/workflows
           for path in .github/workflows/ci.yml scripts/quarantine.mjs scripts/ci-budget.mjs scripts/run-jobs.mjs .github/quarantine.json; do
-            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+            gh api -H "Accept:application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
           done
       - if: steps.parts.outcome == 'failure'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
