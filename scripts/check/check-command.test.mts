@@ -269,6 +269,7 @@ module.exports = { chromium: { launch: async (options) => {
       [{ windowRadius: "32" }, /"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels/],
       [{ windowBounds: { x: 0, y: -52, width: 390, height: 352 } }, /"windowBounds" also needs "windowRadius"/],
       [{ windowRadius: 48, windowBounds: { x: 0, y: -52, width: 0, height: 352 } }, /"windowBounds" takes finite x and y and positive width and height/],
+      [{ windowRadius: 48, windowBounds: { x: 0, y: -52, width: 390, height: 0 } }, /"windowBounds" takes finite x and y and positive width and height/],
       [{ windowRadius: 48, windowBounds: { x: "0", y: -52, width: 390, height: 352 } }, /"windowBounds" takes finite x and y and positive width and height/],
       [{ windowInsets: { top: 52, right: 0, bottom: 0, left: 0 } }, /"windowInsets" also needs "windowRadius"/],
       [{ windowRadius: 48, windowInsets: { top: -1, right: 0, bottom: 0, left: 0 } }, /"windowInsets" takes non-negative top, right, bottom and left/],

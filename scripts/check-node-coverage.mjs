@@ -50,6 +50,213 @@ export function onlyIncluded(report) {
   return { ...report, result: report.result.filter((script) => urls.includes(script.url)) };
 }
 
+const compareStrings = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Build a delta-encoded range tree from one function's V8 ranges (pre-order nested intervals).
+function toRangeTree(ranges) {
+  const sorted = [...ranges]
+    .filter((range, index) => index === 0 || range.startOffset < range.endOffset)
+    .sort((a, b) => a.startOffset - b.startOffset || b.endOffset - a.endOffset);
+  const root = { start: sorted[0].startOffset, end: sorted[0].endOffset, count: sorted[0].count, children: [] };
+  const stack = [root];
+  for (let i = 1; i < sorted.length; i++) {
+    const range = sorted[i];
+    while (stack.length > 1 && stack[stack.length - 1].end <= range.startOffset) stack.pop();
+    const parent = stack[stack.length - 1];
+    if (parent.start === range.startOffset && parent.end === range.endOffset) {
+      parent.count = range.count;
+      continue;
+    }
+    const node = { start: range.startOffset, end: range.endOffset, count: range.count, children: [] };
+    parent.children.push(node);
+    stack.push(node);
+  }
+  const toDelta = (node, parentCount) => ({
+    start: node.start,
+    end: node.end,
+    delta: node.count - parentCount,
+    children: node.children.map((child) => toDelta(child, node.count)),
+  });
+  return toDelta(root, 0);
+}
+
+// Split a delta-encoded range tree at `offset` (strictly inside it), absorbing any child whose span matches a half
+// so every child remains strictly shorter than its parent.
+function splitTree(tree, offset) {
+  let leftDelta = tree.delta;
+  let rightDelta = tree.delta;
+  const leftChildren = [];
+  const rightChildren = [];
+  const pushLeft = (child) => {
+    if (child.start === tree.start && child.end === offset) {
+      leftDelta += child.delta;
+      for (const grand of child.children) pushLeft(grand);
+    } else leftChildren.push(child);
+  };
+  const pushRight = (child) => {
+    if (child.start === offset && child.end === tree.end) {
+      rightDelta += child.delta;
+      for (const grand of child.children) pushRight(grand);
+    } else rightChildren.push(child);
+  };
+  for (const child of tree.children) {
+    if (child.end <= offset) pushLeft(child);
+    else if (child.start >= offset) pushRight(child);
+    else {
+      const [left, right] = splitTree(child, offset);
+      pushLeft(left);
+      pushRight(right);
+    }
+  }
+  return [
+    { start: tree.start, end: offset, delta: leftDelta, children: leftChildren },
+    { start: offset, end: tree.end, delta: rightDelta, children: rightChildren },
+  ];
+}
+
+// Merge identical `(start, end)` spans canonically and sort by `(start ASC, end DESC)`.
+function groupBySpan(nodes) {
+  const bySpan = new Map();
+  for (const node of nodes) {
+    const key = `${node.start}:${node.end}`;
+    const bucket = bySpan.get(key);
+    if (bucket) bucket.push(node);
+    else bySpan.set(key, [node]);
+  }
+  return [...bySpan.values()]
+    .map((bucket) => ({
+      start: bucket[0].start,
+      end: bucket[0].end,
+      delta: bucket.reduce((sum, node) => sum + node.delta, 0),
+      children: bucket.length === 1 ? bucket[0].children : mergeTreeLists(bucket.map((node) => node.children)),
+    }))
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+}
+
+// Merge sibling range-tree lists from any number of processes into one canonical laminar list whose pointwise count
+// equals the exact sum of the inputs at every byte offset, independent of input order.
+function mergeTreeLists(lists) {
+  const flat = lists.flat();
+  if (flat.length === 0) return [];
+  let work = groupBySpan(flat);
+  // Resolve any partial overlaps (rare in V8 JS block coverage, possible with source maps or synthetic ranges).
+  for (;;) {
+    let split = false;
+    for (let i = 0; i < work.length && !split; i++) {
+      const a = work[i];
+      for (let j = i + 1; j < work.length && work[j].start < a.end; j++) {
+        const b = work[j];
+        if (a.start < b.start && a.end < b.end) {
+          const [a1, a2] = splitTree(a, b.start);
+          const [b1, b2] = splitTree(b, a.end);
+          work.splice(j, 1, b1, b2);
+          work.splice(i, 1, a1, a2);
+          work = groupBySpan(work);
+          split = true;
+          break;
+        }
+      }
+    }
+    if (!split) break;
+  }
+  // `work` is now laminar and sorted in pre-order: nest strictly contained spans into their tightest enclosing span.
+  const roots = [];
+  const stack = [];
+  const extras = new Map();
+  for (const node of work) {
+    while (stack.length > 0 && stack[stack.length - 1].end <= node.start) stack.pop();
+    if (stack.length === 0) roots.push(node);
+    else {
+      const parent = stack[stack.length - 1];
+      const list = extras.get(parent);
+      if (list) list.push(node);
+      else extras.set(parent, [node]);
+    }
+    stack.push(node);
+  }
+  const finalize = (node) => {
+    const added = extras.get(node);
+    if (!added) return node;
+    return {
+      start: node.start,
+      end: node.end,
+      delta: node.delta,
+      children: mergeTreeLists([node.children, added.map(finalize)]),
+    };
+  };
+  return roots.map(finalize);
+}
+
+function mergeTrees(trees) {
+  if (trees.length === 1) return trees[0];
+  return {
+    start: trees[0].start,
+    end: trees[0].end,
+    delta: trees.reduce((sum, tree) => sum + tree.delta, 0),
+    children: mergeTreeLists(trees.map((tree) => tree.children)),
+  };
+}
+
+function treeToRanges(tree) {
+  const ranges = [];
+  const walk = (node, parentCount) => {
+    const count = parentCount + node.delta;
+    if (ranges.length === 0 || count !== parentCount) {
+      ranges.push({ startOffset: node.start, endOffset: node.end, count });
+    }
+    for (const child of node.children) walk(child, count);
+  };
+  walk(tree, 0);
+  return ranges;
+}
+
+/**
+ * Merges raw V8 coverage `reports` from separate processes into one canonical report whose function and block ranges
+ * hold the exact sum of execution counts at every offset, independent of file or process order.
+ */
+export function mergeV8CoverageReports(reports) {
+  const byUrl = new Map();
+  const sourceMapEntries = new Map();
+  for (const report of reports) {
+    for (const script of report.result ?? []) {
+      const list = byUrl.get(script.url);
+      if (list) list.push(script);
+      else byUrl.set(script.url, [script]);
+    }
+    for (const [key, value] of Object.entries(report["source-map-cache"] ?? {})) {
+      if (!sourceMapEntries.has(key)) sourceMapEntries.set(key, value);
+    }
+  }
+  const result = [];
+  let scriptId = 1;
+  for (const url of [...byUrl.keys()].sort(compareStrings)) {
+    const byFn = new Map();
+    for (const script of byUrl.get(url)) {
+      for (const fn of script.functions ?? []) {
+        const rootRange = fn.ranges?.[0];
+        if (!rootRange) continue;
+        const key = `${fn.functionName}\0${rootRange.startOffset}\0${rootRange.endOffset}`;
+        const list = byFn.get(key);
+        if (list) list.push(fn);
+        else byFn.set(key, [fn]);
+      }
+    }
+    const functions = [...byFn.values()]
+      .map((fns) => ({
+        functionName: fns[0].functionName,
+        ranges: treeToRanges(mergeTrees(fns.map((fn) => toRangeTree(fn.ranges)))),
+        isBlockCoverage: fns.some((fn) => fn.isBlockCoverage),
+      }))
+      .sort((a, b) => a.ranges[0].startOffset - b.ranges[0].startOffset || b.ranges[0].endOffset - a.ranges[0].endOffset || compareStrings(a.functionName, b.functionName));
+    result.push({ scriptId: String(scriptId++), url, functions });
+  }
+  const merged = { result, timestamp: 1_000_000_000_000 };
+  if (sourceMapEntries.size > 0) {
+    merged["source-map-cache"] = Object.fromEntries([...sourceMapEntries.entries()].sort(([a], [b]) => compareStrings(a, b)));
+  }
+  return merged;
+}
+
 const thresholds = ["lines", "branches", "functions"].map((kind) => `--test-coverage-${kind}=100`);
 const includeFlags = included.map((file) => `--test-coverage-include=${file}`);
 // NODE_TEST_CONTEXT would make the child report to a parent runner instead of printing its report.
