@@ -357,15 +357,49 @@ describe("ScrollArea", () => {
     await expect.poll(() => viewport.tabIndex).toBe(0);
     const button = area.querySelector("button")!;
     const reads = vi.spyOn(viewport, "querySelector");
+    const rafs = vi.spyOn(window, "requestAnimationFrame");
     // Each change is heard on its own, before the next frame; the button ends as it began.
     for (const disabled of [false, true]) {
       button.disabled = disabled;
       await Promise.resolve();
     }
     expect(reads).not.toHaveBeenCalled();
+    expect(rafs).toHaveBeenCalledTimes(1);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     // One focusable check in the next frame for the burst of mutations, with zero redundant attribute writes.
     expect(reads).toHaveBeenCalledTimes(1);
+  });
+
+  it("establishes baseline overflow markers even when mounted inside [inert] and skips focusable queries on scroll-only updates", async () => {
+    const { viewport } = await render(
+      <div inert>
+        <ScrollArea className="h-40">{tall}</ScrollArea>
+      </div>,
+    );
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
+    const reads = vi.spyOn(viewport, "querySelector");
+
+    // Scrolling while paused (and after release) updates overflow markers without querying focusable descendants.
+    viewport.scrollTop = 60;
+    viewport.dispatchEvent(new Event("scroll"));
+    await Promise.resolve();
+    expect(viewport.hasAttribute("data-overflow-y-start")).toBe(false);
+    expect(reads).not.toHaveBeenCalled();
+
+    const host = viewport.closest("[inert]") as HTMLElement;
+    host.removeAttribute("inert");
+    await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(true);
+    expect(reads).not.toHaveBeenCalled();
+
+    // Subsequent unpaused scroll also skips focusable queries.
+    viewport.scrollTop = 100;
+    viewport.dispatchEvent(new Event("scroll"));
+    expect(reads).not.toHaveBeenCalled();
+
+    // Subsequent unpaused resize runs focusable check by default (check = true).
+    const area = viewport.closest('[data-ouro="scroll-area"]') as HTMLElement;
+    area.style.height = "120px";
+    await expect.poll(() => reads.mock.calls.length).toBeGreaterThanOrEqual(1);
   });
 
   it("pauses layout reads while inside [inert] or [data-ouro-resizing], hands off nested blockers, and defers release flush to the next frame", async () => {
@@ -384,31 +418,50 @@ describe("ScrollArea", () => {
     const inner = area.closest('[data-testid="inner"]') as HTMLElement;
     const button = area.querySelector("button")!;
     const reads = vi.spyOn(viewport, "querySelector");
+    const disconnects = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const observes = vi.spyOn(MutationObserver.prototype, "observe");
 
-    // Pause under nested blockers: outer resizing + inner inert.
+    // Pause under nested blockers: outer resizing + inner inert. Multiple mid-drag updates attach pauseWatch once.
     outer.setAttribute("data-ouro-resizing", "");
     inner.setAttribute("inert", "");
     button.disabled = false;
     area.style.height = "140px";
+    viewport.scrollTop = 20;
+    viewport.dispatchEvent(new Event("scroll"));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(reads).not.toHaveBeenCalled();
+    const observesAfterPause = observes.mock.calls.filter(([t]) => t === inner).length;
+    expect(observesAfterPause).toBe(1);
 
     // Toggling the attribute on the same blocker keeps watching it without flushing.
     inner.setAttribute("inert", "");
     await Promise.resolve();
     expect(reads).not.toHaveBeenCalled();
 
-    // Removing the inner blocker hands off observation to the outer blocker without flushing yet.
+    // Removing the inner blocker disconnects the inner pause watcher and hands off to the outer blocker without flushing yet.
+    const disconnectsBeforeHandoff = disconnects.mock.calls.length;
     inner.removeAttribute("inert");
     await Promise.resolve();
     expect(reads).not.toHaveBeenCalled();
+    expect(disconnects.mock.calls.length).toBeGreaterThan(disconnectsBeforeHandoff);
 
-    // Removing the outer blocker schedules the flush into the next animation frame (never synchronous in the mutation microtask).
+    // Removing the outer blocker disconnects the outer pause watcher and schedules the flush into the next animation frame.
+    const disconnectsBeforeRelease = disconnects.mock.calls.length;
     outer.removeAttribute("data-ouro-resizing");
     await Promise.resolve();
     expect(reads).not.toHaveBeenCalled();
+    expect(disconnects.mock.calls.length).toBeGreaterThan(disconnectsBeforeRelease);
 
     await expect.poll(() => viewport.tabIndex).toBe(-1);
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    // After a focusable-check flush (frameCheck reset to false), a scroll-only release performs zero focusable queries.
+    outer.setAttribute("data-ouro-resizing", "");
+    viewport.scrollTop = 40;
+    viewport.dispatchEvent(new Event("scroll"));
+    await Promise.resolve();
+    outer.removeAttribute("data-ouro-resizing");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(reads).toHaveBeenCalledTimes(1);
   });
 

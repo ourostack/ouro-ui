@@ -104,7 +104,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
     const watchHost = (host: Element) => {
       stopPauseWatch();
       pauseWatch = new MutationObserver(() => {
-        const still = viewport.closest?.("[inert], [data-ouro-resizing]");
+        const still = viewport.closest("[inert], [data-ouro-resizing]");
         if (still) return void (still !== host && watchHost(still));
         const wantCheck = deferredCheck;
         deferredCheck = false;
@@ -114,14 +114,13 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       pauseWatch.observe(host, { attributes: true, attributeFilter: ["inert", "data-ouro-resizing"] });
     };
     const update = (check = true) => {
-      const pausedHost = prev ? viewport.closest?.("[inert], [data-ouro-resizing]") : null;
+      const pausedHost = prev ? viewport.closest("[inert], [data-ouro-resizing]") : null;
       if (pausedHost) {
         deferredCheck ||= check;
         if (!pauseWatch) watchHost(pausedHost);
         return;
       }
       const checkFocusable = check || deferredCheck;
-      stopPauseWatch();
       deferredCheck = false;
       const hidden = viewport.scrollHeight - viewport.clientHeight;
       const scrollsAtAll = hidden > 0 || viewport.scrollWidth > viewport.clientWidth;
