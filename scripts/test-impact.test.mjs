@@ -192,7 +192,7 @@ test("docs, change fragments, generated files, the site and Ouro Feel affect no 
   assert.ok(impact.reasons.includes("feel/probe/probe.ts: Ouro Feel, which its own workflow runs (feel.yml), no component's tests"));
   assert.equal(impact.full, false);
   assert.deepEqual(impact.components, []);
-  assert.equal(impact.reasons.length, 8);
+  assert.equal(impact.reasons.length, 9);
 });
 
 test("the reduced Vitest run keeps every project, measures coverage over the selected folders and the lib/ files they load, and filters the stories", () => {
