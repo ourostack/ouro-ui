@@ -11,7 +11,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
   const work = scratchDir("feel-motion-alike-work-");
   try {
     const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/TooltipLate", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/UntilFoundPress", "--story", "feel-reach-fixture/CoveredOnHover", "--story", "feel-reach-fixture/HiddenInRow", "--story", "feel-reach-fixture/ClosedUntilFound", "--story", "feel-reach-fixture/MountsClosed", "--story", "feel-reach-fixture/SlidingCatalogue", "--story", "feel-reach-fixture/PointerlessClose", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
+      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/Catalogue", "--story", "feel-reach-fixture/ShortList", "--story", "feel-reach-fixture/PortalBesideLiveRegion", "--story", "feel-reach-fixture/Exiting", "--story", "feel-reach-fixture/SlideIn", "--story", "feel-reach-fixture/ReopenSlide", "--story", "feel-reach-fixture/TooltipGroup", "--story", "feel-reach-fixture/TooltipLate", "--story", "feel-reach-fixture/PanelSwitch", "--story", "feel-reach-fixture/OwnedPanels", "--story", "feel-reach-fixture/UntilFound", "--story", "feel-reach-fixture/UntilFoundPress", "--story", "feel-reach-fixture/CoveredOnHover", "--story", "feel-reach-fixture/HiddenInRow", "--story", "feel-reach-fixture/ClosedUntilFound", "--story", "feel-reach-fixture/MountsClosed", "--story", "feel-reach-fixture/SlidingCatalogue", "--story", "feel-reach-fixture/PointerlessClose", "--story", "feel-reach-fixture/GoneUnderCover", "--story", "feel-reach-fixture/NoFocus", "--story", "feel-reach-fixture/HoverCovers", "--story", "feel-reach-fixture/HoverReveals", "--story", "feel-reach-fixture/Chips", "--story", "feel-reach-fixture/FanOut", "--story", "feel-reach-fixture/CoveredClear", "--story", "feel-reach-fixture/PlayFailsAfterward", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
       child.stdout.on("data", (chunk) => (output += chunk));
       child.stderr.on("data", (chunk) => (output += chunk));
@@ -19,7 +19,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       child.on("close", (status) => resolve({ status, output }));
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
-    assert.equal(report.selected.length, 25, run.output);
+    assert.equal(report.selected.length, 26, run.output);
     const attempt = (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion);
     for (const motion of ["normal", "reduced"]) {
       // Fourteen alike controls are a catalogue: three are clicked three times each, and the other eleven, listed, once each in
@@ -118,6 +118,10 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
         assert.equal((pointerless.skipped ?? []).filter((entry) => />div:0>button:1: its hover \d went to .*, not to it, so it is not counted$/.test(entry)).length, 2, JSON.stringify(pointerless.skipped));
         assert.equal(Object.entries(pointerless.controls).find(([name]) => name.endsWith(">div:1>button:0"))?.[1].hover, 2, JSON.stringify(pointerless.controls));
       }
+      // A popup's trigger whose only press went to what covered it, which took it away, never opened its popup: the attempt
+      // says so, so the popup's lost controls are not lost silently.
+      const unopened = attempt("GoneUnderCover", "exercise", motion);
+      assert.ok(unopened.incomplete.some((entry) => /^div:0>div:0>button:0: its press went elsewhere and took it away, so the popup it opens was not visited$/.test(entry)), JSON.stringify(unopened.incomplete));
       // Nor is a button in a panel hidden until found hovered or pressed through the page around it: the sweep renders the
       // story again, with the panel open, so its presses reach it and show the button beside it, which is visited too.
       const foundPress = attempt("UntilFoundPress", "exercise", motion);
