@@ -52,8 +52,12 @@ interface Snapshot {
   animated: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
+  /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
+  layoutFiniteAnimated: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
   borderAnimated: Set<Element>;
+  /** Targets of running or pending border-colour transitions, which fade a border in or out without moving it. */
+  borderColorAnimated: Set<Element>;
   scroll: Map<Element | Window, [number, number]>;
   focus: FocusSample;
   scrollers: Map<Element, Scroller>;
@@ -203,6 +207,8 @@ const TRANSIENT_GONE_HEIGHT_PX = 1;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = 1;
 const INTERACTIVE_CONTROL = 'button, [role="button"], input, select, [data-ouro-control]';
+const LEAF_CONTROL = 'button, [role="button"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], input, select, textarea, a[href]';
+const CONTAINER_WIDGET = 'article, [role="grid"], [role="treegrid"], [role="listbox"], [role="tree"], [role="feed"], [role="tablist"], [role="toolbar"], [role="radiogroup"]';
 const OVERLAY_LAYER = 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [popover], [data-ouro$="-portal"], [data-ouro="toast"], [data-ouro="toaster"]';
 const POST_SETTLE_WINDOW_MS = 150;
 const POST_SETTLE_SHIFT_PX = 1;
@@ -1075,7 +1081,9 @@ function snapshot(): Snapshot {
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
   const finiteAnimated = new Set<Element>();
+  const layoutFiniteAnimated = new Set<Element>();
   const borderAnimated = new Set<Element>();
+  const borderColorAnimated = new Set<Element>();
   const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
   const scrollers = new Map<Element, Scroller>();
   const visibility = new Map<Element, ElementVisibility>();
@@ -1141,9 +1149,11 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
+    if (properties.some((property) => !/Color$|^(?:offset|computedOffset|easing|composite)$/.test(property))) layoutFiniteAnimated.add(target);
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Width$|^border(?:Top|Right|Bottom|Left)?$/.test(property))) {
       borderAnimated.add(target);
     }
+    if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$/.test(property))) borderColorAnimated.add(target);
     if (isGeometry) {
       animated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
@@ -1225,7 +1235,7 @@ function snapshot(): Snapshot {
       vScrollCandidates.add(element);
     }
     if (style.visibility === "visible" && ownContext.opacity >= TRANSIENT_GONE_OPACITY) {
-      if (element.matches(INTERACTIVE_CONTROL) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX && !element.closest('[data-ouro-allow~="overlap"]')) {
+      if (element.matches(INTERACTIVE_CONTROL) && !(element.matches(CONTAINER_WIDGET) && !element.matches(LEAF_CONTROL)) && visibleInView && visibleInView.width > TEXT_CONTROL_OVERLAP_PX && visibleInView.height > TEXT_CONTROL_OVERLAP_PX && !element.closest('[data-ouro-allow~="overlap"]')) {
         controls.push({ element, box: visibleInView, overlay: element.closest(OVERLAY_LAYER), fixed: ownContext.fixed });
       }
       const textFillColor = (style as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor;
@@ -1352,7 +1362,7 @@ function snapshot(): Snapshot {
   }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, finiteAnimated, borderAnimated, scroll, focus: focusSample(), scrollers,
+    animated, finiteAnimated, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips,
   };
@@ -1746,11 +1756,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const field = controlEl.closest('[data-ouro="text-area"], [data-slot="composer-rich"], [data-ouro-composer-body]') ?? controlEl.parentElement;
       return Boolean(field && field.contains(ariaHidden));
     };
+    // Text on an opaque positioned surface (a popover panel) that is topmost where it meets the control is drawn over it on purpose.
+    const isDrawnOver = (line: TextLineSample, control: ControlSample): boolean => {
+      const overlap = intersect(line.box, control.box);
+      if (!overlap) return false;
+      const top = document.elementFromPoint(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
+      for (let layer: Element | null = line.parent; layer; layer = layer.parentElement) {
+        if (layer.contains(control.element) || control.element.contains(layer)) return false;
+        const style = getComputedStyle(layer);
+        if (style.position !== "absolute" && style.position !== "fixed") continue;
+        const surface = resolveColor(style.backgroundColor)[3] > 0 || (style.backdropFilter && style.backdropFilter !== "none");
+        if (surface && top && layer.contains(top)) return true;
+      }
+      return false;
+    };
     for (const line of sample.textLines) {
       for (const control of sample.controls) {
         if (control.element === line.parent || control.element.contains(line.parent) || line.parent.contains(control.element)) continue;
         if (control.overlay !== line.overlay || control.fixed !== line.fixed) continue;
         if (isFieldBackdrop(line.parent, control.element)) continue;
+        if (isDrawnOver(line, control)) continue;
         observed.textControl += 1;
         const overlap = intersect(line.box, control.box);
         if (!overlap || overlap.width <= TEXT_CONTROL_OVERLAP_PX || overlap.height <= TEXT_CONTROL_OVERLAP_PX) continue;
@@ -1838,9 +1863,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     const checkBorderSnap = (element: Element, baseSnapshot: Snapshot, baseBorders: BorderWidths, nowBorders: BorderWidths, baseBox: Box, nowBox: Box) => {
       if (baseSnapshot.borderAnimated.has(element) || after.borderAnimated.has(element)) return;
+      if (after.borderColorAnimated.has(element)) baseSnapshot.borderColorAnimated.add(element);
+      const colorFaded = baseSnapshot.borderColorAnimated.has(element);
       let worst = 0;
       for (let i = 0; i < 4; i++) {
         const diff = Math.abs(nowBorders.painted[i]! - baseBorders.painted[i]!);
+        if (colorFaded && nowBorders.layout[i] === baseBorders.layout[i]) continue;
         if (diff >= POST_SETTLE_BORDER_PX && !cleanBorderHandoff(element, i, baseSnapshot, after, baseBorders, nowBorders)) {
           worst = Math.max(worst, diff);
         }
@@ -1870,7 +1898,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     // 1. Evaluate active post-settle watch windows before opening new ones.
     for (const [element, watch] of postSettleWatches) {
-      if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.finiteAnimated)) {
+      if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.layoutFiniteAnimated)) {
         postSettleWatches.delete(element);
         continue;
       }
