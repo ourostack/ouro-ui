@@ -272,17 +272,17 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   // onto (the layer's code came after the pointer did, and a pointer that stays still sends nothing more). Not a row
   // drawn under a pointer that stayed still: the page moved, not the person, as for `over`; its first move shows it.
   const focused = rowOf(doc.activeElement);
-  // pointerAt is only ever set by a real event, but nothing clears it when the pointer leaves with
-  // no event the page can see (parked off the viewport between tests; a real tab or window switch).
-  // :hover is live and physical, never stale, so it alone says whether the pointer is still there:
-  // a row that moved under a pointer that stayed still keeps matching it, and a pointerAt the
-  // pointer already left never does.
-  const hit = pointerAt === null ? null : doc.elementFromPoint(pointerAt.x, pointerAt.y);
-  const pointed = hit !== null && hit.matches(":hover") ? rowOf(hit) : null;
-  const under = pointed !== null && pointed.contains(movedOnto) ? pointed : null;
   // Stryker disable next-line ConditionalExpression: row and via are freshly null at the top of this effect, so forcing this guard true when focused is actually null calls show(null, "focus", false), which show's own (next === row && to === via) guard already turns into a no-op.
   if (focused !== null && lastInput() === "keyboard") show(focused, "focus", false);
-  else {
+  // pointerAt is only ever set by a real event, but nothing clears it when the pointer leaves with
+  // no event the page can see (parked off the viewport between tests; a real tab or window switch).
+  // :hover is live and physical, never stale, and propagates to every ancestor, so checking
+  // root.matches(":hover") first skips doc.elementFromPoint() (which forces synchronous layout and
+  // hit-testing of a freshly mounted list) whenever the pointer is outside this list.
+  else if (pointerAt !== null && root.matches(":hover")) {
+    const hit = doc.elementFromPoint(pointerAt.x, pointerAt.y);
+    const pointed = hit !== null && hit.matches(":hover") ? rowOf(hit) : null;
+    const under = pointed !== null && pointed.contains(movedOnto) ? pointed : null;
     // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: a touch's lingering hover is the tap handler's to decide; no browser test can make one before the layer arrives. Forcing the whole condition true calls show(null, "pointer", false) when under is null, which is a no-op: row and via are freshly null at the top of this effect, so show's own (next === row && to === via) guard already returns before anything happens.
     if (under !== null && lastInput() !== "touch") show(under, "pointer", false);
     // A row drawn under the pointer shows on the pointer's first move, as one `over` turned away does.
