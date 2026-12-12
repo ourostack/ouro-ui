@@ -1370,8 +1370,8 @@ function CommandList({ children, className, holding, snap }: { children: (group:
     const box = list.current!.parentElement!;
     watch.unobserve(box);
     watch.observe(box);
-    // A heading or row that changes height later (a font arriving) moves every edge below it, and the box does not resize: hear each one.
-    for (const part of list.current!.querySelectorAll("[data-ouro-command-group-label], [data-ouro-command-value]")) watch.observe(part);
+    // A heading or row that changes height later (a font arriving) moves every edge below it, and the box does not resize: hear each one, by its border box so padding counts.
+    for (const part of list.current!.querySelectorAll("[data-ouro-command-group-label], [data-ouro-command-value]")) watch.observe(part, { box: "border-box" });
   });
   return (
     <Autocomplete.List ref={list} hidden={empty} className={className}>
