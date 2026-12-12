@@ -16,6 +16,17 @@ It installs `scripts/ouro/ax/flows.kit.mts` and `scripts/ouro/ax/flows.ts`, with
 
 ## Exports
 
+### `AgentCall`
+
+One call an agent made, as an evaluation's call log records it: the command line, and the exit code it got.
+
+```ts
+interface AgentCall {
+  line: string;
+  exit: number;
+}
+```
+
 ### `at`
 
 The values at a path, and whether the path fanned out over an array (`[]` or a filter).
@@ -137,6 +148,42 @@ interface FlowSuite {
   state?: readonly string[];
   brandNames?: readonly string[];
 }
+```
+
+### `Friction`
+
+```sh
+How often a run's calls took a shape that says the agent was stuck, counted from the calls alone (no text, refs or
+output is kept):
+- `pollAfterWrite`: an action, then two or more reads of its target before a wait on it (a wait it was not told of).
+- `waitsInRow`: a one-ref wait straight after a one-ref wait on another ref (one wait on both would do).
+- `bracketingRead`: a read of a target, an action on it, a wait on it with no `--cursor`, then a read of it again (a
+wait that could not say what landed since the action).
+- `helpAfterUse`: help on a command straight after a call of that command (what it needed was not where it looked).
+```
+
+```ts
+interface Friction {
+  pollAfterWrite: number;
+  waitsInRow: number;
+  bracketingRead: number;
+  helpAfterUse: number;
+}
+```
+
+### `frictionCounts`
+
+Counts the friction in an agent's calls, reading each line by the tool's own `help --json`: a `watch` or `wait` command is a wait, a command help marks `readOnly` (or, without that mark, one only you see) is a read, and any other command is an action; an action that failed changed nothing, so it counts as none. A call's target is its first word after the command's own, and a wait's refs are all of them.
+
+```ts
+function frictionCounts(calls: readonly AgentCall[], help: unknown, tool: string): Friction
+```
+
+Example:
+
+```ts
+frictionCounts([{ line: "notes post abc123 hi --why x", exit: 0 }, { line: "notes read abc123", exit: 0 }, { line: "notes read abc123", exit: 0 }], helpJson, "notes");
+// { pollAfterWrite: 1, waitsInRow: 0, bracketingRead: 0, helpAfterUse: 0 }
 ```
 
 ### `Harness`
