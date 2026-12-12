@@ -277,8 +277,8 @@ const longChat: Item[] = Array.from({ length: 60 }, (_, index) => ({
 
 /**
  * A long conversation to scroll. The messages trail the scroll a little and catch up on a spring;
- * fling it, or keep scrolling past either end, and they spread apart and settle back. Nothing
- * moves with reduced motion.
+ * fling it and they spread apart and settle back; keep scrolling past either end and the whole
+ * conversation stretches with you and settles back. Nothing moves with reduced motion.
  */
 export const Springs: Story = {
   args: { label: "Conversation with Ouro", children: null },
