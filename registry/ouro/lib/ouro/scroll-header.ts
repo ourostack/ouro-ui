@@ -3,8 +3,7 @@
 import { createContext, useContext } from "react";
 
 /**
- * Whether content has scrolled under the header a `ScrollArea` holds. `undefined` outside one, so a header with no
- * scroller around it keeps what its own props say.
+ * Whether content has scrolled under the header a `ScrollArea` holds. `undefined` when the header sits in a plain page, where it follows its own props.
  *
  * @internal
  */

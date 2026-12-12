@@ -105,7 +105,7 @@ const scrolledTo = (top: number) => (viewport: HTMLElement | null) => {
 export const FlushHeader: Story = {
   render: () => (
     <Surface>
-      <ScrollArea className="h-48" label="Method" header={<PaneHeader flush title="Method" />} ref={(area) => scrolledTo(40)(area?.querySelector("[data-scroll-viewport]") ?? null)}>
+      <ScrollArea className="h-72" label="Method" header={<PaneHeader flush title="Method" />} ref={(area) => scrolledTo(40)(area?.querySelector("[data-scroll-viewport]") ?? null)}>
         <div style={{ padding: 16, display: "grid", gap: 12 }}>
           {steps.map((step, index) => (
             <Text key={step}>
@@ -122,7 +122,7 @@ export const FlushHeader: Story = {
 export const FloatingHeader: Story = {
   render: () => (
     <Surface>
-      <ScrollArea className="h-48" label="Method" header={<PaneHeader floating title="Method" />} ref={(area) => scrolledTo(40)(area?.querySelector("[data-scroll-viewport]") ?? null)}>
+      <ScrollArea className="h-72" label="Method" header={<PaneHeader floating title="Method" />} ref={(area) => scrolledTo(40)(area?.querySelector("[data-scroll-viewport]") ?? null)}>
         <div style={{ padding: 16, display: "grid", gap: 12 }}>
           {steps.map((step, index) => (
             <Text key={step}>
