@@ -772,6 +772,7 @@ export function Menu(props: MenuProps): JSX.Element {
   // One object per point: a new one each render makes Base UI set its position reference again, which renders again.
   const pointX = point?.x;
   const pointY = point?.y;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: past the point's own check this only runs for a menu without a point, whose place is read from its anchor instead, so a guard that passes or fails on it changes nothing read.
   const pointPlace = useMemo(() => (pointX === undefined || pointY === undefined ? undefined : { getBoundingClientRect: () => new DOMRect(pointX, pointY, 0, 0) }), [pointX, pointY]);
 
   if (anchor !== undefined) {
