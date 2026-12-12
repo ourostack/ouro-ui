@@ -160,6 +160,30 @@ describe("Combobox", () => {
     expect(parseFloat(style.outlineWidth)).toBeGreaterThan(0);
   });
 
+  it("paints the highlighted option from --ouro-option-highlighted-bg and -outline, and keeps the accent fill and ring outline without them", async () => {
+    const { input } = await render(<Combobox label="Herb" name="herb" items={herbs} />);
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => document.querySelector('[role="option"][data-highlighted]')).not.toBeNull();
+    const highlighted = document.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
+    const before = getComputedStyle(highlighted);
+    const fill = before.backgroundColor;
+    const ring = before.outlineColor;
+    expect(before.outlineWidth).toBe("2px");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-bg", "rgb(1, 2, 3)");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-outline", "3px dashed rgb(4, 5, 6)");
+    try {
+      const style = getComputedStyle(highlighted);
+      expect(style.backgroundColor).toBe("rgb(1, 2, 3)");
+      expect([style.outlineWidth, style.outlineStyle, style.outlineColor]).toEqual(["3px", "dashed", "rgb(4, 5, 6)"]);
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-bg");
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-outline");
+    }
+    expect(getComputedStyle(highlighted).backgroundColor).toBe(fill);
+    expect(getComputedStyle(highlighted).outlineColor).toBe(ring);
+  });
+
   it("leaves the rest of the page exposed while its list is open, so the gate passes from the page's main landmark", async () => {
     const main = document.createElement("main");
     main.innerHTML = '<h1>Recipes</h1><a href="#notes">Notes</a><span> for each recipe</span><span aria-hidden="true" data-ornament="">~</span>';

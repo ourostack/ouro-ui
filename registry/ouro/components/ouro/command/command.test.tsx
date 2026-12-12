@@ -582,6 +582,27 @@ describe("Command width", () => {
   });
 });
 
+describe("Command option tokens", () => {
+  it("paints the highlighted command from --ouro-option-highlighted-bg and -outline, and keeps the accent fill with no outline without them", async () => {
+    await openPalette();
+    await expect.poll(() => document.querySelector("[data-ouro-command-value][data-highlighted]")).not.toBeNull();
+    const highlighted = document.querySelector<HTMLElement>("[data-ouro-command-value][data-highlighted]")!;
+    const fill = getComputedStyle(highlighted).backgroundColor;
+    expect(getComputedStyle(highlighted).outlineStyle).toBe("none");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-bg", "rgb(1, 2, 3)");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-outline", "3px dashed rgb(4, 5, 6)");
+    try {
+      const style = getComputedStyle(highlighted);
+      expect(style.backgroundColor).toBe("rgb(1, 2, 3)");
+      expect([style.outlineWidth, style.outlineStyle, style.outlineColor]).toEqual(["3px", "dashed", "rgb(4, 5, 6)"]);
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-bg");
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-outline");
+    }
+    expect(getComputedStyle(highlighted).backgroundColor).toBe(fill);
+  });
+});
+
 describe("Command search focus", () => {
   it("draws the search row's line in the ring colour while the search input has keyboard focus", async () => {
     const element = await openPalette();
