@@ -53,6 +53,13 @@ test("Feel motion leaves the period and easing of a loop that never ends to the 
     assert.equal(result.measures.motionDurations, 0);
     assert.equal(result.measures.motionEasing, 0);
     assert.equal(result.measures.motionProperties, 0);
+    const moving = await page.evaluate(async () => {
+      ouroFeel.watchMotion({ case: "looping-left" });
+      document.querySelector("#item").animate([{ left: "0px" }, { left: "10px" }], { duration: 800, easing: "linear", iterations: Infinity });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    assert.ok(moving.measures.motionProperties > 0);
   } finally { await page.close(); }
 });
 
