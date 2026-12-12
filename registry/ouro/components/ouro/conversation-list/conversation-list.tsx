@@ -450,10 +450,11 @@ const trailingControls = `[data-ouro-conversation-actions] :is(${focusable}), [d
 const trailing = (slot: Element) => [...slot.querySelectorAll<HTMLElement>(trailingControls)].filter((control) => !(control as HTMLButtonElement).disabled && control.getClientRects().length > 0);
 
 // Where focus goes for a control that may have left the list: the control itself while it is drawn (a row moved to another
-// section is drawn anew there), else the one now in its place, or the one before it at the end.
+// section is drawn anew there), else the one now in its place, or the one before it at the end, else the list's first
+// control when every row it was among has gone. Undefined only when the list is empty, and its empty message shows.
 function landing(key: string, before: readonly string[], now: readonly string[]): string | undefined {
   const at = before.indexOf(key);
-  return [key, ...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).reverse()].find((candidate) => now.includes(candidate));
+  return [key, ...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).reverse()].find((candidate) => now.includes(candidate)) ?? now[0];
 }
 
 // Left and Right step through a row's trailing controls, Home and End jump to the first and last, and Left from the first
@@ -675,7 +676,12 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   const withActions = hasActions(item);
   const fade = withActions && underActions;
   const name = item.name ?? (item.title as string);
-  const leave = useCallback((slot: HTMLLIElement | null) => (slot === null ? undefined : () => onLeave(key, slot)), [key, onLeave]);
+  const leave = useCallback(
+    // Stryker disable next-line ConditionalExpression: React 19 calls the cleanup this returns in place of a null ref, so the null branch only keeps an older React from passing null on.
+    (slot: HTMLLIElement | null) => (slot === null ? undefined : () => onLeave(key, slot)),
+    // Stryker disable next-line ArrayDeclaration: a row's key is its id, which also keys the row, and onLeave never changes, so the callback is the same either way.
+    [key, onLeave],
+  );
   const time = hasTime && (
     <span
       data-ouro-conversation-time=""
@@ -1394,7 +1400,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       if (active !== document.body && active.closest('[data-ouro="menu-positioner"]') === null) return;
       const next = landing(key, before, now);
       if (next !== undefined) focus(next);
-      else emptyRef.current?.focus();
+      else emptyRef.current!.focus();
     });
   };
   // A finger resting on a row: where, and the timer that opens its menu. The click that ends a press that opened one is the menu's.
@@ -1767,7 +1773,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const { keys: now, focusKey: focus } = handlers.current;
       const next = landing(key, before, now);
       if (next !== undefined) focus(next);
-      else emptyRef.current?.focus();
+      else emptyRef.current!.focus();
     });
   },
   // Stryker disable next-line ArrayDeclaration: the callback reads only a ref, so any constant list keeps it stable.

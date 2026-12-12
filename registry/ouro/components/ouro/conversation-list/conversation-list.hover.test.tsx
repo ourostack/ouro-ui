@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -407,56 +408,186 @@ describe("ConversationList actions", () => {
     expect(chosen).toEqual([]);
   });
 
-  it("hands focus to the row now in its place when an action takes its row away, the row before it at the end, and the empty message after the last", async () => {
-    function Inbox() {
-      const [ids, setIds] = useState(["jordan", "alex", "sam"]);
-      return (
+  /** A mailbox whose Archive takes a row away: `archive` says what else it does. */
+  function Inbox({ start, archive = "remove", menu = false }: { start: string[]; archive?: "remove" | "replace" | "away"; menu?: boolean }) {
+    const [ids, setIds] = useState(start);
+    const [away, setAway] = useState(false);
+    const take = (id: string) => {
+      setIds((all) => (archive === "replace" ? ["Cleo Park", "Dev Rao"] : all.filter((one) => one !== id)));
+      if (archive === "away") setAway(true);
+    };
+    return (
+      <>
         <ConversationList
           label="Mail"
           items={ids.map((id) => ({
             id,
             title: id,
             time: "9:41",
-            actions: (
-              <button type="button" aria-label="Archive" onClick={() => setIds((all) => all.filter((one) => one !== id))}>
-                A
-              </button>
-            ),
+            ...(menu
+              ? { menu: [{ label: "Archive", onClick: () => take(id) }] }
+              : {
+                  actions: (
+                    <button type="button" aria-label="Archive" onClick={() => take(id)}>
+                      A
+                    </button>
+                  ),
+                }),
           }))}
           onSelect={() => {}}
         />
-      );
-    }
-    const host = await render(<Inbox />);
-    await act(async () => rowOf(host, "alex").focus());
+        {/* An undo prompt that takes focus as it shows, in the commit that takes the row away. */}
+        {away && (
+          <button type="button" ref={(button) => button?.focus()}>
+            Undo
+          </button>
+        )}
+      </>
+    );
+  }
+  const archiveFrom = async (row: HTMLElement) => {
+    expect(document.activeElement).toBe(row);
     await userEvent.keyboard("{ArrowRight}{Enter}");
-    await expect.poll(() => document.activeElement).toBe(rowOf(host, "sam"));
-    await userEvent.keyboard("{ArrowRight}{Enter}");
-    await expect.poll(() => document.activeElement).toBe(rowOf(host, "jordan"));
+  };
+
+  it("hands focus to the row now in its place when an action takes its row away, the row before it at the end, and the empty message after the last", async () => {
+    const host = await render(<Inbox start={["Ana Lind", "Ben Ito", "Cleo Park", "Dev Rao"]} />);
+    await act(async () => rowOf(host, "Ben Ito").focus());
+    await archiveFrom(rowOf(host, "Ben Ito"));
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "Cleo Park"));
+    await userEvent.keyboard("{ArrowDown}");
+    // The last row goes: focus goes to the row just before it, not the first.
+    await archiveFrom(rowOf(host, "Dev Rao"));
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "Cleo Park"));
+    await archiveFrom(rowOf(host, "Cleo Park"));
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "Ana Lind"));
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(1);
     // The last row goes: the empty message takes focus, out of the Tab order.
-    await userEvent.keyboard("{ArrowRight}{Enter}");
+    await archiveFrom(rowOf(host, "Ana Lind"));
     await expect.poll(() => document.activeElement?.textContent).toBe("Nothing here yet");
     expect((document.activeElement as HTMLElement).tabIndex).toBe(-1);
   });
 
-  it("hands focus to the row now in its place when a menu entry takes its row away", async () => {
-    function Inbox() {
-      const [ids, setIds] = useState(["jordan", "alex", "sam"]);
-      return (
-        <ConversationList
-          label="Mail"
-          items={ids.map((id) => ({ id, title: id, time: "9:41", menu: [{ label: "Archive", onClick: () => setIds((all) => all.filter((one) => one !== id)) }] }))}
-          onSelect={() => {}}
-        />
-      );
-    }
-    const host = await render(<Inbox />);
-    await act(async () => rowOf(host, "alex").focus());
+  it("hands focus to the list's first row when every row it was among has gone", async () => {
+    const host = await render(<Inbox start={["Ana Lind", "Ben Ito"]} archive="replace" />);
+    await act(async () => rowOf(host, "Ana Lind").focus());
+    await archiveFrom(rowOf(host, "Ana Lind"));
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "Cleo Park"));
+  });
+
+  it("leaves focus where the app put it as the row went", async () => {
+    const host = await render(<Inbox start={["Ana Lind", "Ben Ito"]} archive="away" />);
+    await act(async () => rowOf(host, "Ana Lind").focus());
+    await archiveFrom(rowOf(host, "Ana Lind"));
+    await expect.poll(() => document.activeElement?.textContent).toBe("Undo");
+    // A frame later, it is still there.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(document.activeElement?.textContent).toBe("Undo");
+  });
+
+  it("hands focus to the empty message when a menu entry takes the last row away", async () => {
+    const host = await render(<Inbox start={["Ana Lind"]} menu />);
+    await act(async () => rowOf(host, "Ana Lind").focus());
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
-    await expect.element(page.getByRole("menu", { name: "alex" })).toBeVisible();
     await userEvent.click(page.getByRole("menuitem", { name: "Archive" }));
-    await expect.poll(() => document.activeElement).toBe(rowOf(host, "sam"));
+    await expect.poll(() => document.activeElement?.textContent).toBe("Nothing here yet");
+  });
+
+  it("steps over a disabled or undrawn control, and leaves a key alone that an action or its popup takes", async () => {
+    const host = await render(
+      <ConversationList
+        label="Mail"
+        items={[
+          {
+            id: "ana",
+            title: "Ana Lind",
+            time: "9:41",
+            menu: [{ label: "Pin", onClick: () => {} }],
+            actions: (
+              <>
+                <button type="button" aria-label="Archive">
+                  A
+                </button>
+                <button type="button" aria-label="Snooze" disabled>
+                  S
+                </button>
+                <button type="button" aria-label="Flag" onKeyDown={(event) => event.key === "ArrowLeft" && event.preventDefault()}>
+                  F
+                </button>
+                {createPortal(
+                  <button type="button" aria-label="Popup item">
+                    P
+                  </button>,
+                  document.body,
+                )}
+              </>
+            ),
+          },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const row = rowOf(host, "Ana Lind");
+    const bar = barOf(row);
+    const [archive, flag, more] = [named(bar, "Archive"), named(bar, "Flag"), bar.querySelector<HTMLElement>('[data-ouro-part="more"]')!];
+    const key = async (target: HTMLElement, name: string) => {
+      const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+      await act(async () => {
+        target.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+    await act(async () => row.focus());
+    expect(await key(row, "ArrowRight")).toBe(true);
+    expect(document.activeElement).toBe(archive);
+    // End reaches the bar's own more button, not the row's, which a mouse's pointer leaves undrawn.
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).toBe(more);
+    await userEvent.keyboard("{Home}{ArrowRight}");
+    expect(document.activeElement).toBe(flag);
+    // Flag takes Left itself, so the bar leaves it be.
+    expect(await key(flag, "ArrowLeft")).toBe(true);
+    expect(document.activeElement).toBe(flag);
+    expect(await key(flag, "ArrowRight")).toBe(true);
+    expect(document.activeElement).toBe(more);
+    // A key in a popup an action opened passes the bar by.
+    const popup = document.querySelector<HTMLElement>('[aria-label="Popup item"]')!;
+    await act(async () => popup.focus());
+    expect(await key(popup, "ArrowLeft")).toBe(false);
+    expect(document.activeElement).toBe(popup);
+  });
+
+  it("keeps focus on a row whose actions have nothing to reach", async () => {
+    const host = await render(
+      <ConversationList
+        label="Mail"
+        items={[
+          {
+            id: "ana",
+            title: "Ana Lind",
+            actions: (
+              <button type="button" aria-label="Archive" disabled>
+                A
+              </button>
+            ),
+          },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const row = rowOf(host, "Ana Lind");
+    await act(async () => row.focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("hands focus to the row now in its place when a menu entry takes its row away", async () => {
+    const host = await render(<Inbox start={["Ana Lind", "Ben Ito", "Cleo Park"]} menu />);
+    await act(async () => rowOf(host, "Ben Ito").focus());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect.element(page.getByRole("menu", { name: "Ben Ito" })).toBeVisible();
+    await userEvent.click(page.getByRole("menuitem", { name: "Archive" }));
+    await expect.poll(() => document.activeElement).toBe(rowOf(host, "Cleo Park"));
     expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(2);
   });
 
