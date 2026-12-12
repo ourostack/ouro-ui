@@ -718,10 +718,11 @@ const setMark = (key: string, where: string) => {
 };
 
 // Whether a page has a control listed for pressing, as an expression run in the page; and the error for a selector the
-// browser refuses.
+// browser refuses. A bad selector is the config's mistake, not one page's, so it stops the run rather than naming a page.
+class ConfigError extends Error {}
 const anyListed = (press: string[], all: boolean) => `document.querySelector(${JSON.stringify([...press, "[data-ouro-check-press]", ...(all ? [AUTO_PRESS] : [])].join(", "))}) !== null`;
 const refused = (problem: Error): never => {
-  throw new Error(`ouro-check.json's "press" has a selector the browser refuses: ${problem.message}`);
+  throw new ConfigError(`ouro-check.json's "press" has a selector the browser refuses: ${problem.message}`);
 };
 // The 75th percentile of some numbers, 0 for none.
 const p75 = (samples: number[]) => [...samples].sort((a, b) => a - b)[Math.ceil(samples.length * 0.75) - 1] ?? 0;
@@ -761,14 +762,30 @@ export const UNSETTLED = `(() => {
   return running.length + " running: " + running.slice(0, 5).map(name).join(", ");
 })()`;
 
-/** Photographs the page; a capture that times out names the animations still running. */
-export async function snap(page: Page, options: Parameters<Page["screenshot"]>[0]): Promise<Buffer> {
+const diagnosing = new WeakSet<object>();
+
+/** Photographs the page; a capture that times out names the animations still running and, with `browser`, its freeze diagnosis on the first line. */
+export async function snap(
+  page: Page,
+  options: Parameters<Page["screenshot"]>[0],
+  browser?: { newBrowserCDPSession?: () => Promise<FreezeCdp> },
+): Promise<Buffer> {
   try {
     return await page.screenshot(options);
   } catch (error) {
     if ((error as Error).name !== "TimeoutError") throw error;
-    const running = await Promise.race([page.evaluate(UNSETTLED), new Promise<string>((done) => setTimeout(done, 5_000, "the page did not answer"))]).catch(() => "the page did not answer");
-    (error as Error).message += `. The page had ${running}.`;
+    diagnosing.add(page);
+    try {
+      const running = await Promise.race([page.evaluate(UNSETTLED), new Promise<string>((done) => setTimeout(done, 5_000, "the page did not answer"))]).catch(() => "the page did not answer");
+      const diagnosis = browser ? ` (${await diagnoseFreeze(page, browser)}, ${memoryFree()})` : "";
+      const message = (error as Error).message;
+      const nl = message.indexOf("\n");
+      const head = (nl < 0 ? message : message.slice(0, nl)).replace(/\.$/, "");
+      const tail = nl < 0 ? "" : message.slice(nl);
+      (error as Error).message = `${head}. The page had ${running}${diagnosis}.${tail}`;
+    } finally {
+      diagnosing.delete(page);
+    }
     throw error;
   }
 }
@@ -777,7 +794,7 @@ const raw = (file: string) => file.replace(/\.png$/, "-raw.png");
 // the box it took. Never a full-page shot: its size is the root scroller's, which a clipped overflow, a scroll lock or
 // an app shell's own scroller makes smaller than the page, and a box outside it fails. An element above or left of the
 // page, or a fix that made the page smaller, gives the nearest part of the screen instead.
-async function shoot(page: Page, path: string, box: Box): Promise<Box> {
+async function shoot(page: Page, path: string, box: Box, browser?: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<Box> {
   // The element in the middle of the screen, clear of a bar fixed to its top or side, and at once: a page that scrolls
   // smoothly would still be on its way.
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -785,7 +802,7 @@ async function shoot(page: Page, path: string, box: Box): Promise<Box> {
   const x = Math.max(0, Math.min(box.x - at.sx, at.vw - 1));
   const y = Math.max(0, Math.min(box.y - at.sy, at.vh - 1));
   const clip = { x, y, width: Math.max(1, Math.min(box.x + box.width - at.sx, at.vw) - x), height: Math.max(1, Math.min(box.y + box.height - at.sy, at.vh) - y) };
-  await snap(page, { path, clip, scale: "css" });
+  await snap(page, { path, clip, scale: "css" }, browser);
   return { x: clip.x + at.sx, y: clip.y + at.sy, width: clip.width, height: clip.height };
 }
 
@@ -1097,6 +1114,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     return opened;
   };
+  const cdpBrowser = browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> };
   // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
@@ -1110,7 +1128,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const box = await page.evaluate(boxOf, { ref, width, height });
     await page.evaluate(outline, { ref, on: true });
     f.closeUp = `findings/${target.name}-${closeUps.get(target)}.png`;
-    f.box = await shoot(page, join(out, raw(f.closeUp)), box);
+    f.box = await shoot(page, join(out, raw(f.closeUp)), box, cdpBrowser);
     await page.evaluate(outline, { ref, on: false });
   };
   // inp: presses each listed control in turn, a few times, and Escape after each press, to close what it opened. A
@@ -1237,7 +1255,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const { corners, clip } = await page.evaluate(shownCorners, media.ref);
       // The rule needs two corners on the screen; a media scrolled out of view in a strip of its own shows none.
       if (corners.length < 2) continue;
-      const shot = await snap(page, { clip, scale: "css" });
+      const shot = await snap(page, { clip, scale: "css" }, cdpBrowser);
       readings.push({ ref: media.ref, element: media.element, radius: media.radius, behind: media.behind, own: media.own, corners, shot: `data:image/png;base64,${shot.toString("base64")}` });
     }
     return readings;
@@ -1494,7 +1512,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const found = await clock.turn(() => watchFreeze(scanPaint(tab, { slice: [part, parts] }, inPlace), () => ticksOf(key), frozenAfter));
               if (found instanceof RendererFroze) {
                 const where = paintMarks.get(key) as string;
-                const diagnosis = await diagnoseFreeze(tab, browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> });
+                const diagnosis = await diagnoseFreeze(tab, cdpBrowser);
                 if (inPlace) {
                   // The page's own renderer is frozen: the rest of its checks run on a fresh load of it.
                   const frozen = page;
@@ -1570,7 +1588,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
     await page.evaluate("window.scrollTo(0, 0)");
-    await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
+    await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
     let pressed = 0;
@@ -1629,19 +1647,32 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
               try {
                 const tab = await context.newPage();
-                // What the page was last asked to do, so a page that hangs is named with the rule it hung in.
+                // What the page was last asked to do, so a page that hangs or throws is named with its step.
                 let doing = "opening the page";
                 const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
                 (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
-                  doing = typeof fn === "function" ? `${fn.name}` : "a script";
+                  if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
                   return evaluate(fn, arg);
+                };
+                const screenshot = tab.screenshot.bind(tab);
+                (tab as { screenshot: unknown }).screenshot = (opts?: Parameters<Page["screenshot"]>[0]) => {
+                  doing = "taking a screenshot";
+                  return screenshot(opts);
                 };
                 const work = checkPage(tab, target, width, height, theme, clock);
                 void Promise.allSettled([work]);
-                if ((await Promise.race([work, deadline])) === hung) {
+                // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
+                // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
+                let stopped: string | undefined;
+                const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
+                  if (problem instanceof ConfigError) throw problem;
+                  stopped = (problem as Error).message.split("\n")[0];
+                  return hung;
+                });
+                if (outcome === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                   const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
-                  const detail = `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
+                  const detail = `${stopped ? `stopped in ${doing}: ${stopped}` : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}`}${where.length ? ` (${where.join("; ")})` : ""}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
                 }
@@ -1678,7 +1709,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const context = await contextFor(f.width, f.height, f.theme);
       const page = await context.newPage();
       await reach(page, target);
-      await shoot(page, join(out, candidate.after), f.box);
+      await shoot(page, join(out, candidate.after), f.box, cdpBrowser);
       await context.close();
       candidates.push(candidate);
     }
