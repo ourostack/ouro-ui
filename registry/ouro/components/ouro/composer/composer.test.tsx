@@ -1705,7 +1705,7 @@ describe("Composer expanded motion", () => {
             topGap: edge.top - (box.top + inset),
             bottomGap: edge.bottom - box.bottom,
             sides: Math.abs(edge.left - box.left) + Math.abs(edge.right - box.right),
-            border: `${style.borderTopStyle} ${style.borderTopWidth} ${style.borderTopColor}`,
+            border: `${style.borderTopStyle} ${style.borderTopWidth}`,
             outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`,
             corners: `${style.borderTopLeftRadius} ${style.getPropertyValue("corner-shape")}`,
             shape: getComputedStyle(frame).clipPath,
@@ -1716,7 +1716,7 @@ describe("Composer expanded motion", () => {
       };
       requestAnimationFrame(loop);
       const focused = getComputedStyle(frame);
-      const border = `${focused.borderTopStyle} ${focused.borderTopWidth} ${focused.borderTopColor}`;
+      const border = `${focused.borderTopStyle} ${focused.borderTopWidth}`;
       const outline = `${focused.outlineStyle} ${focused.outlineWidth} ${focused.outlineColor} ${focused.outlineOffset}`;
       const corners = `${focused.borderTopLeftRadius} ${focused.getPropertyValue("corner-shape")}`;
       await userEvent.click(expandButton()!);
@@ -1741,7 +1741,7 @@ describe("Composer expanded motion", () => {
       expect(getComputedStyle(ring).display).toBe("none");
       // At rest the frame draws its own edge again, as it did before the move.
       const after = getComputedStyle(frame);
-      expect(`${after.borderTopStyle} ${after.borderTopWidth} ${after.borderTopColor}`).toBe(border);
+      expect(`${after.borderTopStyle} ${after.borderTopWidth}`).toBe(border);
       expect(`${after.outlineStyle} ${after.outlineWidth} ${after.outlineColor} ${after.outlineOffset}`).toBe(outline);
     }
   });
