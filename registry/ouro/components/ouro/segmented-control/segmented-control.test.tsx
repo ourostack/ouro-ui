@@ -577,16 +577,42 @@ describe("SegmentedControl", () => {
     expect(spills()).toEqual([]);
   });
 
+  it("slides the thumb from the old segment's box: its offset and width ratio, set with no transition, once per change", async () => {
+    const r = await render(<SegmentedControl label="View" items={items} />);
+    const seen: { transform: string; transition: string }[] = [];
+    Object.defineProperty(r.thumb, "offsetWidth", {
+      configurable: true,
+      get: () => (seen.push({ transform: r.thumb.style.transform, transition: r.thumb.style.transition }), 1),
+    });
+    const [a, b] = [r.segments[0]!, r.segments[2]!];
+    await userEvent.click(b);
+    expect(seen).toEqual([
+      { transform: `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})`, transition: "none" },
+    ]);
+    expect([r.thumb.style.transform, r.thumb.style.transition]).toEqual(["", ""]);
+    await userEvent.click(b);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("does not slide a thumb whose group has no width", async () => {
+    const r = await render(<SegmentedControl label="View" items={items} value="grid" onValueChange={() => {}} />);
+    let reads = 0;
+    Object.defineProperty(r.thumb, "offsetWidth", { configurable: true, get: () => (reads++, 1) });
+    r.host.style.display = "none";
+    await r.rerender(<SegmentedControl label="View" items={items} value="map" onValueChange={() => {}} />);
+    expect(reads).toBe(0);
+  });
+
   it("slides the thumb under the pressed segment with a transition", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const thumb = r.thumb;
     const offset = (segment: HTMLElement) => Math.round(thumb.getBoundingClientRect().left - segment.getBoundingClientRect().left) + 0;
     // Within a pixel: the thumb's width is a fraction of the track, and WebKit rounds it.
     expect(Math.abs(offset(r.segments[0]!))).toBeLessThanOrEqual(1);
-    // The thumb's edges follow the pressed segment (CSS anchor positioning), so its sides slide.
+    // The thumb slides as a transform, which the GPU draws, never as layout.
     let slideStarted = false;
     const record = (event: TransitionEvent) => {
-      if (event.target === thumb && /^(left|right)$/.test(event.propertyName)) slideStarted = true;
+      if (event.target === thumb && event.propertyName === "transform") slideStarted = true;
     };
     thumb.addEventListener("transitionrun", record);
     try {
@@ -700,19 +726,19 @@ describe("SegmentedControl", () => {
     }
   });
 
-  it("slides the thumb on the ease-in-out token, and moves it at once on an arrow key", async () => {
+  it("slides the thumb on the ease-out token, and moves it at once on an arrow key", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const style = () => getComputedStyle(r.thumb);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
-    expect(style().transitionDuration).toBe("0.2s, 0.2s, 0.15s");
-    expect(style().transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1), cubic-bezier(0.77, 0, 0.175, 1), ease");
+    expect(style().transitionProperty).toBe("transform, opacity");
+    expect(style().transitionDuration).toBe("0.2s, 0.15s");
+    expect(style().transitionTimingFunction).toBe("cubic-bezier(0.23, 1, 0.32, 1), ease");
     r.segments[0]!.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(true);
     expect(style().transitionProperty).toBe("none");
     await userEvent.click(r.segments[2]!);
     expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(false);
-    expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
+    expect(style().transitionProperty).toBe("transform, opacity");
   });
 
   it("moves the thumb without a transition under reduced motion", async () => {
