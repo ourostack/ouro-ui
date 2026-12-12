@@ -3,7 +3,7 @@
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,6 +91,7 @@ const { values } = parseArgs({
     out: { type: "string", default: join(work, "motion") },
     width: { type: "string", default: "900" },
     height: { type: "string", default: "700" },
+    "reuse-build": { type: "boolean", default: false },
     "internal-discover": { type: "boolean", default: false },
     "internal-story": { type: "boolean", default: false },
   },
@@ -261,7 +262,9 @@ function report() {
 }
 
 const internal = values["internal-discover"] || values["internal-story"];
-const probe = internal ? join(work, "probe/ouro-feel-probe.js") : await buildAll();
+const built = join(work, "probe/ouro-feel-probe.js");
+// --reuse-build takes the build a sweep before this one left (the gate's stability sweep), and builds when there is none.
+const probe = internal || (values["reuse-build"] && existsSync(built) && existsSync(join(work, "page"))) ? built : await buildAll();
 if (!internal) {
   const workerProcesses = motionWorkers();
   type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
