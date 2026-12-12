@@ -2346,7 +2346,13 @@ test("conformance and mutation are each one check over their shards, which passe
     assert.match(jobs[check], new RegExp(`^ {4}needs: \\[${needs}\\]\n {4}if: ${untested.replace(/[$(){}!.]/g, "\\$&")}$`, "m"), check);
     const script = stepScript(jobs[check], "Every shard passed");
     assert.equal(runStep(script, { RESULT: "success" }).status, 0, check);
-    for (const result of ["failure", "cancelled", "skipped"]) assert.notEqual(runStep(script, { RESULT: result }).status, 0, `${check} with ${result}`);
+    for (const result of check === "themes" ? ["failure", "cancelled"] : ["failure", "cancelled", "skipped"]) assert.notEqual(runStep(script, { RESULT: result }).status, 0, `${check} with ${result}`);
+    if (check === "themes") {
+      // Skipped shards pass only when the plan found no story that can render differently.
+      assert.equal(runStep(script, { RESULT: "skipped", NOT_AFFECTED: "true" }).status, 0);
+      for (const flag of ["false", ""]) assert.notEqual(runStep(script, { RESULT: "skipped", NOT_AFFECTED: flag }).status, 0, `themes skipped, not-affected ${flag}`);
+      assert.notEqual(runStep(script, { RESULT: "failure", NOT_AFFECTED: "true" }).status, 0);
+    }
   }
   // Mutation passes on skipped shards only when the plan counted none.
   const mutation = stepScript(jobs.mutation, "Every shard passed");
