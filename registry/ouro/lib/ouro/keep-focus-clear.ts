@@ -38,6 +38,12 @@ const FOCUS_SCROLL_FRAMES = 3;
  * @claim "How many frames with no scroll" registry/ouro/lib/ouro/keep-focus-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-focus-clear.test.ts::keepFocusClear > a scroll that brings focus into view late > keeps watching across a single quiet frame when a scroll arrives on the second frame and continues on the fourth (#5896))
  */
 const SCROLL_SETTLE_FRAMES = 2;
+/**
+ * How long a focus change to an off-screen control still waits for the browser's scroll to start when no scroll has fired yet: under load WebKit can delay scrolling an off-screen control past three frames (#6021).
+ *
+ * @claim "How long a focus change to an off-screen control" registry/ouro/lib/ouro/keep-focus-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-focus-clear.test.ts::keepFocusClear > a scroll that brings focus into view late > waits up to 200ms for a browser scroll when focus lands on a control above the window, and leaves a scroll at 200ms to the person (#6021))
+ */
+const OFFSCREEN_SCROLL_MS = 200;
 /** How long a move waits for its fade's end before it lands without it. */
 const FADE_FALLBACK_MS = 300;
 /** The places a stack may move to from its current place, in the order they are tried. */
@@ -257,29 +263,37 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(decide);
   };
-  // WebKit sometimes scrolls the control into view a frame after that check (#1818), or fires an earlier focus's
-  // scroll on one frame and the new control's scroll after a quiet frame (#5896), so a scroll inside
-  // FOCUS_SCROLL_FRAMES of a focus change, before a key press or the wheel, is the browser's: the turn stays open
-  // for FOCUS_SCROLL_FRAMES frames, and after any scroll inside it until SCROLL_SETTLE_FRAMES frames pass with no
-  // scroll, when focus is looked at again. Until that turn ends, a covered control does not move the stack, because
-  // the scroll may still bring it clear; a key press or the wheel ends it early. Any other scroll is the person's
-  // (a screen reader's, the scrollbar's), and leaves the stack where it is, as before.
+  // WebKit sometimes scrolls the control into view a frame after that check (#1818), fires an earlier focus's
+  // scroll on one frame and the new control's scroll after a quiet frame (#5896), or under load delays scrolling an
+  // off-screen control past three frames (#6021): the turn stays open for FOCUS_SCROLL_FRAMES frames (and up to
+  // OFFSCREEN_SCROLL_MS while the focused control remains off-screen with no scroll yet), and after any scroll inside
+  // it until SCROLL_SETTLE_FRAMES frames pass with no scroll, when focus is looked at again. Until that turn ends, a
+  // covered control does not move the stack, because the scroll may still bring it clear; a key press or the wheel
+  // ends it early. Any other scroll is the person's (a screen reader's, the scrollbar's), and leaves the stack where
+  // it is, as before.
   let focusScroll = false;
-  // Stryker disable next-line BooleanLiteral: the first frame of a focus turn runs watchFocusScroll(2) either way and clears scrolled before any later frame reads it.
+  // Stryker disable next-line BooleanLiteral: onFocusIn clears scrolled before starting watchFocusScroll, and nothing else reads it.
   let scrolled = false;
   let focusFrame = 0;
+  /** Whether the focused control sits wholly outside the window, so the browser may still scroll it into view. */
+  const offscreen = () => {
+    const box = document.activeElement?.getBoundingClientRect();
+    return box !== undefined && (box.bottom <= 0 || box.top >= innerHeight);
+  };
   /**
-   * Ends the browser's turn to scroll once `left` frames pass with no scroll; any scroll resets the quiet count to `SCROLL_SETTLE_FRAMES`.
+   * Ends the browser's turn to scroll once `left` frames pass with no scroll (or up to `until` while an off-screen control waits for its first scroll); any scroll resets the quiet count to `SCROLL_SETTLE_FRAMES`.
    *
    * @claim "Ends the browser's turn to scroll" registry/ouro/lib/ouro/keep-focus-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-focus-clear.test.ts::keepFocusClear > a scroll that brings focus into view late > waits out the focus turn when an earlier scroll arrives on the first frame and this control's scroll arrives a quiet frame later (#5896))
    */
-  const watchFocusScroll = (left: number) => {
+  const watchFocusScroll = (left: number, until: number, sawScroll: boolean) => {
     focusFrame = requestAnimationFrame(() => {
       if (scrolled) {
         scrolled = false;
-        watchFocusScroll(SCROLL_SETTLE_FRAMES);
+        watchFocusScroll(SCROLL_SETTLE_FRAMES, until, true);
       } else if (left > 1) {
-        watchFocusScroll(left - 1);
+        watchFocusScroll(left - 1, until, sawScroll);
+      } else if (!sawScroll && performance.now() < until && offscreen()) {
+        watchFocusScroll(left, until, sawScroll);
       } else {
         focusScroll = false;
         decide();
@@ -292,8 +306,9 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   // A focus change takes the turn over: an earlier control's scroll still being waited out is not this one's.
   const onFocusIn = () => {
     focusScroll = true;
+    scrolled = false;
     cancelAnimationFrame(focusFrame);
-    watchFocusScroll(FOCUS_SCROLL_FRAMES);
+    watchFocusScroll(FOCUS_SCROLL_FRAMES, performance.now() + OFFSCREEN_SCROLL_MS, false);
     later();
   };
   // Focus that falls to nothing (a blur, a click on the page) is a move away from every control.
