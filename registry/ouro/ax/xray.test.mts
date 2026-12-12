@@ -158,6 +158,8 @@ test("the claim set: its hash is stable and every claim the X-ray records exists
 
 test("the kit's example tool conforms, and the X-ray acts on nothing", async () => {
   const state = join(scratch, "notes.json");
+  // A second room, so the X-ray has two conversations to wait on at once.
+  writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));
   const inventory = join(scratch, "inventory.json");
   writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch"] }));
   const report = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"], inventory, conformance: true, commit: "abc1234" }));
@@ -169,7 +171,7 @@ test("the kit's example tool conforms, and the X-ray acts on nothing", async () 
   assert.deepEqual(report.checker, { version: XRAY_VERSION });
   assert.deepEqual(report.effects, []);
   assert.equal(JSON.parse(readFileSync(state, "utf8")).abc123.messages.length, 0);
-  for (const id of ["cli.others-preview", "cli.outcome", "cli.wait-on-refs", "cli.wait-typed", "cli.read-names-wait", "cli.inventory", "cli.ambiguous-verbs"]) assert.equal(holds(report, id), true, id);
+  for (const id of ["cli.others-preview", "cli.outcome", "cli.wait-on-refs", "cli.wait-typed", "cli.read-names-wait", "cli.wait-several-refs", "cli.inventory", "cli.ambiguous-verbs"]) assert.equal(holds(report, id), true, id);
   assert.match(renderText(report), /^ax-xray: at abc1234; CLI `notes`/);
 });
 
@@ -459,7 +461,8 @@ test("a CLI built before the kit: usage lists, a stream, refs it harvests, text 
   assert.deepEqual([v("cli.unknown-flag", "look"), v("cli.unknown-flag", "draft show"), v("cli.flag-suggest", "conversations --limt")], ["fail", "fail", "pass"]);
   assert.deepEqual([v("cli.text-as-argument", "note"), v("cli.text-as-argument", "send")], ["fail", "pass"]);
   assert.deepEqual([v("cli.wait-on-refs", "watch <conversation>"), v("cli.wait-typed", "watch <conversation> --json")], ["pass", "fail"]);
-  assert.deepEqual([v("cli.read-names-wait", "look"), v("cli.read-names-wait", "draft show")], ["fail", "fail"]);
+  assert.deepEqual([v("cli.read-names-wait", "look"), v("cli.read-names-wait", "draft show"), v("cli.wait-several-refs", "watch")], ["fail", "fail", "skip"]);
+  assert.equal(report.results.find((r) => r.claim === "cli.wait-several-refs")!.note, "the reads list one conversation");
   assert.match(report.results.find((r) => r.claim === "cli.read-names-wait" && r.surface === "look")!.note, /^`legacy look c1 --json` names no next step, not watch c1 --cursor <cursor>$/);
   assert.deepEqual([v("cli.outcome", "send"), v("cli.outcome", "react"), v("cli.outcome", "rename"), v("cli.outcome", "pin"), v("cli.others-preview", "invite")], ["pass", "fail", "fail", "fail", "skip"]);
   assert.deepEqual([v("cli.refusals-change-nothing", "react"), v("cli.refusals-change-nothing", "the whole run"), v("cli.others-preview", "rename"), v("cli.wrong-ref-first", "pin")], ["fail", "fail", "fail", "fail"]);
@@ -483,6 +486,8 @@ test("help JSON only from --help --json, a state that moves on its own, a read t
   assert.match(named("look")!.note, /the wait it names is not a wait\/1 that validates$/);
   assert.match(named("draft show")!.note, /names legacy watch c1 --cursor 6, not watch c1 --cursor 7$/);
   assert.match(named("history")!.note, /names legacy watch c1 --cursor, not watch c1 --cursor 7$/);
+  assert.equal(verdictOf(unstable, "cli.wait-several-refs", "watch <conversation> <conversation>"), "fail");
+  assert.match(unstable.results.find((r) => r.claim === "cli.wait-several-refs")!.note, /watch takes one conversation.*; not a wait\/1 that validates$/);
   assert.match(unstable.results.find((r) => r.claim === "cli.reads-stay-reads")!.note, /answer differently with nothing run between them/);
   assert.equal(verdictOf(unstable, "cli.work-events", "events object"), "pass");
   const writes = await xray(legacy({ env: { LEGACY_MODE: "writes,nostreams", LEGACY_STATE: join(scratch, "legacy-3.json") }, events: "events bad" }));
