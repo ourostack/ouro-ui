@@ -343,6 +343,7 @@ function unlisted(flow: Flow, listed: ReadonlySet<string>): string[] {
  * done or queued, names that wait in `next` on the action's target and from a `--cursor`, so an answer that lands
  * before the agent starts waiting is still new to it. Null when the call printed no such outcome.
  *
+ * @claim "Null when the call printed no such outcome" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::an action other people see names the tool's wait on its target, from a cursor, or it is a finding with the fix)
  * @claim "names that wait in `next` on the action's target and from a `--cursor`" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::an action other people see names the tool's wait on its target, from a cursor, or it is a finding with the fix)
  * @claim "an answer that lands before the agent starts waiting is still new to it" registry/ouro/ax/cli.test.mts verify:testExists(registry/ouro/ax/cli.test.mts::the wait a post names hears a reply that lands before the agent starts waiting)
  */
