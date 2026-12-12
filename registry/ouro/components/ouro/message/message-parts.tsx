@@ -323,6 +323,8 @@ export function MessageActionBar({
 // Loaded with this file: the list's one bar shows as soon as the pointer is over a message.
 // Bars that have had their entrance, so one that moves between messages does not fade in again.
 const entered = new WeakSet<Element>();
+// A beside bar sits inside a room wrapper that carries no transition of its own; the toolbar inside it is what fades in and out.
+const barOf = (host: HTMLElement) => host.querySelector("[data-ouro-message-actions]");
 const layerClass =
   "z-10 flex items-center gap-1 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-lg) forced-colors:border forced-colors:border-solid " +
   // Fades in as it first shows (the layer marks it data-starting-style for its first frame) and out as the pointer leaves, which the layer waits for before it unmounts the bar. Opacity alone moves, so reduced motion keeps it.
@@ -397,15 +399,17 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
     }
     // The portal renders the bar in the same commit shown first holds data (the render above corrects shown synchronously
     // before any commit), so a slot (which needs on, which needs shown to already match) never finds the host without a
-    // bar already in it: the firstElementChild assertion holds whenever slot !== null does.
-    if (slot !== null && !entered.has(host.firstElementChild!)) {
-      const bar = host.firstElementChild!;
-      entered.add(bar);
-      // Styled transparent once, then cleared, so the opacity runs as a transition.
-      // Stryker disable next-line StringLiteral: the stylesheet reads the attribute's presence, never its value.
-      bar.setAttribute("data-starting-style", "");
-      void getComputedStyle(bar).opacity;
-      bar.removeAttribute("data-starting-style");
+    // bar already in it: barOf(host) holds whenever slot !== null does.
+    if (slot !== null) {
+      const bar = barOf(host)!;
+      if (!entered.has(bar)) {
+        entered.add(bar);
+        // Styled transparent once, then cleared, so the opacity runs as a transition.
+        // Stryker disable next-line StringLiteral: the stylesheet reads the attribute's presence, never its value.
+        bar.setAttribute("data-starting-style", "");
+        void getComputedStyle(bar).opacity;
+        bar.removeAttribute("data-starting-style");
+      }
     }
     contain(contained, on !== null && on.data.beside !== undefined ? on.row : null);
   });
@@ -417,13 +421,14 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
   useLayoutEffect(() => {
     if (!ending) return;
     let current = true;
+    const bar = barOf(host!);
     // Stryker disable next-line OptionalChaining,ArrayDeclaration: the bar is in the host while it ends (it was shown), and an element always answers getAnimations, so the fallback list is never read.
     /* istanbul ignore next @preserve -- same invariant: the bar is in the host while it ends, so the optional chain and the fallback list are never read */
-    const running = host!.firstElementChild?.getAnimations() ?? [];
+    const running = bar?.getAnimations() ?? [];
     void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
       if (!current) return;
-      // The next showing fades in again: the bar stays in the host while it ends, so firstElementChild is never null here.
-      entered.delete(host!.firstElementChild!);
+      // The next showing fades in again: the bar stays in the host while it ends, so bar is never null here.
+      entered.delete(bar!);
       setParked(true);
     });
     return () => {
