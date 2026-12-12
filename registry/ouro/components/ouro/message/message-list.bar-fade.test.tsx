@@ -225,4 +225,44 @@ describe("MessageList bar fade", () => {
     expect(bar()).toBe(before);
     expect(before.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual([]);
   });
+
+  it("fades a beside bar in and out on the toolbar inside its room wrapper, instead of unmounting it immediately", async () => {
+    slowFade();
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <MessageList label="Thread replies" style={{ height: 240 }}>
+          <Message id="m0" variant="reply" role="assistant" name="Grace Hopper" actions={[{ key: "like", label: "Like", icon: "👍", onClick: () => {} }]}>
+            Reply m0
+          </Message>
+        </MessageList>,
+      ),
+    );
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const first = bar();
+      if (first !== null && seen.length === 0) seen.push(...first.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty));
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      await shown("m0");
+    } finally {
+      watch.disconnect();
+    }
+    expect(bar()!.closest("[data-ouro-message-actions-room]")).not.toBeNull();
+    expect(seen).toEqual(["opacity"]);
+    for (const animation of bar()!.getAnimations()) animation.finish();
+    await expect.poll(() => bar()!.getAnimations().length).toBe(0);
+    const leaving = bar()!;
+    await unhoverAndHoldExit(leaving);
+    // Still mounted while the toolbar's own exit fade is paused, then gone once it finishes.
+    expect(bar()).toBe(leaving);
+    expect(leaving.hasAttribute("data-ending-style")).toBe(true);
+    for (const animation of leaving.getAnimations()) animation.finish();
+    await expect.poll(() => bar()).toBeNull();
+  });
 });

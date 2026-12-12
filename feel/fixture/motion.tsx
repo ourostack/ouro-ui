@@ -265,7 +265,12 @@ function undrawn(element: Element): boolean {
 
 /** What a control says about itself that its own press changes. */
 const ownState = ["aria-expanded", "aria-pressed", "aria-checked", "aria-selected", "aria-current", "data-popup-open", "data-checked", "data-pressed", "data-state"];
-const stateOf = (element: Element) => ownState.map((name) => element.getAttribute(name)).join("\0");
+const stateOf = (element: Element) => ownState.map((name) =>
+  // A press elsewhere dismisses an open tooltip on a button, so data-popup-open changing on a tooltip-only trigger is no sign the press reached it.
+  name === "data-popup-open" && element.hasAttribute("data-base-ui-tooltip-trigger") && !element.hasAttribute("aria-haspopup")
+    ? null
+    : element.getAttribute(name)
+).join("\0");
 /**
  * The press the sweep is judging: its control, what the control said about itself before it, and the elements in the page
  * before the first of the control's presses, so what that press brought (its popup's backdrop, which a person presses to
@@ -334,10 +339,10 @@ function holds(element: Element, x: number, y: number): boolean {
   return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 }
 
-/** Whether a press at (x, y) lands on a control: on it, on what it holds, or on its label. */
+/** Whether a press at (x, y) lands on a control: on it, on what holds only it, or on its label. */
 function lands(element: Element, x: number, y: number): boolean {
   const hit = document.elementFromPoint(x, y);
-  return !!hit && (element.contains(hit) || hit.contains(element) || !!element.closest("label")?.contains(hit));
+  return !!hit && reaches(element, hit);
 }
 
 function reachablePoint(element: Control): { x: number; y: number } | undefined {
@@ -473,6 +478,11 @@ async function rests(element: Element): Promise<boolean> {
   while (performance.now() - start < REST_MS) {
     await frame();
     if (!element.isConnected) return true;
+    if (element.closest("[data-ouro-moving]")) {
+      still = 0;
+      last = element.getBoundingClientRect();
+      continue;
+    }
     const now = element.getBoundingClientRect();
     const moved = Math.hypot(now.x + now.width / 2 - (last.x + last.width / 2), now.y + now.height / 2 - (last.y + last.height / 2));
     still = moved < 1 ? still + 1 : 0;
@@ -491,6 +501,7 @@ const paintOnly = /^(opacity|color|fill|stroke|strokeDashoffset|boxShadow|textSh
  * and what fades or turns beside it carry nothing.
  */
 function carried(element: Element): boolean {
+  if (element.closest("[data-ouro-moving]")) return true;
   return document.getAnimations().some((animation) => {
     const effect = animation.effect as KeyframeEffect | null;
     const target = effect?.target;

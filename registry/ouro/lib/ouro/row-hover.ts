@@ -185,6 +185,12 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   };
   const hide = () => show(null, null);
 
+  // A portaled tooltip sits outside `root`, so moving onto it leaves `root`: keep or restore the row's
+  // layer while the pointer rests on a tooltip opened from a trigger inside a row of `root`.
+  const tooltipRow = (target: EventTarget | null): HTMLElement | null => {
+    if (!(target instanceof Element) || target.closest('[data-ouro="tooltip"]') === null) return null;
+    return rowOf(root.querySelector('[data-base-ui-tooltip-trigger][data-popup-open]'));
+  };
   const over = (event: PointerEvent) => {
     if (held || event.pointerType === "touch") return;
     // A pointer that has not moved takes nothing: the layer stays where it is until the pointer moves.
@@ -192,8 +198,14 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     root.removeEventListener("pointermove", over);
     show(rowOf(event.target), "pointer");
   };
+  const overOutside = (event: PointerEvent) => {
+    if (held || event.pointerType === "touch" || resting.has(event) || root.contains(event.target as Node)) return;
+    const tipRow = tooltipRow(event.target);
+    if (tipRow !== null) show(tipRow, "pointer");
+    else if (via === "pointer") hide();
+  };
   const leave = (event: PointerEvent) => {
-    if (event.pointerType !== "touch" && via === "pointer") hide();
+    if (event.pointerType !== "touch" && via === "pointer" && tooltipRow(event.relatedTarget) === null) hide();
   };
   const tap = (event: PointerEvent) => {
     if (held || event.pointerType !== "touch") return;
@@ -299,6 +311,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   // Scrolling does not bubble; the capture phase sees the list's own and any scroller's in it.
   // Stryker disable next-line BooleanLiteral: passive only tells the browser this listener never cancels the scroll, which changes nothing this handler does or a dispatched (never cancelable) test scroll can observe.
   root.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  doc.addEventListener("pointerover", overOutside);
   doc.addEventListener("pointerdown", away, true);
   win.addEventListener("blur", hide);
   const stop = layer.listen(changed);
@@ -313,6 +326,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     root.removeEventListener("keydown", key);
     root.removeEventListener("contextmenu", contextMenu);
     root.removeEventListener("scroll", scrolled, { capture: true });
+    doc.removeEventListener("pointerover", overOutside);
     doc.removeEventListener("pointerdown", away, true);
     win.removeEventListener("blur", hide);
   };

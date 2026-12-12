@@ -1571,4 +1571,115 @@ describe("useRowHover", () => {
     await render(<Harness />);
     expect(probe.hover.row).toBeNull();
   });
+
+  it("keeps and restores the layer while the pointer rests on a portaled tooltip owned by a row, and hides it once the pointer leaves the tooltip", async () => {
+    const tooltip = document.createElement("div");
+    tooltip.setAttribute("data-ouro", "tooltip");
+    const tipText = document.createElement("span");
+    tipText.textContent = "Reply";
+    tooltip.append(tipText);
+    const outside = document.createElement("div");
+    outside.textContent = "Outside";
+    document.body.append(tooltip, outside);
+    try {
+      await render(<List count={2} />);
+      const trigger = row("r0").querySelector("button")!;
+      trigger.setAttribute("data-base-ui-tooltip-trigger", "");
+      trigger.setAttribute("data-popup-open", "");
+      await userEvent.hover(row("r0").querySelector("[data-text]")!);
+      expect(layerIn("r0")).not.toBeNull();
+      // Moving straight from the list onto the portaled tooltip keeps the layer open.
+      await act(async () => void list().dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, pointerType: "mouse", relatedTarget: tipText })));
+      expect(layerIn("r0")).not.toBeNull();
+      // Leaving the tooltip for something outside the list hides the layer, even while the trigger still carries data-popup-open.
+      await act(async () => {
+        pointer(outside, "pointermove", "mouse", { x: 1, y: 1 });
+        pointer(outside, "pointerover", "mouse", { x: 2, y: 2 });
+      });
+      expect(layers()).toHaveLength(0);
+      // Returning from outside onto the portaled tooltip restores the row's layer.
+      await act(async () => {
+        pointer(tipText, "pointermove", "mouse", { x: 10, y: 10 });
+        pointer(tipText, "pointerover", "mouse", { x: 12, y: 12 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      // A touch pointerover or resting pointerover over the tooltip, or a held layer, never shows it.
+      await act(async () => probe.hover.hide());
+      await act(async () => void pointer(tipText, "pointerover", "touch", { x: 14, y: 14 }));
+      expect(layers()).toHaveLength(0);
+      await act(async () => {
+        pointer(tipText, "pointermove", "mouse", { x: 20, y: 20 });
+        pointer(tipText, "pointerover", "mouse", { x: 20, y: 20 });
+      });
+      expect(layers()).toHaveLength(0);
+      await act(async () => probe.hover.hold(true));
+      await act(async () => {
+        pointer(tipText, "pointermove", "mouse", { x: 22, y: 22 });
+        pointer(tipText, "pointerover", "mouse", { x: 24, y: 24 });
+      });
+      expect(layers()).toHaveLength(0);
+      await act(async () => probe.hover.hold(false));
+      // A pointer moving outside the list never hides a keyboard-shown layer.
+      await userEvent.keyboard("{Shift}");
+      await act(async () => row("r0").focus());
+      expect(probe.hover.via).toBe("focus");
+      await act(async () => {
+        pointer(outside, "pointermove", "mouse", { x: 30, y: 30 });
+        pointer(outside, "pointerover", "mouse", { x: 32, y: 32 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      expect(probe.hover.via).toBe("focus");
+      // Leaving the list for a tooltip owned by no trigger inside it still hides the layer.
+      trigger.removeAttribute("data-popup-open");
+      await userEvent.hover(row("r0").querySelector("[data-text]")!);
+      expect(probe.hover.via).toBe("pointer");
+      await act(async () => void list().dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, pointerType: "mouse", relatedTarget: tipText })));
+      expect(layers()).toHaveLength(0);
+    } finally {
+      tooltip.remove();
+      outside.remove();
+    }
+  });
+
+  it("takes the document pointerover listener out with the layer whose effect added it: hovering outside after a layer swap never hides from the old one", async () => {
+    const oldLayer = createRowLayer<string>();
+    const outside = document.createElement("div");
+    document.body.append(outside);
+    function Harness({ layer }: { layer: RowLayer<string> }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const rowRef = useRef<HTMLDivElement>(null);
+      const hover = useRowHover(ref, layer);
+      useLayoutEffect(() => {
+        probe.hover = hover;
+      });
+      useLayoutEffect(() => {
+        oldLayer.set(rowRef.current!, "r0");
+      }, []);
+      return (
+        <div ref={ref} data-testid="list" style={{ height: 200 }}>
+          <div ref={rowRef} id="r0" style={{ height: 40 }}>
+            <span data-text="">Row</span>
+          </div>
+          {hover.row && createPortal(<span role="toolbar" aria-label="Layer on r0" />, hover.row)}
+        </div>
+      );
+    }
+    try {
+      const { rerender } = await render(<Harness layer={oldLayer} />);
+      await act(async () => {
+        pointer(row("r0"), "pointermove", "mouse", { x: -500, y: -500 });
+        pointer(row("r0"), "pointerover", "mouse", { x: 10, y: 10 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      await rerender(<Harness layer={createRowLayer<string>()} />);
+      await act(async () => {
+        pointer(outside, "pointermove", "mouse", { x: 40, y: 40 });
+        pointer(outside, "pointerover", "mouse", { x: 42, y: 42 });
+      });
+      expect(layerIn("r0")).not.toBeNull();
+      expect(probe.hover.via).toBe("pointer");
+    } finally {
+      outside.remove();
+    }
+  });
 });

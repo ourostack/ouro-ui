@@ -964,6 +964,36 @@ function CoveredClear() {
   );
 }
 
+/**
+ * A collapsible frame marked `data-ouro-moving` while its height changes after a two-frame pause, as Composer's
+ * expand/collapse animation does: collapsing shifts its buttons up, leaving empty `<html>` where they were.
+ */
+function CollapsesWhileMoving() {
+  const [open, setOpen] = useState(true);
+  const [moving, setMoving] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const toggle = () => {
+    clearTimeout(timer.current);
+    setMoving(true);
+    const next = !open;
+    // Two still frames before moving, then settling — mirrors Composer's paused CSS custom-property animation.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      setOpen(next);
+      timer.current = setTimeout(() => setMoving(false), 120);
+    }));
+  };
+  return (
+    <div data-ouro-moving={moving ? (open ? "grow" : "shrink") : undefined}>
+      <div style={{ height: open ? 80 : 0 }} />
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" aria-expanded={open} onClick={toggle}>Toggle</button>
+        <Tooltip content="Send"><button type="button">Send</button></Tooltip>
+      </div>
+    </div>
+  );
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 export const fixtures: Record<string, ComponentType> = {
@@ -1035,6 +1065,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/Chips": Chips,
   "feel-reach-fixture/FanOut": FanOut,
   "feel-reach-fixture/CoveredClear": CoveredClear,
+  "feel-reach-fixture/CollapsesWhileMoving": CollapsesWhileMoving,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
     if (canvasElement.ownerDocument.body.hasAttribute("data-feel-dismissed")) throw new Error("the story was dismissed before");
