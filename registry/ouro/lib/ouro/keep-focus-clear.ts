@@ -32,7 +32,11 @@ const SETTLE_MS = 600;
 const EDGE_GAP = 16;
 /** How many frames after a focus change the browser's own scroll to the control may start: WebKit's starts on the second. */
 const FOCUS_SCROLL_FRAMES = 3;
-/** How many frames with no scroll end a browser scroll inside that turn: WebKit can fire an earlier focus's scroll on one frame, skip the next, and scroll the new control on the one after (#5896). */
+/**
+ * How many frames with no scroll end a browser scroll inside that turn: WebKit can fire an earlier focus's scroll on one frame, skip the next, and scroll the new control on the one after (#5896).
+ *
+ * @claim "How many frames with no scroll" registry/ouro/lib/ouro/keep-focus-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-focus-clear.test.ts::keepFocusClear > a scroll that brings focus into view late > keeps watching across a single quiet frame when a scroll arrives on the second frame and continues on the fourth (#5896))
+ */
 const SCROLL_SETTLE_FRAMES = 2;
 /** How long a move waits for its fade's end before it lands without it. */
 const FADE_FALLBACK_MS = 300;
@@ -264,7 +268,11 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   // Stryker disable next-line BooleanLiteral: the first frame of a focus turn runs watchFocusScroll(2) either way and clears scrolled before any later frame reads it.
   let scrolled = false;
   let focusFrame = 0;
-  /** Ends the browser's turn to scroll once `left` frames pass with no scroll; any scroll resets the quiet count to `SCROLL_SETTLE_FRAMES`. */
+  /**
+   * Ends the browser's turn to scroll once `left` frames pass with no scroll; any scroll resets the quiet count to `SCROLL_SETTLE_FRAMES`.
+   *
+   * @claim "Ends the browser's turn to scroll" registry/ouro/lib/ouro/keep-focus-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-focus-clear.test.ts::keepFocusClear > a scroll that brings focus into view late > waits out the focus turn when an earlier scroll arrives on the first frame and this control's scroll arrives a quiet frame later (#5896))
+   */
   const watchFocusScroll = (left: number) => {
     focusFrame = requestAnimationFrame(() => {
       if (scrolled) {
