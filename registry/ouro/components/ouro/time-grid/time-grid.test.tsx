@@ -3245,6 +3245,35 @@ describe("TimeGrid plain event hover", () => {
   });
 });
 
+describe("TimeGrid plain event press", () => {
+  it("fills a pressed free or tentative event with --ouro-time-grid-event-active-bg, and with the accent colour where the theme sets none", async () => {
+    const { host, grid } = await render({
+      view: "day",
+      events: [
+        { id: "lunch", title: "Lunch", start: at(12, "12:00"), end: at(12, "13:00"), status: "free" },
+        { id: "pairing", title: "Pairing", start: at(12, "14:00"), end: at(12, "15:00"), status: "tentative" },
+      ],
+    });
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--accent)";
+    grid.append(probe);
+    const accent = getComputedStyle(probe).backgroundColor;
+    const expectPressed = async (title: string, color: string) => {
+      await commands.pointerPress({ selector: `[aria-label^="${title}, "]`, action: "down" });
+      try {
+        await expect.poll(() => titled(title).matches(":active")).toBe(true);
+        await expect.poll(() => getComputedStyle(titled(title)).backgroundColor).toBe(color);
+      } finally {
+        await commands.pointerPress({ action: "up" });
+      }
+    };
+    for (const title of ["Lunch", "Pairing"]) await expectPressed(title, accent);
+
+    host.style.setProperty("--ouro-time-grid-event-active-bg", "rgb(12, 34, 56)");
+    for (const title of ["Lunch", "Pairing"]) await expectPressed(title, "rgb(12, 34, 56)");
+  });
+});
+
 describe("TimeGrid background events", () => {
   const hands: TimeGridEvent = { id: "hands", title: "All hands", start: at(12, "10:00"), end: at(12, "11:00"), tone: "success", description: "412 people" };
   const review: TimeGridEvent = { id: "review", title: "Budget review", start: at(12, "10:30"), end: at(12, "11:30") };

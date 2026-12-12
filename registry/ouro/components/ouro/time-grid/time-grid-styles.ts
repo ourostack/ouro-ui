@@ -458,12 +458,13 @@ const toneFillClass: Record<TimeGridTone, string> = {
 };
 
 /**
- * The page-coloured fill of every status but busy.
+ * The page-coloured fill of every status but busy. A hovered event takes `--ouro-time-grid-hover` and a pressed one
+ * `--ouro-time-grid-event-active-bg`, falling back to the accent colour.
  *
  * @claim "The page-coloured fill of" registry/ouro/components/ouro/time-grid/time-grid.tsx verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid.tsx, /status === "busy" \? toneFillClass\[tone\] : plainFillClass/)
  */
 const plainFillClass =
-  "bg-background pointer-fine:hover:bg-(--ouro-time-grid-hover,var(--accent)) active:bg-accent aria-[current=true]:bg-[color-mix(in_oklab,var(--foreground)_14%,var(--background))] aria-[current=true]:pointer-fine:hover:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))] aria-[current=true]:active:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))]";
+  "bg-background pointer-fine:hover:bg-(--ouro-time-grid-hover,var(--accent)) active:bg-(--ouro-time-grid-event-active-bg,var(--accent)) pointer-fine:active:bg-(--ouro-time-grid-event-active-bg,var(--accent)) aria-[current=true]:bg-[color-mix(in_oklab,var(--foreground)_14%,var(--background))] aria-[current=true]:pointer-fine:hover:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))] aria-[current=true]:active:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))]";
 
 /**
  * An away event (out of office): the away colour, `--ouro-away`, over the page as a busy event's tone is, whatever
