@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [Docs pin leaves its open pull request alone](scripts/workflows.test.mjs "verify:testExists(scripts/workflows.test.mjs::Docs pin leaves an open pull request alone when it holds the same docs and merges cleanly, retrying failed checks on dispatch only)") when it already holds the docs a push to main would generate, so a busy main no longer restarts its CI.
+- Fixed: [MessageList keeps fractional height rounding across renders and rounds via content paddingTop when the first child is a display:contents slot, following the end on non-windowed mount too](registry/ouro/components/ouro/message/message-list.at-bottom.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.at-bottom.test.tsx::rounds via content paddingTop when the first child is a display:contents slot, follows the end on mount, and clears on unpin or shrink)").
