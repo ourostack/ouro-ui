@@ -2,12 +2,12 @@ ceiling-raise: home CSS, gzip bytes +176 Message's chat bubbles even their inset
 
 ceiling-raise: nautilus CSS, gzip bytes +176 The same Message rules, on the nautilus page: 61,925 bytes in the same run, 176 over the ceiling of 61,749.[^css]
 
-ceiling-raise: docs-demo CSS, gzip bytes +189 The same Message rules, in the docs demos' shared stylesheet: 65,576 bytes as CI measured this pull request's tree merged with main, 189 over the ceiling of 65,387 that main's own raises give it.[^e2e]
+ceiling-raise: docs-demo CSS, gzip bytes +198 The same Message rules, in the docs demos' shared stylesheet: 65,681 bytes as CI measured this pull request's tree merged with main, 198 over the ceiling of 65,483 that main's own raises give it.[^e2e]
 
-ceiling-raise: home initial JavaScript, gzip bytes +70 The class strings that carry those rules in Message's code: 298,547 bytes as CI measured this pull request's tree, 70 over the ceiling of 298,477.[^e2e]
+ceiling-raise: home initial JavaScript, gzip bytes +132 The class strings that carry those rules in Message's code: 298,656 bytes as CI measured this pull request's tree, 132 over the ceiling of 298,524.[^e2e]
 
-ceiling-raise: nautilus initial JavaScript, gzip bytes +70 The same class strings, on the nautilus page: 298,547 bytes in the same run, 70 over the ceiling of 298,477.[^e2e]
+ceiling-raise: nautilus initial JavaScript, gzip bytes +132 The same class strings, on the nautilus page: 298,656 bytes in the same run, 132 over the ceiling of 298,524.[^e2e]
 
 [^css]: https://github.com/ourostack/ouro-ui/actions/runs/48968077368/job/150614013031 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48968077368/job/150614013031) verify:fileLine(registry/ouro/components/ouro/message/message.tsx, /const framedEdgeClass =/)
 
-[^e2e]: https://github.com/ourostack/ouro-ui/actions/runs/48968077368/job/150614013438 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48968077368/job/150614013438) verify:fileLine(registry/ouro/components/ouro/message/message.tsx, /const wideBubbleClass = "has-\[\[data-ouro=code-block\],\[data-ouro=table\]\]:w-full"/)
+[^e2e]: https://github.com/ourostack/ouro-ui/actions/runs/48995687441/job/150701659121 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/48995687441/job/150701659121) verify:fileLine(registry/ouro/components/ouro/message/message.tsx, /const wideBubbleClass = "has-\[\[data-ouro=code-block\],\[data-ouro=table\]\]:w-full"/)
