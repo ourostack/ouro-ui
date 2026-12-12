@@ -85,6 +85,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
     let hasFocusable: boolean | null = null;
     let prev = "";
     let pauseWatch: MutationObserver | null = null;
+    // Stryker disable next-line BooleanLiteral: initial mount's unpaused update() always resets deferredCheck to false before any pause can read it
     let deferredCheck = false;
     let frame = 0;
     let frameCheck = false;
@@ -128,6 +129,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
       const end = Math.max(0, hidden - start);
       // Stryker disable next-line EqualityOperator: a one pixel threshold only absorbs rounding; no test can make content exactly one pixel taller
       const scrolls = hidden > 1 && getComputedStyle(viewport).overflowY !== "hidden";
+      // Stryker disable next-line ConditionalExpression: initial ResizeObserver calls update(true) so hasFocusable is populated before scroll can call update(false)
       if (scrollsAtAll && (checkFocusable || hasFocusable === null)) hasFocusable = viewport.querySelector(focusable) !== null;
       // Content inside can already take focus and scroll the viewport to it, so the viewport itself
       // needs no extra tab stop; axe's scrollable-region-focusable is satisfied either way. Writing
@@ -154,6 +156,7 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void
     // Stryker disable next-line CallExpression: the observer fires for the first child's resize too, so a height change reaches update either way
     observer.observe(viewport);
     observer.observe(viewport.firstElementChild!);
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive scroll listener only hints the browser compositor and changes no observable DOM behaviour
     viewport.addEventListener("scroll", onScroll, { passive: true });
     // Content can gain or lose focusable elements with no resize (a disabled button turning
     // enabled), which changes whether the viewport itself still needs the tab stop.

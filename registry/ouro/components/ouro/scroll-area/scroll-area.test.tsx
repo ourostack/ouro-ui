@@ -358,6 +358,8 @@ describe("ScrollArea", () => {
     const button = area.querySelector("button")!;
     const reads = vi.spyOn(viewport, "querySelector");
     const rafs = vi.spyOn(window, "requestAnimationFrame");
+    const setProps = vi.spyOn(viewport.style, "setProperty");
+    const toggles = vi.spyOn(viewport, "toggleAttribute");
     // Each change is heard on its own, before the next frame; the button ends as it began.
     for (const disabled of [false, true]) {
       button.disabled = disabled;
@@ -366,8 +368,15 @@ describe("ScrollArea", () => {
     expect(reads).not.toHaveBeenCalled();
     expect(rafs).toHaveBeenCalledTimes(1);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // One focusable check in the next frame for the burst of mutations, with zero redundant attribute writes.
+    // One focusable check in the next frame for the burst of mutations, with zero redundant attribute/style writes.
     expect(reads).toHaveBeenCalledTimes(1);
+    expect(setProps).not.toHaveBeenCalled();
+    expect(toggles).not.toHaveBeenCalled();
+
+    // Mixing a self-tabindex record with a child disabled change in the same turn still schedules (records.some, not every).
+    viewport.setAttribute("tabindex", "0");
+    button.disabled = false;
+    await expect.poll(() => viewport.tabIndex).toBe(-1);
   });
 
   it("establishes baseline overflow markers even when mounted inside [inert] and skips focusable queries on scroll-only updates", async () => {
@@ -378,6 +387,7 @@ describe("ScrollArea", () => {
     );
     await expect.poll(() => viewport.hasAttribute("data-overflow-y-end")).toBe(true);
     const reads = vi.spyOn(viewport, "querySelector");
+    const toggles = vi.spyOn(viewport, "toggleAttribute");
 
     // Scrolling while paused (and after release) updates overflow markers without querying focusable descendants.
     viewport.scrollTop = 60;
@@ -391,10 +401,12 @@ describe("ScrollArea", () => {
     await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(true);
     expect(reads).not.toHaveBeenCalled();
 
-    // Subsequent unpaused scroll also skips focusable queries.
+    // Subsequent unpaused scroll keeps both overflow flags unchanged (only CSS offsets update, zero redundant toggleAttribute).
+    toggles.mockClear();
     viewport.scrollTop = 100;
     viewport.dispatchEvent(new Event("scroll"));
     expect(reads).not.toHaveBeenCalled();
+    expect(toggles).not.toHaveBeenCalled();
 
     // Subsequent unpaused resize runs focusable check by default (check = true).
     const area = viewport.closest('[data-ouro="scroll-area"]') as HTMLElement;
@@ -433,10 +445,11 @@ describe("ScrollArea", () => {
     const observesAfterPause = observes.mock.calls.filter(([t]) => t === inner).length;
     expect(observesAfterPause).toBe(1);
 
-    // Toggling the attribute on the same blocker keeps watching it without flushing.
+    // Toggling the attribute on the same blocker keeps watching it without re-observing or flushing.
     inner.setAttribute("inert", "");
     await Promise.resolve();
     expect(reads).not.toHaveBeenCalled();
+    expect(observes.mock.calls.filter(([t]) => t === inner).length).toBe(1);
 
     // Removing the inner blocker disconnects the inner pause watcher and hands off to the outer blocker without flushing yet.
     const disconnectsBeforeHandoff = disconnects.mock.calls.length;
