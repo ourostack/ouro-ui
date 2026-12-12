@@ -134,7 +134,7 @@ These variables set how a row looks hovered, pressed and selected. `ouro-base` d
 | --- | --- |
 | `--ouro-row-hover`, `--ouro-row-pressed` | A row's fill while hovered and pressed |
 | `--ouro-row-selected`, `--ouro-row-selected-hover`, `--ouro-row-selected-pressed` | The selected row's fill at rest, hovered and pressed |
-| `--ouro-row-hover-shadow` | The hairline edge and lift of a hovered row |
+| `--ouro-row-hover-shadow` | The edge a hovered row draws under more contrast (`prefers-contrast: more`); otherwise a hovered row is its fill alone |
 | `--ouro-row-radius` | A row's corner |
 | `--ouro-state-hover`, `--ouro-state-pressed` | How strongly a state layer tints |
 
