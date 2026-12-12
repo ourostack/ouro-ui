@@ -1260,14 +1260,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // The panel rules on the panels open now, each finding once a page, size and theme: a panel open at rest is judged as
   // the page loads, not again under each popup the runner opens.
   const panelsSeen = new Set<string>();
-  const judgePanels = async (page: Page, target: Target, opener: string | null, width: number, height: number, theme: string) => {
+  const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string) => {
     let found = 0;
     for (const issue of await page.evaluate(findPanelIssues, {})) {
       const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
       if (panelsSeen.has(key)) continue;
       panelsSeen.add(key);
       found++;
-      await record(page, target, opener ? { ...issue, element: `opening ${opener}: ${issue.element}` } : issue, width, height, theme);
+      await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
     }
     return found;
   };
