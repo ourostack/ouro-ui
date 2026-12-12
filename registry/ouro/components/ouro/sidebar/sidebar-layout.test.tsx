@@ -212,6 +212,24 @@ describe("SidebarLayout", () => {
     }
   });
 
+  it("draws the phone's top bar solid for reduced transparency and for more contrast", async () => {
+    await page.viewport(390, 844);
+    const { root } = await render(<SidebarLayout sidebar={sidebar}>{tall}</SidebarLayout>);
+    const bar = root.querySelector<HTMLElement>("[data-ouro-sidebar-layout-sidebar]")!;
+    const style = getComputedStyle(bar);
+    expect(style.backdropFilter).toContain("blur");
+    for (const query of ["prefers-reduced-transparency: ?reduce", "prefers-contrast: ?more"]) {
+      const forced = document.createElement("style");
+      forced.textContent = pageCss().replace(new RegExp(`@media ?\\(${query}\\)`, "g"), "@media all");
+      document.head.append(forced);
+      try {
+        await expect.poll(() => style.backdropFilter).toBe("none");
+      } finally {
+        forced.remove();
+      }
+    }
+  });
+
   it("draws the phone's top bar across the full width without a header", async () => {
     await page.viewport(390, 844);
     const { root } = await render(<SidebarLayout sidebar={sidebar}>Page content</SidebarLayout>);
