@@ -1,5 +1,5 @@
-export { blank, BUDGETS, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, SIZES, summary, transportIssues };
-export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, Report };
+export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, readSchedulerTrace, RULES, runScript, SIZES, summary, transportIssues };
+export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, PaintCdp, Report };
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -591,6 +591,77 @@ interface FreezeCdp {
   off(event: string, listener: (payload: unknown) => void): void;
   detach(): Promise<unknown>;
 }
+
+/** A page-level CDP session (Chromium only), reused across one painted-corner slice's clip captures. */
+interface PaintCdp {
+  send(
+    method: "Page.captureScreenshot",
+    params: {
+      format: "png";
+      clip: { x: number; y: number; width: number; height: number; scale: number };
+      captureBeyondViewport: false;
+      optimizeForSpeed: true;
+    },
+  ): Promise<{ data: string }>;
+  detach(): Promise<unknown>;
+}
+
+/** Captures one viewport clip as a base64 PNG through a persistent CDP session, failing after `timeoutMs`. */
+async function cdpPaintCapture(cdp: PaintCdp, clip: PaintClip, timeoutMs = PAINT_CAPTURE_MS): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timeout ${timeoutMs}ms exceeded`)), timeoutMs);
+  });
+  try {
+    const { data } = await Promise.race([
+      cdp.send("Page.captureScreenshot", {
+        format: "png",
+        clip: { x: clip.pageX ?? clip.x, y: clip.pageY ?? clip.y, width: clip.width, height: clip.height, scale: 1 },
+        captureBeyondViewport: false,
+        optimizeForSpeed: true,
+      }),
+      timeout,
+    ]);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Freezes running animations for one Chromium paint slice (finishing finite ones, cancelling infinite ones and
+// resuming them afterwards), once per slice instead of on every screenshot as Playwright's animations option does.
+const PAUSE_PAINT_ANIMATIONS = `(() => {
+  const roots = [];
+  const collect = (root) => {
+    roots.push(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    do { if (walker.currentNode instanceof Element && walker.currentNode.shadowRoot) collect(walker.currentNode.shadowRoot); } while (walker.nextNode());
+  };
+  collect(document);
+  const resume = new Set();
+  const stop = (a) => {
+    if (!a.effect || a.playbackRate === 0 || resume.has(a)) return;
+    if (Number.isFinite(a.effect.getComputedTiming().endTime)) { try { a.finish(); } catch {} }
+    else { try { a.cancel(); resume.add(a); } catch {} }
+  };
+  const cleanups = [];
+  for (const root of roots) {
+    const freeze = () => { for (const a of root.getAnimations()) stop(a); };
+    freeze();
+    root.addEventListener("transitionrun", freeze);
+    root.addEventListener("animationstart", freeze);
+    cleanups.push(() => {
+      root.removeEventListener("transitionrun", freeze);
+      root.removeEventListener("animationstart", freeze);
+    });
+  }
+  window.__ouroResumePaintAnimations = () => {
+    for (const undo of cleanups) undo();
+    for (const a of resume) { try { a.play(); } catch {} }
+    delete window.__ouroResumePaintAnimations;
+  };
+})()`;
+const RESUME_PAINT_ANIMATIONS = `window.__ouroResumePaintAnimations?.()`;
 
 interface ProcessSample {
   type: string;
@@ -1474,27 +1545,44 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
       })));
       const markKey = (part: number) => `${pageOf(target)} ${width}×${height} ${theme} slice ${part + 1}`;
+      // One capture callback per tab: a persistent CDP Page.captureScreenshot session with fast PNG encoding on
+      // Chromium (animations paused once per slice), and Playwright's screenshot on WebKit.
+      const captureOf = new WeakMap<Page, (clip: PaintClip) => Promise<string>>();
+      const bindPaint = (tab: Page) =>
+        tab.exposeBinding("__ouroPaintCapture", ({ page: current }, clip: PaintClip) => captureOf.get(current)!(clip));
       // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
-      const scanPaint = async (tab: Page, slice: PaintSlice, inPlace: boolean) => {
+      const scanPaint = async (tab: Page, slice: PaintSlice, inPlace: boolean): Promise<PageIssue[]> => {
+        let cdp: PaintCdp | undefined;
+        let result: PageIssue[];
         try {
           await tab.exposeBinding("__ouroPaintAt", (_, where: string) => void setMark(markKey(slice.slice![0]), where));
-          // The page itself already has the capture, from the count.
-          if (!inPlace)
-            await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-              (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
+          if (engine === "chromium") {
+            cdp = (await tab.context().newCDPSession(tab)) as unknown as PaintCdp;
+            const session = cdp;
+            await tab.evaluate(PAUSE_PAINT_ANIMATIONS);
+            captureOf.set(tab, (clip) => cdpPaintCapture(session, clip));
+          } else {
+            captureOf.set(tab, async (clip) =>
+              (await tab.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
             );
-          return await tab.evaluate(findSquirclePaint, slice);
+          }
+          // The page itself already has the binding, from the count.
+          if (!inPlace) await bindPaint(tab);
+          result = await tab.evaluate(findSquirclePaint, slice);
         } catch (error) {
           // A scan that could not run is a finding, not a pass: the surface that failed is in the message.
           const reason = (error as Error).message.split("\n")[0]!;
-          return [{ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` }] as PageIssue[];
+          result = [{ ref: "", rule: "squircle-paint", element: "page", detail: `the painted-corner scan could not run at ${width}×${height} ${theme}: ${reason}` }];
         }
+        if (cdp) {
+          await race(tab.evaluate(RESUME_PAINT_ANIMATIONS), 1000, undefined);
+          await race(cdp.detach(), 1000, undefined);
+        }
+        return result;
       };
       if (!config.skipPaint || !Object.hasOwn(config.skipPaint, target.page)) {
-        // The count runs in this page, which needs the host's capture like a scan's tab does.
-        await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-          (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial", timeout: PAINT_CAPTURE_MS })).toString("base64"),
-        );
+        // The count runs in this page, which needs the host's capture binding like a scan's tab does.
+        await bindPaint(page);
         const surfaces = Number((await page.evaluate(findSquirclePaint, { count: true }))[0]!.detail);
         const parts = Math.max(1, Math.ceil(surfaces / paintSlice));
         const scanStart = Date.now();
