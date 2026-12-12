@@ -134,6 +134,8 @@ These variables set how a row looks hovered, pressed and selected. `ouro-base` d
 | --- | --- |
 | `--ouro-row-hover`, `--ouro-row-pressed` | A row's fill while hovered and pressed |
 | `--ouro-row-selected`, `--ouro-row-selected-hover`, `--ouro-row-selected-pressed` | The selected row's fill at rest, hovered and pressed |
+| `--ouro-option-highlighted-bg` | The fill of the highlighted option in Combobox and Command, by keyboard or pointer. Unset, it is `--accent`. Set it to `var(--ouro-row-selected)` to match a selected row. Both lists open in a portal, so set these on `:root` or on the app's theme scope, not on one field |
+| `--ouro-option-highlighted-outline` | The outline of that option, as an `outline` shorthand such as `1px solid red`. Unset, the option keeps the outline it has today |
 | `--ouro-row-hover-shadow` | The hairline edge and lift of a hovered row |
 | `--ouro-row-radius` | A row's corner |
 | `--ouro-state-hover`, `--ouro-state-pressed` | How strongly a state layer tints |
