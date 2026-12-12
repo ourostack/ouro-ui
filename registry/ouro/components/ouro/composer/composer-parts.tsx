@@ -29,12 +29,16 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
-  /** Applies a mark to the selection, or takes it away when the selection has it already. */
-  format: (format: ComposerFormat) => void;
+  /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
+  format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts plain text in place of the selection. */
   insert: (text: string) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
+  /** Opens or toggles a link on the current selection, as Mod+K does. */
+  openLink: () => void;
+  /** Pastes HTML (or plain text fallback) at the current selection through the allowlist. */
+  pasteHtml: (html: string, text: string) => void;
 }
 
 /** The keys and presses the editor sees before Lexical does, which the box Composer draws hands it once it binds. @internal */
@@ -76,6 +80,8 @@ interface RichEditorProps {
   frameRef: RefObject<HTMLDivElement | null>;
   /** Where the editor puts its own key and press handlers, which the box calls first. */
   keysRef: RefObject<RichKeys | null>;
+  /** Shared with RichBox so Mod+Shift+V pressed just before Lexical binds still pastes plain text. */
+  plainPasteRef: MutableRefObject<boolean>;
   /** The id the marks' description takes, which the box adds to its description while there is one. */
   marksId: string;
   /** Told whether the text is empty, so the box shows its placeholder. */
@@ -568,6 +574,23 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
 // ⌘K: takes a link off a selection that holds one, makes a selected web address a link to itself, and otherwise gives back
 // the selection, for the editor to ask for the address in its own popover; with just the caret, it still asks, and the
 // typed address becomes the new link's own text.
+/** Pastes HTML through the allowlist, or plain text (turning a bare web address over a selection into a link). */
+function $insertHtmlOrText(selection: RangeSelection, html: string, text: string, catalogue: EmojiCatalogue | undefined): void {
+  const href = safeHref(text);
+  if (!selection.isCollapsed() && href && !/\s/.test(text.trim())) {
+    $toggleLink(href);
+    return;
+  }
+  const lines = html ? $nodesFromHtml(html) : [];
+  if (lines.length === 0) {
+    $insertWithEmoji(selection, text, catalogue, (run) => selection.insertRawText(run));
+    return;
+  }
+  const [only] = lines;
+  if (lines.length === 1) selection.insertNodes(only!);
+  else selection.insertNodes(lines.map((nodes) => $createParagraphNode().append(...nodes)));
+}
+
 function toggleLinkOfSelection(): RangeSelection | null {
   const selection = $getSelection();
   // Stryker disable next-line ConditionalExpression: this only runs from the editor's own ⌘K handler, inside an update
@@ -828,7 +851,7 @@ function measureMarks(editor: LexicalEditor, scratch: LexicalEditor, frame: HTML
  *
  * @internal
  */
-function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
+function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, plainPasteRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
   const editorRef = useRef<LexicalEditor | null>(null);
   // The Markdown the editor holds, and the callbacks as of the last render, which its listeners read.
   const held = useRef(value);
@@ -903,6 +926,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   });
   const emoji = useRef(catalogue);
   const readingRef = useRef<Transformer[]>(transformers);
+  const placeRef = useRef<((offset: number) => number) | null>(null);
   const pasting = useRef(pasteText);
   const accepting = useRef(acceptPicture);
   const picturesReport = useRef(onPicturesChange);
@@ -917,8 +941,6 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     picturesReport.current = onPicturesChange;
     sendsOnEnter.current = enterSends;
   });
-  // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone.
-  const plainPaste = useRef(false);
   const showEmpty = useRef(onEmptyChange);
   // Stryker disable next-line BlockStatement,CallExpression: the box passes its state setter, which React keeps the same from render to render.
   useEffect(() => {
@@ -932,7 +954,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       nodes: NODES,
       // Lexical writes underline and strikethrough as classes only; bold, italic and code are elements.
       // A list keeps its bullets and numbers, which Tailwind's reset takes away from every ul and ol.
-      theme: { text: { underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" }, list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" } },
+      // A link takes the accent and a soft underline, as Link does, not the browser's bare blue.
+      theme: { text: { underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" }, list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" }, link: "text-primary underline decoration-current/40 decoration-1 underline-offset-4" },
       // Stryker disable next-line BlockStatement: Lexical reports an error only for a state it cannot reach from the commands under test.
       onError: /* istanbul ignore next @preserve -- Lexical reports an error only for a state the commands under test cannot reach. */ (error) => {
         throw error;
@@ -1035,6 +1058,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     });
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
+    placeRef.current = place;
     // Puts Markdown in place of the Markdown between two offsets, and the caret after it.
     const putMarkdown = (text: string, start: number, end: number) => {
       const markdown = toMarkdown(editor);
@@ -1180,8 +1204,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         PASTE_COMMAND,
         (event) => {
           const data = (event as ClipboardEvent).clipboardData;
-          const plain = plainPaste.current;
-          plainPaste.current = false;
+          const plain = plainPasteRef.current;
+          plainPasteRef.current = false;
           const selection = $getSelection();
           // Stryker disable next-line BooleanLiteral: with no clipboard text or caret, the handlers after this one have nothing to insert either way.
           if (!data || !$isRangeSelection(selection)) return false;
@@ -1202,19 +1226,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           }
           const text = data.getData("text/plain");
           const html = plain ? "" : data.getData("text/html");
-          const href = safeHref(text);
-          if (!selection.isCollapsed() && href && !/\s/.test(text.trim())) {
-            $toggleLink(href);
-            return true;
-          }
-          const lines = html ? $nodesFromHtml(html) : [];
-          if (lines.length === 0) {
-            $insertWithEmoji(selection, text, emoji.current, (run) => selection.insertRawText(run));
-            return true;
-          }
-          const [only] = lines;
-          if (lines.length === 1) selection.insertNodes(only!);
-          else selection.insertNodes(lines.map((nodes) => $createParagraphNode().append(...nodes)));
+          $insertHtmlOrText(selection, html, text, emoji.current);
           return true;
         },
         COMMAND_PRIORITY_HIGH,
@@ -1263,6 +1275,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       editor.setRootElement(null);
       editorRef.current = null;
       keysRef.current = null;
+      placeRef.current = null;
     };
   }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1327,6 +1340,22 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     // Stryker disable next-line ObjectLiteral,BooleanLiteral,CallExpression: setting the selection in the update above already focuses the box, so this call only adds the no-scroll option; scrolling on focus is the browser's, which a test cannot tell from the caret moving.
     rootRef.current!.focus({ preventScroll: true });
   };
+  const openLink = () => {
+    let ask: RangeSelection | null = null;
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
+    editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
+    if (ask) setLinking({ selection: ask, address: "" });
+  };
+  const pasteHtml = (html: string, text: string) => {
+    editorRef.current!.update(
+      () => {
+        const selection = $getSelection();
+        $insertHtmlOrText($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), html, text, emoji.current);
+      },
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only flushes the DOM synchronously; a test polling for the pasted Markdown sees the same content either way.
+      { discrete: true },
+    );
+  };
   // The box hands the editor its keys and presses first, once the editor has bound to it.
   useEffect(() => {
     keysRef.current = {
@@ -1339,13 +1368,10 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       // The box calls this in its capture phase, before the editor's own listener, so a key the composer takes never reaches it.
       keyDown: (event) => {
         const mod = event.metaKey || event.ctrlKey;
-        if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPaste.current = true;
+        if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPasteRef.current = true;
         if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !readOnly) {
           event.preventDefault();
-          let ask: RangeSelection | null = null;
-          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
-          editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
-          if (ask) setLinking({ selection: ask, address: "" });
+          openLink();
         }
         onKeyDown(event);
         if (event.defaultPrevented) event.stopPropagation();
@@ -1354,10 +1380,43 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   });
 
   useImperativeHandle(handleRef, () => ({
-    format: (format) => {
+    format: (format, range) => {
       const command = markCommands[format];
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
-      if (command && !readOnly) editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command);
+      if (!command || readOnly) return;
+      if (range) {
+        const [from, to] = [placeRef.current!(range.start), placeRef.current!(range.end)];
+        editorRef.current!.update(
+          () => {
+            $selectText(from, to);
+            const selection = $getSelection();
+            /* istanbul ignore else @preserve -- $selectText has just made a range selection */
+            // Stryker disable next-line ConditionalExpression: $selectText has just made a range selection, so the guard only narrows the type
+            if ($isRangeSelection(selection)) selection.formatText(command);
+          },
+          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the update below runs in the same task, and any read after sees the formatted text either way.
+          { discrete: true },
+        );
+        editorRef.current!.update(
+          () => {
+            const selection = $getSelection();
+            /* istanbul ignore else @preserve -- the update above left a range selection */
+            // Stryker disable next-line ConditionalExpression: the update above left a range selection, so the guard only narrows the type
+            if ($isRangeSelection(selection)) {
+              const end = selection.focus;
+              selection.anchor.set(end.key, end.offset, end.type);
+              const node = end.getNode();
+              /* istanbul ignore else @preserve -- formatting a non-empty text range ends in a TextNode */
+              // Stryker disable next-line ConditionalExpression: formatting a non-empty text range ends in a TextNode, so the guard only narrows the type
+              if ($isTextNode(node)) selection.format = node.getFormat();
+            }
+          },
+          // Stryker disable next-line ObjectLiteral,BooleanLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
+          { discrete: true },
+        );
+        return;
+      }
+      editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command);
     },
     insert: (text) => {
       if (readOnly) return;
@@ -1367,6 +1426,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       });
     },
     focus,
+    openLink,
+    pasteHtml,
   }));
 
   // The box, its placeholder and its form field are Composer's, drawn before this module arrives; the editor adds the marks

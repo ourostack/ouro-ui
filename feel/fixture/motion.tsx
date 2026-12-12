@@ -69,13 +69,21 @@ function counted(element: Element): boolean {
 /**
  * The names the sweep has given since the story last rendered. A control keeps the name it was first found under for as
  * long as it stays in the page, so one that only moved (an input a new chip pushed along) is never taken for a new one;
- * a new control that would take a name another still holds gets a `~2`.
+ * a new control that would take a name another still holds gets a `~2`. A reused popup whose owning trigger changed (a
+ * shared popover reopened from another trigger before its exit unmounted) is named under its new owner.
  */
-let named = new WeakMap<Element, string>();
+let named = new WeakMap<Element, { name: string; owner?: WeakRef<Element> }>();
 const holdersOf = new Map<string, WeakRef<Element>>();
 function forgetNames(): void {
   named = new WeakMap();
   holdersOf.clear();
+}
+
+/** The trigger owning the body portal holding `element`, if any. */
+function portalOwner(element: Element): Element | undefined {
+  let node: Element | null = element;
+  while (node && node.parentElement !== document.body) node = node.parentElement;
+  return node && !node.contains(host) ? ownerOf(node) : undefined;
 }
 
 /**
@@ -89,7 +97,14 @@ function leavingBeside(element: Element): boolean {
 
 function describe(element: Element): string {
   const known = named.get(element);
-  if (known !== undefined) return known;
+  let currentOwner: Element | undefined;
+  if (known !== undefined) {
+    if (known.owner === undefined) return known.name;
+    currentOwner = portalOwner(element);
+    if (currentOwner === undefined || known.owner.deref() === currentOwner) return known.name;
+    if (holdersOf.get(known.name)?.deref() === element) holdersOf.delete(known.name);
+  }
+  const activeOwner = currentOwner ?? portalOwner(element);
   let name = place(element);
   for (let copy = 2; ; copy++) {
     // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). A
@@ -99,7 +114,7 @@ function describe(element: Element): string {
     if (!holder || holder === element || (!operable(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
     name = `${place(element)}~${copy}`;
   }
-  named.set(element, name);
+  named.set(element, activeOwner ? { name, owner: new WeakRef(activeOwner) } : { name });
   holdersOf.set(name, new WeakRef(element));
   return name;
 }
@@ -229,14 +244,88 @@ function hiddenByModal(target: string): Element | undefined {
   return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" ? element : undefined;
 }
 
-/** Whether a person can operate a control now: in the page, with a box, enabled, visible, and in no popup on its way out. */
+/**
+ * Whether a person can operate a control now: in the page, with a box, enabled, visible, drawn, and in no popup on its way
+ * out.
+ */
 function operable(control: Element): control is Control {
   if (!control.isConnected || !(control instanceof HTMLElement || control instanceof SVGElement)) return false;
   const rect = control.getBoundingClientRect();
   const style = getComputedStyle(control);
-  // A popup playing its exit (Base UI's data-ending-style) is on its way out, and no one can operate what it holds.
+  // A popup playing its exit (Base UI's data-ending-style) is on its way out, and no one can operate what it holds. A
+  // control in a panel hidden until found keeps a box, but the page does not draw it: a hit there is on the page around it.
   return rect.width > 0 && rect.height > 0 && !control.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") &&
-    !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none";
+    !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && control.checkVisibility();
+}
+
+/** Whether a control a person could operate is one the page does not draw: in a panel hidden until found. */
+function undrawn(element: Element): boolean {
+  return present(element) && !element.closest("[data-ending-style]") && !element.checkVisibility();
+}
+
+/** What a control says about itself that its own press changes. */
+const ownState = ["aria-expanded", "aria-pressed", "aria-checked", "aria-selected", "aria-current", "data-popup-open", "data-checked", "data-pressed", "data-state"];
+const stateOf = (element: Element) => ownState.map((name) => element.getAttribute(name)).join("\0");
+/**
+ * The press the sweep is judging: its control, what the control said about itself before it, and the elements in the page
+ * before the first of the control's presses, so what that press brought (its popup's backdrop, which a person presses to
+ * close it) is told from what was already there. The elements each press went to are collected as it is made.
+ */
+let armed: { element: Element; state: string } | undefined;
+let beforeFirst = new WeakSet<Element>();
+// What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
+// button that swaps its icon removes what the press went to).
+const pressedOn: { on: Element; reached: boolean }[] = [];
+for (const type of ["pointerdown", "click"]) {
+  window.addEventListener(type, (event) => {
+    const on = event.composedPath()[0];
+    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on) });
+  }, true);
+}
+/**
+ * Starts judging a press of a control: what it says about itself now, and, before the first of its presses, which
+ * elements are in the page. A control a modal hides from the rest of the page is judged all the same.
+ */
+function arm(target: string, first: boolean): void {
+  const element = find(target) ?? holdersOf.get(target)?.deref();
+  if (first) beforeFirst = new WeakSet(document.querySelectorAll("*"));
+  pressedOn.length = 0;
+  armed = element?.isConnected ? { element, state: stateOf(element) } : undefined;
+}
+/**
+ * Whether the press since `arm` reached its control: it went to the control, its label, what holds the control and no
+ * other control, or what the control's first press brought, or it changed what the control says about itself. Otherwise,
+ * where it went.
+ */
+function received(): { landed: boolean; wentTo?: string } {
+  const was = armed;
+  armed = undefined;
+  const presses = pressedOn.splice(0);
+  if (!was) return { landed: true };
+  if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
+  const first = presses[0]?.on;
+  return { landed: false, wentTo: !first ? "nothing" : first.isConnected ? describe(first) : `a ${first.tagName.toLowerCase()} no longer in the page` };
+}
+
+/** Whether `holder` holds no control a person can operate now but `element`, what it holds, or what holds it. */
+function holdsOnly(holder: Element, element: Element): boolean {
+  for (const other of holder.querySelectorAll(selector)) {
+    if (other !== element && !element.contains(other) && !other.contains(element) && operable(other)) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether a hit on `hit` reaches a control: on it, on what it holds, on its label, or on what holds it and no other
+ * control (a slider's thumb around its input). A hit on what holds other controls too is on the page around it.
+ */
+function reaches(element: Element, hit: Element): boolean {
+  return element.contains(hit) || !!labelOf(element)?.contains(hit) || (hit.contains(element) && holdsOnly(hit, element));
+}
+
+/** A control's label: the label around it, or the first that names it. */
+function labelOf(element: Element): Element | null {
+  return element.closest("label") ?? (element instanceof HTMLInputElement ? element.labels?.[0] ?? null : null);
 }
 
 /** Whether a control's box holds the point (x, y). */
@@ -251,20 +340,33 @@ function lands(element: Element, x: number, y: number): boolean {
   return !!hit && (element.contains(hit) || hit.contains(element) || !!element.closest("label")?.contains(hit));
 }
 
-function reachablePoint(element: Control, drawn = false): { x: number; y: number } | undefined {
-  // For its keys, a control the page does not draw (in a panel hidden until found) is not reached by a hit on what holds
-  // it: focus cannot reach it there.
-  if (drawn && !element.checkVisibility()) return undefined;
-  const rect = element.getBoundingClientRect();
-  const label = element.closest("label");
-  for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
-    const x = rect.x + rect.width * fx;
-    const y = rect.y + rect.height * fy;
-    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
-    const hit = document.elementFromPoint(x, y);
-    if (hit && (element.contains(hit) || hit.contains(element) || (label && label.contains(hit)))) return { x, y };
+function reachablePoint(element: Control): { x: number; y: number } | undefined {
+  // A control the page does not draw (in a panel hidden until found) is not reached by a hit on what holds it: neither a
+  // pointer nor focus reaches it there.
+  if (!element.checkVisibility()) return undefined;
+  // A point on the control, on what it holds, on its label, or on what holds it and no other control is taken first; then
+  // a point on its label. A control a few pixels across (a card's own radio, visually hidden) is pressed on its label
+  // first, as a person presses the card: a point at its edge rounds onto what lies beside it. A hit beside a visually
+  // hidden control (a screen reader's close button), on what holds other controls too, is on the page around it; for any
+  // other control such a hit is the last resort, and its press counts only if it reaches the control (`received`).
+  const hidden = visuallyHidden(element);
+  const label = labelOf(element);
+  const own = element.getBoundingClientRect();
+  const boxes = !label ? [element] : hidden || own.width < 4 || own.height < 4 ? [label, element] : [element, label];
+  let beside: { x: number; y: number } | undefined;
+  for (const box of boxes) {
+    const rect = box.getBoundingClientRect();
+    for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
+      const x = rect.x + rect.width * fx;
+      const y = rect.y + rect.height * fy;
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit) continue;
+      if (reaches(element, hit)) return { x, y };
+      if (box === element && !hidden && !beside && hit.contains(element)) beside = { x, y };
+    }
   }
-  return undefined;
+  return beside;
 }
 
 /**
@@ -428,7 +530,7 @@ function absent(target: string): string {
   }
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
-  return `present but ${rect.width <= 0 || rect.height <= 0 ? "without a box" : style.display === "none" || style.visibility === "hidden" ? "hidden" : element.closest("[inert], [aria-hidden=true]") ? "inert or aria-hidden" : "disabled"}`;
+  return `present but ${rect.width <= 0 || rect.height <= 0 ? "without a box" : style.display === "none" || style.visibility === "hidden" ? "hidden" : element.closest("[inert], [aria-hidden=true]") ? "inert or aria-hidden" : !element.checkVisibility() ? "not drawn, in a panel hidden until found" : "disabled"}`;
 }
 
 /** The axis a drag moves along: a separator moves across its own line, a slider along it. */
@@ -517,7 +619,12 @@ const calls = {
     holding = false;
     feel.watchMotion({ case: name, frequent: true });
   },
-  targets: () => controls().map(targetInfo),
+  /**
+   * The controls a person can operate now, and those in a panel hidden until found, marked `undrawn`: found now, as the
+   * page holds them, they are visited in their turn once what opens their panel has shown them.
+   */
+  targets: () => [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
+    .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) })),
   /**
    * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere
    * else (a menu the control is in) stays.
@@ -593,15 +700,22 @@ const calls = {
     }
     return true;
   },
+  arm,
+  /** Whether the press since `arm` reached its control, and if not, where it went. */
+  received,
+  /** Whether the control a name was given to is still in a panel hidden until found, which the page does not draw. */
+  undrawn: (target: string) => !find(target) && [...document.querySelectorAll(selector)].some((element) => describe(element) === target && undrawn(element)),
   /** Controls in a popup playing its exit, which the sweep does not operate. */
   closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
   /**
    * After a press: with `wait`, waits for a popup the press closed or opened again to finish (Base UI marks a popup opened
    * again with data-ending-style until its next frame); then says whether the control is still there, and whether the pointer at
-   * (x, y) is on it or on what covers it (its own popup's backdrop).
+   * (x, y) is on it or on what covers it (its own popup's backdrop), and whether the press since `arm` reached it. With
+   * `rearm`, the next press of a control still there is judged from the moment this returns.
    */
-  async pressed(target: string, x: number, y: number, wait: boolean) {
+  async pressed(target: string, x: number, y: number, wait: boolean, rearm = false) {
     const start = performance.now();
+    const got = received();
     if (wait) await frame();
     while (wait && document.querySelector("[data-ending-style]") && performance.now() - start < 1500) {
       if (!(await settleRunning())) await frame();
@@ -620,18 +734,20 @@ const calls = {
       // A control a modal hid from the rest of the page (inert or aria-hidden) is still there, but no one can operate it:
       // what covers it is named, and it is not pressed again.
       const hidden = hiddenByModal(target);
-      return { present: false, under: false, ...(hidden && hit && !hidden.contains(hit) ? { hiddenBy: describe(hit) } : {}), expanded: null, targets: now };
+      return { ...got, present: false, under: false, ...(hidden && hit && !hidden.contains(hit) ? { hiddenBy: describe(hit) } : {}), expanded: null, targets: now };
     }
     const under = lands(element, x, y);
     // A control the press moved away from the pointer (a list that grew above it) is pressed where it went, so how far the
     // page moved by the time of the next press does not decide what that press lands on.
     const away = !under && !holds(element, x, y) ? reachablePoint(element) : undefined;
-    return { present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), targets: now };
+    // The next press is judged from here, so it follows this one as closely as before.
+    if (rearm) arm(target, false);
+    return { ...got, present: true, under, cover: under || !hit ? undefined : describe(hit), ...(away ? { movedTo: away } : {}), expanded: element.getAttribute("aria-expanded"), targets: now };
   },
   /** A control's aria-expanded, before a press. */
   expanded: (target: string) => find(target)?.getAttribute("aria-expanded") ?? null,
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
-  unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element))
+  unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
   async locate(target: string, focus: boolean, rest = !focus) {
     let element = find(target);
@@ -645,27 +761,35 @@ const calls = {
     if (!element) return { target, absent: absent(target) };
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     if (focus) element.focus();
+    let before = element.getBoundingClientRect();
     await frame();
-    let point = reachablePoint(element, focus);
+    let point = reachablePoint(element);
     for (let attempt = 0; !point && attempt < 3; attempt++) {
       await frame();
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      before = element.getBoundingClientRect();
       await frame();
-      point = reachablePoint(element, focus);
+      point = reachablePoint(element);
     }
     // A popup the sweep just opened may still be sliding in (a sheet from the bottom): wait for it, up to 1.5s, and look again.
     if (!point && await settleRunning()) {
       await frame();
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      before = element.getBoundingClientRect();
       await frame();
-      point = reachablePoint(element, focus);
+      point = reachablePoint(element);
     }
-    // A control the pointer reaches while what holds it still moves (a sheet sliding up) is pressed where it comes to rest,
-    // not where it was a moment before: wait for its box to hold still, and one that never does is not reachable.
+    // A control the pointer reaches while what holds it still moves (a sheet sliding up, or a scroll a key started) is
+    // pressed where it comes to rest, not where it was a moment before: wait for its box to hold still, and one that never
+    // does is not reachable.
     let moving = false;
-    if (point && rest) {
-      moving = !(await rests(element));
-      point = moving ? undefined : reachablePoint(element, focus);
+    if (point) {
+      const after = element.getBoundingClientRect();
+      const shifted = Math.hypot(after.x + after.width / 2 - (before.x + before.width / 2), after.y + after.height / 2 - (before.y + before.height / 2)) >= 1;
+      if (rest || (!focus && (shifted || carried(element)))) {
+        moving = !(await rests(element));
+        point = moving ? undefined : reachablePoint(element);
+      }
     }
     // A control that measures visually hidden is judged again once its box has settled: one in a dialog still opening, or
     // one whose popup closed meanwhile, is no skip link.
@@ -676,7 +800,7 @@ const calls = {
       if (!concealed && element.isConnected) {
         element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
         await frame();
-        point = reachablePoint(element, focus);
+        point = reachablePoint(element);
       }
     }
     const rect = element.getBoundingClientRect();
