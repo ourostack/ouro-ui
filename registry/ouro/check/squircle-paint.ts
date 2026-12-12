@@ -5,8 +5,8 @@ import type { PageIssue } from "./size-check.ts";
 
 /** Which part of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
 interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number }
-/** A rectangle in viewport CSS pixels. */
-interface PaintClip { x: number; y: number; width: number; height: number }
+/** A rectangle in viewport CSS pixels, with its document-space origin for hosts that capture via CDP without a layout-metrics query. */
+interface PaintClip { x: number; y: number; width: number; height: number; pageX?: number; pageY?: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
 type PaintCapture = (clip: PaintClip) => Promise<string>;
 
@@ -754,7 +754,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           // Screenshots round fractional clips; integral bounds keep their pixels aligned to the viewport.
           const x = Math.max(0, Math.floor(r.left - margin));
           const y = Math.max(0, Math.floor(r.top - margin));
-          const clip = { x, y, width: Math.min(Math.ceil(r.right + margin), innerWidth) - x, height: Math.min(Math.ceil(r.bottom + margin), innerHeight) - y };
+          const clip = {
+            x,
+            y,
+            width: Math.min(Math.ceil(r.right + margin), innerWidth) - x,
+            height: Math.min(Math.ceil(r.bottom + margin), innerHeight) - y,
+            pageX: visualViewport!.pageLeft + x,
+            pageY: visualViewport!.pageTop + y,
+          };
           if (clip.width < 1 || clip.height < 1) continue;
           const active = layers.filter((layer) => layer.el === el || !(layer.el instanceof HTMLElement) || !covers(layer.el, r));
           const sources = [...new Set(active.flatMap((layer) => [layer.el, ...layer.el.querySelectorAll("*")]))].filter(visible);

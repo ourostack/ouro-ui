@@ -1,11 +1,13 @@
 "use client";
 
+import { Button as BaseButton } from "@base-ui/react/button";
 import { flushSync } from "react-dom";
 import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
+import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
   foldClass,
@@ -98,6 +100,8 @@ export type ShowMoreLinesProps = ShowMoreBaseProps & ShowMoreOpenProps & {
   estimate?: ShowMoreEstimate | undefined;
   /** Not with `lines`: fold by height or by lines, not both. */
   maxHeight?: never;
+  /** Only with `maxHeight`. */
+  minHidden?: never;
   /** List modes only: not with `lines`. */
   items?: never;
   /**
@@ -127,18 +131,31 @@ export type ShowMoreLinesProps = ShowMoreBaseProps & ShowMoreOpenProps & {
 /** Long content of any kind folded to `maxHeight` pixels on a hard edge, with "Show more" and "Show less". */
 export type ShowMoreHeightProps = ShowMoreBaseProps & ShowMoreOpenProps & {
   /**
-   * How tall the content shows while folded, in CSS pixels, with its last part fading out.
-   * Content at most a fifth taller shows whole, since a button that reveals a line or two
+   * How tall the content shows while folded, in CSS pixels, cut on a hard edge.
+   * Without `minHidden`, content at most a fifth taller shows whole, since a button that reveals a line or two
    * helps nobody. The button appears only when the content is folded.
    *
-   * @claim "Content at most a fifth taller" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > shows content a little taller than maxHeight whole, with no button)
+   * @claim "content at most a fifth taller" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > shows content a little taller than maxHeight whole, with no button)
    */
   maxHeight: number;
   /**
+   * How many CSS pixels must be hidden before ShowMore folds: content up to `maxHeight` plus this shows whole, with no
+   * button. Set it to the height of what is worth a button, such as two lines of the content's text. Without it,
+   * content up to a fifth taller than `maxHeight` shows whole.
+   *
+   * @claim "must be hidden before ShowMore folds" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > folds content more than minHidden taller than maxHeight, and shows the rest whole)
+   * @claim "a fifth taller than" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > shows content exactly a fifth taller than maxHeight whole)
+   */
+  minHidden?: number | undefined;
+  /**
    * The content: rich text, pictures, cards. Screen readers always read all of it, and
    * moving keyboard focus into the folded part unfolds it, so nothing focusable is out of sight.
+   * Mark a paragraph of plain text that the fold cuts with `data-ouro-fold-clamp`, and set `--ouro-fold-lines` on it to
+   * the number of its lines that show: while folded, it ends on those lines with an ellipsis instead of a line cut in
+   * half, and unfolded it shows whole again.
    *
    * @claim "moving keyboard focus into the folded" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > unfolds when keyboard focus moves into the folded part)
+   * @claim "while folded, it ends on those" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > ends a paragraph marked data-ouro-fold-clamp on its lines with an ellipsis while folded, and shows it whole unfolded)
    */
   children: ReactNode;
   /**
@@ -200,6 +217,8 @@ export interface ShowMoreListProps extends ShowMoreBaseProps {
   lines?: never;
   /** Height mode only: not with `items`. */
   maxHeight?: never;
+  /** Height mode only: not with `items`. */
+  minHidden?: never;
   /** Text mode only: a list takes `items`. */
   children?: never;
 }
@@ -329,6 +348,7 @@ function useOpen(open: boolean | undefined, onOpenChange: ((open: boolean) => vo
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0;
 const isHeight = (value: unknown): value is number => Number.isFinite(value) && (value as number) > 0;
+const isHidden = (value: unknown): value is number => Number.isFinite(value) && (value as number) >= 0;
 const DEFAULT_HEIGHT = 240;
 
 /**
@@ -354,6 +374,7 @@ const DEFAULT_HEIGHT = 240;
  * <ShowMore items={reviews.map((review) => <Review key={review.id} {...review} />)} initialCount={3} />
  * <ShowMore lines={3}>{recipe.description}</ShowMore>
  * <ShowMore maxHeight={180}><Post body={post.body} /></ShowMore>
+ * <ShowMore maxHeight={180} minHidden={48}><Post body={post.body} /></ShowMore>
  * <ShowMore items={rows} hasMore={Boolean(nextCursor)} loading={loading} onShowMore={loadNext} href={nextHref} />
  * <ShowMore lines={3} open={open} onOpenChange={setOpen}>{recipe.description}</ShowMore>
  * @claim "The button names what it folds" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore toggle semantics > names the list, the text or the fold it opens and says whether it is open, in every mode that folds)
@@ -363,7 +384,7 @@ const DEFAULT_HEIGHT = 240;
  */
 export function ShowMore(props: ShowMoreProps): JSX.Element {
   const { showMoreLabel = "Show more", className, ref, maxLines, limit } = props;
-  const { lines, initialCount, items, maxHeight } = props;
+  const { lines, initialCount, items, maxHeight, minHidden } = props;
   useAppearanceClassNameCheck(
     "ShowMore",
     className,
@@ -384,6 +405,8 @@ export function ShowMore(props: ShowMoreProps): JSX.Element {
             !isCount(lines) && [`lines={${String(lines)}} is not a whole number above 0`, `<ShowMore lines={${DEFAULT_LINES}}>`],
           maxHeight !== undefined &&
             !isHeight(maxHeight) && [`maxHeight={${String(maxHeight)}} is not a number of pixels above 0`, `<ShowMore maxHeight={${DEFAULT_HEIGHT}}>`],
+          minHidden !== undefined &&
+            !isHidden(minHidden) && [`minHidden={${String(minHidden)}} is not a number of pixels of 0 or more`, `<ShowMore maxHeight={${DEFAULT_HEIGHT}} minHidden={0}>`],
           (props as ShowMoreOpenProps).open !== undefined &&
             (props as ShowMoreOpenProps).onOpenChange === undefined && ["open without onOpenChange: its button can't change it", "<ShowMore open={open} onOpenChange={setOpen}>"],
         ]
@@ -397,6 +420,7 @@ export function ShowMore(props: ShowMoreProps): JSX.Element {
         open={open}
         onOpenChange={onOpenChange}
         maxHeight={isHeight(maxHeight) ? maxHeight : DEFAULT_HEIGHT}
+        minHidden={isHidden(minHidden) ? minHidden : undefined}
         showMoreLabel={showMoreLabel}
         showLessLabel={showLessLabel}
         className={className}
@@ -494,6 +518,40 @@ function observeFit(element: Element, fit: Fit): () => void {
 
 const clampClass = "line-clamp-(--ouro-show-more-lines)";
 
+// The height fold's own classes live here rather than in collapsible-styles.ts, so a page that shows only Collapsible
+// does not load them.
+
+/**
+ * While folded, a paragraph marked `data-ouro-fold-clamp` ends on its `--ouro-fold-lines` lines with an ellipsis.
+ *
+ * @claim "While folded, a paragraph marked" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > ends a paragraph marked data-ouro-fold-clamp on its lines with an ellipsis while folded, and shows it whole unfolded)
+ */
+const foldClampClass = "data-folded:[&_[data-ouro-fold-clamp]]:line-clamp-(--ouro-fold-lines)";
+
+/**
+ * The height fold's root: its toggle sits 4px below the fold.
+ *
+ * @claim "its toggle sits 4px below the" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > puts its toggle one line tall, 4px below the fold and flush with the content's start edge)
+ */
+const foldRootClass = "box-border grid min-w-0 justify-items-start gap-1";
+
+/**
+ * The height fold's toggle: one line of text, flush with the content's start edge, underlined while a mouse hovers it.
+ * Its hit area reaches past the text, 6px above and below its line and 8px past either end, and on a coarse pointer
+ * `TouchTarget` makes it 44px. It rounds as Link does (`rounded-xs`), outside the squircle fallback's clip, which would cut
+ * its underline and hit area where the engine lacks corner-shape.
+ *
+ * @claim "Its hit area reaches past the text" registry/ouro/components/ouro/collapsible/show-more.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/show-more.test.tsx::ShowMore with maxHeight > takes a press 6px above and below its line, and 8px past either end)
+ * @claim "Its hit area reaches past the text" registry/ouro/components/ouro/collapsible/collapsible.touch.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/collapsible.touch.test.tsx::gives the height fold's one-line Show more a 44px hit area on a coarse pointer, with 16px text)
+ */
+const foldToggleClass =
+  "press relative m-0 box-border inline-flex max-w-full cursor-pointer items-center p-0 border-0 bg-transparent text-start " +
+  "font-[inherit] text-base font-medium text-primary sm:pointer-fine:text-sm " +
+  "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
+  "underline-offset-4 pointer-fine:hover:underline forced-colors:underline active:opacity-70 motion-safe:active:scale-(--ouro-press-scale) " +
+  "rounded-xs outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
+  "before:absolute before:-inset-x-2 before:-inset-y-1.5";
+
 function ShowMoreText({
   open,
   onOpenChange,
@@ -578,6 +636,7 @@ function ShowMoreHeight({
   open,
   onOpenChange,
   maxHeight,
+  minHidden,
   children,
   showMoreLabel,
   showLessLabel,
@@ -586,6 +645,7 @@ function ShowMoreHeight({
   measureKey,
 }: {
   maxHeight: number;
+  minHidden: number | undefined;
   children: ReactNode;
   showMoreLabel: string;
   showLessLabel: string;
@@ -597,7 +657,7 @@ function ShowMoreHeight({
   // Unknown until the browser has laid the content out, so the first commit and server HTML are folded by CSS with no
   // button and no guess: the ResizeObserver reads after layout and says whether it fits. It starts in a layout effect and
   // commits with every other ShowMore's answer before paint (observeFit).
-  const fitKey = measureKey === undefined ? undefined : `height:${maxHeight}:${measureKey}`;
+  const fitKey = measureKey === undefined ? undefined : `height:${maxHeight}:${minHidden}:${measureKey}`;
   // Stryker disable next-line ConditionalExpression,LogicalOperator: an unkeyed instance has nothing cached; a cached answer is a boolean and `&& null` differs only by folding first, which the remount tests hold through the keyed path
   const [fits, setFits] = useState<boolean | null>(() => (fitKey === undefined ? undefined : fitCache.get(fitKey)) ?? null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -607,11 +667,15 @@ function ShowMoreHeight({
     const content = contentRef.current!;
     // Measured once as it starts, and again on every change of size.
     return observeFit(content, () => {
-      const fit = content.scrollHeight <= maxHeight * 1.2;
+      // A clamped paragraph hides lines of its own. They count, or the clamp that folding turns on could make the
+      // content fit, and unfolding it would make it overflow again.
+      let height = content.scrollHeight;
+      for (const clamp of content.querySelectorAll("[data-ouro-fold-clamp]")) height += clamp.scrollHeight - clamp.clientHeight;
+      const fit = height <= (minHidden === undefined ? maxHeight * 1.2 : maxHeight + minHidden);
       remember(fitKey, fit);
       return () => setFits(fit);
     });
-  }, [maxHeight, fitKey]);
+  }, [maxHeight, minHidden, fitKey]);
   const folded = !expanded && fits !== true;
   const toggle = () => {
     if (expanded) {
@@ -633,7 +697,7 @@ function ShowMoreHeight({
     }
   };
   return (
-    <div ref={rootRef} data-ouro="show-more" className={cn(showMoreRootClass, className)}>
+    <div ref={rootRef} data-ouro="show-more" className={cn(foldRootClass, className)}>
       <div
         id={foldId}
         data-ouro-show-more-fold=""
@@ -641,7 +705,7 @@ function ShowMoreHeight({
         data-ouro-allow="clipped-text"
         data-ouro-allow-why="Folded to its height on purpose; Show more shows the rest"
         onFocus={reveal}
-        className={cn(foldClass, folded && "max-h-(--ouro-show-more-height) overflow-hidden")}
+        className={cn(foldClass, foldClampClass, folded && "max-h-(--ouro-show-more-height) overflow-hidden")}
         style={{ "--ouro-show-more-height": `${maxHeight}px` } as CSSProperties}
       >
         <div ref={contentRef} className="flow-root">
@@ -649,11 +713,11 @@ function ShowMoreHeight({
         </div>
       </div>
       {fits === false && (
-        <Button
+        <BaseButton
           ref={buttonRef}
-          variant="plain"
-          size="sm"
-          className="-ms-(--ouro-button-px)"
+          type="button"
+          data-slot="show-more-toggle"
+          className={foldToggleClass}
           data-ouro-show-more-toggle=""
           data-ouro-control="show-more"
           data-ouro-part="toggle"
@@ -661,8 +725,9 @@ function ShowMoreHeight({
           aria-controls={foldId}
           onClick={toggle}
         >
+          <TouchTarget />
           {expanded ? showLessLabel : showMoreLabel}
-        </Button>
+        </BaseButton>
       )}
     </div>
   );
