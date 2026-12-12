@@ -178,7 +178,7 @@ const calls = {
     const trace: BootTrace = {
       mountMs: round(mountMs),
       ...(firstRoMs === undefined ? {} : { firstRoMs: round(firstRoMs) }),
-      sampledBeforeObserver: firstRoMs !== undefined && frames.length > 0 && frames[0].sampleMs < firstRoMs,
+      sampledBeforeObserver: firstRoMs !== undefined && frames[0] !== undefined && frames[0].sampleMs < firstRoMs,
       frames: frames.slice(0, TRACED_FRAMES).map((f) => ({ rafMs: round(f.rafMs), sampleMs: round(f.sampleMs) })),
       findings: judged,
     };
