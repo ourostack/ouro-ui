@@ -1,0 +1,74 @@
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** One measure's limit: at most, at least, or exactly. */
+export interface FeelLimit {
+  name?: string;
+  max?: number;
+  min?: number;
+  equals?: number | boolean;
+  /** A time (ms or frames), so an app can hold it to a band where its engine runs slower than the shipped one. */
+  timing?: boolean;
+  /** Shown and marked when outside its limit, but not held: the case passes without it. */
+  report?: boolean;
+  /** Why the case can't produce this measure, so it isn't held: it reads as not applicable. */
+  notApplicable?: string;
+  /** Held only on these legs; on any other leg the check is left out, not failed. A limit lacking legs applies on whichever leg runs. */
+  legs?: string[];
+}
+
+/** What a measure reads when the source could not take it. */
+export interface FeelMeasure {
+  value?: number | boolean | null;
+  /** Why the source was blind to it. A limit on it fails with this reason; the reading stays missing. */
+  unmeasured?: string;
+}
+
+export interface FeelCheck {
+  id: string;
+  name: string;
+  value: number | boolean | string | null;
+  limit: string;
+  pass: boolean;
+  /** Which way is worse: "up" for a max limit, "down" for a min limit. */
+  worse: "up" | "down";
+  timing?: boolean;
+  reported?: boolean;
+  notApplicable?: boolean;
+}
+
+/**
+ * Ouro Feel's judge holds a case's measures to its limits. It is pure and Node only, so an app's gate runs it with Node alone, wrapped in the rules that are the app's own.
+ * Holds one measure to its limit. A missing or unmeasured one fails, with its reason. */
+export function hold(id: string, measure: FeelMeasure | number | boolean | null | undefined, limit: FeelLimit): FeelCheck {
+  const name = limit.name ?? id;
+  const worse = limit.min !== undefined ? "down" : "up";
+  const base = { id, name, worse, ...(limit.timing ? { timing: true } : {}), ...(limit.report ? { reported: true } : {}) } as const;
+  if (limit.notApplicable !== undefined) return { ...base, value: limit.notApplicable, limit: "not held", pass: true, notApplicable: true };
+  const read: FeelMeasure = typeof measure === "object" && measure !== null ? measure : { value: measure ?? null };
+  if (read.unmeasured !== undefined) return { ...base, value: `unmeasured: ${read.unmeasured}`, limit: describe(limit), pass: false };
+  const value = read.value ?? null;
+  if (limit.equals !== undefined) return { ...base, value: typeof value === "boolean" || finite(value) ? value : null, limit: `= ${limit.equals}`, pass: value === limit.equals };
+  const n = finite(value) ? value : null;
+  if (limit.max !== undefined) return { ...base, value: n, limit: `≤ ${limit.max}`, pass: n !== null && n <= limit.max };
+  if (limit.min !== undefined) return { ...base, value: n, limit: `≥ ${limit.min}`, pass: n !== null && n >= limit.min };
+  return { ...base, value: n, limit: "a limit with no max, min or equals", pass: false };
+}
+
+function describe(limit: FeelLimit): string {
+  return limit.equals !== undefined ? `= ${limit.equals}` : limit.max !== undefined ? `≤ ${limit.max}` : limit.min !== undefined ? `≥ ${limit.min}` : "a limit with no max, min or equals";
+}
+
+/** The checks of a case: its limits held to the measures of their names, in the limits' order. `leg` leaves out a limit for another leg. */
+export function judgeCase(measures: Record<string, FeelMeasure | number | boolean | null | undefined>, limits: Record<string, FeelLimit>, leg?: string): FeelCheck[] {
+  const out: FeelCheck[] = [];
+  for (const [id, limit] of Object.entries(limits)) {
+    if (limit.legs && leg !== undefined && !limit.legs.includes(leg)) continue;
+    out.push(hold(id, measures[id], limit));
+  }
+  return out;
+}
+
+/** Whether a case passes: its checks hold or are only reported. A case that held nothing fails. */
+export function casePasses(checks: FeelCheck[]): boolean {
+  return checks.length > 0 && checks.every((check) => check.pass || check.reported === true);
+}
