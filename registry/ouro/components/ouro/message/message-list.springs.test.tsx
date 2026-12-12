@@ -113,7 +113,7 @@ async function scrollInCode(scroller: HTMLElement, top: number) {
 
 /** Where a message stands `ms` into a spring that a scroll of `kick` px and a push of `push` px started. */
 function springFor(reach: number, kick: number, push: number, ms: number) {
-  return springAt(SPREAD * Math.tanh((kick * LAG * reach - push * (1 - reach)) / SPREAD), 0, 0, ms, SPRING);
+  return springAt(SPREAD * Math.tanh((kick * LAG * reach - push * (1 - LAG * reach)) / SPREAD), 0, 0, ms, SPRING);
 }
 
 /**
@@ -231,12 +231,12 @@ describe("MessageList springs", () => {
     expectAtRest(messages());
   });
 
-  it("spreads the messages apart on a push past either end, and draws them back", async () => {
+  it("moves the whole conversation on a push past either end, each message trailing it a little, and draws it back", async () => {
     const { scroller, messages } = await render(<Chat count={30} />);
     const frames = holdFrames();
     const view = scroller.getBoundingClientRect();
     const pointer = view.top + view.height * 0.75;
-    // At the bottom, a wheel down has nowhere to scroll: the messages near the pointer rise most.
+    // At the bottom, a wheel down has nowhere to scroll: every message rises, those near the pointer most.
     const bottom = scroller.scrollTop;
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 80, clientY: pointer, bubbles: true }));
     frames.step(16);
@@ -248,6 +248,32 @@ describe("MessageList springs", () => {
     frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
     expect(scroller.scrollTop).toBe(bottom);
     expectAtRest(messages());
+  });
+
+  it("moves a conversation shorter than the list as one on a push, so no message runs into the next", async () => {
+    // A short conversation has no scroll range, so every turn of the wheel either way pushes past an end.
+    const { scroller, messages } = await render(<Chat count={10} height={900} />);
+    expect(scroller.scrollHeight).toBe(scroller.clientHeight);
+    const frames = holdFrames();
+    const all = messages();
+    const pointer = laidOut(all.at(-1)!).middle;
+    expect(pointer - laidOut(all[0]!).bottom).toBeGreaterThan(REACH);
+    // Where neighbours are drawn, less where they are laid out: how far each gap has closed.
+    const closed = () => all.slice(1).map((message, index) => shiftOf(all[index]!) - shiftOf(message));
+    let most = 0;
+    let farthest = 0;
+    for (const delta of [40, 40, 40, 40, -40, -40, -40, -40]) {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: delta, clientY: pointer, bubbles: true }));
+      frames.step(16);
+      most = Math.max(most, ...closed());
+      farthest = Math.max(farthest, Math.abs(shiftOf(all[0]!)));
+    }
+    // The message farthest from the pointer moves with the rest, and each trails by its share of the push alone (LAG
+    // of each 10px push, 1.4px, at most): no gap closes by more.
+    expect(farthest).toBeGreaterThan(SPREAD / 2);
+    expect(most).toBeLessThan(LAG * 10);
+    frames.until(() => scroller.querySelector("[data-ouro-settling]") === null);
+    expectAtRest(all);
   });
 
   it("pushes the messages down at the top, counting a wheel's lines as 40px each", async () => {
@@ -851,7 +877,7 @@ describe("MessageList springs", () => {
     const { scroller, messages } = await render(<Chat count={30} />);
     const frames = holdFrames();
     const y = scroller.getBoundingClientRect().top + 200;
-    // At the bottom, a finger moving up has nowhere to scroll: the messages near it rise.
+    // At the bottom, a finger moving up has nowhere to scroll: the conversation rises with it.
     finger(scroller, "touchstart", y);
     finger(scroller, "touchmove", y - 40);
     frames.step(16);
