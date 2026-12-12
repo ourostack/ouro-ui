@@ -202,6 +202,14 @@ describe("SidebarLayout", () => {
     } finally {
       solid.remove();
     }
+    const more = document.createElement("style");
+    more.textContent = pageCss().replace(/@media ?\(prefers-contrast: ?more\)/g, "@media all");
+    document.head.append(more);
+    try {
+      await expect.poll(() => style.backdropFilter).toBe("none");
+    } finally {
+      more.remove();
+    }
   });
 
   it("draws the phone's top bar across the full width without a header", async () => {
