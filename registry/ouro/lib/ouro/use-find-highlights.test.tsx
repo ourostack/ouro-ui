@@ -210,7 +210,7 @@ describe("useFindHighlights", () => {
     await expect.poll(() => scrollTo.mock.calls.length).toBe(2);
     scrollTo.mockClear();
     await act(async () => root.render(<Harness query="last" current={0} tall />));
-    for (let i = 0; i < 2; i++) await frame();
+    for (let i = 0; i < 12; i++) await frame();
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
