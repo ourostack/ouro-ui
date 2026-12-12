@@ -234,6 +234,26 @@ test("the wait a read names hears a message that lands before the agent starts w
   assert.equal((await run(["read", "abc123"])).out, 'Nothing in "Design sync" yet.\nNext: notes watch abc123 --cursor 0 --timeout 2m  (wait for the next message)\n');
 });
 
+test("a watch on several rooms ends on whichever moves first, and resumes them all from one cursor", async () => {
+  rooms["def456"] = { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] };
+  const quiet = await run(["watch", "abc123", "def456", "--timeout", "20ms", "--json"]);
+  assert.equal(quiet.code, 1);
+  const w = JSON.parse(quiet.out);
+  assert.deepEqual([w.for, w.target, w.cursor, w.resume.command], ['a message in any of "Design sync", "Launch"', null, "abc123:0,def456:0", "notes watch abc123 def456 --cursor abc123:0,def456:0 --timeout 20ms"]);
+  setClock(() => new Date("2026-10-31T09:00:00.000Z"));
+  postMessage("def456", "Kim Ito", "Shipping at 4");
+  setClock(() => new Date("2026-10-31T09:01:00.000Z"));
+  postMessage("abc123", "Jo Park", "On my way");
+  setClock();
+  const heard = await run([...(w.resume.command as string).split(" ").slice(1), "--json"]);
+  assert.equal(heard.code, 0, heard.out);
+  const h = JSON.parse(heard.out);
+  assert.deepEqual(h.events.map((e: { target: { id: string }; summary: string }) => [e.target.id, e.summary]), [["def456", "Shipping at 4"], ["abc123", "On my way"]]);
+  assert.equal(h.cursor, "abc123:1,def456:1");
+  const once = JSON.parse((await run(["watch", "abc123", "abc123", "--timeout", "20ms", "--json"])).out);
+  assert.deepEqual([once.target.id, once.cursor], ["abc123", "1"]);
+});
+
 test("the example's reads and waits: a limit, the default time limit and a cursor", async () => {
   assert.equal((await run(["rooms", "--limit", "1"])).out, "[abc123] Design sync\n");
   postMessage("abc123", "Riley", "first");
