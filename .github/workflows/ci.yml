@@ -110,6 +110,8 @@ jobs:
       components: ${{ steps.plan.outputs.components }}
       rendered: ${{ steps.plan.outputs.rendered }}
       conformance_shards: ${{ steps.plan.outputs.conformance_shards }}
+      browser_shards: ${{ steps.plan.outputs.browser_shards }}
+      browser_shard_count: ${{ steps.plan.outputs.browser_shard_count }}
       tested: ${{ steps.tested.outputs.tested }}
       tree: ${{ steps.tree.outputs.tree }}
       design: ${{ steps.design.outputs.run }}
@@ -706,12 +708,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
-    name: browser (${{ matrix.shard }}/18)
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]' || needs.plan.outputs.browser_shards || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]') }}
+    name: browser (${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }})
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/18
+      SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
@@ -1375,7 +1377,7 @@ jobs:
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      BROWSER_SHARDS: 18
+      BROWSER_SHARDS: ${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
     steps:
       # A failed shard decides the ci check whatever the full suite would do, so it runs only after every shard passed.
@@ -1497,7 +1499,7 @@ jobs:
       - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
         name: Motion coverage
         env:
-          MOTION_PARTITIONS: ouro-chromium:18,ouro-webkit:18,ouro-touch:18,site:18
+          MOTION_PARTITIONS: ouro-chromium:${{ env.BROWSER_SHARDS }},ouro-webkit:${{ env.BROWSER_SHARDS }},ouro-touch:${{ env.BROWSER_SHARDS }},site:${{ env.BROWSER_SHARDS }}
           REDUCED: ${{ steps.tests.outputs.reduced }}
           STEMS: ${{ steps.tests.outputs.stems }}
         run: |

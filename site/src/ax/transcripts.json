@@ -17,13 +17,13 @@
     },
     {
       "command": "notes post abc123 \"Running late, start without me\" --why \"{person.full} asked: tell Design sync I'm running late\"",
-      "output": "Posted to \"Design sync\". Everyone in it can see it.\nChecked: read the room's last message back.\nReceipt: m1 (seen by everyone in \"Design sync\")\nNext: notes watch abc123  (wait for a reply)"
+      "output": "Posted to \"Design sync\". Everyone in it can see it.\nChecked: read the room's last message back.\nReceipt: m1 (seen by everyone in \"Design sync\")\nNext: notes watch abc123 --cursor 1 --timeout 2m  (wait for a reply)"
     }
   ],
   "checked": [],
   "reply": [
     {
-      "command": "notes watch abc123 --timeout 2m",
+      "command": "notes watch abc123 --cursor 1 --timeout 2m",
       "meanwhile": {
         "by": "{replier.full}",
         "text": "Sounds good, we'll begin with the dates",
