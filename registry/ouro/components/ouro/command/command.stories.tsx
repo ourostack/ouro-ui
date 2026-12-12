@@ -73,7 +73,6 @@ export const Recents: Story = {
 /** `searchDivider="focus"` draws the hairline under the search only while the input has keyboard focus; the default, `"always"`, draws it at rest too. */
 export const SearchDividerOnFocus: Story = {
   args: { searchDivider: "focus" },
-  parameters: { plainOpeners: ["Open palette"] },
 };
 
 /** `useCommandShortcut("mod+k")` opens it from anywhere on the page. */

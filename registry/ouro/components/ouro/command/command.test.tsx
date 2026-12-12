@@ -591,6 +591,7 @@ describe("Command searchDivider", () => {
     await pressTab();
     expect(document.activeElement).not.toBe(input().element());
     expect(line(element)).not.toBe(clear);
+    expect(element.querySelector("[data-ouro-command-search]")!.getAttribute("data-divider")).toBe("always");
   });
 
   it('with "focus" draws the line only while the search input has keyboard focus', async () => {
