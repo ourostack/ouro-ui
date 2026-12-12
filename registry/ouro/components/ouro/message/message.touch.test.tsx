@@ -67,6 +67,22 @@ it("sets a system note in smaller text than a message on a touch screen", async 
   expect(note).toBeLessThan(message!);
 });
 
+it("sets a post's subject a size above its text on a touch screen too", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  nodes.push(host);
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(
+      <Message variant="post" role="assistant" name="Jonah Vale" subject="Agenda for Friday">
+        We start with onboarding.
+      </Message>,
+    ),
+  );
+  const size = (selector: string) => parseFloat(getComputedStyle(host.querySelector(selector)!).fontSize);
+  expect(size("[data-ouro-message-subject]")).toBeGreaterThan(size("[data-ouro-message-content]"));
+});
+
 it("shows the action bar after a tap on the message itself when the message takes keyboard focus, as in a MessageList", async () => {
   const host = document.createElement("div");
   document.body.append(host);
