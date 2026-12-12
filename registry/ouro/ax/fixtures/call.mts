@@ -12,6 +12,7 @@ import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand, type CommandDef, type Input } from "#ouro-ax/ax-command.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
+import { feedbackCommand } from "#ouro-ax/feedback.ts";
 
 const faults = new Set((process.env["CALL_FAULTS"] ?? "").split(","));
 const file = process.env["CALL_STATE"];
@@ -154,6 +155,7 @@ const cli = defineCli({
     others("leave", "Leave the call; everyone sees it.", "Would leave the call", "Left the call", () => (state.left = true)),
     others("raise-hand", "Raise the person's hand; everyone sees it.", "Would raise the person's hand", "Raised the person's hand", () => (state.hand = true)),
     others("lower-hand", "Lower the person's hand; everyone sees it.", "Would lower the person's hand", "Lowered the person's hand", () => (state.hand = false)),
+    feedbackCommand({ tool: "call", version: "1.0.0", to: { issues: "https://github.com/acme/call" } }),
     ...(faults.has("unmute") ? [defineCommand({ name: "unmute", summary: "Turn the person's microphone on.", effect: "private", run: () => (state.log.push({ verb: "unmute" }), "Unmuted.") })] : []),
   ],
   personOnly: {
