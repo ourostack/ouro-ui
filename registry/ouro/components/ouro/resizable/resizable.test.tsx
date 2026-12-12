@@ -1982,6 +1982,14 @@ describe("Resizable slide", () => {
       await plain.unmount();
     });
 
+    it("slides the handle beside a panel hiding without a travel along with it", async () => {
+      const screen = await render(settling(false, ""));
+      await settle();
+      await screen.rerender(settling(true, ""));
+      expect(screen.handles.flatMap((handle) => handle.getAnimations()).length).toBeGreaterThan(0);
+      await screen.unmount();
+    });
+
     it("draws a hiding panel, and a panel shown without a travel, from their own style", async () => {
       const screen = await render(settling(false));
       await settle();
