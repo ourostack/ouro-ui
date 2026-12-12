@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { classify } from "./ci-paths.mjs";
 import { storyFileSelected } from "../test/story-selection.ts";
-import { conformanceShards, decideReducedRun, e2eArgs, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
+import { conformanceShards, decideReducedRun, e2eArgs, installShards, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
 import { treeFiles } from "./tree.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -411,4 +411,13 @@ test("no test file a rule narrows renders a story or is imported by another file
     const importers = [...sources].filter(([other, text]) => other !== path && text.includes(`${stem}"`) && /import|from|require/.test(text)).map(([other]) => other);
     assert.deepEqual(importers, [], `${path} is imported: leave it out of the narrowed rule in scripts/ci-paths.mjs`);
   }
+});
+
+test("installShards plans one shard for no components and never more than ten", () => {
+  assert.deepEqual(installShards([]), { count: 1, list: "[1]" });
+  const button = installShards(["button"]);
+  assert.ok(button.count >= 1 && button.count <= 10);
+  assert.equal(button.list, JSON.stringify(Array.from({ length: button.count }, (_, index) => index + 1)));
+  const all = installShards(readdirSync(join(root, components)));
+  assert.equal(all.count, 10);
 });
