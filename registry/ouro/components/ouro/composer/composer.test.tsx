@@ -1739,6 +1739,8 @@ describe("Composer expanded motion", () => {
       }
       expect(open ? seen[0]!.inset : seen.at(-1)!.inset).toBeGreaterThan(20);
       expect(getComputedStyle(ring).display).toBe("none");
+      // The move's hold on the border fade is let go.
+      expect(frame.style.transition).toBe("");
       // At rest the frame draws its own edge again, as it did before the move.
       const after = getComputedStyle(frame);
       expect(`${after.borderTopStyle} ${after.borderTopWidth}`).toBe(border);
