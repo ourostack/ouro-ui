@@ -2426,7 +2426,7 @@ test("the mutation job merges the shards' results and keeps them under the plan'
 
 test("ci-budget reads the sweep timings only when the sweeps ran, so a run that skipped them has no download to check", () => {
   const block = ciJobs()["ci-budget"];
-  const steps = block.split("\n      - ").filter((step) => /timings-sweeps-\*|scripts\/waivers\.mjs \.tmp/.test(step));
+  const steps = block.split("\n      - ").filter((step) => /timings-sweeps-|scripts\/waivers\.mjs \.tmp/.test(step));
   assert.equal(steps.length, 2);
   for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' \}\}/);
 });
@@ -2498,7 +2498,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   // Each sweeps shard saves its looks, and one job compares every part's, so a page in another shard is compared too (#2527).
   assert.match(jobs["sweep-shard"], /name: sweeps-looks-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/looks\//);
   assert.match(jobs.e2e, /^ {4}needs: \[plan, e2e-shard, sweep-shard\]$/m);
-  assert.match(jobs.e2e, /pattern: sweeps-looks-\*\n {10}path: \.tmp\/looks\n {10}merge-multiple: true/);
+  assert.match(jobs.e2e, /run: node scripts\/download-newest-artifacts\.mjs --flat sweeps-looks- \.tmp\/looks$/m);
   assert.match(jobs.e2e, /run: node scripts\/sweeps-compare\.mjs \.tmp\/looks \.tmp\/timings$/m);
   assert.match(jobs.e2e, /name: timings-sweeps-compare/);
   // On a pull request the shard sets the scope in which a changed control's picture is taken twice (site/e2e/stable-take.ts), before the specs run.
@@ -2541,23 +2541,32 @@ test("watchdog.sh passes a finished command's status through, and for a hang wri
 
 test("the install jobs' artifact downloads try once for a minute and then twice more, each bounded, so a stalled blob read cannot hold the job for long and a second stall does not fail it (#4819, #5542)", () => {
   const jobs = ciJobs();
-  for (const [job, id] of [["install-shard", "app"], ["install-checks", "app"], ["install-gate", "passed"]]) {
+  const gate = jobs["install-gate"];
+  const gateStep = (head, minutes, tail) => gate.match(new RegExp(`^ {6}- ${head}\\n {8}timeout-minutes: ${minutes}\\n${tail} {8}env:\\n {10}GH_TOKEN: \\$\\{\\{ github\\.token \\}\\}\\n {10}VARIANT: .*\\n {10}PRESET: .*\\n {10}GH_REPO: .*\\n {10}SHA: .*\\n {8}# .*\\n {8}run: gh api .*download-newest-artifacts\\.mjs.* && node "\\$RUNNER_TEMP/download-newest\\.mjs" --flat "install-passed-\\$VARIANT-\\$PRESET-" "\\$RUNNER_TEMP/passed"\\n`, "m"));
+  assert.ok(gateStep("id: passed\\n {8}if: .*", 1, " {8}continue-on-error: true\\n"), "install-gate: the first download is bounded to a minute, through the newest-copy helper");
+  assert.ok(gateStep("id: passed2\\n {8}if: steps\\.passed\\.outcome == 'failure'", 3, " {8}continue-on-error: true\\n"), "install-gate: a failed first download is tried again, bounded");
+  assert.ok(gateStep("if: steps\\.passed2\\.outcome == 'failure'", 3, ""), "install-gate: a failed second download is tried a third time, without continue-on-error");
+  for (const [job, id] of [["install-shard", "app"], ["install-checks", "app"]]) {
     const block = jobs[job];
     const first = block.match(new RegExp(`^ {6}- id: ${id}\\n(?: {8}if: .*\\n)? {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 1\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
     assert.ok(first, `${job}: the first download has id ${id}, a one-minute limit and continue-on-error`);
     const again = block.match(new RegExp(`^ {6}- id: ${id}2\\n {8}if: steps\\.${id}\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
     assert.ok(again, `${job}: a failed first download is tried again, bounded, with continue-on-error`);
-    if (job === "install-gate") {
-      const last = block.match(new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
-      assert.ok(last, `${job}: a failed second download is tried a third time, without continue-on-error`);
-      assert.equal(last[1], first[1], `${job}: the third try downloads the same artifact`);
-    } else {
-      assert.doesNotMatch(block, new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact`, "m"), `${job}: no third download: a stalled host falls back to building the app here`);
-      assert.match(block, /name: Restore the prepared app\n {8}if: steps\.app2\.outcome != 'failure'/, `${job}: restores only a downloaded app`);
-      assert.match(block, /name: The prepared app did not download\n {8}if: steps\.app2\.outcome == 'failure'\n {8}run: \|\n {10}echo "::warning::.*does not depend on the download\."\n/, `${job}: says loudly that it builds in place`);
-    }
+    assert.doesNotMatch(block, new RegExp(`^ {6}- if: steps\\.${id}2\\.outcome == 'failure'\\n {8}uses: actions/download-artifact`, "m"), `${job}: no third download: a stalled host falls back to building the app here`);
+    assert.match(block, /name: Restore the prepared app\n {8}if: steps\.app2\.outcome != 'failure'/, `${job}: restores only a downloaded app`);
+    assert.match(block, /name: The prepared app did not download\n {8}if: steps\.app2\.outcome == 'failure'\n {8}run: \|\n {10}echo "::warning::.*does not depend on the download\."\n/, `${job}: says loudly that it builds in place`);
     assert.equal(again[1], first[1], `${job}: the second try downloads the same artifact`);
   }
+});
+
+test("every job that gathers the run's artifacts by prefix reads them through the newest-copy helper, never download-artifact's pattern, since a rerun's dead copy 404s it", () => {
+  const jobs = ciJobs();
+  assert.doesNotMatch(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {10}pattern: /m, "no download-artifact step in ci.yml reads a pattern");
+  for (const [job, prefix] of [["check-node-merge", "check-coverage-"], ["mutation", "stryker-incremental-"], ["e2e", "--flat sweeps-looks-"], ["ci-budget", "timings-sweeps-"]]) {
+    assert.match(jobs[job], new RegExp(`run: node scripts/download-newest-artifacts\\.mjs ${prefix} `), `${job} reads ${prefix} through the helper`);
+    assert.match(jobs[job], /^ {4}permissions:\n(?: {6}.*\n)*? {6}actions: read/m, `${job} may read the run's artifacts`);
+  }
+  assert.match(jobs["ci-budget"].match(/sparse-checkout: \|\n(?: {12}.*\n)+/)[0], /scripts\/download-newest-artifacts\.mjs/, "ci-budget's sparse checkout holds the helper");
 });
 
 test("an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker", () => {
@@ -2587,7 +2596,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   assert.match(gate, /^ {4}needs: \[plan, install-shard, install-checks\]$/m);
   assert.match(gate, /^ {10}SHARD_COUNT: 10$/m);
   assert.deepEqual(checkNames(gate, "install-gate"), ["install (shadcn, nova)", "install (shadcn, vega)", "install (ouro, nova)"]);
-  assert.match(gate, /^ {10}pattern: install-passed-\$\{\{ matrix\.variant \}\}-\$\{\{ matrix\.preset \}\}-\*\n/m);
+  assert.match(gate, /download-newest\.mjs" --flat "install-passed-\$VARIANT-\$PRESET-" "\$RUNNER_TEMP\/passed"/);
   const counting = stepScript(gate, "Every shard passed");
   assert.match(counting, /^for shard in \$\(seq 1 "\$SHARD_COUNT"\); do$/m);
   const markers = scratchDir("ouro-install-gate-");

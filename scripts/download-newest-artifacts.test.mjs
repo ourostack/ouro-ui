@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
-import { downloadNewest, listArtifacts, newestPerName } from "./download-newest-artifacts.mjs";
+import { deflateRawSync } from "node:zlib";
+import { scratchDir } from "./scratch.mjs";
+import { downloadNewest, listArtifacts, newestPerName, unzipTo, zipFiles } from "./download-newest-artifacts.mjs";
 
 // A rerun of a run uploads each shard's artifact again under the same name, so the run lists
 // `coverage-browser-14` twice (#3933).
@@ -88,4 +90,54 @@ test("a listing whose pages skip a row or repeat one is read again until it hold
   assert.deepEqual(found.map((a) => a.id), [1, 2, 3, 4]);
   assert.deepEqual(waits, [5000]);
   assert.equal(asked.length, 5);
+});
+
+// A zip written by hand: one local header, data and central entry per file.
+function zip(files) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, content, method = 8] of files) {
+    const data = method === 8 ? deflateRawSync(Buffer.from(content)) : Buffer.from(content);
+    const path = Buffer.from(name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt16LE(path.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt16LE(path.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, path, data);
+    centrals.push(central, path);
+    offset += local.length + path.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+test("zipFiles reads stored and deflated files and skips directories; unzipTo writes them and refuses a path that climbs out", () => {
+  const archive = zip([["d/", "", 0], ["d/a.txt", "stored", 0], ["b.json", '{"deflated":true}']]);
+  assert.deepEqual(zipFiles(archive).map(({ path, data }) => [path, String(data)]), [["d/a.txt", "stored"], ["b.json", '{"deflated":true}']]);
+  const dir = scratchDir("unzip-");
+  unzipTo(archive, dir);
+  assert.equal(readFileSync(join(dir, "d/a.txt"), "utf8"), "stored");
+  assert.equal(readFileSync(join(dir, "b.json"), "utf8"), '{"deflated":true}');
+  assert.throws(() => unzipTo(zip([["../out.txt", "x", 0]]), dir), /would leave/);
+  assert.throws(() => zipFiles(Buffer.from("nothing")), /not a zip/);
+  assert.throws(() => zipFiles(zip([["x", "y", 9]])), /method 9/);
+});
+
+test("with flat, every artifact lands in the one directory, as merge-multiple does", async () => {
+  const unzipped = [];
+  await downloadNewest({ list: async () => rerun, fetchZip: async (id) => Buffer.from(String(id)), unzip: (_zip, to) => unzipped.push(to) }, "coverage-browser-", "/c", { flat: true });
+  assert.deepEqual(unzipped, ["/c", "/c"]);
 });
