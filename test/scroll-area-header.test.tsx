@@ -38,7 +38,7 @@ const paneHeader = (host: Element) => host.querySelector<HTMLElement>('[data-our
 
 describe("ScrollArea header", () => {
   it("holds the header at the top of the scroller, with content scrolling under it from the first frame", async () => {
-    const { host, viewport } = await render(<ScrollArea className="h-40" header={header()}>{rows}</ScrollArea>);
+    const { host, viewport } = await render(<ScrollArea label="Method" className="h-40" header={header()}>{rows}</ScrollArea>);
     const part = host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
     expect(getComputedStyle(part).position).toBe("sticky");
     expect(part.getBoundingClientRect().top).toBe(viewport.getBoundingClientRect().top);
@@ -49,7 +49,7 @@ describe("ScrollArea header", () => {
   });
 
   it("turns a flush PaneHeader to glass once content scrolls under it, and back at the top", async () => {
-    const { host, viewport } = await render(<ScrollArea className="h-40" header={header()}>{rows}</ScrollArea>);
+    const { host, viewport } = await render(<ScrollArea label="Method" className="h-40" header={header()}>{rows}</ScrollArea>);
     expect(paneHeader(host).hasAttribute("data-scrolled")).toBe(false);
     viewport.scrollTop = 40;
     await expect.poll(() => paneHeader(host).hasAttribute("data-scrolled")).toBe(true);
@@ -59,14 +59,14 @@ describe("ScrollArea header", () => {
   });
 
   it("lets an explicit scrolled on the header win", async () => {
-    const { host, viewport } = await render(<ScrollArea className="h-40" header={header({ scrolled: false })}>{rows}</ScrollArea>);
+    const { host, viewport } = await render(<ScrollArea label="Method" className="h-40" header={header({ scrolled: false })}>{rows}</ScrollArea>);
     viewport.scrollTop = 40;
     await expect.poll(() => viewport.hasAttribute("data-overflow-y-start")).toBe(true);
     expect(paneHeader(host).hasAttribute("data-scrolled")).toBe(false);
   });
 
   it("holds floating pills the same way, over the content", async () => {
-    const { host, viewport } = await render(<ScrollArea className="h-40" header={<PaneHeader floating title="Inbox" actions="New" />}>{rows}</ScrollArea>);
+    const { host, viewport } = await render(<ScrollArea label="Method" className="h-40" header={<PaneHeader floating title="Inbox" actions="New" />}>{rows}</ScrollArea>);
     const part = host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
     viewport.scrollTop = 100;
     await expect.poll(() => part.getBoundingClientRect().top).toBe(viewport.getBoundingClientRect().top);

@@ -509,6 +509,18 @@ describe("ScrollArea header part", () => {
     expect(viewport.style.scrollPaddingTop).toBe("");
   });
 
+  it("allows overlap on the header part only once content is scrolled under it", async () => {
+    const { host, viewport } = await render(<ScrollArea className="h-40" header={plainHeader}>{headerRows}</ScrollArea>);
+    const part = () => host.querySelector<HTMLElement>('[data-slot="scroll-area-header"]')!;
+    expect(part().hasAttribute("data-ouro-allow")).toBe(false);
+    expect(part().hasAttribute("data-ouro-allow-why")).toBe(false);
+    viewport.scrollTop = 40;
+    await expect.poll(() => part().getAttribute("data-ouro-allow")).toBe("overlap");
+    expect(part().getAttribute("data-ouro-allow-why")).toBe("scrolls under");
+    viewport.scrollTop = 0;
+    await expect.poll(() => part().hasAttribute("data-ouro-allow")).toBe(false);
+  });
+
   it("renders no header part without a header", async () => {
     const { host } = await render(<ScrollArea className="h-40">{headerRows}</ScrollArea>);
     expect(host.querySelector('[data-slot="scroll-area-header"]')).toBeNull();

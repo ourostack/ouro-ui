@@ -324,7 +324,7 @@ export function ScrollArea(props: ScrollAreaProps): JSX.Element {
       >
         <div className={orientation === "vertical" ? "min-w-0" : "min-w-fit"}>
           {held ? (
-            <div ref={headerRef} data-slot="scroll-area-header" data-ouro-allow={scrolledUnder ? "overlap" : undefined} data-ouro-allow-why={scrolledUnder ? "content scrolls under the held header by design" : undefined} className="sticky top-0 z-10">
+            <div ref={headerRef} data-slot="scroll-area-header" data-ouro-allow={scrolledUnder ? "overlap" : undefined} data-ouro-allow-why={scrolledUnder ? "scrolls under" : undefined} className="sticky top-0 z-10">
               <ScrollHeaderContext.Provider value={scrolledUnder}>{header}</ScrollHeaderContext.Provider>
             </div>
           ) : null}
