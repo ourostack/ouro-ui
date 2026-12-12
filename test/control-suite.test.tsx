@@ -115,11 +115,10 @@ describe("openReopened", () => {
   });
 
   it("names a detached pointer-events:none opener at once instead of pressing Enter on the page", async () => {
-    const host = await renderStory(() => (
-      <button type="button" aria-haspopup="menu" style={{ pointerEvents: "none" }}>
-        More actions
-      </button>
-    ));
+    const host = await renderStory(() => <div />);
+    const button = nativeButton("More actions");
+    button.style.pointerEvents = "none";
+    host.append(button);
     const opener = overlayOpeners("control-suite-reopener-spec", host, {})[0]!;
     opener.trigger?.remove();
     await expect(opener.open()).rejects.toBeInstanceOf(OpenerGoneError);
