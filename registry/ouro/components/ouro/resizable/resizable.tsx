@@ -457,6 +457,15 @@ export interface ResizablePanelProps {
   slideDuration?: string | undefined;
   /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
   slideEase?: string | undefined;
+  /**
+   * With `hidden`: the panel settles in from this far, in px or a token (`var(--ouro-…)`), fading in as it comes, and fades out where
+   * it is, over the others that have already taken its room, so it stays inside the row's edge and the others take its room at once. A hide
+   * or show that interrupts it goes back from where the panel is drawn. Under reduced motion it only fades. Leave it out and the
+   * panel slides the whole way past the row's edge.
+   */
+  slideTravel?: string | undefined;
+  /** With `hidden`: called once the panel is out of view, when its motion out has ended, or at once when it hides with none. */
+  onHidden?: (() => void) | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -515,7 +524,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const { release } = group;
   // Stryker disable next-line ArrowFunction,ArrayDeclaration: when the slide ends, the effect below releases the room too, one frame later at most.
   const left = useCallback(() => release(index), [release, index]);
-  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase }, props.instant === true, props.keepsRoom === true ? left : undefined);
+  const slide = useSlide(panel, hidden, { duration: props.slideDuration, ease: props.slideEase, travel: props.slideTravel }, props.instant === true, props.keepsRoom === true ? left : undefined, props.onHidden);
   const kept = group.kept[index] === true;
   useEffect(() => {
     if (kept && !slide.leaving) release(index);
