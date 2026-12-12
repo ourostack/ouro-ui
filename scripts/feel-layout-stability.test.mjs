@@ -266,7 +266,7 @@ async function watchScript(page, html, script) {
     const watch = window.ouroFeel.layoutStability();
     await watch.ready();
     await frames(2);
-    await new Function("frames", `return (async () => { ${script} })();`)(frames);
+    await new Function("frames", "watch", `return (async () => { ${script} })();`)(frames, watch);
     await frames(3);
     return watch.stop();
   }, script);
@@ -301,6 +301,9 @@ test("text nudges: a heading a state change nudges by under a line is a finding,
 test("pinned control drift: a control in a fixed or sticky bar that moves sideways while the page scrolls is a finding, transitioned or not, and a bar that only changes color or a control that slides on purpose is not, in Chromium and WebKit", async () => {
   const page = (position) => `<style>body { margin:0; height:3000px } #bar { position:${position}; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box; transition:padding 150ms linear }
     #action { width:32px; height:32px }</style><div id="bar"><button id="action">A</button></div>`;
+  const panelPage = (drifting) => `<style>body { margin:0; height:3000px } #bar { position:fixed; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box }
+    #panel { display:flex } #action, #other { width:32px; height:32px }</style><div id="bar"><div id="panel">${drifting === "action" ? '<button id="action">A</button>' : ""}</div>${drifting === "other" ? '<button id="action">A</button>' : ""}</div>`;
+  const panelChange = 'const bar = document.getElementById("bar"); if (!bar.dataset.toggled) { bar.dataset.toggled = "1"; watch.phase("panel-toggle", document.getElementById("panel")); } else if (!bar.dataset.moved) { bar.dataset.moved = "1"; bar.style.paddingInline = "16px"; }';
   const onScroll = (change) => `window.addEventListener("scroll", () => { if (window.scrollY > 30) { ${change} } });
     for (let y = 20; y <= 120; y += 20) { window.scrollTo(0, y); await frames(1); } await frames(10);`;
   for (const engine of [chromium, webkit]) {
@@ -310,6 +313,8 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
       for (const [label, html, change, expected] of [
         ["fixed bar gains padding at once", page("fixed"), 'const bar = document.getElementById("bar"); bar.style.transition = "none"; bar.style.paddingInline = "16px";', true],
         ["sticky bar's padding transitions", page("sticky"), 'document.getElementById("bar").style.paddingInline = "16px";', true],
+        ["control inside the toggled panel", panelPage("action"), panelChange, false],
+        ["control outside the toggled panel", panelPage("other"), panelChange, true],
         ["bar changes color only", page("fixed"), 'document.getElementById("bar").style.background = "rgb(0 0 0 / 0.1)";', false],
         ["control slides on purpose", page("fixed"), 'const action = document.getElementById("action"); if (!action.dataset.slid) { action.dataset.slid = "1"; action.animate([{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }], { duration: 400, fill: "forwards" }); }', false],
       ]) {
@@ -319,7 +324,7 @@ test("pinned control drift: a control in a fixed or sticky bar that moves sidewa
         assert.equal(result.measures.pinnedControlDrift, expected ? 1 : 0, `${name} ${JSON.stringify(result.details.filter((d) => d.measure === "pinnedControlDrift"))}`);
         if (expected) {
           const [detail] = result.details.filter((d) => d.measure === "pinnedControlDrift");
-          assert.match(detail.element, /button#action:0$/, name);
+          assert.match(detail.element, /button#action:[01]$/, name);
           assert.equal(detail.measurement, "horizontal-drift-during-scroll", name);
           assert.ok(detail.valuePx > 0.5, name);
         }
