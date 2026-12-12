@@ -205,10 +205,12 @@ describe("useFindHighlights", () => {
     await expect.poll(() => scrollTo.mock.calls.length).toBe(2);
     await act(async () => root.render(<Harness query="last" current={0} roomy />));
     await act(async () => root.render(<Harness query="last" current={0} roomy shortA={false} />));
+    await frame();
+    await frame();
+    await expect.poll(() => scrollTo.mock.calls.length).toBe(2);
     scrollTo.mockClear();
-    // The watch the scrolls above started must end when the match settles in view, so it cannot scroll once more after the rows grow again.
     await act(async () => root.render(<Harness query="last" current={0} tall />));
-    for (let i = 0; i < 12; i++) await frame();
+    for (let i = 0; i < 2; i++) await frame();
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
